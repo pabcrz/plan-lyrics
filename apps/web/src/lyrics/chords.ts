@@ -9,14 +9,19 @@ export type ChordMark = { offset: number; chord: string }
 export type Line = { text: string; chords: ChordMark[] }
 export type Segment = { chord: string | null; text: string }
 
-const SUFFIXES = new Set(['', 'm', '5', '6', 'm6', '7', 'm7', 'maj7', 'maj9', 'maj13', '9', 'm9', '11', 'm11', '13', 'm13', 'sus2', 'sus4', '7sus4', 'add9', 'madd9', 'dim', 'dim7', 'm7b5', 'aug', 'aug7', '7b5', '7b9', '7#9', '7#5'])
+const SUFFIXES = new Set(['', 'm', '5', '6', 'm6', '7', 'm7', 'maj7', 'maj9', 'maj13', '9', 'm9', '11', 'm11', '13', 'm13', 'sus2', 'sus4', '7sus4', 'add9', 'madd9', 'dim', '2', 'sus', 'm2', 'add2', 'dim7', 'm7b5', 'aug', 'aug7', '7b5', '7b9', '7#9', '7#5'])
 const CHORD = /^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/
 
-export function isChord(token: string) {
+function matches(token: string, allowed: (suffix: string) => boolean) {
   if (token.length > 16) return false
   const match = CHORD.exec(token)
-  return match !== null && SUFFIXES.has(match[2]!)
+  return match !== null && allowed(match[2]!)
 }
+/** Un acorde que se está escribiendo: con un sufijo de la lista o uno que la biblioteca ya aceptó. */
+export const isChord = (token: string, accepted?: ReadonlySet<string>) => matches(token, (suffix) => SUFFIXES.has(suffix) || accepted?.has(suffix) === true)
+/** Un acorde ya guardado: se validó al guardarlo, así que para mostrarlo basta su forma (funciona sin conexión). */
+export const isStoredChord = (token: string) => matches(token, (suffix) => suffix === '' || SUFFIX_SHAPE.test(suffix))
+export const SUFFIX_SHAPE = /^[A-Za-z0-9#+\-()/^ø°Δ]{1,12}$/
 
 /** Una línea con marcas `[acorde]`; lo que no es una marca válida se queda como texto. */
 function parseLine(source: string): Line {
@@ -25,7 +30,7 @@ function parseLine(source: string): Line {
   for (let index = 0; index < source.length; index++) {
     const end = source[index] === '[' ? source.indexOf(']', index) : -1
     const token = end < 0 ? '' : source.slice(index + 1, end)
-    if (end > 0 && isChord(token)) { chords.push({ offset: text.length, chord: token }); index = end } else text += source[index]
+    if (end > 0 && isStoredChord(token)) { chords.push({ offset: text.length, chord: token }); index = end } else text += source[index]
   }
   return { text, chords }
 }
