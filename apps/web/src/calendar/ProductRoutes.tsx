@@ -1,5 +1,5 @@
 import { AllPeoplePage } from '../platform/AllPeoplePage'
-import { Navigate, Route, Routes, useParams } from 'react-router'
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router'
 import { ChurchesPage } from './ChurchesPage'
 import { AccessPage } from '../access/AccessPage'
 import { AccountsPage } from '../access/AccountsPage'
@@ -17,7 +17,6 @@ import { NewLinkPage } from '../share/NewLinkPage'
 import { SharePage } from '../share/SharePage'
 import { ServicePage } from '../setlist/ServicePage'
 import { PersonPage } from '../people/PersonPage'
-import { ChordsEditPage } from '../lyrics/ChordsEditPage'
 import { LyricsEditPage } from '../lyrics/LyricsEditPage'
 import { LyricsPage } from '../lyrics/LyricsPage'
 import { EditSongPage } from '../songs/EditSongPage'
@@ -25,6 +24,12 @@ import { NewSongPage } from '../songs/NewSongPage'
 import { SongsPage } from '../songs/SongsPage'
 
 /** Enlaces anteriores al setlist: ahora todo vive en la pantalla del servicio. */
+/** Los acordes se editan junto con la letra: la dirección anterior lleva ahí, con el mismo estado. */
+function RedirectToLyricsEdit() {
+  const { songId = '' } = useParams()
+  return <Navigate to={`/canciones/${encodeURIComponent(songId)}/letra/editar`} state={useLocation().state} replace />
+}
+
 function RedirectToService() {
   return <Navigate to={`/servicios/${useParams().serviceId ?? ''}`} replace />
 }
@@ -44,7 +49,7 @@ export function ProductRoutes() {
       <Route path="/canciones/:songId/letra" element={<LyricsPage />} />
       <Route path="/canciones/:songId/letra/editar" element={<LyricsEditPage />} />
       <Route path="/predicaciones" element={<PreachingPlanPage />} />
-      <Route path="/canciones/:songId/letra/acordes" element={<ChordsEditPage />} />
+      <Route path="/canciones/:songId/letra/acordes" element={<RedirectToLyricsEdit />} />
       <Route path="/iglesias" element={<ChurchesPage />} />
       <Route path="/personas" element={<PeoplePage />} />
       <Route path="/personas/nueva" element={<NewPersonPage />} />

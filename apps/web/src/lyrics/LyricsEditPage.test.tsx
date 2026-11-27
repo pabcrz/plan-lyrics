@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { Route, Routes } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { LyricsEditPage } from './LyricsEditPage'
-import { mountAt, sample, stubLyrics, type LyricsOptions } from './lyrics-test-utils'
+import { chorded, mountAt, sample, stubLyrics, type LyricsOptions } from './lyrics-test-utils'
 
 vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-ficticio' }), UserButton: () => <button>Cuenta</button> }))
 
@@ -59,9 +59,9 @@ test('saves the sections in order with the version that was read', async () => {
   expect(server.writes()[0].body).toEqual({
     version: 3, published: false,
     sections: [
-      { kind: 'INTRO', label: null, text: 'Texto nuevo de la intro', repeat: 1 },
-      { kind: 'VERSE', label: 'Estrofa 1', text: sample[1].text, repeat: 1 },
-      { kind: 'BRIDGE', label: null, text: 'Texto inventado del coro', repeat: 3 },
+      { kind: 'INTRO', label: null, text: 'Texto nuevo de la intro', chordPro: null, repeat: 1 },
+      { kind: 'VERSE', label: 'Estrofa 1', text: sample[1].text, chordPro: null, repeat: 1 },
+      { kind: 'BRIDGE', label: null, text: 'Texto inventado del coro', chordPro: null, repeat: 3 },
     ],
   })
 })
@@ -85,7 +85,7 @@ test('adds a section at the end and writes into it', async () => {
   fireEvent.change(added.getByLabelText('Texto'), { target: { value: 'Sección agregada' } })
   fireEvent.click(save())
   await screen.findByText('Vista de la letra')
-  expect(server.writes()[0].body?.sections[3]).toEqual({ kind: 'VERSE', label: null, text: 'Sección agregada', repeat: 1 })
+  expect(server.writes()[0].body?.sections[3]).toEqual({ kind: 'VERSE', label: null, text: 'Sección agregada', chordPro: null, repeat: 1 })
 })
 
 test('moves a section up and down and tells the new position', async () => {
@@ -272,14 +272,79 @@ test('an empty letter starts with no cards and offers to add the first section',
   expect(screen.getByRole('switch', { name: 'Publicable' })).toBeDisabled()
 })
 
-test('a text change that would lose chords says which sections and saves nothing', async () => {
-  const server = page({ writeFailure: { status: 409, body: { error: 'chords_would_be_lost', sections: [{ position: 1, kind: 'VERSE', label: 'Estrofa 1' }] } } })
+const chordedPlain = 'G               D\nLínea inventada de la introducción'
+
+test('shows a chorded letter as plain text with the chords above, and nothing to save', async () => {
+  page({ sections: chorded, key: 'G' })
   await ready()
-  typeIn('Texto', 'Texto corregido de otra manera', 1)
+  expect((screen.getAllByLabelText('Texto')[0] as HTMLTextAreaElement).value).toBe(chordedPlain)
+  expect(save()).toBeDisabled()
+})
+
+test('editing the text sends the chords inside it; untouched sections travel exactly as they were stored', async () => {
+  const server = page({ sections: chorded, key: 'G' })
+  await ready()
+  typeIn('Texto', 'A    D\nLínea corregida', 0)
   fireEvent.click(save())
-  const alert = await screen.findByRole('alert')
-  expect(alert).toHaveTextContent('Se perderían acordes')
-  expect(within(alert).getByRole('listitem')).toHaveTextContent('Sección 2 · Estrofa «Estrofa 1»')
-  expect(screen.queryByText('La letra cambió mientras la editabas')).not.toBeInTheDocument()
-  expect(server.writes()).toHaveLength(1)
+  await screen.findByText('Vista de la letra')
+  const body = server.writes()[0].body!
+  expect(body).not.toHaveProperty('key')
+  expect(body.sections[0]).toEqual({ kind: 'INTRO', label: null, chordPro: '[A]Línea[D] corregida', repeat: 1 })
+  expect(body.sections[1]).toEqual({ kind: 'VERSE', label: 'Estrofa 1', chordPro: chorded[1]!.chordPro, repeat: 1 })
+  expect(body.sections[2]).toEqual({ kind: 'CHORUS', label: null, text: chorded[2]!.text, chordPro: null, repeat: 2 })
+})
+
+test('changes the base key by mode and note, and clears it by tapping it again', async () => {
+  const server = page({ sections: chorded, key: 'G' })
+  await ready()
+  fireEvent.click(screen.getByRole('button', { name: 'Menor' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Am' }))
+  fireEvent.click(save())
+  await screen.findByText('Vista de la letra')
+  expect(server.writes()[0].body?.key).toBe('Am')
+  cleanup()
+  const second = page({ sections: chorded, key: 'G' })
+  await ready()
+  fireEvent.click(screen.getByRole('button', { name: 'G' }))
+  fireEvent.click(save())
+  await screen.findByText('Vista de la letra')
+  expect(second.writes()[0].body?.key).toBeNull()
+})
+
+test('pasting a whole song shows the sections found, asks before replacing and can be undone', async () => {
+  const server = page()
+  await ready()
+  fireEvent.click(screen.getByRole('button', { name: 'Pegar canto completo' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Pegar canto completo' }))
+  fireEvent.change(dialog.getByLabelText('Texto del canto'), { target: { value: 'Estrofa.\nE    B\nuno dos\n\nCoro. (x2)\ntres' } })
+  expect(within(dialog.getByRole('list', { name: 'Secciones detectadas' })).getByText('Coro ×2')).toBeInTheDocument()
+  fireEvent.click(dialog.getByRole('button', { name: 'Usar este texto' }))
+  expect(dialog.getByRole('alert')).toHaveTextContent('reemplaza las 3 secciones')
+  fireEvent.click(dialog.getByRole('button', { name: 'Sí, reemplazar' }))
+  expect(cards()).toHaveLength(2)
+  fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }))
+  expect(cards()).toHaveLength(3)
+  fireEvent.click(screen.getByRole('button', { name: 'Pegar canto completo' }))
+  const again = within(await screen.findByRole('dialog', { name: 'Pegar canto completo' }))
+  fireEvent.change(again.getByLabelText('Texto del canto'), { target: { value: 'Estrofa.\nE    B\nuno dos\n\nCoro. (x2)\ntres' } })
+  fireEvent.click(again.getByRole('button', { name: 'Usar este texto' }))
+  fireEvent.click(again.getByRole('button', { name: 'Sí, reemplazar' }))
+  fireEvent.click(save())
+  await screen.findByText('Vista de la letra')
+  expect(server.writes()[0].body?.sections).toEqual([
+    { kind: 'VERSE', label: 'Estrofa', chordPro: '[E]uno d[B]os', repeat: 1 },
+    { kind: 'CHORUS', label: 'Coro', text: 'tres', chordPro: null, repeat: 2 },
+  ])
+})
+
+test('an uncommon chord can be accepted for the library, and then its line counts as chords', async () => {
+  const server = page()
+  await ready()
+  typeIn('Texto', 'Gsus2add11\nuno', 0)
+  fireEvent.click(await screen.findByRole('button', { name: 'Aceptar «Gsus2add11» como acorde' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: /como acorde/ })).not.toBeInTheDocument())
+  expect(server.calls.find((call) => call.method === 'POST')).toMatchObject({ url: '/api/chord-suffixes', body: { suffix: 'sus2add11' } })
+  fireEvent.click(save())
+  await screen.findByText('Vista de la letra')
+  expect(server.writes()[0].body?.sections[0]).toMatchObject({ chordPro: '[Gsus2add11]uno' })
 })

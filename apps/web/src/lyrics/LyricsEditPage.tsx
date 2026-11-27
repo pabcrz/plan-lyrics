@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { Button, Field, Icon, Notice, Sheet, Switch, TextField, Toast, inputClass } from '../ui'
+import { Button, Field, Icon, Notice, Segmented, Sheet, Switch, TextField, Toast, inputClass } from '../ui'
 import { ApiError } from '../calendar/api'
-import { ChordsLost } from './ChordParts'
+import { PasteSheet, UnknownChords } from './PasteSong'
+import { keysOfMode, parseKey } from './chords'
+import { plainToLines } from './plain-text'
 import { LyricsHeader, LyricsLoadFailure } from './LyricsPage'
-import { useLyrics, useReloadLyrics, useSaveLyrics } from './lyrics-api'
+import { useChordSuffixes, useLyrics, useReloadLyrics, useSaveLyrics } from './lyrics-api'
 import {
-  blankSection, changed, cleanText, hasText, kindLabel, kinds, limits, moveItem, navState, toBody, toDraft,
+  blankSection, changed, hasText, kindLabel, kinds, limits, moveItem, navState, toBody, toDraft,
   type DraftSection, type Lyrics, type SectionKind,
 } from './lyrics-model'
 
@@ -63,12 +65,15 @@ function Editor({ songId, lyrics, title, back, serviceKey }: { songId: string; l
   const reload = useReloadLyrics(songId)
   const [sections, setSections] = useState<DraftSection[]>(() => toDraft(lyrics.sections))
   const [published, setPublished] = useState(lyrics.published)
+  const [baseKey, setBaseKey] = useState(lyrics.key)
+  const [minor, setMinor] = useState(parseKey(lyrics.key ?? '')?.minor ?? false)
+  const [pasting, setPasting] = useState(false)
+  const accepted = useChordSuffixes()
   const [invalid, setInvalid] = useState<ReadonlySet<string>>(new Set())
   const [confirming, setConfirming] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [sending, setSending] = useState(false)
   const [conflict, setConflict] = useState(false)
-  const [lost, setLost] = useState<ApiError['affected'] | null>(null)
   const [failure, setFailure] = useState('')
   const [notice, setNotice] = useState<Undo | null>(null)
   const [announcement, setAnnouncement] = useState('')
@@ -77,7 +82,7 @@ function Editor({ songId, lyrics, title, back, serviceKey }: { songId: string; l
   const focusAfter = useRef<{ key: string; dir: 'up' | 'down' } | null>(null)
 
   const effective = published && sections.length > 0
-  const dirty = changed(lyrics, sections, published)
+  const dirty = changed(lyrics, sections, published) || baseKey !== lyrics.key
   const viewPath = `/canciones/${encodeURIComponent(songId)}/letra`
 
   // Tras mover una tarjeta, el foco vuelve a su botón (el elemento puede haberse recolocado en el DOM).
@@ -130,13 +135,11 @@ function Editor({ songId, lyrics, title, back, serviceKey }: { songId: string; l
     setConfirming(false)
     setSending(true)
     setFailure('')
-    setLost(null)
     try {
-      await save(toBody(lyrics.version, sections, published))
+      await save(toBody(lyrics.version, sections, published, accepted, baseKey === lyrics.key ? undefined : baseKey))
       void navigate(viewPath, { replace: true, state: { title, back, key: serviceKey, saved: true } })
     } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 409 && caught.code === 'chords_would_be_lost') setLost(caught.affected)
-      else if (caught instanceof ApiError && caught.status === 409) setConflict(true)
+      if (caught instanceof ApiError && caught.status === 409) setConflict(true)
       else setFailure(saveFailureText(caught))
       setSending(false)
     }
@@ -157,12 +160,23 @@ function Editor({ songId, lyrics, title, back, serviceKey }: { songId: string; l
               <span className="mt-2 block"><Button variant="secondary" onClick={() => void reload()}>Recargar la letra</Button></span>
             </Notice>
           )}
-          {lost && <ChordsLost sections={lost} intro="Esta letra tiene acordes y el cambio de texto los movería o los perdería en estas secciones. No se guardó nada; por ahora el texto de una sección con acordes no se puede cambiar desde aquí." onReload={() => void reload()} />}
           {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
           {lyrics.published && !conflict && <Notice tone="warn" icon="alert" title="Esta letra ya está publicada">Lo que guardes se verá enseguida en los enlaces compartidos con la congregación.</Notice>}
         </div>
 
         <div ref={list} className="grid gap-3 px-4">
+          <Button variant="secondary" block onClick={() => setPasting(true)}>Pegar canto completo</Button>
+          <div role="group" aria-label="Tonalidad base de la canción" className="grid gap-2 rounded-lg border border-line bg-surface p-4">
+            <span className="text-sm font-semibold" aria-hidden="true">Tonalidad base de la canción</span>
+            <Segmented label="Modo" value={minor ? 'minor' : 'major'} onChange={(value) => setMinor(value === 'minor')} options={[{ value: 'major', label: 'Mayor' }, { value: 'minor', label: 'Menor' }]} />
+            <div className="grid grid-cols-4 gap-1.5">
+              {keysOfMode(minor).map((name) => (
+                <button key={name} type="button" aria-pressed={baseKey === name} onClick={() => setBaseKey(baseKey === name ? null : name)}
+                  className={`min-h-touch cursor-pointer rounded-md border font-mono text-[0.9375rem] font-semibold ${baseKey === name ? 'border-accent bg-accent text-on-accent' : 'border-line-strong bg-surface'}`}>{name}</button>
+              ))}
+            </div>
+            <p className="m-0 text-[0.8125rem] text-text-3">Toca de nuevo la tonalidad elegida para quitarla. Es un dato interno: la congregación nunca la ve.</p>
+          </div>
           {sections.map((section, index) => {
             const number = index + 1
             const name = `Sección ${number} de ${sections.length}`
@@ -198,13 +212,14 @@ function Editor({ songId, lyrics, title, back, serviceKey }: { songId: string; l
                 </div>
                 <TextField label={<>Etiqueta <span className="font-normal text-text-3">(opcional)</span></>} value={section.label} maxLength={limits.maxLabel} autoComplete="off"
                   placeholder="Por ejemplo, Estrofa 1" onChange={(event) => patch(section.key, { label: event.target.value })} />
-                <Field label="Texto" help={`${cleanText(section.text).length} de ${limits.maxText} caracteres`} error={error ? 'Escribe el texto de la sección o quítala.' : undefined}>
+                <Field label="Texto" help={`Los acordes van en la línea de arriba de la letra. ${plainToLines(section.text, accepted).lines.map((line) => line.text).join('\n').length} de ${limits.maxText} caracteres de letra`} error={error ? 'Escribe el texto de la sección o quítala.' : undefined}>
                   {(control) => (
-                    <textarea {...control} ref={(node) => { if (node) texts.current.set(section.key, node); else texts.current.delete(section.key) }} value={section.text} maxLength={limits.maxText} rows={5}
+                    <textarea {...control} ref={(node) => { if (node) texts.current.set(section.key, node); else texts.current.delete(section.key) }} value={section.text}
                       onChange={(event) => { patch(section.key, { text: event.target.value }); if (invalid.has(section.key)) setInvalid(new Set([...invalid].filter((key) => key !== section.key))) }}
-                      className={`${inputClass} min-h-[132px] resize-y py-3 leading-normal`} />
+                      wrap="off" spellCheck={false} autoCapitalize="off" className={`${inputClass} min-h-[160px] resize-y overflow-x-auto py-3 font-mono text-sm leading-normal whitespace-pre`} />
                   )}
                 </Field>
+                <UnknownChords chords={plainToLines(section.text, accepted).unknown} />
               </div>
             )
           })}
@@ -224,8 +239,16 @@ function Editor({ songId, lyrics, title, back, serviceKey }: { songId: string; l
       )}
       <div className="sticky bottom-0 grid gap-1 border-t border-line bg-surface px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
         <Button block loading={sending} disabled={!dirty || conflict} onClick={requestSave}>Guardar</Button>
-        {dirty && <Button variant="quiet" block onClick={() => { setSections(toDraft(lyrics.sections)); setPublished(lyrics.published); setInvalid(new Set()); setFailure(''); setConflict(false) }}>Descartar cambios</Button>}
+        {dirty && <Button variant="quiet" block onClick={() => { setSections(toDraft(lyrics.sections)); setBaseKey(lyrics.key); setMinor(parseKey(lyrics.key ?? '')?.minor ?? false); setPublished(lyrics.published); setInvalid(new Set()); setFailure(''); setConflict(false) }}>Descartar cambios</Button>}
       </div>
+      {pasting && (
+        <PasteSheet current={sections.length} onClose={() => setPasting(false)} onUse={(pasted) => {
+          const previous = sections
+          setSections(pasted)
+          setPasting(false)
+          setNotice({ message: 'Canto pegado', restore: () => setSections(previous) })
+        }} />
+      )}
       <Sheet open={confirming} onClose={() => setConfirming(false)} title="¿Guardar una letra publicada?">
         <div className="grid gap-3">
           <p className="m-0 text-[0.9375rem] text-text-2">Esta letra ya está publicada. Al guardar, el cambio se verá de inmediato en todos los enlaces compartidos con la congregación.</p>

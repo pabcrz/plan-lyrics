@@ -74,3 +74,9 @@ export function semitonesBetween(from: string, to: string) {
   const [a, b] = [parseKey(from), parseKey(to)]
   return a && b && a.minor === b.minor ? mod(b.pitch - a.pitch) : null
 }
+
+/** El sufijo que habría que aceptar para que `token` sea un acorde; `null` si ni así podría serlo. */
+export function suffixToAccept(token: string) {
+  const suffix = token.length > 16 ? undefined : CHORD.exec(token)?.[2]
+  return suffix && SUFFIX_SHAPE.test(suffix) ? suffix : null
+}

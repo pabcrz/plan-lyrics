@@ -57,7 +57,7 @@ test('ignores a back destination that leaves the app', async () => {
 test('offers editing only to whoever can edit the library', async () => {
   stubLyrics({ canEdit: true })
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Editar letra' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar letra y acordes' }))
   expect(await screen.findByText('Pantalla de edición')).toBeInTheDocument()
 })
 

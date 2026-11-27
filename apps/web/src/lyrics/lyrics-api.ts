@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
 import type { Lyrics, Section } from './lyrics-model'
@@ -55,4 +55,22 @@ export function useSaveLyrics(songId: string) {
 export function useReloadLyrics(songId: string) {
   const client = useQueryClient()
   return useCallback(() => client.refetchQueries({ queryKey: key(songId) }), [client, songId])
+}
+
+const suffixes = '/api/chord-suffixes'
+
+/** Los sufijos de acordes que la biblioteca ya aceptó; sin respuesta, solo valen los integrados. */
+export function useChordSuffixes() {
+  const api = useApiFetch()
+  const query = useQuery({ queryKey: ['chord-suffixes'], queryFn: () => api<{ suffixes: string[] }>(suffixes), retry: false })
+  return useMemo(() => new Set(query.data?.suffixes), [query.data])
+}
+
+export function useAcceptChordSuffix() {
+  const api = useApiFetch()
+  const client = useQueryClient()
+  return useCallback(async (suffix: string) => {
+    await api(suffixes, { method: 'POST', body: { suffix } })
+    await client.invalidateQueries({ queryKey: ['chord-suffixes'] })
+  }, [api, client])
 }

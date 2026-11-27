@@ -13,7 +13,6 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 const page = (state?: unknown) => mountAt(
   <Routes>
     <Route path="/canciones/:songId/letra" element={<LyricsPage />} />
-    <Route path="/canciones/:songId/letra/acordes" element={<p>Pantalla de acordes</p>} />
     <Route path="/canciones/:songId/letra/editar" element={<p>Pantalla de edición</p>} />
   </Routes>, state === undefined ? '/canciones/c1/letra' : { pathname: '/canciones/c1/letra', state })
 
@@ -118,16 +117,23 @@ test('a failed transposition says so and keeps the saved chords on screen', asyn
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('No se pudo transponer'))
 })
 
-test('offers editing the chords only to whoever can edit the library, and keeps the way back', async () => {
+test('offers editing only to whoever can edit the library, and keeps the way back', async () => {
   stubLyrics({ sections: chorded, key: 'G', canEdit: true })
   page({ title: 'Canción de ejemplo', back: '/servicios/s1/setlist', key: 'G' })
-  fireEvent.click(await screen.findByRole('button', { name: 'Editar acordes' }))
-  expect(await screen.findByText('Pantalla de acordes')).toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar letra y acordes' }))
+  expect(await screen.findByText('Pantalla de edición')).toBeInTheDocument()
   cleanup()
   stubLyrics({ sections: chorded, key: 'G', canEdit: false })
   page()
   await screen.findAllByRole('listitem')
-  expect(screen.queryByRole('button', { name: 'Editar acordes' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Editar letra y acordes' })).not.toBeInTheDocument()
+})
+
+test('an intro made only of chords shows them with their bars', async () => {
+  stubLyrics({ sections: [{ kind: 'INTRO', label: 'Intro', text: '| - | - |', chordPro: '|[E] - |[Bm7] - |', repeat: 1 }] })
+  page()
+  expect(await screen.findByText('Bm7')).toBeInTheDocument()
+  expect(screen.getByText('E')).toBeInTheDocument()
 })
 
 test('without network, moving the chords explains it and keeps the saved ones', async () => {
