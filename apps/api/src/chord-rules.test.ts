@@ -194,3 +194,18 @@ describe('plan de transposición', () => {
     expect(planTransposition('G', { toKey: 'G' })).toMatchObject({ semitones: 0, key: 'G' })
   })
 })
+
+describe('uncommon chords', () => {
+  test.each(['D2', 'Bsus', 'Am2', 'Cadd2'])('%s is built in', token => { expect(parseChord(token)).not.toBeNull() })
+
+  test('an unknown suffix is only a chord once it was accepted', () => {
+    expect(parseChord('Gsus2add11')).toBeNull()
+    expect(parseChord('Gsus2add11', new Set(['sus2add11']))).toEqual({ root: 'G', suffix: 'sus2add11', bass: null })
+    expect(parseChordPro('[C6/9]x', new Set(['6/9'])).ok).toBe(true)
+  })
+
+  test('stored chords with an accepted suffix transpose without the list', () => {
+    expect(transposeChordPro('[Gsus2add11]x [C6/9]y', 2, 'sharp')).toBe('[Asus2add11]x [D6/9]y')
+    expect(transposeChordPro('[Zz]x', 2, 'sharp')).toBeNull()
+  })
+})

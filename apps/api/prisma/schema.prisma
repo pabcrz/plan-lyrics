@@ -366,6 +366,12 @@ model LyricsSection {
 
 // One line of a service setlist: a library song or a free-form moment (exactly one of songId / moment).
 // The church is never stored here: it is always reached through the service.
+// Uncommon chord suffixes accepted by whoever edits lyrics; built-in ones live in chord-rules.ts.
+model AcceptedChordSuffix {
+  suffix String @id
+  createdAt DateTime @default(now())
+}
+
 model SetlistEntry {
   id String @id @default(cuid())
   serviceId String

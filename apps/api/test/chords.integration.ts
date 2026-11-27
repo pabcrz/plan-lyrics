@@ -19,6 +19,7 @@ const reset = async () => {
   await db.service.deleteMany()
   await db.songLyrics.deleteMany()
   await db.song.deleteMany()
+  await db.acceptedChordSuffix.deleteMany()
 }
 beforeAll(() => seedFixtures(db))
 beforeEach(reset)
@@ -210,4 +211,16 @@ test('no chord, key or BPM reaches any public answer, even for a published lyric
       expect(transposed).toBe(body)
     }
   }
+})
+
+test('an accepted suffix is shared by the library: it can then be saved and transposed; a member cannot accept it', async () => {
+  const song = await newSong()
+  const uncommon = { version: 0, key: 'G', sections: [{ kind: 'VERSE', chordPro: '[Gsus2add11]Texto inventado' }] }
+  expect((await put('library', song.id, uncommon)).status).toBe(400)
+  expect((await call('member', 'POST', '/api/chord-suffixes', { suffix: 'sus2add11' })).status).toBe(403)
+  for (const suffix of ['con espacio', 'a'.repeat(13), '']) expect((await call('library', 'POST', '/api/chord-suffixes', { suffix })).status).toBe(400)
+  for (let times = 0; times < 2; times++) expect((await call('library', 'POST', '/api/chord-suffixes', { suffix: 'sus2add11' })).status).toBe(200)
+  expect(await json(await call('member', 'GET', '/api/chord-suffixes'))).toEqual({ suffixes: ['sus2add11'] })
+  expect((await put('library', song.id, uncommon)).status).toBe(200)
+  expect((await read('member', song.id, '?semitones=2')).sections[0]).toMatchObject({ chordPro: '[Asus2add11]Texto inventado' })
 })

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CHORD_LIMITS, parseChordPro, parseKey, planTransposition, serializeChordPro, transposeChordPro } from './chord-rules.js'
+import { CHORD_LIMITS, SUFFIX_SHAPE, parseChordPro, parseKey, planTransposition, serializeChordPro, transposeChordPro } from './chord-rules.js'
 
 export const LYRICS_LIMITS = { maxSections: 60, maxText: 4000, maxLabel: 60, maxRepeat: 8 } as const
 
@@ -25,7 +25,7 @@ const label = z.string()
  * stored as plain text (`null`). Omitting `chordPro` (`undefined`) is not the same as sending `null`: a client that
  * does not know about chords keeps the ones its unchanged text already has (see `lyrics.ts`), `null` removes them.
  */
-const section = z.strictObject({
+const sectionSchema = (accepted: ReadonlySet<string>) => z.strictObject({
   kind: z.enum(SECTION_KINDS),
   label: label.nullish().transform(value => value ?? null),
   text: z.string().optional(),
@@ -38,7 +38,7 @@ const section = z.strictObject({
   if (value.chordPro !== undefined && value.chordPro !== null) {
     // Size first, so an oversized input is never parsed.
     if (value.chordPro.length > CHORD_LIMITS.maxChordPro || hasControl(value.chordPro.replace(/\r\n?/g, '\n'))) return fail()
-    const parsed = parseChordPro(value.chordPro.replace(/\r\n?/g, '\n'))
+    const parsed = parseChordPro(value.chordPro.replace(/\r\n?/g, '\n'), accepted)
     if (!parsed.ok) return fail()
     const canonical = canonicalChordPro(parsed)
     if (!canonical.text || canonical.chordPro.length > CHORD_LIMITS.maxChordPro) return fail()
@@ -80,13 +80,17 @@ const lyricsKey = z.string().refine(value => parseKey(value) !== null)
  * Replaces the whole lyrics of a song. `version` is the one the client read (0 when none exists yet); the sections,
  * in order, are the order of the song. `published` is optional: absent keeps the stored value (false for a new lyrics).
  */
-export const lyricsBody = z.strictObject({
+export const lyricsBodySchema = (accepted: ReadonlySet<string>) => z.strictObject({
   version: z.number().int().min(0),
-  sections: z.array(section).max(LYRICS_LIMITS.maxSections),
+  sections: z.array(sectionSchema(accepted)).max(LYRICS_LIMITS.maxSections),
   published: z.boolean().optional(),
   // The tonality of the chorded text (internal data, never public). Absent keeps the stored one; null clears it.
   key: lyricsKey.nullable().optional(),
 }).refine(body => body.published !== true || body.sections.length > 0)
+/** With the built-in chords only. */
+export const lyricsBody = lyricsBodySchema(new Set())
+
+export const chordSuffixBody = z.strictObject({ suffix: z.string().regex(SUFFIX_SHAPE) })
 
 export type LyricsBody = z.infer<typeof lyricsBody>
 export type StoredLyrics = { published: boolean; key?: string | null; sections: Array<{ kind: (typeof SECTION_KINDS)[number]; label: string | null; text: string; chordPro?: string | null; repeat: number; position: number }> }
