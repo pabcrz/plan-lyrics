@@ -73,7 +73,7 @@ test('invalid chords, keys and mismatched text are refused with 400 and nothing 
   const before = await read('member', song.id)
   for (const body of [
     { version: 1, sections: [{ kind: 'VERSE', chordPro: '[Hm]texto' }] }, { version: 1, sections: [{ kind: 'VERSE', chordPro: '[Am texto' }] },
-    { version: 1, sections: [{ kind: 'VERSE', chordPro: 'texto [libre]' }] }, { version: 1, sections: [{ kind: 'VERSE', chordPro: '[G]' }] },
+    { version: 1, sections: [{ kind: 'VERSE', chordPro: 'texto [libre]' }] },
     { version: 1, sections: [{ kind: 'VERSE', text: 'Otro texto', chordPro: '[G]Luz' }] }, { version: 1, sections: [{ kind: 'VERSE', chordPro: 5 }] },
     { version: 1, sections: [{ kind: 'VERSE', chordPro: `[G]${'a'.repeat(4001)}` }] }, { version: 1, sections: [{ kind: 'VERSE', chordPro: '[C]a'.repeat(201) }] },
     { version: 1, key: 'H', sections: [chordedVerse] }, { version: 1, key: 'Gmaj', sections: [chordedVerse] }, { version: 1, key: 5, sections: [chordedVerse] },
@@ -223,4 +223,15 @@ test('an accepted suffix is shared by the library: it can then be saved and tran
   expect(await json(await call('member', 'GET', '/api/chord-suffixes'))).toEqual({ suffixes: ['sus2add11'] })
   expect((await put('library', song.id, uncommon)).status).toBe(200)
   expect((await read('member', song.id, '?semitones=2')).sections[0]).toMatchObject({ chordPro: '[Asus2add11]Texto inventado' })
+})
+
+test('an intro made only of chords is stored with its spacing and bars, and the public view leaves it out', async () => {
+  const song = await newSong()
+  const intro = '|[E] - - - |[Bm7] - - - |\n[A]    [D2]'
+  const saved = await json<Lyrics>(await put('library', song.id, { version: 0, sections: [{ kind: 'INTRO', chordPro: intro }] }))
+  expect(saved.sections[0]).toMatchObject({ chordPro: intro, text: '| - - - | - - - |\n    ' })
+  const single = await put('library', song.id, { version: 1, sections: [{ kind: 'INTRO', chordPro: '[G]' }] })
+  expect(single.status).toBe(200)
+  const lyrics = await db.songLyrics.findUniqueOrThrow({ where: { songId: song.id } })
+  await expect(db.lyricsSection.create({ data: { lyricsId: lyrics.id, position: 5, kind: 'VERSE', text: '' } })).rejects.toThrow()
 })
