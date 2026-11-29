@@ -47,7 +47,7 @@ test('everyone who sees the library reads the lyrics, the internal data included
     const response = await call(subject, 'GET', path(song.id))
     expect(response.status, subject).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
-    expect(await json(response)).toEqual({ title: song.title, version: 0, published: false, key: null, canEdit: ['library', 'owner', 'editor', 'admin'].includes(subject), sections: [] })
+    expect(await json(response)).toEqual({ title: song.title, version: 0, published: false, key: null, canEdit: ['library', 'owner', 'editor', 'admin'].includes(subject), sections: [], order: [] })
   }
   await put('library', song.id, { version: 0, sections: [verse(), chorus()] })
   expect((await read('member', song.id)).sections.map(section => section.kind)).toEqual(['VERSE', 'CHORUS'])
@@ -86,12 +86,12 @@ test('a new lyrics keeps its sections in order, with kind, label and repeat, and
   expect(response.status).toBe(200)
   const saved = await json<Lyrics>(response)
   expect(saved).toEqual({ title: song.title, version: 1, published: false, key: null, canEdit: true, sections: [
-    { kind: 'INTRO', label: null, text: 'Intro inventada', chordPro: null, repeat: 1 },
-    { kind: 'VERSE', label: 'Estrofa 1', text: 'Verso uno\nVerso dos', chordPro: null, repeat: 1 },
-    { kind: 'CHORUS', label: null, text: 'Coro uno', chordPro: null, repeat: 2 },
-    { kind: 'BRIDGE', label: null, text: 'Puente inventado', chordPro: null, repeat: 1 },
-    { kind: 'CLOSING', label: null, text: 'Cierre inventado', chordPro: null, repeat: 1 },
-  ] })
+    { kind: 'INTRO', label: null, text: 'Intro inventada', chordPro: null, repeat: 1, ref: expect.any(String) },
+    { kind: 'VERSE', label: 'Estrofa 1', text: 'Verso uno\nVerso dos', chordPro: null, repeat: 1, ref: expect.any(String) },
+    { kind: 'CHORUS', label: null, text: 'Coro uno', chordPro: null, repeat: 2, ref: expect.any(String) },
+    { kind: 'BRIDGE', label: null, text: 'Puente inventado', chordPro: null, repeat: 1, ref: expect.any(String) },
+    { kind: 'CLOSING', label: null, text: 'Cierre inventado', chordPro: null, repeat: 1, ref: expect.any(String) },
+  ], order: [1, 1, 2, 1, 1].map((times, section) => ({ section, times })) })
   expect(await read('member', song.id)).toEqual({ ...saved, canEdit: false })
 })
 
@@ -238,4 +238,32 @@ test('the public songbook lists only published lyrics, without session and witho
     { kind: 'VERSE', label: null, text: 'Línea pública', repeat: 1 }, { kind: 'CHORUS', label: null, text: 'Coro público', repeat: 2 },
   ] }])
   expect(JSON.stringify(body)).not.toMatch(/chord|\[G\]|Texto interno|"id"|"key"/)
+})
+
+test('stores the order of the song over unique sections, with refs that survive later saves', async () => {
+  const song = await newSong()
+  const stored = async () => json<{ version: number; order: Array<{ section: number; times: number }>; sections: Array<{ ref: string; text: string }> }>(await call('member', 'GET', path(song.id)))
+  expect((await put('library', song.id, { version: 0, published: true, sections: [verse(), chorus()], order: [{ section: 1, times: 2 }, { section: 0, times: 1 }, { section: 1, times: 1 }] })).status).toBe(200)
+  const first = await stored()
+  expect(first.order).toEqual([{ section: 1, times: 2 }, { section: 0, times: 1 }, { section: 1, times: 1 }])
+  expect(new Set(first.sections.map(item => item.ref)).size).toBe(2)
+  // Swapping the cards and sending their refs keeps the order pointing at the same words.
+  const [a, b] = first.sections
+  await put('library', song.id, { version: 1, sections: [{ ...chorus(), ref: b!.ref }, { ...verse(), ref: a!.ref }], order: [{ section: 0, times: 3 }] })
+  const second = await stored()
+  expect(second.order).toEqual([{ section: 0, times: 3 }])
+  expect(second.sections.map(item => item.ref)).toEqual([b!.ref, a!.ref])
+  // A client that does not know about orders: same number of sections keeps it, a different one drops it.
+  await put('library', song.id, { version: 2, sections: [chorus(), verse()] })
+  expect((await stored()).order).toEqual([{ section: 0, times: 3 }])
+  await put('library', song.id, { version: 3, sections: [chorus()] })
+  expect((await stored()).order).toEqual([{ section: 0, times: 1 }])
+  expect((await put('library', song.id, { version: 4, sections: [verse()], order: [{ section: 1 }] })).status).toBe(400)
+})
+
+test('the public songbook follows the order of the song', async () => {
+  const song = await newSong('Canción ordenada')
+  await put('library', song.id, { version: 0, published: true, sections: [verse('Estrofa inventada'), chorus('Coro inventado')], order: [{ section: 1, times: 1 }, { section: 0, times: 1 }, { section: 1, times: 2 }] })
+  const songs = await json<Array<{ title: string; sections: Array<{ text: string; repeat: number }> }>>(await call(undefined, 'GET', '/api/public/songbook'))
+  expect(songs.find(item => item.title === 'Canción ordenada')?.sections.map(item => `${item.text} x${item.repeat}`)).toEqual(['Coro inventado x1', 'Estrofa inventada x1', 'Coro inventado x2'])
 })
