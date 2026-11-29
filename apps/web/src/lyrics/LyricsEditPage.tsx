@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Button, Field, Icon, Notice, Segmented, Sheet, Switch, TextField, Toast, inputClass } from '../ui'
 import { ApiError } from '../calendar/api'
 import { PasteSheet, UnknownChords } from './PasteSong'
+import { SongOrder } from './SongOrder'
 import { keysOfMode, parseKey } from './chords'
 import { plainToLines } from './plain-text'
 import { LyricsHeader, LyricsLoadFailure } from './LyricsPage'
 import { useChordSuffixes, useLyrics, useReloadLyrics, useSaveLyrics } from './lyrics-api'
 import {
-  blankSection, changed, hasText, kindLabel, kinds, limits, moveItem, navState, toBody, toDraft,
-  type DraftSection, type Lyrics, type SectionKind,
+  blankSection, changed, copyLabel, entryFor, hasText, kinds, limits, navState, toBody, toDraft, toDraftOrder,
+  type DraftEntry, type DraftSection, type Lyrics, type SectionKind,
 } from './lyrics-model'
 
 /** Texto de un fallo al guardar; el servidor decide siempre permisos, versión y validez. */
@@ -63,7 +64,9 @@ function Editor({ songId, lyrics, title, back, serviceKey }: { songId: string; l
   const navigate = useNavigate()
   const save = useSaveLyrics(songId)
   const reload = useReloadLyrics(songId)
-  const [sections, setSections] = useState<DraftSection[]>(() => toDraft(lyrics.sections))
+  const [loaded] = useState(() => { const drafts = toDraft(lyrics.sections); return { sections: drafts, order: toDraftOrder(lyrics, drafts) } })
+  const [sections, setSections] = useState<DraftSection[]>(loaded.sections)
+  const [order, setOrder] = useState<DraftEntry[]>(loaded.order)
   const [published, setPublished] = useState(lyrics.published)
   const [baseKey, setBaseKey] = useState(lyrics.key)
   const [minor, setMinor] = useState(parseKey(lyrics.key ?? '')?.minor ?? false)
@@ -78,45 +81,37 @@ function Editor({ songId, lyrics, title, back, serviceKey }: { songId: string; l
   const [notice, setNotice] = useState<Undo | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const texts = useRef(new Map<string, HTMLTextAreaElement>())
-  const list = useRef<HTMLDivElement>(null)
-  const focusAfter = useRef<{ key: string; dir: 'up' | 'down' } | null>(null)
-
   const effective = published && sections.length > 0
-  const dirty = changed(lyrics, sections, published) || baseKey !== lyrics.key
+  const dirty = changed(lyrics, sections, order, published) || baseKey !== lyrics.key
   const viewPath = `/canciones/${encodeURIComponent(songId)}/letra`
-
-  // Tras mover una tarjeta, el foco vuelve a su botón (el elemento puede haberse recolocado en el DOM).
-  useEffect(() => {
-    const target = focusAfter.current
-    if (!target) return
-    focusAfter.current = null
-    const find = (dir: string) => list.current?.querySelector<HTMLButtonElement>(`[data-move="${target.key}:${dir}"]`)
-    const button = find(target.dir)
-    ;(button && !button.disabled ? button : find(target.dir === 'up' ? 'down' : 'up'))?.focus()
-  }, [sections])
 
   const patch = (key: string, change: Partial<DraftSection>) => {
     setSections((current) => current.map((section) => (section.key === key ? { ...section, ...change } : section)))
     setFailure('')
   }
 
-  function move(index: number, to: number) {
-    const moved = sections[index]
-    focusAfter.current = { key: moved.key, dir: to < index ? 'up' : 'down' }
-    setAnnouncement(`${moved.label.trim() || kindLabel(moved.kind)}, posición ${to + 1} de ${sections.length}`)
-    setSections(moveItem(sections, index, to))
-  }
-
+  /** Quitar una sección la saca también del orden; «Deshacer» devuelve las dos cosas. */
   function remove(index: number) {
-    const removed = sections[index]
+    const previous = { sections, order }
     setSections(sections.filter((_, at) => at !== index))
-    setNotice({ message: 'Sección quitada', restore: () => setSections((current) => { const next = [...current]; next.splice(Math.min(index, next.length), 0, removed); return next }) })
+    setOrder(order.filter((entry) => entry.section !== sections[index]!.key))
+    setNotice({ message: 'Sección quitada', restore: () => { setSections(previous.sections); setOrder(previous.order) } })
   }
 
   function add() {
     const added = blankSection()
     setSections([...sections, added])
+    setOrder([...order, entryFor(added)])
     setAnnouncement(`Sección ${sections.length + 1} agregada`)
+  }
+
+  /** Una copia independiente, justo después, para cambiar un acorde o la letra sin tocar la original. */
+  function duplicate(index: number) {
+    const source = sections[index]!
+    const copy: DraftSection = { ...source, key: blankSection().key, ref: undefined, label: copyLabel(source, sections.map((item) => item.label.trim())) }
+    setSections([...sections.slice(0, index + 1), copy, ...sections.slice(index + 1)])
+    setOrder([...order, entryFor(copy)])
+    setAnnouncement(`${copy.label} agregada al final del orden`)
   }
 
   function requestSave() {
@@ -136,7 +131,7 @@ function Editor({ songId, lyrics, title, back, serviceKey }: { songId: string; l
     setSending(true)
     setFailure('')
     try {
-      await save(toBody(lyrics.version, sections, published, accepted, baseKey === lyrics.key ? undefined : baseKey))
+      await save(toBody(lyrics.version, sections, order, published, accepted, baseKey === lyrics.key ? undefined : baseKey))
       void navigate(viewPath, { replace: true, state: { title, back, key: serviceKey, saved: true } })
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) setConflict(true)
@@ -164,7 +159,7 @@ function Editor({ songId, lyrics, title, back, serviceKey }: { songId: string; l
           {lyrics.published && !conflict && <Notice tone="warn" icon="alert" title="Esta letra ya está publicada">Lo que guardes se verá enseguida en los enlaces compartidos con la congregación.</Notice>}
         </div>
 
-        <div ref={list} className="grid gap-3 px-4">
+        <div className="grid gap-3 px-4">
           <Button variant="secondary" block onClick={() => setPasting(true)}>Pegar canto completo</Button>
           <div role="group" aria-label="Tonalidad base de la canción" className="grid gap-2 rounded-lg border border-line bg-surface p-4">
             <span className="text-sm font-semibold" aria-hidden="true">Tonalidad base de la canción</span>
@@ -177,6 +172,7 @@ function Editor({ songId, lyrics, title, back, serviceKey }: { songId: string; l
             </div>
             <p className="m-0 text-[0.8125rem] text-text-3">Toca de nuevo la tonalidad elegida para quitarla. Es un dato interno: la congregación nunca la ve.</p>
           </div>
+          {sections.length > 0 && <SongOrder sections={sections} order={order} onChange={(next, said) => { setOrder(next); setAnnouncement(said); setFailure('') }} />}
           {sections.map((section, index) => {
             const number = index + 1
             const name = `Sección ${number} de ${sections.length}`
@@ -185,31 +181,16 @@ function Editor({ songId, lyrics, title, back, serviceKey }: { songId: string; l
               <div key={section.key} role="group" aria-label={name} className="grid gap-3 rounded-lg border border-line bg-surface px-4 pt-2 pb-4">
                 <div className="-mx-2 flex items-center gap-0.5">
                   <b className="flex-1 pl-2 font-mono text-[0.8125rem] font-medium text-text-3" aria-hidden="true">{name}</b>
-                  <Button variant="quiet" icon aria-label={`Subir sección ${number}`} disabled={index === 0} onClick={() => move(index, index - 1)}
-                    data-move={`${section.key}:up`}><Icon name="down" className="rotate-180" /></Button>
-                  <Button variant="quiet" icon aria-label={`Bajar sección ${number}`} disabled={index === sections.length - 1} onClick={() => move(index, index + 1)}
-                    data-move={`${section.key}:down`}><Icon name="down" /></Button>
+                  <Button variant="quiet" aria-label={`Duplicar sección ${number}`} disabled={sections.length >= limits.maxSections} onClick={() => duplicate(index)}>Duplicar</Button>
                   <Button variant="quiet" icon aria-label={`Quitar sección ${number}`} onClick={() => remove(index)}><Icon name="x" /></Button>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <Field label="Tipo">
-                    {(control) => (
-                      <select {...control} value={section.kind} onChange={(event) => patch(section.key, { kind: event.target.value as SectionKind })} className={`${inputClass} bg-surface`}>
-                        {kinds.map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}
-                      </select>
-                    )}
-                  </Field>
-                  <div role="group" aria-labelledby={`${section.key}-rep`} className="grid gap-1.5">
-                    <span id={`${section.key}-rep`} className="text-sm font-semibold">Se canta</span>
-                    <div className="grid min-h-touch-lg grid-cols-[44px_1fr_44px] items-center rounded-md border border-line-strong bg-surface">
-                      <button type="button" aria-label="Una vez menos" disabled={section.repeat <= 1} onClick={() => patch(section.key, { repeat: section.repeat - 1 })}
-                        className="grid min-h-touch-lg cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="minus" /></button>
-                      <output className="text-center font-mono text-[0.9375rem] font-semibold">{section.repeat === 1 ? '1 vez' : `${section.repeat} veces`}</output>
-                      <button type="button" aria-label="Una vez más" disabled={section.repeat >= limits.maxRepeat} onClick={() => patch(section.key, { repeat: section.repeat + 1 })}
-                        className="grid min-h-touch-lg cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="plus" /></button>
-                    </div>
-                  </div>
-                </div>
+                <Field label="Tipo">
+                  {(control) => (
+                    <select {...control} value={section.kind} onChange={(event) => patch(section.key, { kind: event.target.value as SectionKind })} className={`${inputClass} bg-surface`}>
+                      {kinds.map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}
+                    </select>
+                  )}
+                </Field>
                 <TextField label={<>Etiqueta <span className="font-normal text-text-3">(opcional)</span></>} value={section.label} maxLength={limits.maxLabel} autoComplete="off"
                   placeholder="Por ejemplo, Estrofa 1" onChange={(event) => patch(section.key, { label: event.target.value })} />
                 <Field label="Texto" help={`Los acordes van en la línea de arriba de la letra. ${plainToLines(section.text, accepted).lines.map((line) => line.text).join('\n').length} de ${limits.maxText} caracteres de letra`} error={error ? 'Escribe el texto de la sección o quítala.' : undefined}>
@@ -239,14 +220,15 @@ function Editor({ songId, lyrics, title, back, serviceKey }: { songId: string; l
       )}
       <div className="sticky bottom-0 grid gap-1 border-t border-line bg-surface px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
         <Button block loading={sending} disabled={!dirty || conflict} onClick={requestSave}>Guardar</Button>
-        {dirty && <Button variant="quiet" block onClick={() => { setSections(toDraft(lyrics.sections)); setBaseKey(lyrics.key); setMinor(parseKey(lyrics.key ?? '')?.minor ?? false); setPublished(lyrics.published); setInvalid(new Set()); setFailure(''); setConflict(false) }}>Descartar cambios</Button>}
+        {dirty && <Button variant="quiet" block onClick={() => { setSections(loaded.sections); setOrder(loaded.order); setBaseKey(lyrics.key); setMinor(parseKey(lyrics.key ?? '')?.minor ?? false); setPublished(lyrics.published); setInvalid(new Set()); setFailure(''); setConflict(false) }}>Descartar cambios</Button>}
       </div>
       {pasting && (
-        <PasteSheet current={sections.length} onClose={() => setPasting(false)} onUse={(pasted) => {
-          const previous = sections
+        <PasteSheet current={sections.length} onClose={() => setPasting(false)} onUse={(pasted, pastedOrder) => {
+          const previous = { sections, order }
           setSections(pasted)
+          setOrder(pastedOrder)
           setPasting(false)
-          setNotice({ message: 'Canto pegado', restore: () => setSections(previous) })
+          setNotice({ message: 'Canto pegado', restore: () => { setSections(previous.sections); setOrder(previous.order) } })
         }} />
       )}
       <Sheet open={confirming} onClose={() => setConfirming(false)} title="¿Guardar una letra publicada?">

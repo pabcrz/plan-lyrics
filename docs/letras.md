@@ -22,6 +22,15 @@ Todas llevan `Cache-Control: no-store`. Administrar una iglesia o editar servici
 
 La versión `CONGREGATION` de un enlace ([compartir](compartir.md#vista-de-congregantes)) añade `lyrics: [{kind, label, text, repeat}]` a cada canción **solo si su letra está publicada**. Una letra sin publicar y una canción sin letra son indistinguibles (la clave `lyrics` no aparece). Las letras se leen en una consulta aparte filtrada por `published`, así que un texto privado nunca llega a la función que arma la respuesta. No se expone ningún id, versión ni la marca `published`. El `404` uniforme, la limitación de tasa y las cabeceras (`no-store`, `X-Robots-Tag`, `Referrer-Policy`) no cambian. Las versiones del ministerio (`PRAISE`, `FULL`, `PREACHING`) **no** llevan letras.
 
+## Orden del canto y vistas
+
+- Cada sección se escribe una vez y tiene una referencia estable (`ref`). El orden se guarda en la letra (`SongLyrics.arrangement`) y viaja como `order: [{section, times}]` (índice de la sección, 1 a 8 veces, hasta 120 entradas). Una letra sin orden se lee como cada sección una vez, con su `repeat`.
+- Un cliente que no envía `order` conserva el guardado solo si el número de secciones no cambia.
+- En el editor, el orden se arma tocando las etiquetas; una sección fuera del orden se avisa y no se muestra. Quitar una sección la saca del orden; «Duplicar» crea una copia independiente al final.
+- La vista ofrece **Comprimida** (cada entrada una vez con «×N») o **Extendida** (cada repetición completa) y **Ver acordes** (apagado de inicio si tus únicos roles musicales son «Voces»). Se recuerdan en el dispositivo.
+- La vista de congregantes y el cancionero siguen el orden en forma comprimida.
+- Migración `20261129120000_song_arrangement`, aditiva.
+
 ## Decisiones tomadas con criterio restrictivo
 
 El producto no las resuelve; cada una se puede relajar con una decisión explícita.
@@ -31,7 +40,7 @@ El producto no las resuelve; cada una se puede relajar con una decisión explíc
 3. **Publicar:** nada es público por omisión; publicar y retirar es una decisión explícita de quien edita. Editar el texto de una letra ya publicada la mantiene publicada y el cambio se ve de inmediato en los enlaces existentes (coherente con «los cambios heredados siguen vigentes incluso en contenido publicado»). **En la interfaz**, guardar una letra que ya estaba publicada y sigue publicada exige una confirmación explícita («Guardar y mantener publicada»); quitar la marca «Publicable» antes de guardar la evita. La API no cambia: la confirmación es de la pantalla (criterio restrictivo, relajable con una decisión explícita).
 4. **Dónde se muestra:** solo la vista de congregantes, la única que el producto describe «con letras». Las versiones del ministerio no las incluyen.
 5. **Versionado:** solo control de concurrencia, sin historial ni restauración.
-6. **Repetición:** una sección con `repeat` mantiene el orden musical sin duplicar texto. Es una interpretación mínima de «repeticiones».
+6. **Repetición:** las veces se guardan en el [orden del canto](#orden-del-canto-y-vistas); `repeat` queda para letras sin orden.
 7. **Sin borrado:** no hay ruta para eliminar una letra (se deja vacía y sin publicar) y la base impide borrar una canción que tenga letra.
 
 ## Decisiones abiertas
@@ -54,7 +63,7 @@ Mockup: [letras.html](design/pantallas/letras.html) (ver [diseño](design.md#let
 | Ruta | Quién | Qué hace |
 | --- | --- | --- |
 | `/canciones/:songId/letra` | Cualquier integrante de una iglesia | Letra por secciones (tipo, etiqueta, `×N` si se repite, texto con sus saltos). Estado «Publicada» o «Sin publicar», estado vacío si no hay letra. «Editar letra» o «Escribir letra» solo si `canEdit`. |
-| `/canciones/:songId/letra/editar` | Quien puede editar letras (`canEdit`) | «Pegar canto completo», tonalidad base y una tarjeta por sección: tipo, «Se canta» (1 a 8), etiqueta y texto plano con los acordes encima ([acordes](acordes.md#editar-como-texto-plano)); subir, bajar, quitar (con «Deshacer») y agregar (hasta 60); interruptor «Publicable» (deshabilitado sin secciones). Quien no tiene permiso ve un aviso y no el formulario. |
+| `/canciones/:songId/letra/editar` | Quien puede editar letras (`canEdit`) | «Pegar canto completo», tonalidad base, «Orden del canto» y una tarjeta por sección: tipo, etiqueta y texto plano con los acordes encima ([acordes](acordes.md#editar-como-texto-plano)); «Duplicar», quitar (con «Deshacer») y agregar (hasta 60); interruptor «Publicable». Quien no tiene permiso ve un aviso y no el formulario. |
 
 - **Entrada:** «Ver letra» en la edición de una canción del setlist (cualquier integrante). Pasa el título, la ruta de regreso y la tonalidad de la entrada (para los [acordes](acordes.md#pantallas)) por el estado de navegación; solo se acepta una ruta interna como regreso.
 - **Guardar:** reemplazo completo con la versión leída (`PUT`), con `published` siempre explícito; sin secciones se guarda sin publicar. Las tabulaciones y otros caracteres de control que la API rechaza se convierten en espacios antes de enviar. «Guardar» se habilita al cambiar algo; «Descartar cambios» vuelve a lo cargado; salir con cambios pide confirmación.

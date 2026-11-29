@@ -31,6 +31,9 @@ export type LyricsOptions = {
   writeFailure?: { status: number; body: unknown }
   published?: boolean
   sections?: Section[]
+  order?: Array<{ section: number; times: number }>
+  /** Nombres de los roles musicales de quien mira, en la iglesia activa. */
+  myRoles?: string[]
   version?: number
   /** Estado HTTP con el que falla la lectura. */
   readStatus?: number
@@ -41,16 +44,18 @@ export type LyricsOptions = {
 /** Servidor ficticio de una letra, con las mismas reglas que la API: versión, permiso de escritura y 409 si la versión no coincide. */
 export function stubLyrics(options: LyricsOptions = {}) {
   const state = { version: options.version ?? 3, published: options.published ?? false, key: options.key ?? null, sections: structuredClone(options.sections ?? sample) }
-  type Write = { version: number; published?: boolean; key?: string | null; sections: Section[] }
+  type Write = { version: number; published?: boolean; key?: string | null; sections: Section[]; order?: Array<{ section: number; times: number }> }
   const suffixes: string[] = []
   const calls: Array<{ method: string; url: string; body?: Write }> = []
-  const snapshot = (): Lyrics => ({ version: state.version, published: state.published, key: state.key, canEdit: options.canEdit ?? true, sections: structuredClone(state.sections) })
+  const snapshot = (): Lyrics => ({ version: state.version, published: state.published, key: state.key, canEdit: options.canEdit ?? true, sections: structuredClone(state.sections), ...(options.order ? { order: options.order } : {}) })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const body = init?.body ? (JSON.parse(String(init.body)) as Write) : undefined
     calls.push({ method, url, body })
     const reply = (status: number, payload: unknown) => new Response(JSON.stringify(payload), { status })
     const [route, query = ''] = url.split('?')
+    if (route === '/api/people' && options.myRoles) return reply(200, [{ id: 'yo', isYou: true, roleIds: options.myRoles }])
+    if (route === '/api/roles' && options.myRoles) return reply(200, options.myRoles.map((name) => ({ id: name, name })))
     if (route === '/api/chord-suffixes') {
       if (body) suffixes.push((body as unknown as { suffix: string }).suffix)
       return reply(200, body ?? { suffixes })

@@ -17,7 +17,7 @@ Textos en español de México; solo letras inventadas en pruebas; control de ver
 
 ## Tareas
 
-- [ ] **1. API.** Migración (`LyricsSection.ref`, `SongLyrics.arrangement`), `orderOf`, cuerpo con `ref` y `order`, lectura con `ref` y `order`, vista pública y cancionero. Pruebas: reglas e integración (orden, referencias estables, cliente anterior, vista pública).
-- [ ] **2. Editor.** Panel «Orden del canto», «Duplicar sección», pegado con secciones únicas. Pruebas de componente.
-- [ ] **3. Visor.** «Comprimida / Extendida» y «Ver acordes» (apagado si los únicos roles propios son «Voces»), recordados en el dispositivo. Pruebas de componente.
-- [ ] **4. Cierre.** `pnpm test:db`, typecheck, lint, build y documentación. La migración se aplica antes de fusionar.
+- [x] **1. API.** Migración (`LyricsSection.ref`, `SongLyrics.arrangement`), `orderOf`, cuerpo con `ref` y `order`, lectura con `ref` y `order`, vista pública y cancionero. Pruebas: reglas e integración (orden, referencias estables, cliente anterior, vista pública).
+- [x] **2. Editor.** Panel «Orden del canto», «Duplicar sección», pegado con secciones únicas. Pruebas de componente.
+- [x] **3. Visor.** «Comprimida / Extendida» y «Ver acordes» (apagado si los únicos roles propios son «Voces»), recordados en el dispositivo. Pruebas de componente.
+- [x] **4. Cierre.** `pnpm test:db`, typecheck, lint, build y documentación. La migración se aplica antes de fusionar.

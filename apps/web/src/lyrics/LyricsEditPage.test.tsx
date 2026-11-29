@@ -20,6 +20,8 @@ function page(options: LyricsOptions = {}) {
 }
 
 const cards = () => screen.getAllByRole('group', { name: /^Sección \d+ de \d+$/ })
+const panel = () => screen.getByRole('region', { name: 'Orden del canto' })
+const entries = () => within(panel()).getAllByRole('listitem').map((item) => item.textContent)
 const save = () => screen.getByRole('button', { name: 'Guardar' })
 const ready = async () => { await screen.findByRole('group', { name: 'Sección 1 de 3' }) }
 const typeIn = (label: string | RegExp, value: string, index = 0) => fireEvent.change(screen.getAllByLabelText(label)[index], { target: { value } })
@@ -32,7 +34,7 @@ test('loads every section into a card with its kind, label, repetitions and text
   expect(second.getByLabelText('Tipo')).toHaveValue('VERSE')
   expect(second.getByLabelText(/Etiqueta/)).toHaveValue('Estrofa 1')
   expect(second.getByLabelText('Texto')).toHaveValue(sample[1].text)
-  expect(within(cards()[2]).getByText('2 veces')).toBeInTheDocument()
+  expect(within(panel()).getByText('×2')).toBeInTheDocument()
 })
 
 test('keeps Guardar disabled until something changes and Descartar restores what was loaded', async () => {
@@ -52,7 +54,7 @@ test('saves the sections in order with the version that was read', async () => {
   await ready()
   typeIn('Texto', 'Texto nuevo de la intro', 0)
   fireEvent.change(within(cards()[2]).getByLabelText('Tipo'), { target: { value: 'BRIDGE' } })
-  fireEvent.click(within(cards()[2]).getByRole('button', { name: 'Una vez más' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Más veces: entrada 3' }))
   fireEvent.click(save())
   await screen.findByText('Vista de la letra')
   expect(server.writes()).toHaveLength(1)
@@ -61,18 +63,42 @@ test('saves the sections in order with the version that was read', async () => {
     sections: [
       { kind: 'INTRO', label: null, text: 'Texto nuevo de la intro', chordPro: null, repeat: 1 },
       { kind: 'VERSE', label: 'Estrofa 1', text: sample[1].text, chordPro: null, repeat: 1 },
-      { kind: 'BRIDGE', label: null, text: 'Texto inventado del coro', chordPro: null, repeat: 3 },
+      { kind: 'BRIDGE', label: null, text: 'Texto inventado del coro', chordPro: null, repeat: 1 },
     ],
+    order: [{ section: 0, times: 1 }, { section: 1, times: 1 }, { section: 2, times: 3 }],
   })
 })
 
-test('limits the repetitions from 1 to 8', async () => {
-  page({ sections: [{ kind: 'CHORUS', label: null, text: 'Coro ficticio', repeat: 8 }] })
-  await screen.findByRole('group', { name: 'Sección 1 de 1' })
-  expect(screen.getByRole('button', { name: 'Una vez más' })).toBeDisabled()
-  for (let times = 0; times < 7; times += 1) fireEvent.click(screen.getByRole('button', { name: 'Una vez menos' }))
-  expect(screen.getByText('1 vez')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Una vez menos' })).toBeDisabled()
+test('builds the order from the labels: repeat, move and remove, from 1 to 8 times', async () => {
+  const server = page()
+  await ready()
+  expect(entries()).toEqual(['1. Intro×1', '2. Estrofa 1×1', '3. Coro×2'])
+  expect(screen.getByRole('button', { name: 'Menos veces: entrada 1' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar Coro al orden' }))
+  for (let times = 0; times < 7; times += 1) fireEvent.click(screen.getByRole('button', { name: 'Más veces: entrada 4' }))
+  expect(screen.getByRole('button', { name: 'Más veces: entrada 4' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Subir entrada 4' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Quitar entrada 1' }))
+  expect(entries()).toEqual(['1. Estrofa 1×1', '2. Coro×8', '3. Coro×2'])
+  expect(screen.getByText('Fuera del orden, no se mostrará: Intro.')).toBeInTheDocument()
+  expect(cards()).toHaveLength(3)
+  fireEvent.click(save())
+  await screen.findByText('Vista de la letra')
+  expect(server.writes()[0].body?.order).toEqual([{ section: 1, times: 1 }, { section: 2, times: 8 }, { section: 2, times: 2 }])
+})
+
+test('duplicating a section makes an independent copy with its own name at the end of the order', async () => {
+  const server = page({ sections: chorded, key: 'G' })
+  await ready()
+  fireEvent.click(screen.getByRole('button', { name: 'Duplicar sección 2' }))
+  expect(cards()).toHaveLength(4)
+  expect(within(cards()[2]).getByLabelText(/Etiqueta/)).toHaveValue('Estrofa 2')
+  expect(entries().at(-1)).toBe('4. Estrofa 2×1')
+  fireEvent.click(save())
+  await screen.findByText('Vista de la letra')
+  const body = server.writes()[0].body!
+  expect(body.sections[2]).toEqual({ ...body.sections[1], label: 'Estrofa 2' })
+  expect(body.order?.at(-1)).toEqual({ section: 2, times: 1 })
 })
 
 test('adds a section at the end and writes into it', async () => {
@@ -86,22 +112,6 @@ test('adds a section at the end and writes into it', async () => {
   fireEvent.click(save())
   await screen.findByText('Vista de la letra')
   expect(server.writes()[0].body?.sections[3]).toEqual({ kind: 'VERSE', label: null, text: 'Sección agregada', chordPro: null, repeat: 1 })
-})
-
-test('moves a section up and down and tells the new position', async () => {
-  const server = page()
-  await ready()
-  expect(within(cards()[0]).getByRole('button', { name: 'Subir sección 1' })).toBeDisabled()
-  expect(within(cards()[2]).getByRole('button', { name: 'Bajar sección 3' })).toBeDisabled()
-  fireEvent.click(within(cards()[1]).getByRole('button', { name: 'Subir sección 2' }))
-  expect(within(cards()[0]).getByLabelText('Tipo')).toHaveValue('VERSE')
-  expect(screen.getByText('Estrofa 1, posición 1 de 3')).toHaveAttribute('role', 'status')
-  fireEvent.click(screen.getByRole('button', { name: 'Bajar sección 1' }))
-  expect(within(cards()[0]).getByLabelText('Tipo')).toHaveValue('INTRO')
-  fireEvent.click(within(cards()[0]).getByRole('button', { name: 'Bajar sección 1' }))
-  fireEvent.click(save())
-  await screen.findByText('Vista de la letra')
-  expect(server.writes()[0].body?.sections.map((section) => section.kind)).toEqual(['VERSE', 'INTRO', 'CHORUS'])
 })
 
 test('removes a section and brings it back with Deshacer', async () => {
@@ -145,7 +155,7 @@ test('a letter without sections cannot be marked publicable and is saved unpubli
   expect(screen.getByRole('switch', { name: 'Publicable' })).toHaveAttribute('aria-checked', 'false')
   fireEvent.click(save())
   await screen.findByText('Vista de la letra')
-  expect(server.writes()[0].body).toEqual({ version: 3, published: false, sections: [] })
+  expect(server.writes()[0].body).toEqual({ version: 3, published: false, sections: [], order: [] })
 })
 
 test('marking an unpublished letter as publicable saves without asking again', async () => {
@@ -257,14 +267,6 @@ test('going back leaves at once when nothing changed and asks first when there a
   expect(await screen.findByText('Vista de la letra')).toBeInTheDocument()
 })
 
-test('keeps the focus on the move button after moving a section', async () => {
-  page()
-  await ready()
-  fireEvent.click(within(cards()[1]).getByRole('button', { name: 'Subir sección 2' }))
-  // La sección quedó primera: «Subir» ya no se puede usar y el foco pasa a «Bajar» de la misma tarjeta.
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Bajar sección 1' })).toHaveFocus())
-})
-
 test('an empty letter starts with no cards and offers to add the first section', async () => {
   page({ sections: [], published: false })
   await screen.findByRole('button', { name: 'Agregar sección' })
@@ -291,7 +293,7 @@ test('editing the text sends the chords inside it; untouched sections travel exa
   expect(body).not.toHaveProperty('key')
   expect(body.sections[0]).toEqual({ kind: 'INTRO', label: null, chordPro: '[A]Línea[D] corregida', repeat: 1 })
   expect(body.sections[1]).toEqual({ kind: 'VERSE', label: 'Estrofa 1', chordPro: chorded[1]!.chordPro, repeat: 1 })
-  expect(body.sections[2]).toEqual({ kind: 'CHORUS', label: null, text: chorded[2]!.text, chordPro: null, repeat: 2 })
+  expect(body.sections[2]).toEqual({ kind: 'CHORUS', label: null, text: chorded[2]!.text, chordPro: null, repeat: 1 })
 })
 
 test('changes the base key by mode and note, and clears it by tapping it again', async () => {
@@ -317,7 +319,7 @@ test('pasting a whole song shows the sections found, asks before replacing and c
   fireEvent.click(screen.getByRole('button', { name: 'Pegar canto completo' }))
   const dialog = within(await screen.findByRole('dialog', { name: 'Pegar canto completo' }))
   fireEvent.change(dialog.getByLabelText('Texto del canto'), { target: { value: 'Estrofa.\nE    B\nuno dos\n\nCoro. (x2)\ntres' } })
-  expect(within(dialog.getByRole('list', { name: 'Secciones detectadas' })).getByText('Coro ×2')).toBeInTheDocument()
+  expect(dialog.getByText('Estrofa · Coro ×2')).toBeInTheDocument()
   fireEvent.click(dialog.getByRole('button', { name: 'Usar este texto' }))
   expect(dialog.getByRole('alert')).toHaveTextContent('reemplaza las 3 secciones')
   fireEvent.click(dialog.getByRole('button', { name: 'Sí, reemplazar' }))
@@ -333,8 +335,9 @@ test('pasting a whole song shows the sections found, asks before replacing and c
   await screen.findByText('Vista de la letra')
   expect(server.writes()[0].body?.sections).toEqual([
     { kind: 'VERSE', label: 'Estrofa', chordPro: '[E]uno d[B]os', repeat: 1 },
-    { kind: 'CHORUS', label: 'Coro', text: 'tres', chordPro: null, repeat: 2 },
+    { kind: 'CHORUS', label: 'Coro', text: 'tres', chordPro: null, repeat: 1 },
   ])
+  expect(server.writes()[0].body?.order).toEqual([{ section: 0, times: 1 }, { section: 1, times: 2 }])
 })
 
 test('an uncommon chord can be accepted for the library, and then its line counts as chords', async () => {

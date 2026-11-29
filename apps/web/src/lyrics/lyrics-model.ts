@@ -16,18 +16,20 @@ export const kinds: ReadonlyArray<{ value: SectionKind; label: string }> = [
 export const kindLabel = (kind: SectionKind) => kinds.find((item) => item.value === kind)?.label ?? kind
 
 /** Mismos límites que la API (`LYRICS_LIMITS`). */
-export const limits = { maxSections: 60, maxText: 4000, maxLabel: 60, maxRepeat: 8 } as const
+export const limits = { maxSections: 60, maxText: 4000, maxLabel: 60, maxRepeat: 8, maxOrder: 120 } as const
 
 /** `chordPro` trae los acordes en línea (`[Am]texto`); sin acordes es `null`. Quien no los conoce puede omitirlo. */
-export type Section = { kind: SectionKind; label: string | null; text: string; repeat: number; chordPro?: string | null }
+export type Section = { ref?: string; kind: SectionKind; label: string | null; text: string; repeat: number; chordPro?: string | null }
 /** `key` es la tonalidad guardada (`null` si no hay); en una lectura transpuesta, `semitones` dice cuánto se movió. */
-export type Lyrics = { title?: string; version: number; published: boolean; key: string | null; canEdit: boolean; sections: Section[]; semitones?: number }
+/** Una entrada del orden del canto: qué sección (por su posición) y cuántas veces seguidas. */
+export type OrderEntry = { section: number; times: number }
+export type Lyrics = { order?: OrderEntry[]; title?: string; version: number; published: boolean; key: string | null; canEdit: boolean; sections: Section[]; semitones?: number }
 
 /**
  * Sección en edición: `key` identifica la tarjeta aunque cambie de lugar y `text` es texto plano, con los acordes en la
  * línea de arriba. `original` es lo guardado: mientras el texto no cambie se reenvía tal cual, sin mover un solo acorde.
  */
-export type DraftSection = { key: string; kind: SectionKind; label: string; text: string; repeat: number; original?: { plain: string; text: string; chordPro: string | null } }
+export type DraftSection = { key: string; ref?: string; kind: SectionKind; label: string; text: string; original?: { plain: string; text: string; chordPro: string | null } }
 
 let counter = 0
 export const newKey = () => `s${(counter += 1)}`
@@ -36,10 +38,34 @@ export const toDraft = (sections: Section[]): DraftSection[] =>
   sections.map((section) => {
     const chordPro = section.chordPro || null
     const plain = chordPro ? linesToPlain(parseLines(chordPro)) : section.text
-    return { key: newKey(), kind: section.kind, label: section.label ?? '', text: plain, repeat: section.repeat, original: { plain, text: section.text, chordPro } }
+    return { key: newKey(), ref: section.ref, kind: section.kind, label: section.label ?? '', text: plain, original: { plain, text: section.text, chordPro } }
   })
 
-export const blankSection = (): DraftSection => ({ key: newKey(), kind: 'VERSE', label: '', text: '', repeat: 1 })
+export const blankSection = (): DraftSection => ({ key: newKey(), kind: 'VERSE', label: '', text: '' })
+
+/** El orden de una letra; sin uno propio (o guardada antes de que existiera), cada sección una vez con sus repeticiones. */
+export const orderOf = (lyrics: Pick<Lyrics, 'sections' | 'order'>): OrderEntry[] =>
+  lyrics.order?.length ? lyrics.order : lyrics.sections.map((section, index) => ({ section: index, times: section.repeat }))
+
+/** Una entrada del orden en edición: apunta a la tarjeta por su clave, así sigue ahí aunque cambien las demás. */
+export type DraftEntry = { id: string; section: string; times: number }
+export const entryFor = (section: DraftSection, times = 1): DraftEntry => ({ id: newKey(), section: section.key, times })
+export const toDraftOrder = (lyrics: Pick<Lyrics, 'sections' | 'order'>, drafts: DraftSection[]) =>
+  orderOf(lyrics).map(({ section, times }) => entryFor(drafts[section]!, times))
+
+/** El nombre con el que se reconoce cada sección; las que se llaman igual se numeran. */
+export function sectionNames(sections: ReadonlyArray<{ kind: SectionKind; label: string | null }>) {
+  const base = sections.map((section) => section.label?.trim() || kindLabel(section.kind))
+  return base.map((name, index) => (base.filter((other) => other === name).length > 1 ? `${name} (${base.slice(0, index + 1).filter((other) => other === name).length})` : name))
+}
+
+/** «Coro» → «Coro 2», o el siguiente número libre. */
+export function copyLabel(section: Pick<DraftSection, 'kind' | 'label'>, labels: string[]) {
+  const base = (section.label.trim() || kindLabel(section.kind)).replace(/\s+\d+$/, '')
+  let next = 2
+  while (labels.includes(`${base} ${next}`)) next += 1
+  return `${base} ${next}`.slice(0, limits.maxLabel)
+}
 
 /** El servidor rechaza los caracteres de control salvo el salto de línea: una tabulación pegada pasa a ser un espacio. */
 export function cleanText(text: string) {
@@ -57,23 +83,29 @@ function content({ text, original }: DraftSection, accepted: ReadonlySet<string>
 }
 
 /** Cuerpo del reemplazo completo; sin secciones no se puede publicar. Sin `key` se conserva la tonalidad guardada. */
-export function toBody(version: number, sections: DraftSection[], published: boolean, accepted: ReadonlySet<string>, key?: string | null) {
+export function toBody(version: number, sections: DraftSection[], order: DraftEntry[], published: boolean, accepted: ReadonlySet<string>, key?: string | null) {
   return {
     version,
     published: published && sections.length > 0,
     ...(key === undefined ? {} : { key }),
-    sections: sections.map((section) => ({ kind: section.kind, label: cleanText(section.label).trim() || null, repeat: section.repeat, ...content(section, accepted) })),
+    // Las veces viven en el orden; cada sección se guarda una sola vez.
+    sections: sections.map((section) => ({ ...(section.ref ? { ref: section.ref } : {}), kind: section.kind, label: cleanText(section.label).trim() || null, repeat: 1, ...content(section, accepted) })),
+    order: order.flatMap((entry) => {
+      const section = sections.findIndex((item) => item.key === entry.section)
+      return section < 0 ? [] : [{ section, times: entry.times }]
+    }),
   }
 }
 
-/** ¿Hay cambios respecto a lo cargado? Compara lo escrito, no las claves de las tarjetas. */
-export function changed(initial: { sections: Section[]; published: boolean }, sections: DraftSection[], published: boolean) {
-  if ((published && sections.length > 0) !== initial.published || sections.length !== initial.sections.length) return true
+/** ¿Hay cambios respecto a lo cargado? Compara lo escrito y el orden, no las claves de las tarjetas. */
+export function changed(initial: Pick<Lyrics, 'sections' | 'order' | 'published'>, sections: DraftSection[], order: DraftEntry[], published: boolean) {
+  if ((published && sections.length > 0) !== initial.published) return true
+  const written = (drafts: DraftSection[], entries: DraftEntry[]) => JSON.stringify([
+    drafts.map((section) => [section.kind, section.label.trim(), section.text]),
+    entries.map((entry) => [drafts.findIndex((section) => section.key === entry.section), entry.times]),
+  ])
   const before = toDraft(initial.sections)
-  return sections.some((section, index) => {
-    const original = before[index]!
-    return section.kind !== original.kind || section.repeat !== original.repeat || section.text !== original.text || (section.label.trim() || '') !== original.label.trim()
-  })
+  return written(sections, order) !== written(before, toDraftOrder(initial, before))
 }
 
 export function moveItem<T>(items: T[], from: number, to: number) {
