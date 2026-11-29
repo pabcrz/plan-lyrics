@@ -42,6 +42,7 @@ export type LyricsOptions = {
 export function stubLyrics(options: LyricsOptions = {}) {
   const state = { version: options.version ?? 3, published: options.published ?? false, key: options.key ?? null, sections: structuredClone(options.sections ?? sample) }
   type Write = { version: number; published?: boolean; key?: string | null; sections: Section[] }
+  const suffixes: string[] = []
   const calls: Array<{ method: string; url: string; body?: Write }> = []
   const snapshot = (): Lyrics => ({ version: state.version, published: state.published, key: state.key, canEdit: options.canEdit ?? true, sections: structuredClone(state.sections) })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -50,6 +51,10 @@ export function stubLyrics(options: LyricsOptions = {}) {
     calls.push({ method, url, body })
     const reply = (status: number, payload: unknown) => new Response(JSON.stringify(payload), { status })
     const [route, query = ''] = url.split('?')
+    if (route === '/api/chord-suffixes') {
+      if (body) suffixes.push((body as unknown as { suffix: string }).suffix)
+      return reply(200, body ?? { suffixes })
+    }
     if (!/^\/api\/songs\/[^/]+\/lyrics$/.test(route)) return reply(404, { error: 'Not found' })
     if (method === 'GET') {
       if (options.readStatus) return reply(options.readStatus, { error: 'x' })

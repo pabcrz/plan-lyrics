@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
-import { lyricsBody, transposeLyrics, transposeQuery, type LyricsBody } from './lyrics-rules.js'
+import { chordSuffixBody, lyricsBodySchema, transposeLyrics, transposeQuery, type LyricsBody } from './lyrics-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
@@ -98,7 +98,8 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
   routes.put(path, guard('lyrics_write_failed', async (c, db, access) => {
     if (!access.write) return c.json({ error: 'Forbidden' }, 403)
     const songId = c.req.param('songId')!
-    const body = lyricsBody.safeParse(await c.req.json().catch(() => undefined))
+    const accepted = new Set((await db.acceptedChordSuffix.findMany({ select: { suffix: true } })).map(row => row.suffix))
+    const body = lyricsBodySchema(accepted).safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const outcome = await db.$transaction(tx => replace(tx, songId, body.data)).catch(error => {
       if (safeErrorCode(error) !== 'P2002') throw error
@@ -111,6 +112,25 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
       return c.json({ error: 'Lyrics changed', version }, 409)
     }
     return c.json(await readLyrics(db, songId, true))
+  }))
+
+  // The uncommon chord suffixes the editors accepted, shared by the whole library.
+  const suffixes = '/api/chord-suffixes'
+  routes.use(suffixes, requireSession(config))
+  routes.use(suffixes, async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
+
+  routes.get(suffixes, guard('chord_suffixes_read_failed', async (c, db, access) => {
+    if (!access.read) return c.json({ error: 'Forbidden' }, 403)
+    const rows = await db.acceptedChordSuffix.findMany({ orderBy: { suffix: 'asc' }, select: { suffix: true } })
+    return c.json({ suffixes: rows.map(row => row.suffix) })
+  }))
+
+  routes.post(suffixes, guard('chord_suffix_accept_failed', async (c, db, access) => {
+    if (!access.write) return c.json({ error: 'Forbidden' }, 403)
+    const body = chordSuffixBody.safeParse(await c.req.json().catch(() => undefined))
+    if (!body.success) return c.json({ error: 'Invalid request' }, 400)
+    await db.acceptedChordSuffix.createMany({ data: [body.data], skipDuplicates: true })
+    return c.json(body.data)
   }))
   return routes
 }

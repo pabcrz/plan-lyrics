@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CHORD_LIMITS, parseChordPro, parseKey, planTransposition, serializeChordPro, transposeChordPro } from './chord-rules.js'
+import { CHORD_LIMITS, SUFFIX_SHAPE, parseChordPro, parseKey, planTransposition, serializeChordPro, transposeChordPro } from './chord-rules.js'
 
 export const LYRICS_LIMITS = { maxSections: 60, maxText: 4000, maxLabel: 60, maxRepeat: 8 } as const
 
@@ -25,7 +25,7 @@ const label = z.string()
  * stored as plain text (`null`). Omitting `chordPro` (`undefined`) is not the same as sending `null`: a client that
  * does not know about chords keeps the ones its unchanged text already has (see `lyrics.ts`), `null` removes them.
  */
-const section = z.strictObject({
+const sectionSchema = (accepted: ReadonlySet<string>) => z.strictObject({
   kind: z.enum(SECTION_KINDS),
   label: label.nullish().transform(value => value ?? null),
   text: z.string().optional(),
@@ -38,40 +38,52 @@ const section = z.strictObject({
   if (value.chordPro !== undefined && value.chordPro !== null) {
     // Size first, so an oversized input is never parsed.
     if (value.chordPro.length > CHORD_LIMITS.maxChordPro || hasControl(value.chordPro.replace(/\r\n?/g, '\n'))) return fail()
-    const parsed = parseChordPro(value.chordPro.replace(/\r\n?/g, '\n'))
+    const parsed = parseChordPro(value.chordPro.replace(/\r\n?/g, '\n'), accepted)
     if (!parsed.ok) return fail()
     const canonical = canonicalChordPro(parsed)
-    if (!canonical.text || canonical.chordPro.length > CHORD_LIMITS.maxChordPro) return fail()
-    if (value.text !== undefined && normalize(value.text) !== canonical.text) return fail()
+    if (canonical.chordPro.length > CHORD_LIMITS.maxChordPro) return fail()
+    if (value.text !== undefined && value.text !== canonical.text && normalize(value.text) !== canonical.text) return fail()
     candidate = canonical.text
     chordPro = parsed.chords.length > 0 ? canonical.chordPro : null
+    // A chorded text is already canonical (and may be only chords): normalizing it again would lose its spacing.
+    if (chordPro !== null) {
+      return canonical.text.length <= LYRICS_LIMITS.maxText && !hasControl(canonical.text)
+        ? { kind: value.kind, label: value.label, text: canonical.text, chordPro, repeat: value.repeat } : fail()
+    }
   }
   const clean = text.safeParse(candidate)
   return clean.success ? { kind: value.kind, label: value.label, text: clean.data, chordPro, repeat: value.repeat } : fail()
 })
 
+/** A line without words: an intro, an instrumental or a blank one. */
+export const isInstrumentalLine = (line: string) => !/[\p{L}\p{N}]/u.test(line)
+
 /**
  * Normalizes a parsed chorded text like `normalize` does with plain text (trimmed lines and edges) and moves each
- * chord offset along, so the derived text always equals what `parseChordPro` finds in the stored `chordPro`.
+ * chord offset along, so the derived text always equals what `parseChordPro` finds in the stored `chordPro`. A line
+ * with chords and no words keeps its spacing and bars: that is where its chords are.
  */
 function canonicalChordPro(parsed: { text: string; chords: Array<{ offset: number; chord: string }> }) {
-  const kept: boolean[] = []
-  let index = 0
-  for (const line of parsed.text.split('\n')) {
-    const lead = line.length - line.trimStart().length
-    const end = line.trimEnd().length
-    for (let at = 0; at < line.length; at++) kept[index + at] = line.trim() !== '' && at >= lead && at < end
-    index += line.length
-    if (index < parsed.text.length) kept[index++] = true
-  }
-  let first = 0
-  let last = kept.length
-  while (first < last && (!kept[first] || parsed.text[first] === '\n')) first++
-  while (last > first && (!kept[last - 1] || parsed.text[last - 1] === '\n')) last--
-  const keep = (at: number) => kept[at] === true && at >= first && at < last
-  const text = [...parsed.text].filter((_, at) => keep(at)).join('')
-  const before = (offset: number) => { let count = 0; for (let at = 0; at < offset; at++) if (keep(at)) count++; return count }
-  return { text, chordPro: serializeChordPro(text, parsed.chords.map(item => ({ offset: before(item.offset), chord: item.chord }))) }
+  let start = 0
+  const lines = parsed.text.split('\n').map(line => {
+    const own = parsed.chords.filter(item => item.offset >= start && item.offset <= start + line.length).map(item => ({ offset: item.offset - start, chord: item.chord }))
+    start += line.length + 1
+    const instrumental = own.length > 0 && isInstrumentalLine(line)
+    const from = instrumental || !line.trim() ? 0 : line.length - line.trimStart().length
+    const to = instrumental ? Math.max(line.trimEnd().length, own.at(-1)!.offset) : line.trimEnd().length
+    const text = line.slice(from, Math.max(from, to))
+    return { text, chords: own.map(item => ({ offset: Math.min(Math.max(item.offset - from, 0), text.length), chord: item.chord })) }
+  })
+  const used = (line: (typeof lines)[number]) => line.text !== '' || line.chords.length > 0
+  const kept = lines.slice(Math.max(lines.findIndex(used), 0), lines.findLastIndex(used) + 1)
+  let offset = 0
+  const chords = kept.flatMap(line => {
+    const moved = line.chords.map(item => ({ offset: item.offset + offset, chord: item.chord }))
+    offset += line.text.length + 1
+    return moved
+  })
+  const text = kept.map(line => line.text).join('\n')
+  return { text, chordPro: serializeChordPro(text, chords) }
 }
 
 const lyricsKey = z.string().refine(value => parseKey(value) !== null)
@@ -80,13 +92,17 @@ const lyricsKey = z.string().refine(value => parseKey(value) !== null)
  * Replaces the whole lyrics of a song. `version` is the one the client read (0 when none exists yet); the sections,
  * in order, are the order of the song. `published` is optional: absent keeps the stored value (false for a new lyrics).
  */
-export const lyricsBody = z.strictObject({
+export const lyricsBodySchema = (accepted: ReadonlySet<string>) => z.strictObject({
   version: z.number().int().min(0),
-  sections: z.array(section).max(LYRICS_LIMITS.maxSections),
+  sections: z.array(sectionSchema(accepted)).max(LYRICS_LIMITS.maxSections),
   published: z.boolean().optional(),
   // The tonality of the chorded text (internal data, never public). Absent keeps the stored one; null clears it.
   key: lyricsKey.nullable().optional(),
 }).refine(body => body.published !== true || body.sections.length > 0)
+/** With the built-in chords only. */
+export const lyricsBody = lyricsBodySchema(new Set())
+
+export const chordSuffixBody = z.strictObject({ suffix: z.string().regex(SUFFIX_SHAPE) })
 
 export type LyricsBody = z.infer<typeof lyricsBody>
 export type StoredLyrics = { published: boolean; key?: string | null; sections: Array<{ kind: (typeof SECTION_KINDS)[number]; label: string | null; text: string; chordPro?: string | null; repeat: number; position: number }> }
@@ -97,7 +113,12 @@ export type StoredLyrics = { published: boolean; key?: string | null; sections: 
  */
 export function publicLyrics(lyrics: StoredLyrics | null | undefined) {
   if (!lyrics?.published || lyrics.sections.length === 0) return null
-  return [...lyrics.sections].sort((a, b) => a.position - b.position).map(item => ({ kind: item.kind, label: item.label, text: item.text, repeat: item.repeat }))
+  // Intros and instrumentals are for the musicians: lines of bars or blank space left by chords are not shown.
+  const shown = [...lyrics.sections].sort((a, b) => a.position - b.position).map(item => ({
+    kind: item.kind, label: item.label, repeat: item.repeat,
+    text: item.text.split('\n').filter(line => line === '' || !/^[\s|:-]+$/.test(line)).join('\n').replace(/^\n+|\n+$/g, ''),
+  })).filter(item => item.text !== '')
+  return shown.length > 0 ? shown : null
 }
 
 /**

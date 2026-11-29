@@ -111,7 +111,7 @@ describe('acordes en el cuerpo de la letra', () => {
   })
 
   test('refuses an invalid, empty or unknown mark and a section with neither text nor chords', () => {
-    for (const chordPro of ['[Hm]x', '[Am', 'x]', '[]x', 'texto [libre]', '[G]', '[G] \n [C]', '']) expect(first(chorded({ chordPro })), chordPro).toBeUndefined()
+    for (const chordPro of ['[Hm]x', '[Am', 'x]', '[]x', 'texto [libre]', '']) expect(first(chorded({ chordPro })), chordPro).toBeUndefined()
     expect(first({ kind: 'VERSE' })).toBeUndefined()
     expect(first(section({ chordPro: 5 }))).toBeUndefined()
   })
@@ -176,12 +176,15 @@ describe('acordes: normalización y compatibilidad', () => {
     expect(shown).toMatchObject({ text: 'Uno\nDos', chordPro: 'Uno[G]\nDos' })
     const reparsed = parseChordPro(shown!.chordPro!)
     expect(reparsed.ok && reparsed.text).toBe(shown!.text)
-    for (const source of ['[G] Uno\n [C]  Dos [D] \n\n', '\n\n[G]Uno  [C] dos', '  [G]  \n[C]Hola mundo  ']) {
+    for (const source of ['[G] Uno\n [C]  Dos [D] \n\n', '\n\n[G]Uno  [C] dos']) {
       const item = only(source)
       const again = item?.chordPro ? parseChordPro(item.chordPro) : undefined
       expect(item && again?.ok && again.text === item.text, source).toBe(true)
       expect(item?.text).toBe(item?.text?.trim())
     }
+    // A line with only chords keeps the spacing up to its last chord.
+    expect(only('  [G]  \n[C]Hola mundo  ')).toMatchObject({ text: '  \nHola mundo', chordPro: '  [G]\n[C]Hola mundo' })
+    expect(only('[G]')).toMatchObject({ text: '', chordPro: '[G]' })
     expect(only('[G] Uno')).toMatchObject({ text: 'Uno', chordPro: '[G]Uno' })
   })
 
@@ -204,5 +207,28 @@ describe('letra pública sin acordes', () => {
     const shown = publicLyrics(stored)
     expect(shown).toEqual([{ kind: 'VERSE', label: null, text: 'Luz ficticia', repeat: 1 }])
     expect(JSON.stringify(shown)).not.toMatch(/chordPro|key|\[G\]/)
+  })
+})
+
+describe('chord-only lines', () => {
+  const one = (chordPro: string) => lyricsBody.safeParse({ version: 0, sections: [{ kind: 'INTRO', chordPro }] })
+  const saved = (chordPro: string) => one(chordPro).data?.sections[0]
+
+  test('keep their spacing and bars, also at the edges of a section', () => {
+    expect(saved('[E]    [Bm7]')).toMatchObject({ text: '    ', chordPro: '[E]    [Bm7]' })
+    expect(saved('|[E] - - - |[Bm7] - - - |')).toMatchObject({ chordPro: '|[E] - - - |[Bm7] - - - |' })
+    expect(saved('\n[E]    [Bm7]\nletra inventada\n\n[A]  \n')).toMatchObject({ text: '    \nletra inventada\n\n', chordPro: '[E]    [Bm7]\nletra inventada\n\n[A]' })
+  })
+
+  test('a section with neither text nor chords is still refused', () => {
+    expect(one('   ').success).toBe(false)
+    expect(lyricsBody.safeParse({ version: 0, sections: [{ kind: 'INTRO', text: '   ' }] }).success).toBe(false)
+  })
+
+  test('never reach the public view', () => {
+    const section = (text: string, position: number) => ({ kind: 'INTRO' as const, label: null, text, repeat: 1, position })
+    expect(publicLyrics({ published: true, sections: [section('    ', 0), section('| - - - |\nletra inventada\n\notra', 1)] }))
+      .toEqual([{ kind: 'INTRO', label: null, text: 'letra inventada\n\notra', repeat: 1 }])
+    expect(publicLyrics({ published: true, sections: [section('| - |', 0)] })).toBeNull()
   })
 })

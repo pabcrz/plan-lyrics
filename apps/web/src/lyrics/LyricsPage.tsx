@@ -155,10 +155,7 @@ export function LyricsPage() {
           {stored.canEdit ? (
             stored.sections.length === 0
               ? <Button block onClick={() => go('editar')}>Escribir letra</Button>
-              : <>
-                  <Button block onClick={() => go('acordes')}>Editar acordes</Button>
-                  <Button variant="quiet" block onClick={() => go('editar')}>Editar letra</Button>
-                </>
+              : <Button block onClick={() => go('editar')}>Editar letra y acordes</Button>
           ) : (
             <p className="m-0 text-center text-sm text-text-2">Solo quien edita la biblioteca puede cambiar la letra y los acordes.</p>
           )}
