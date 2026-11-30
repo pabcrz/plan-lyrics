@@ -8,7 +8,7 @@ import type { Section } from './lyrics-model'
 
 vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-ficticio' }), UserButton: () => <button>Cuenta</button> }))
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 const page = (state?: unknown) => mountAt(
   <Routes>
@@ -68,7 +68,7 @@ test('a service key of another mode, or none, shows the base key and says so', a
   expect(await screen.findAllByText('Em')).not.toHaveLength(0)
   expect(screen.getByRole('group', { name: 'Tonalidad' })).toHaveTextContent('Ahora G')
   expect(screen.getByText(/no es del mismo modo/)).toBeInTheDocument()
-  expect(server.calls.map((call) => call.url)).toEqual(['/api/songs/c1/lyrics'])
+  expect(server.calls.map((call) => call.url).filter((url) => url.startsWith('/api/songs'))).toEqual(['/api/songs/c1/lyrics'])
   cleanup()
   stubLyrics({ sections: chorded, key: 'G' })
   page()

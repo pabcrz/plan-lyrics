@@ -1,12 +1,13 @@
+import { randomUUID } from 'node:crypto'
 import { Hono, type Context } from 'hono'
-import type { PrismaClient } from './generated/prisma/client.ts'
+import { Prisma, type PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
-import { chordSuffixBody, lyricsBodySchema, transposeLyrics, transposeQuery, type LyricsBody } from './lyrics-rules.js'
+import { chordSuffixBody, lyricsBodySchema, orderOf, transposeLyrics, transposeQuery, type LyricsBody } from './lyrics-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
 
-const lyricsSelect = { version: true, published: true, key: true, sections: { orderBy: { position: 'asc' }, select: { kind: true, label: true, text: true, chordPro: true, repeat: true } } } as const
+const lyricsSelect = { version: true, published: true, key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, kind: true, label: true, text: true, chordPro: true, repeat: true } } } as const
 
 /**
  * What the caller may do with the shared library: the owner, the library editors and the administrators and editors of a
@@ -28,7 +29,7 @@ async function libraryAccess(db: PrismaClient, subject: string) {
 async function readLyrics(db: Pick<PrismaClient, 'song'>, songId: string, canEdit: boolean, transposition: { semitones?: number; toKey?: string } | null = null) {
   const song = await db.song.findUnique({ where: { id: songId }, select: { title: true, lyrics: { select: lyricsSelect } } })
   if (!song) return null
-  const stored = { title: song.title, version: song.lyrics?.version ?? 0, published: song.lyrics?.published ?? false, key: song.lyrics?.key ?? null, canEdit, sections: song.lyrics?.sections ?? [] }
+  const stored = { title: song.title, version: song.lyrics?.version ?? 0, published: song.lyrics?.published ?? false, key: song.lyrics?.key ?? null, canEdit, sections: song.lyrics?.sections ?? [], order: orderOf(song.lyrics?.arrangement, song.lyrics?.sections ?? []) }
   if (!transposition) return stored
   const moved = transposeLyrics(stored.key, stored.sections, transposition)
   return moved ? { ...stored, key: moved.key, semitones: moved.semitones, sections: moved.sections } : 'impossible' as const
@@ -40,12 +41,12 @@ async function readLyrics(db: Pick<PrismaClient, 'song'>, songId: string, canEdi
  */
 async function replace(tx: Tx, songId: string, body: LyricsBody) {
   if (!await tx.song.findUnique({ where: { id: songId }, select: { id: true } })) return { result: 'missing' as const }
-  const [current] = await tx.$queryRaw<Array<{ id: string; version: number }>>`SELECT id, version FROM "SongLyrics" WHERE "songId" = ${songId} FOR UPDATE`
+  const [current] = await tx.$queryRaw<Array<{ id: string; version: number; arrangement: unknown }>>`SELECT id, version, arrangement FROM "SongLyrics" WHERE "songId" = ${songId} FOR UPDATE`
   if ((current?.version ?? 0) !== body.version) return { result: 'stale' as const, version: current?.version ?? 0 }
   // A client that does not know about chords omits `chordPro`. Then a section keeps its chords only in the same
   // position and with the identical text; if any stored chorded section would change, move or vanish, nothing is
   // written and the client must resend it (with `chordPro: null` to remove the chords on purpose).
-  const previous = current ? await tx.lyricsSection.findMany({ where: { lyricsId: current.id }, orderBy: { position: 'asc' }, select: { kind: true, label: true, text: true, chordPro: true } }) : []
+  const previous = current ? await tx.lyricsSection.findMany({ where: { lyricsId: current.id }, orderBy: { position: 'asc' }, select: { ref: true, kind: true, label: true, text: true, chordPro: true } }) : []
   if (body.sections.some(section => section.chordPro === undefined)) {
     const affected = previous.flatMap((old, position) => {
       const next = body.sections[position]
@@ -53,16 +54,24 @@ async function replace(tx: Tx, songId: string, body: LyricsBody) {
     })
     if (affected.length > 0) return { result: 'chords' as const, sections: affected }
   }
-  const rows = body.sections.map(({ chordPro, ...section }, position) => ({
-    ...section, position, chordPro: chordPro === undefined ? (previous[position]?.text === section.text ? previous[position]!.chordPro : null) : chordPro,
-  }))
+  // A section without `ref` keeps the one of the identical text in its position; otherwise it is a new one.
+  const taken = new Set(body.sections.flatMap(section => section.ref ?? []))
+  const rows = body.sections.map(({ chordPro, ref, ...section }, position) => {
+    const same = previous[position]?.text === section.text ? previous[position] : undefined
+    const kept = same && !taken.has(same.ref) ? same.ref : randomUUID()
+    return { ...section, ref: ref ?? kept, position, chordPro: chordPro === undefined ? (same ? same.chordPro : null) : chordPro }
+  })
+  // A client that does not know about orders omits it: the stored one survives only while no section was added or removed.
+  const arrangement = body.order !== undefined ? body.order.map(({ section, times }) => ({ ref: rows[section]!.ref, times }))
+    : rows.length === previous.length ? current?.arrangement : undefined
+  const order = Array.isArray(arrangement) && arrangement.length > 0 ? arrangement as Prisma.InputJsonValue : Prisma.DbNull
   if (!current) {
-    await tx.songLyrics.create({ data: { songId, published: body.published ?? false, key: body.key ?? null, sections: { create: rows } }, select: { id: true } })
+    await tx.songLyrics.create({ data: { songId, published: body.published ?? false, key: body.key ?? null, arrangement: order, sections: { create: rows } }, select: { id: true } })
   } else {
     await tx.lyricsSection.deleteMany({ where: { lyricsId: current.id } })
     await tx.songLyrics.update({
       where: { id: current.id }, select: { id: true },
-      data: { version: { increment: 1 }, ...(body.published === undefined ? {} : { published: body.published }), ...(body.key === undefined ? {} : { key: body.key }), sections: { create: rows } },
+      data: { version: { increment: 1 }, arrangement: order, ...(body.published === undefined ? {} : { published: body.published }), ...(body.key === undefined ? {} : { key: body.key }), sections: { create: rows } },
     })
   }
   return { result: 'ok' as const }

@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
-import type { Lyrics, Section } from './lyrics-model'
+import type { Lyrics, OrderEntry, Section } from './lyrics-model'
 
 export const key = (songId: string) => ['lyrics', songId]
 export const path = (songId: string) => `/api/songs/${encodeURIComponent(songId)}/lyrics`
@@ -20,7 +20,7 @@ export function useLyrics(songId: string, stable = false) {
 
 /** Una sección al guardar: con acordes basta `chordPro` (el texto sale de él); sin ellos va el `text` y `chordPro: null`. */
 export type SectionBody = Omit<Section, 'text'> & { text?: string }
-export type LyricsBody = { version: number; published: boolean; key?: string | null; sections: SectionBody[] }
+export type LyricsBody = { version: number; published: boolean; key?: string | null; sections: SectionBody[]; order?: OrderEntry[] }
 
 /** Cómo se pide la letra movida de tono: a una tonalidad (del mismo modo que la guardada) o por medios tonos. Solo se calcula, no se guarda. */
 export type Transposition = { toKey: string } | { semitones: number }

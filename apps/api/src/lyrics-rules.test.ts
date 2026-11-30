@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { CHORD_LIMITS, parseChordPro } from './chord-rules.js'
-import { LYRICS_LIMITS, lyricsBody, publicLyrics, transposeLyrics, transposeQuery } from './lyrics-rules.js'
+import { LYRICS_LIMITS, lyricsBody, orderOf, publicLyrics, transposeLyrics, transposeQuery } from './lyrics-rules.js'
 
 // Every text below is invented for these tests.
 const section = (over: Record<string, unknown> = {}) => ({ kind: 'VERSE', text: 'Línea ficticia uno\nLínea ficticia dos', ...over })
@@ -230,5 +230,29 @@ describe('chord-only lines', () => {
     expect(publicLyrics({ published: true, sections: [section('    ', 0), section('| - - - |\nletra inventada\n\notra', 1)] }))
       .toEqual([{ kind: 'INTRO', label: null, text: 'letra inventada\n\notra', repeat: 1 }])
     expect(publicLyrics({ published: true, sections: [section('| - |', 0)] })).toBeNull()
+  })
+})
+
+describe('the order of a song', () => {
+  const sections = [{ ref: 'a', repeat: 1 }, { ref: 'b', repeat: 2 }]
+
+  test('follows the stored arrangement, dropping what no longer exists; without one, each section once with its repeat', () => {
+    expect(orderOf([{ ref: 'b', times: 3 }, { ref: 'gone', times: 1 }, { ref: 'a', times: 1 }], sections)).toEqual([{ section: 1, times: 3 }, { section: 0, times: 1 }])
+    for (const none of [null, [], [{ ref: 'gone', times: 1 }], 'junk']) expect(orderOf(none, sections)).toEqual([{ section: 0, times: 1 }, { section: 1, times: 2 }])
+  })
+
+  test('is accepted only if it points at sections of the body, from 1 to 8 times, with unique refs', () => {
+    const body = (order: unknown, refs = ['a', 'b']) => lyricsBody.safeParse({ version: 0, order, sections: refs.map(ref => ({ kind: 'VERSE', ref, text: 'texto' })) }).success
+    expect(body([{ section: 1, times: 2 }, { section: 0 }, { section: 1, times: 8 }])).toBe(true)
+    for (const order of [[{ section: 2 }], [{ section: -1 }], [{ section: 0, times: 9 }], [{ section: 0, times: 0 }], Array.from({ length: 121 }, () => ({ section: 0 }))]) expect(body(order)).toBe(false)
+    expect(body([], ['a', 'a'])).toBe(false)
+    expect(body([], ['con espacio'])).toBe(false)
+  })
+
+  test('shapes the public view, joining consecutive entries of the same section', () => {
+    const section = (ref: string, position: number) => ({ ref, kind: 'CHORUS' as const, label: ref, text: `texto ${ref}`, repeat: 1, position })
+    const shown = publicLyrics({ published: true, sections: [section('a', 0), section('b', 1)], arrangement: [{ ref: 'b', times: 2 }, { ref: 'b', times: 1 }, { ref: 'a', times: 1 }, { ref: 'b', times: 1 }] })
+    expect(shown?.map(item => `${item.label}x${item.repeat}`)).toEqual(['bx3', 'ax1', 'bx1'])
+    expect(Object.keys(shown![0]!)).toEqual(['kind', 'label', 'text', 'repeat'])
   })
 })

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { Button, Icon, Notice, Toast } from '../ui'
+import { Button, Icon, Notice, Segmented, Switch, Toast } from '../ui'
 import { PageHeader } from '../calendar/ChurchGate'
 import { useOnline } from '../pwa'
 import { ApiError } from '../calendar/api'
@@ -8,6 +8,7 @@ import { ChordLine, linesOf } from './ChordParts'
 import { semitonesBetween } from './chords'
 import { useLyrics, useTransposedLyrics, type Transposition } from './lyrics-api'
 import { kindLabel, navState, type Lyrics } from './lyrics-model'
+import { arrange, useViewPrefs, wordsOnly } from './view-prefs'
 
 /** Cabecera común de la vista y la edición: estado de publicación y título de la canción. */
 export function LyricsHeader({ title, lyrics }: { title?: string; lyrics?: Pick<Lyrics, 'published'> }) {
@@ -89,6 +90,7 @@ export function LyricsPage() {
   const query = useLyrics(songId)
   const [toast, setToast] = useState(saved === true)
   const [offset, setOffset] = useState(0)
+  const [prefs, setPrefs] = useViewPrefs()
   const stored = query.data
   const { request, service } = requestFor(stored, serviceKey, offset)
   const moved = useTransposedLyrics(songId, request)
@@ -113,7 +115,7 @@ export function LyricsPage() {
         {lyrics && stored && (
           <>
             <LyricsHeader title={title ?? lyrics.title} lyrics={lyrics} />
-            {hasChords && <KeyBar base={stored.key} now={lyrics.key} serviceKey={service ? serviceKey : undefined} offset={offset} onOffset={setOffset} note={unusable || undefined} />}
+            {hasChords && prefs.chords && <KeyBar base={stored.key} now={lyrics.key} serviceKey={service ? serviceKey : undefined} offset={offset} onOffset={setOffset} note={unusable || undefined} />}
             {failed && <div className="px-4 pb-3"><Notice tone="warn" icon="alert" role="alert" title="No se pudo transponer">Se muestran los acordes como están guardados. Inténtalo de nuevo.</Notice></div>}
             {unavailable && <div className="px-4 pb-3"><Notice icon="info">Sin conexión no se pueden mover los acordes; se muestran como están guardados.</Notice></div>}
             {waiting && <p role="status" className="m-0 px-4 pb-3 text-sm text-text-2">Calculando los acordes…</p>}
@@ -126,17 +128,21 @@ export function LyricsPage() {
             ) : (
               <>
                 {!lyrics.published && <p className="m-0 px-4 pb-3 text-[0.8125rem] text-text-3">Solo la ve el equipo; la congregación no la ve en los enlaces compartidos.</p>}
+                <div className="mx-4 mb-3 grid gap-2">
+                  <Segmented label="Versión" value={prefs.full ? 'full' : 'compact'} onChange={(value) => setPrefs({ full: value === 'full' })} options={[{ value: 'compact', label: 'Comprimida' }, { value: 'full', label: 'Extendida' }]} />
+                  {hasChords && <Switch checked={prefs.chords} onCheckedChange={(chords) => setPrefs({ chords })} label="Ver acordes" />}
+                </div>
                 <ul aria-label="Secciones de la letra" className="m-0 grid list-none gap-3 p-0 px-4">
-                  {lyrics.sections.map((section, index) => (
+                  {arrange(lyrics, prefs.full).map(({ section, times }, index) => (
                     <li key={index} className="grid gap-2 rounded-lg border border-line bg-surface p-4">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="rounded-sm bg-accent-soft px-2 py-0.5 text-xs font-semibold tracking-wide text-accent-soft-text uppercase">{kindLabel(section.kind)}</span>
                         {section.label && <span className="text-[0.9375rem] font-semibold">{section.label}</span>}
-                        {section.repeat > 1 && <span aria-label={`Se canta ${section.repeat} veces`} className="ml-auto font-mono text-[0.8125rem] font-medium text-text-2">×{section.repeat}</span>}
+                        {times > 1 && <span aria-label={`Se canta ${times} veces`} className="ml-auto font-mono text-[0.8125rem] font-medium text-text-2">×{times}</span>}
                       </div>
-                      {section.chordPro
+                      {section.chordPro && prefs.chords
                         ? <div className="grid gap-1">{linesOf(section).map((line, at) => <ChordLine key={at} line={line} />)}</div>
-                        : <p className="m-0 text-[1.0625rem] leading-[1.65] whitespace-pre-line [overflow-wrap:anywhere]">{section.text}</p>}
+                        : <p className="m-0 text-[1.0625rem] leading-[1.65] whitespace-pre-line [overflow-wrap:anywhere] empty:hidden">{wordsOnly(section)}</p>}
                     </li>
                   ))}
                 </ul>

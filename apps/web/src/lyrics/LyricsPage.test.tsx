@@ -3,11 +3,11 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { Route, Routes } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { LyricsPage } from './LyricsPage'
-import { mountAt, stubLyrics } from './lyrics-test-utils'
+import { chorded, mountAt, sample, stubLyrics } from './lyrics-test-utils'
 
 vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-ficticio' }), UserButton: () => <button>Cuenta</button> }))
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 const page = (entry: Parameters<typeof mountAt>[1] = '/canciones/c1/letra') => mountAt(
   <Routes>
@@ -100,4 +100,36 @@ test('confirms a save that comes from the editor', async () => {
   stubLyrics()
   page({ pathname: '/canciones/c1/letra', state: { saved: true } })
   expect(await screen.findByText('Letra guardada')).toBeInTheDocument()
+})
+
+const arranged = { sections: chorded, sample, order: [{ section: 2, times: 2 }, { section: 1, times: 1 }, { section: 2, times: 1 }, { section: 2, times: 1 }] }
+const titles = () => within(screen.getByRole('list', { name: 'Secciones de la letra' })).getAllByRole('listitem').map((item) => item.querySelector('div')?.textContent)
+
+test('shows the song in its order, compressed or written out, and remembers the choice', async () => {
+  stubLyrics(arranged)
+  page()
+  await screen.findByRole('list', { name: 'Secciones de la letra' })
+  expect(titles()).toEqual(['Coro×2', 'EstrofaEstrofa 1', 'Coro×2'])
+  fireEvent.click(screen.getByRole('button', { name: 'Extendida' }))
+  expect(titles()).toEqual(['Coro', 'Coro', 'EstrofaEstrofa 1', 'Coro', 'Coro'])
+  cleanup()
+  stubLyrics(arranged)
+  page()
+  await screen.findByRole('list', { name: 'Secciones de la letra' })
+  expect(titles()).toHaveLength(5)
+})
+
+test('the chords can be hidden; whoever only sings starts without them', async () => {
+  stubLyrics({ sections: chorded, key: 'G' })
+  page()
+  await screen.findByText('Em')
+  fireEvent.click(screen.getByRole('switch', { name: 'Ver acordes' }))
+  expect(screen.queryByText('Em')).not.toBeInTheDocument()
+  expect(screen.queryByRole('group', { name: 'Tonalidad' })).not.toBeInTheDocument()
+  expect(screen.getByText(/Primera línea de una estrofa ficticia/)).toBeInTheDocument()
+  cleanup()
+  localStorage.clear()
+  stubLyrics({ sections: chorded, key: 'G', myRoles: ['Voces'] })
+  page()
+  await waitFor(() => expect(screen.getByRole('switch', { name: 'Ver acordes' })).toHaveAttribute('aria-checked', 'false'))
 })

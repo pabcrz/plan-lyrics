@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { CHORD_LIMITS, SUFFIX_SHAPE, parseChordPro, parseKey, planTransposition, serializeChordPro, transposeChordPro } from './chord-rules.js'
 
-export const LYRICS_LIMITS = { maxSections: 60, maxText: 4000, maxLabel: 60, maxRepeat: 8 } as const
+export const LYRICS_LIMITS = { maxSections: 60, maxText: 4000, maxLabel: 60, maxRepeat: 8, maxOrder: 120 } as const
 
 /** Producto, etapa 2: intro, estrofa/verso, coro, puente, outro y cierre. */
 export const SECTION_KINDS = ['INTRO', 'VERSE', 'CHORUS', 'BRIDGE', 'OUTRO', 'CLOSING'] as const
@@ -25,7 +25,12 @@ const label = z.string()
  * stored as plain text (`null`). Omitting `chordPro` (`undefined`) is not the same as sending `null`: a client that
  * does not know about chords keeps the ones its unchanged text already has (see `lyrics.ts`), `null` removes them.
  */
+const times = z.number().int().min(1).max(LYRICS_LIMITS.maxRepeat).default(1)
+// Stable name of a section inside its song: what an order points at, kept across saves.
+const ref = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
+
 const sectionSchema = (accepted: ReadonlySet<string>) => z.strictObject({
+  ref: ref.optional(),
   kind: z.enum(SECTION_KINDS),
   label: label.nullish().transform(value => value ?? null),
   text: z.string().optional(),
@@ -48,11 +53,11 @@ const sectionSchema = (accepted: ReadonlySet<string>) => z.strictObject({
     // A chorded text is already canonical (and may be only chords): normalizing it again would lose its spacing.
     if (chordPro !== null) {
       return canonical.text.length <= LYRICS_LIMITS.maxText && !hasControl(canonical.text)
-        ? { kind: value.kind, label: value.label, text: canonical.text, chordPro, repeat: value.repeat } : fail()
+        ? { ref: value.ref, kind: value.kind, label: value.label, text: canonical.text, chordPro, repeat: value.repeat } : fail()
     }
   }
   const clean = text.safeParse(candidate)
-  return clean.success ? { kind: value.kind, label: value.label, text: clean.data, chordPro, repeat: value.repeat } : fail()
+  return clean.success ? { ref: value.ref, kind: value.kind, label: value.label, text: clean.data, chordPro, repeat: value.repeat } : fail()
 })
 
 /** A line without words: an intro, an instrumental or a blank one. */
@@ -98,14 +103,31 @@ export const lyricsBodySchema = (accepted: ReadonlySet<string>) => z.strictObjec
   published: z.boolean().optional(),
   // The tonality of the chorded text (internal data, never public). Absent keeps the stored one; null clears it.
   key: lyricsKey.nullable().optional(),
+  // The order the song is sung in, pointing at the sections of this body. Absent: see `lyrics.ts`.
+  order: z.array(z.strictObject({ section: z.number().int().min(0), times })).max(LYRICS_LIMITS.maxOrder).optional(),
 }).refine(body => body.published !== true || body.sections.length > 0)
+  .refine(body => (body.order ?? []).every(entry => entry.section < body.sections.length))
+  .refine(body => { const refs = body.sections.flatMap(item => item.ref ?? []); return new Set(refs).size === refs.length })
 /** With the built-in chords only. */
 export const lyricsBody = lyricsBodySchema(new Set())
 
 export const chordSuffixBody = z.strictObject({ suffix: z.string().regex(SUFFIX_SHAPE) })
 
 export type LyricsBody = z.infer<typeof lyricsBody>
-export type StoredLyrics = { published: boolean; key?: string | null; sections: Array<{ kind: (typeof SECTION_KINDS)[number]; label: string | null; text: string; chordPro?: string | null; repeat: number; position: number }> }
+const storedArrangement = z.array(z.object({ ref: z.string(), times: z.number().int().min(1) }))
+
+/**
+ * The order of a song as indexes into its sections. The stored arrangement points at refs; whatever no longer exists is
+ * dropped. Without a usable one, each section once with its own repetitions.
+ */
+export function orderOf(arrangement: unknown, sections: ReadonlyArray<{ ref?: string; repeat: number }>) {
+  const at = new Map(sections.map((item, index) => [item.ref, index]))
+  const parsed = storedArrangement.safeParse(arrangement)
+  const order = (parsed.success ? parsed.data : []).flatMap(entry => { const section = at.get(entry.ref); return section === undefined ? [] : [{ section, times: entry.times }] })
+  return order.length > 0 ? order : sections.map((item, section) => ({ section, times: item.repeat }))
+}
+
+export type StoredLyrics = { published: boolean; key?: string | null; arrangement?: unknown; sections: Array<{ ref?: string; kind: (typeof SECTION_KINDS)[number]; label: string | null; text: string; chordPro?: string | null; repeat: number; position: number }> }
 
 /**
  * What the public view may show of a lyrics: only a published one, and only the fields below. A missing lyrics,
@@ -113,11 +135,18 @@ export type StoredLyrics = { published: boolean; key?: string | null; sections: 
  */
 export function publicLyrics(lyrics: StoredLyrics | null | undefined) {
   if (!lyrics?.published || lyrics.sections.length === 0) return null
+  const sections = [...lyrics.sections].sort((a, b) => a.position - b.position)
+  const joined: Array<{ section: number; times: number }> = []
+  for (const entry of orderOf(lyrics.arrangement, sections)) {
+    const last = joined.at(-1)
+    if (last?.section === entry.section) last.times += entry.times
+    else joined.push({ ...entry })
+  }
   // Intros and instrumentals are for the musicians: lines of bars or blank space left by chords are not shown.
-  const shown = [...lyrics.sections].sort((a, b) => a.position - b.position).map(item => ({
-    kind: item.kind, label: item.label, repeat: item.repeat,
-    text: item.text.split('\n').filter(line => line === '' || !/^[\s|:-]+$/.test(line)).join('\n').replace(/^\n+|\n+$/g, ''),
-  })).filter(item => item.text !== '')
+  const shown = joined.map(({ section, times }) => {
+    const item = sections[section]!
+    return { kind: item.kind, label: item.label, text: item.text.split('\n').filter(line => line === '' || !/^[\s|:-]+$/.test(line)).join('\n').replace(/^\n+|\n+$/g, ''), repeat: times }
+  }).filter(item => item.text !== '')
   return shown.length > 0 ? shown : null
 }
 
