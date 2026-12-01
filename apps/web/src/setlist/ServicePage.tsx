@@ -188,6 +188,11 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
         </h2>
         {canEdit && <Button variant="secondary" onClick={() => setSheet({ kind: 'add' })}><Icon name="plus" width={18} height={18} />Agregar</Button>}
       </div>
+      {entries.length > 0 && (
+        <Link to={`/servicios/${encodeURIComponent(service.id)}/en-vivo`} className="flex min-h-touch-lg items-center justify-center gap-2 rounded-md border border-accent font-semibold text-accent no-underline hover:bg-accent-soft">
+          <Icon name="music" width={18} height={18} />Modo en vivo
+        </Link>
+      )}
       <p role="status" aria-live="assertive" className="sr-only">{announcement}</p>
       {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
 

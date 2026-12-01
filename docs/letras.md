@@ -79,3 +79,23 @@ El autor de una canción es opcional: sin autor se guarda vacío y la canción s
 ## Verificación
 
 Pantallas: pruebas de componente (`apps/web/src/lyrics/*.test.tsx` y el enlace desde `SetlistPage.test.tsx`) con textos inventados y un servidor ficticio en memoria con versión y 409. API: pruebas puras de reglas (`lyrics-rules.test.ts`) e integración sobre PostgreSQL aislado (`test/lyrics.integration.ts`, con `pnpm test:db`): permisos por tipo de cuenta, concurrencia, restricciones de base, publicación y fuga de datos en la vista pública.
+
+## Orden para un servicio
+
+- En el setlist, al abrir una canción, quien puede editar usa «Cambiar el orden para este servicio» para quitar, repetir y mover secciones. La biblioteca, otros servicios y otras iglesias no cambian.
+- La entrada muestra «Orden propio». «Volver al orden original» quita el cambio y «Deshacer» una canción quitada lo conserva.
+- El visor abierto desde el servicio, el modo en vivo y los enlaces para la congregación siguen ese orden. Si después se quita de la biblioteca una sección usada, desaparece de él; si no queda ninguna, vale el orden de la biblioteca.
+- API: `PATCH /api/services/:serviceId/setlist/entries/:entryId` acepta `order` (`[{ ref, times }]`, de 1 a 120 entradas, o `null`). Se guarda en `SetlistEntry.arrangement`.
+
+## Duplicar como arreglo nuevo
+
+Desde la letra, quien edita la biblioteca crea otra canción con una copia de las secciones, acordes, tonalidad y orden. Pide un título o autor distinto, la copia queda sin publicar y ambas son independientes. API: `POST /api/songs/:songId/duplicate` con `title` y `author`.
+
+## Modo en vivo
+
+- Se abre con «Modo en vivo» desde el setlist, para cualquier persona que pueda verlo (`/servicios/:serviceId/en-vivo`).
+- Muestra los cantos seguidos con su tono en el servicio y su orden, y los momentos como separadores. Respeta «Comprimida / Extendida» y «Ver acordes».
+- Mantiene la pantalla encendida si el dispositivo lo permite y recuerda en qué canto ibas. Los cambios de otra persona aparecen al volver a la pantalla o a la app.
+- «Cambiar mi orden» mueve los cantos solo en el dispositivo; nunca se envía. Muestra «Tu orden», permite volver al del servicio y avisa si este cambió. Se borra al cerrar sesión.
+- Sin conexión funciona con lo que la aplicación ya guardó para lectura.
+

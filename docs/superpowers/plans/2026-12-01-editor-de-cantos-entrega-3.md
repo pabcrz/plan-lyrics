@@ -18,8 +18,8 @@ Textos en español de México; solo letras inventadas en pruebas; la biblioteca 
 
 ## Tareas
 
-- [ ] **1. Orden por servicio, API.** Migración, `order` en la entrada (lectura, alta y cambio), vista compartida. Pruebas de integración.
-- [ ] **2. Orden por servicio, web.** Panel de orden en la hoja de la entrada, aviso «Orden propio», «Deshacer» conserva el orden y el visor lo sigue. Pruebas de componente.
-- [ ] **3. Arreglo nuevo.** Ruta del API y hoja en el visor. Pruebas de integración y de componente.
-- [ ] **4. Modo en vivo y «Mi orden».** Pantalla, pantalla encendida, canto en el que ibas, orden personal sin conexión. Pruebas de componente.
-- [ ] **5. Cierre.** `pnpm test:db`, typecheck, lint, build y documentación. La migración se aplica antes de fusionar.
+- [x] **1. Orden por servicio, API.** Migración, `order` en la entrada (lectura, alta y cambio), vista compartida. Pruebas de integración.
+- [x] **2. Orden por servicio, web.** Panel de orden en la hoja de la entrada, aviso «Orden propio», «Deshacer» conserva el orden y el visor lo sigue. Pruebas de componente.
+- [x] **3. Arreglo nuevo.** Ruta del API y hoja en el visor. Pruebas de integración y de componente.
+- [x] **4. Modo en vivo y «Mi orden».** Pantalla, pantalla encendida, canto en el que ibas, orden personal sin conexión. Pruebas de componente.
+- [x] **5. Cierre.** `pnpm test:db`, typecheck, lint, build y documentación. La migración se aplica antes de fusionar.

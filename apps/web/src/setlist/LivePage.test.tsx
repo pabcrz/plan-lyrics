@@ -1,0 +1,116 @@
+import '@testing-library/jest-dom/vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { afterEach, expect, test, vi } from 'vitest'
+import { church } from '../calendar/test-utils'
+import { forgetCache } from '../offline-cache'
+import { LivePage } from './LivePage'
+import type { Entry } from './setlist-api'
+
+vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-ficticio' }), UserButton: () => <button>Cuenta</button> }))
+
+afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+// Solo textos inventados.
+const song = (id: string, title: string, over: Partial<Entry> = {}): Entry => ({ id, kind: 'SONG', song: { id: `c-${id}`, title, author: '' }, moment: null, key: null, link: null, order: null, ...over })
+const offering: Entry = { id: 'm', kind: 'MOMENT', song: null, moment: 'Ofrenda', key: null, link: null, order: null }
+const lyricsOf = (word: string, chordPro: string | null = null) => ({ version: 1, published: false, key: chordPro ? 'G' : null, canEdit: false, sections: [
+  { ref: 'estrofa', kind: 'VERSE', label: null, text: `Estrofa ${word}`, chordPro, repeat: 1 },
+  { ref: 'coro', kind: 'CHORUS', label: null, text: `Coro ${word}`, chordPro: null, repeat: 1 },
+] })
+const initial = () => [song('a', 'Primer canto', { key: 'A', order: [{ ref: 'coro', times: 2 }] }), offering, song('b', 'Segundo canto'), song('c', 'Canto sin letra')]
+
+function stub(entries: Entry[] = initial()) {
+  const calls: Array<{ method: string; url: string }> = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ method: init?.method ?? 'GET', url })
+    const reply = (payload: unknown, status = 200) => new Response(JSON.stringify(payload), { status })
+    if (url === '/api/active-church') return reply(church)
+    if (url === '/api/services/s1/setlist') return reply({ service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED' }, version: 1, canEdit: false, canCreateSongs: false, entries })
+    if (url === '/api/songs/c-a/lyrics') return reply(lyricsOf('inventado', '[G]Estrofa inventado'))
+    if (url === '/api/songs/c-a/lyrics?toKey=A') return reply({ ...lyricsOf('inventado', '[A]Estrofa inventado'), key: 'A', semitones: 2 })
+    if (url === '/api/songs/c-b/lyrics') return reply(lyricsOf('segundo'))
+    if (url === '/api/songs/c-c/lyrics') return reply({ version: 0, published: false, key: null, canEdit: false, sections: [] })
+    return reply({ error: 'Not found' }, 404)
+  }))
+  return { calls }
+}
+const page = () => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <MemoryRouter initialEntries={['/servicios/s1/en-vivo']}>
+      <Routes><Route path="/servicios/:serviceId/en-vivo" element={<LivePage />} /><Route path="*" element={<p>Setlist del servicio</p>} /></Routes>
+    </MemoryRouter>
+  </QueryClientProvider>,
+)
+const headings = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+
+test('shows every song of the service in a row, with its key, its own order, the moments and what has no lyrics', async () => {
+  stub()
+  page()
+  expect(await screen.findByText('Coro segundo')).toBeInTheDocument()
+  expect(headings()).toEqual(['Primer canto', 'Ofrenda', 'Segundo canto', 'Canto sin letra'])
+  const first = screen.getByRole('article', { name: 'Primer canto' })
+  expect(await within(first).findByText('Coro inventado')).toBeInTheDocument()
+  expect(within(first).getByText('A')).toBeInTheDocument()
+  expect(within(first).getByLabelText('Se canta 2 veces')).toBeInTheDocument()
+  expect(within(first).queryByText(/Estrofa inventado/)).not.toBeInTheDocument()
+  expect(await within(screen.getByRole('article', { name: 'Canto sin letra' })).findByText('Este canto todavía no tiene letra.')).toBeInTheDocument()
+  expect(screen.queryByText('Tu orden')).not.toBeInTheDocument()
+})
+
+test('anyone reorders only for themself: it stays on the device and nothing is sent', async () => {
+  const server = stub()
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Cambiar mi orden' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Subir Segundo canto' }))
+  expect(headings()).toEqual(['Primer canto', 'Segundo canto', 'Ofrenda', 'Canto sin letra'])
+  expect(screen.getByText('Tu orden')).toBeInTheDocument()
+  cleanup()
+  stub()
+  page()
+  await screen.findByText('Tu orden')
+  expect(headings()).toEqual(['Primer canto', 'Segundo canto', 'Ofrenda', 'Canto sin letra'])
+  expect(screen.queryByText('El orden del servicio cambió.')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Volver al orden del servicio' }))
+  expect(headings()).toEqual(['Primer canto', 'Ofrenda', 'Segundo canto', 'Canto sin letra'])
+  expect(server.calls.filter((call) => call.method !== 'GET')).toEqual([])
+})
+
+test('when the service order changes, the own order is kept and the person is told; signing out forgets it', async () => {
+  localStorage.setItem('plan-lyrics.live.s1', JSON.stringify({ mine: ['b', 'a', 'gone'], official: ['a', 'b', 'gone'] }))
+  stub()
+  page()
+  expect(await screen.findByText('El orden del servicio cambió.')).toBeInTheDocument()
+  // Lo agregado va al final y lo quitado desaparece.
+  expect(headings()).toEqual(['Segundo canto', 'Primer canto', 'Ofrenda', 'Canto sin letra'])
+  fireEvent.click(screen.getByRole('button', { name: 'Usar el del servicio' }))
+  expect(headings()).toEqual(['Primer canto', 'Ofrenda', 'Segundo canto', 'Canto sin letra'])
+  localStorage.setItem('plan-lyrics.live.s1', JSON.stringify({ mine: ['b', 'a'], official: ['a', 'b'] }))
+  forgetCache()
+  expect(localStorage.getItem('plan-lyrics.live.s1')).toBeNull()
+})
+
+test('keeps the screen on while open, and returns to the song the person was on', async () => {
+  const release = vi.fn(async () => {})
+  const request = vi.fn(async () => ({ release }))
+  Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } })
+  const scrolled: string[] = []
+  Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.getAttribute('aria-label') ?? '') }
+  sessionStorage.setItem('plan-lyrics.live-at.s1', 'b')
+  stub()
+  const view = page()
+  await waitFor(() => expect(scrolled).toEqual(['Segundo canto']))
+  expect(request).toHaveBeenCalledWith('screen')
+  view.unmount()
+  await waitFor(() => expect(release).toHaveBeenCalled())
+  Reflect.deleteProperty(navigator, 'wakeLock')
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+})
+
+test('goes back to the setlist', async () => {
+  stub()
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Volver al setlist' }))
+  expect(await screen.findByText('Setlist del servicio')).toBeInTheDocument()
+})
