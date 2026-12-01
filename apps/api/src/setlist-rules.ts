@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ownOrderSchema } from './lyrics-rules.js'
 
 export const MAX_ENTRIES = 100
 /** Moves every position out of the way while a setlist is renumbered (never reached by MAX_ENTRIES). */
@@ -37,11 +38,11 @@ const link = z.string().trim().transform(value => value || null).pipe(z.string()
 
 const place = z.number().int().min(0).max(MAX_ENTRIES - 1)
 export const addEntryBody = z.union([
-  z.strictObject({ songId: z.string().trim().min(1).max(64), key: contextualKey.nullish(), link: link.nullish(), position: place.optional() }),
+  z.strictObject({ songId: z.string().trim().min(1).max(64), key: contextualKey.nullish(), link: link.nullish(), order: ownOrderSchema.nullish(), position: place.optional() }),
   z.strictObject({ moment: text(60), position: place.optional() }),
 ])
-export const entryPatch = z.strictObject({ key: contextualKey.nullable().optional(), link: link.optional(), moment: text(60).optional() })
-  .refine(body => body.key !== undefined || body.link !== undefined || body.moment !== undefined)
+export const entryPatch = z.strictObject({ key: contextualKey.nullable().optional(), link: link.optional(), order: ownOrderSchema.nullable().optional(), moment: text(60).optional() })
+  .refine(body => body.key !== undefined || body.link !== undefined || body.order !== undefined || body.moment !== undefined)
 export const orderBody = z.strictObject({
   version: z.number().int().min(0),
   entryIds: z.array(z.string().min(1).max(64)).min(1).max(MAX_ENTRIES).refine(ids => new Set(ids).size === ids.length),

@@ -18,7 +18,8 @@ beforeEach(async () => {
   await db.songLyrics.deleteMany()
   await db.song.deleteMany()
 })
-afterAll(() => db.$disconnect())
+// Later files delete songs without knowing about lyrics: none are left behind.
+afterAll(async () => { await db.songLyrics.deleteMany(); await db.$disconnect() })
 
 function call(subject: string | undefined, method: string, path: string, body?: unknown) {
   return api.request(path, {
@@ -340,4 +341,51 @@ test('an administrator turns the rule on and off from the church settings', asyn
   // Left out, it stays; null turns it off.
   expect((await (await asMember('/api/active-church', 'admin', 'PUT', body)).json() as { songRepeat: unknown }).songRepeat).toEqual({ unit: 'WEEKS', amount: 3 })
   expect((await (await asMember('/api/active-church', 'admin', 'PUT', { ...body, songRepeat: null })).json() as { songRepeat: unknown }).songRepeat).toBeNull()
+})
+
+async function songWithLyrics() {
+  const song = await newSong('Canto con secciones inventado', 'Autora Uno')
+  const saved = await call('editor', 'PUT', `/api/songs/${song.id}/lyrics`, { version: 0, published: true, sections: [{ kind: 'VERSE', text: 'Estrofa inventada' }, { kind: 'CHORUS', text: 'Coro inventado' }] })
+  const refs = ((await saved.json()) as { sections: Array<{ ref: string }> }).sections.map(section => section.ref)
+  return { song, verse: refs[0]!, chorus: refs[1]! }
+}
+type Ordered = { entries: Array<{ id: string; order: Array<{ ref: string; times: number }> | null }> }
+
+test('a service keeps its own order of a song without touching the library, and goes back to the original with null', async () => {
+  const { song, verse, chorus } = await songWithLyrics()
+  const service = await newService()
+  const added = (await (await call('editor', 'POST', `${base(service.id)}/entries`, { songId: song.id })).json()) as Ordered
+  const entry = added.entries[0]!
+  expect(entry.order).toBeNull()
+  const patch = (subject: string, body: unknown) => call(subject, 'PATCH', `${base(service.id)}/entries/${entry.id}`, body)
+  const order = [{ ref: chorus, times: 2 }, { ref: verse, times: 1 }]
+  expect(((await (await patch('editor', { order })).json()) as Ordered).entries[0]!.order).toEqual(order)
+  expect(((await (await call('member', 'GET', base(service.id))).json()) as Ordered).entries[0]!.order).toEqual(order)
+  const library = (await (await call('editor', 'GET', `/api/songs/${song.id}/lyrics`)).json()) as { order: unknown; version: number }
+  expect(library).toMatchObject({ version: 1, order: [{ section: 0, times: 1 }, { section: 1, times: 1 }] })
+  // Another change of the entry keeps the order.
+  expect(((await (await patch('editor', { key: 'G' })).json()) as Ordered).entries[0]!.order).toEqual(order)
+  expect(((await (await patch('editor', { order: null })).json()) as Ordered).entries[0]!.order).toBeNull()
+})
+
+test('only whoever edits the setlist sets an order; what the lyrics no longer have is dropped; a moment has none', async () => {
+  const { song, chorus } = await songWithLyrics()
+  const service = await newService()
+  await call('editor', 'POST', `${base(service.id)}/entries`, { songId: song.id })
+  const list = (await (await call('editor', 'POST', `${base(service.id)}/entries`, { moment: 'Ofrenda' })).json()) as Ordered
+  const [entry, moment] = list.entries
+  const patch = (subject: string, id: string, order: unknown) => call(subject, 'PATCH', `${base(service.id)}/entries/${id}`, { order })
+  expect((await patch('member', entry!.id, [{ ref: chorus, times: 1 }])).status).toBe(403)
+  for (const bad of [[], [{ ref: chorus, times: 9 }], [{ ref: chorus }, { ref: 'con espacio', times: 1 }], Array.from({ length: 121 }, () => ({ ref: chorus, times: 1 }))]) expect((await patch('editor', entry!.id, bad)).status).toBe(400)
+  expect((await patch('editor', moment!.id, [{ ref: chorus, times: 1 }])).status).toBe(400)
+  const mixed = await patch('editor', entry!.id, [{ ref: 'borrada', times: 1 }, { ref: chorus, times: 3 }])
+  expect(((await mixed.json()) as Ordered).entries[0]!.order).toEqual([{ ref: chorus, times: 3 }])
+  expect(((await (await patch('editor', entry!.id, [{ ref: 'borrada', times: 1 }])).json()) as Ordered).entries[0]!.order).toBeNull()
+})
+
+test('adding an entry can restore its own order (undo of a removal)', async () => {
+  const { song, chorus } = await songWithLyrics()
+  const service = await newService()
+  const added = await call('editor', 'POST', `${base(service.id)}/entries`, { songId: song.id, order: [{ ref: chorus, times: 2 }] })
+  expect(((await added.json()) as Ordered).entries[0]!.order).toEqual([{ ref: chorus, times: 2 }])
 })

@@ -391,3 +391,22 @@ test('the congregation view of one church never shows another church, with the s
   expect(view.services).toHaveLength(1)
   expect(JSON.stringify(view)).not.toMatch(/Secreto|Fixture Church B/)
 })
+
+test('the congregation view follows the own order of each service, and the library order when nothing of it is left', async () => {
+  const song = await db.song.create({ data: { title: 'Canto ordenado inventado', author: 'Autora Uno', titleKey: 'canto ordenado inventado', authorKey: 'autora uno' } })
+  await db.songLyrics.create({ data: { songId: song.id, published: true, sections: { create: [
+    { position: 0, ref: 'estrofa', kind: 'VERSE', text: 'Estrofa inventada' }, { position: 1, ref: 'coro', kind: 'CHORUS', text: 'Coro inventado' },
+  ] } } })
+  const own = await service('2026-11-13')
+  const gone = await service('2026-11-20')
+  await db.setlistEntry.create({ data: { serviceId: own.id, position: 0, songId: song.id, arrangement: [{ ref: 'coro', times: 2 }] } })
+  await db.setlistEntry.create({ data: { serviceId: gone.id, position: 0, songId: song.id, arrangement: [{ ref: 'borrada', times: 1 }] } })
+  const link = await json(await create('editor', { version: 'CONGREGATION' }))
+  const view = await json(await open(link.path))
+  const texts = view.services.map((item: { setlist: Array<{ lyrics: Array<{ text: string; repeat: number }> }> }) => item.setlist[0]!.lyrics.map(section => `${section.text} x${section.repeat}`))
+  expect(texts).toEqual([['Coro inventado x2'], ['Estrofa inventada x1', 'Coro inventado x1']])
+  expect(JSON.stringify(view)).not.toMatch(/arrangement|"ref"/)
+  await db.setlistEntry.deleteMany()
+  await db.songLyrics.deleteMany()
+  await db.song.deleteMany()
+})
