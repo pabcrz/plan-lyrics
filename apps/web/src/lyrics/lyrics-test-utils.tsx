@@ -60,6 +60,10 @@ export function stubLyrics(options: LyricsOptions = {}) {
       if (body) suffixes.push((body as unknown as { suffix: string }).suffix)
       return reply(200, body ?? { suffixes })
     }
+    if (route.endsWith('/duplicate')) {
+      const { title } = body as unknown as { title: string }
+      return title === 'Repetido' ? reply(409, { error: 'Song exists' }) : reply(201, { id: 'copia', title })
+    }
     if (!/^\/api\/songs\/[^/]+\/lyrics$/.test(route)) return reply(404, { error: 'Not found' })
     if (method === 'GET') {
       if (options.readStatus) return reply(options.readStatus, { error: 'x' })

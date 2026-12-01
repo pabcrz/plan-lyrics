@@ -149,3 +149,27 @@ test('opened from a service with its own order, shows the song that way; what no
   expect(titles()).toHaveLength(3)
   expect(screen.queryByText('Orden propio de este servicio.')).not.toBeInTheDocument()
 })
+
+test('duplicates the song as a new arrangement and opens it; a taken title is explained', async () => {
+  const server = stubLyrics()
+  page({ pathname: '/canciones/c1/letra', state: { title: 'Canto inventado' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Duplicar como arreglo nuevo' }))
+  const sheet = await screen.findByRole('dialog')
+  expect(within(sheet).getByLabelText('Título')).toHaveValue('Canto inventado (arreglo)')
+  fireEvent.change(within(sheet).getByLabelText('Título'), { target: { value: 'Repetido' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Crear arreglo' }))
+  expect(await within(sheet).findByRole('alert')).toHaveTextContent('Ya existe una canción con ese título y autor')
+  fireEvent.change(within(sheet).getByLabelText('Título'), { target: { value: 'Canto acústico' } })
+  fireEvent.change(within(sheet).getByLabelText(/Autor/), { target: { value: 'Autora Inventada' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Crear arreglo' }))
+  expect(await screen.findByRole('heading', { name: 'Canto acústico' })).toBeInTheDocument()
+  expect(server.calls.filter((call) => call.method === 'POST').at(-1)).toMatchObject({ url: '/api/songs/c1/duplicate', body: { title: 'Canto acústico', author: 'Autora Inventada' } })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+test('whoever cannot edit the library gets no duplicate', async () => {
+  stubLyrics({ canEdit: false })
+  page()
+  await screen.findAllByRole('listitem')
+  expect(screen.queryByRole('button', { name: 'Duplicar como arreglo nuevo' })).not.toBeInTheDocument()
+})

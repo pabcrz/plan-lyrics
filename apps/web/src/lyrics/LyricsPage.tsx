@@ -7,6 +7,7 @@ import { ApiError } from '../calendar/api'
 import { semitonesBetween } from './chords'
 import { useLyrics, useTransposedLyrics, type Transposition } from './lyrics-api'
 import { navState, type Lyrics } from './lyrics-model'
+import { DuplicateSheet } from './DuplicateSheet'
 import { SongSections, ViewControls } from './SongSections'
 import { useViewPrefs, withOrder } from './view-prefs'
 
@@ -90,6 +91,7 @@ export function LyricsPage() {
   const query = useLyrics(songId)
   const [toast, setToast] = useState(saved === true)
   const [offset, setOffset] = useState(0)
+  const [duplicating, setDuplicating] = useState(false)
   const [prefs, setPrefs] = useViewPrefs()
   const stored = query.data
   const { request, service } = requestFor(stored, serviceKey, offset)
@@ -142,6 +144,10 @@ export function LyricsPage() {
           <Toast message="Letra guardada" onDismiss={() => setToast(false)} />
         </div>
       )}
+      {duplicating && stored && (
+        <DuplicateSheet songId={songId} title={title ?? stored.title ?? ''} onClose={() => setDuplicating(false)}
+          onCreated={(song) => { setDuplicating(false); setOffset(0); void navigate(`/canciones/${encodeURIComponent(song.id)}/letra`, { state: { title: song.title, back: '/canciones' } }) }} />
+      )}
       {stored && (
         <div className="sticky bottom-0 grid gap-1 border-t border-line bg-surface px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
           {stored.canEdit ? (
@@ -152,6 +158,7 @@ export function LyricsPage() {
             <p className="m-0 text-center text-sm text-text-2">Solo quien edita la biblioteca puede cambiar la letra y los acordes.</p>
           )}
           {stored.canEdit && <Button variant="quiet" block onClick={() => void navigate(`/canciones/${encodeURIComponent(songId)}/editar`)}>Editar título y autor</Button>}
+          {stored.canEdit && stored.sections.length > 0 && <Button variant="quiet" block onClick={() => setDuplicating(true)}>Duplicar como arreglo nuevo</Button>}
         </div>
       )}
     </div>
