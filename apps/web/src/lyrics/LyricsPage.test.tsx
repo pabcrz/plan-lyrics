@@ -133,3 +133,19 @@ test('the chords can be hidden; whoever only sings starts without them', async (
   page()
   await waitFor(() => expect(screen.getByRole('switch', { name: 'Ver acordes' })).toHaveAttribute('aria-checked', 'false'))
 })
+
+const referenced = chorded.map((section, index) => ({ ...section, ref: ['intro', 'estrofa', 'coro'][index] }))
+
+test('opened from a service with its own order, shows the song that way; what no longer exists falls back', async () => {
+  stubLyrics({ sections: referenced })
+  page({ pathname: '/canciones/c1/letra', state: { order: [{ ref: 'coro', times: 3 }, { ref: 'borrada', times: 1 }, { ref: 'estrofa', times: 1 }] } })
+  await screen.findByRole('list', { name: 'Secciones de la letra' })
+  expect(titles()).toEqual(['Coro×3', 'EstrofaEstrofa 1'])
+  expect(screen.getByText('Orden propio de este servicio.')).toBeInTheDocument()
+  cleanup()
+  stubLyrics({ sections: referenced })
+  page({ pathname: '/canciones/c1/letra', state: { order: [{ ref: 'borrada', times: 1 }] } })
+  await screen.findByRole('list', { name: 'Secciones de la letra' })
+  expect(titles()).toHaveLength(3)
+  expect(screen.queryByText('Orden propio de este servicio.')).not.toBeInTheDocument()
+})

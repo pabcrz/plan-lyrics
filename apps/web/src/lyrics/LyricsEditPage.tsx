@@ -10,7 +10,7 @@ import { LyricsHeader, LyricsLoadFailure } from './LyricsPage'
 import { useChordSuffixes, useLyrics, useReloadLyrics, useSaveLyrics } from './lyrics-api'
 import {
   blankSection, changed, copyLabel, entryFor, hasText, kinds, limits, navState, toBody, toDraft, toDraftOrder,
-  type DraftEntry, type DraftSection, type Lyrics, type SectionKind,
+  type DraftEntry, type DraftSection, type RefEntry, type Lyrics, type SectionKind,
 } from './lyrics-model'
 
 /** Texto de un fallo al guardar; el servidor decide siempre permisos, versión y validez. */
@@ -40,10 +40,10 @@ export function LyricsEditPage() {
   const viewPath = `/canciones/${encodeURIComponent(songId)}/letra`
   const lyrics = query.data
 
-  if (lyrics?.canEdit) return <Editor key={query.dataUpdatedAt} songId={songId} lyrics={lyrics} title={nav.title ?? lyrics.title} back={nav.back} serviceKey={nav.key} />
+  if (lyrics?.canEdit) return <Editor key={query.dataUpdatedAt} songId={songId} lyrics={lyrics} title={nav.title ?? lyrics.title} back={nav.back} serviceKey={nav.key} serviceOrder={nav.order} />
   return (
     <div className="mx-auto min-h-dvh max-w-[480px] lg:max-w-[720px]">
-      <EditHeader title="Editar letra" onBack={() => void navigate(viewPath, { state: { title: nav.title, back: nav.back, key: nav.key } })} />
+      <EditHeader title="Editar letra" onBack={() => void navigate(viewPath, { state: { title: nav.title, back: nav.back, key: nav.key, order: nav.order } })} />
       <main className="grid gap-4 p-4">
         {query.isPending && <p role="status" className="m-0 text-text-2">Cargando la letra…</p>}
         {query.isError && <LyricsLoadFailure error={query.error} onRetry={() => void query.refetch()} />}
@@ -60,7 +60,7 @@ export function LyricsEditPage() {
 
 type Undo = { message: string; restore: () => void }
 
-function Editor({ songId, lyrics, title, back, serviceKey }: { songId: string; lyrics: Lyrics; title?: string; back?: string; serviceKey?: string }) {
+function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder }: { songId: string; lyrics: Lyrics; title?: string; back?: string; serviceKey?: string; serviceOrder?: RefEntry[] }) {
   const navigate = useNavigate()
   const save = useSaveLyrics(songId)
   const reload = useReloadLyrics(songId)
@@ -132,7 +132,7 @@ function Editor({ songId, lyrics, title, back, serviceKey }: { songId: string; l
     setFailure('')
     try {
       await save(toBody(lyrics.version, sections, order, published, accepted, baseKey === lyrics.key ? undefined : baseKey))
-      void navigate(viewPath, { replace: true, state: { title, back, key: serviceKey, saved: true } })
+      void navigate(viewPath, { replace: true, state: { title, back, key: serviceKey, order: serviceOrder, saved: true } })
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409) setConflict(true)
       else setFailure(saveFailureText(caught))
@@ -140,7 +140,7 @@ function Editor({ songId, lyrics, title, back, serviceKey }: { songId: string; l
     }
   }
 
-  const leave = () => void navigate(viewPath, { state: { title, back, key: serviceKey } })
+  const leave = () => void navigate(viewPath, { state: { title, back, key: serviceKey, order: serviceOrder } })
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-[480px] lg:max-w-[720px] flex-col">

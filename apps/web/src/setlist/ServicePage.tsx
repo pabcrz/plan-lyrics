@@ -174,7 +174,7 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
     setSheet(null)
     const saved = await perform(() => actions.remove(entry.id))
     if (!saved) return
-    const restore: NewEntry = entry.song ? { songId: entry.song.id, key: entry.key, link: entry.link, position: index } : { moment: entry.moment ?? '', position: index }
+    const restore: NewEntry = entry.song ? { songId: entry.song.id, key: entry.key, link: entry.link, ...(entry.order ? { order: entry.order } : {}), position: index } : { moment: entry.moment ?? '', position: index }
     setNotice({ message: `«${entryLabel(entry)}» quitado`, restore: () => void perform(() => actions.add(restore)) })
   }
 
@@ -218,6 +218,7 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
                           <>
                             {entry.song?.author && <span>{entry.song.author}</span>}
                             {entry.key ? <span className="rounded-sm bg-accent-soft px-2 py-0.5 font-mono font-medium text-accent-soft-text">{entry.key}</span> : <span className="text-text-3">Sin tonalidad</span>}
+                            {entry.order && <span className="font-medium text-accent">Orden propio</span>}
                             {origin && <span className="inline-flex items-center gap-1"><Icon name="link" width={13} height={13} />{origin}</span>}
                           </>
                         )}

@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { Button, Icon, Notice, Segmented, Switch, Toast } from '../ui'
+import { Button, Icon, Notice, Toast } from '../ui'
 import { PageHeader } from '../calendar/ChurchGate'
 import { useOnline } from '../pwa'
 import { ApiError } from '../calendar/api'
-import { ChordLine, linesOf } from './ChordParts'
 import { semitonesBetween } from './chords'
 import { useLyrics, useTransposedLyrics, type Transposition } from './lyrics-api'
-import { kindLabel, navState, type Lyrics } from './lyrics-model'
-import { arrange, useViewPrefs, wordsOnly } from './view-prefs'
+import { navState, type Lyrics } from './lyrics-model'
+import { SongSections, ViewControls } from './SongSections'
+import { useViewPrefs, withOrder } from './view-prefs'
 
 /** Cabecera común de la vista y la edición: estado de publicación y título de la canción. */
 export function LyricsHeader({ title, lyrics }: { title?: string; lyrics?: Pick<Lyrics, 'published'> }) {
@@ -44,7 +44,7 @@ const mod12 = (value: number) => ((value % 12) + 12) % 12
  * Qué pedir al servidor para mostrar los acordes: el tono del servicio (solo si es del mismo modo que la base) más lo que
  * la persona mueva a mano. Sin nada que mover, se muestran los acordes guardados.
  */
-function requestFor(lyrics: Lyrics | undefined, serviceKey: string | undefined, offset: number): { request: Transposition | null; service: boolean } {
+export function requestFor(lyrics: Lyrics | undefined, serviceKey: string | undefined, offset: number): { request: Transposition | null; service: boolean } {
   const distance = lyrics?.key && serviceKey ? semitonesBetween(lyrics.key, serviceKey) : null
   if (!lyrics || !lyrics.sections.some((section) => section.chordPro)) return { request: null, service: false }
   const service = distance !== null && distance !== 0
@@ -86,7 +86,7 @@ function KeyBar({ base, now, serviceKey, offset, onOffset, note }: {
 export function LyricsPage() {
   const { songId = '' } = useParams()
   const navigate = useNavigate()
-  const { title, back = '/canciones', saved, key: serviceKey } = navState(useLocation().state)
+  const { title, back = '/canciones', saved, key: serviceKey, order } = navState(useLocation().state)
   const query = useLyrics(songId)
   const [toast, setToast] = useState(saved === true)
   const [offset, setOffset] = useState(0)
@@ -103,7 +103,8 @@ export function LyricsPage() {
   // Si no se pudo mover, se ven los acordes guardados y se dice cuál es la tonalidad.
   const lyrics = request !== null && moved.data && !failed && !unavailable ? moved.data : stored
   const unusable = hasChords && serviceKey && stored && (stored.key === null ? 'La canción no tiene tonalidad guardada, así que los acordes se ven como están guardados.' : semitonesBetween(stored.key, serviceKey) === null ? `El tono de este servicio (${serviceKey}) no es del mismo modo que el de la canción; se muestra el tono base.` : undefined)
-  const editState = { title, back, key: serviceKey }
+  const ordered = lyrics && withOrder(lyrics, order)
+  const editState = { title, back, key: serviceKey, order }
   const go = (suffix: string) => void navigate(`/canciones/${encodeURIComponent(songId)}/letra/${suffix}`, { state: editState })
 
   return (
@@ -128,24 +129,9 @@ export function LyricsPage() {
             ) : (
               <>
                 {!lyrics.published && <p className="m-0 px-4 pb-3 text-[0.8125rem] text-text-3">Solo la ve el equipo; la congregación no la ve en los enlaces compartidos.</p>}
-                <div className="mx-4 mb-3 grid gap-2">
-                  <Segmented label="Versión" value={prefs.full ? 'full' : 'compact'} onChange={(value) => setPrefs({ full: value === 'full' })} options={[{ value: 'compact', label: 'Comprimida' }, { value: 'full', label: 'Extendida' }]} />
-                  {hasChords && <Switch checked={prefs.chords} onCheckedChange={(chords) => setPrefs({ chords })} label="Ver acordes" />}
-                </div>
-                <ul aria-label="Secciones de la letra" className="m-0 grid list-none gap-3 p-0 px-4">
-                  {arrange(lyrics, prefs.full).map(({ section, times }, index) => (
-                    <li key={index} className="grid gap-2 rounded-lg border border-line bg-surface p-4">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-sm bg-accent-soft px-2 py-0.5 text-xs font-semibold tracking-wide text-accent-soft-text uppercase">{kindLabel(section.kind)}</span>
-                        {section.label && <span className="text-[0.9375rem] font-semibold">{section.label}</span>}
-                        {times > 1 && <span aria-label={`Se canta ${times} veces`} className="ml-auto font-mono text-[0.8125rem] font-medium text-text-2">×{times}</span>}
-                      </div>
-                      {section.chordPro && prefs.chords
-                        ? <div className="grid gap-1">{linesOf(section).map((line, at) => <ChordLine key={at} line={line} />)}</div>
-                        : <p className="m-0 text-[1.0625rem] leading-[1.65] whitespace-pre-line [overflow-wrap:anywhere] empty:hidden">{wordsOnly(section)}</p>}
-                    </li>
-                  ))}
-                </ul>
+                {ordered !== lyrics && <p className="m-0 px-4 pb-3 text-[0.8125rem] font-medium text-accent">Orden propio de este servicio.</p>}
+                <div className="mx-4 mb-3"><ViewControls prefs={prefs} onChange={setPrefs} hasChords={hasChords} /></div>
+                <div className="px-4"><SongSections lyrics={ordered!} prefs={prefs} label="Secciones de la letra" /></div>
               </>
             )}
           </>

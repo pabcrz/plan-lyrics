@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { usePeople } from '../calendar/api'
 import { useRoles } from '../calendar/roles-api'
-import { orderOf, type Lyrics, type Section } from './lyrics-model'
+import { orderOf, type Lyrics, type RefEntry, type Section } from './lyrics-model'
 
 const KEY = 'plan-lyrics.view'
-type Stored = { full?: boolean; chords?: boolean }
+export type ViewPrefs = { full: boolean; chords: boolean }
+type Stored = Partial<ViewPrefs>
 
 const read = (): Stored => {
   try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Stored } catch { return {} }
@@ -47,6 +48,15 @@ export function arrange(lyrics: Pick<Lyrics, 'sections' | 'order'>, full: boolea
     if (!found) return []
     return full ? Array.from({ length: times }, () => ({ section: found, times: 1 })) : [{ section: found, times }]
   })
+}
+
+/** La letra en el orden propio de un servicio: lo que ya no existe se omite; si no queda nada, vale el de la biblioteca. */
+export function withOrder<T extends Pick<Lyrics, 'sections' | 'order'>>(lyrics: T, own?: RefEntry[] | null): T {
+  const order = (own ?? []).flatMap(({ ref, times }) => {
+    const section = lyrics.sections.findIndex((item) => item.ref === ref)
+    return section < 0 ? [] : [{ section, times }]
+  })
+  return order.length > 0 ? { ...lyrics, order } : lyrics
 }
 
 /** El texto para quien no ve acordes: sin las líneas de barras o espacios que ellos dejan. */

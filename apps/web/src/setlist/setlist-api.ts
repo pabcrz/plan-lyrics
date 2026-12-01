@@ -2,11 +2,13 @@ import { useCallback, useRef } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
 import type { Slot, Status } from '../calendar/model'
+import type { RefEntry } from '../lyrics/lyrics-model'
 
 /** `hasLyrics` y `hasChords` solo vienen en la lista de la biblioteca. */
 /** `lastUsed` y `uses`: último servicio cumplido de esta iglesia con la canción (YYYY-MM-DD) y cuántas veces. `blockedBy`: con la regla de repetición, la fecha del uso que impide ponerla en el servicio que se arma. */
 export type Song = { id: string; title: string; author: string; hasLyrics?: boolean; hasChords?: boolean; lastUsed?: string | null; uses?: number; blockedBy?: string | null }
-export type Entry = { id: string; kind: 'SONG' | 'MOMENT'; song: Song | null; moment: string | null; key: string | null; link: string | null }
+/** `order` es el orden propio de la canción en este servicio; sin él vale el de la biblioteca. */
+export type Entry = { id: string; kind: 'SONG' | 'MOMENT'; song: Song | null; moment: string | null; key: string | null; link: string | null; order?: RefEntry[] | null }
 export type Setlist = {
   service: { id: string; title: string; date: string; slot: Slot; time: string | null; status: Status }
   /** La versión que debe acompañar a un reordenamiento; cualquier cambio de la lista la incrementa. */
@@ -54,7 +56,8 @@ export function useSongs(query: string, enabled: boolean, serviceId?: string) {
   })
 }
 
-export type NewEntry = { songId: string; key?: string | null; link?: string | null; position?: number } | { moment: string; position?: number }
+export type EntryPatch = { key?: string | null; link?: string | null; order?: RefEntry[] | null; moment?: string }
+export type NewEntry = { songId: string; key?: string | null; link?: string | null; order?: RefEntry[] | null; position?: number } | { moment: string; position?: number }
 
 /**
  * Cambios del setlist. El servidor decide permisos y orden; cada respuesta trae la lista completa y
@@ -70,7 +73,7 @@ export function useSetlistActions(serviceId: string) {
   const reload = useCallback(() => client.invalidateQueries({ queryKey: key(serviceId) }), [client, serviceId])
 
   const add = useCallback((entry: NewEntry) => api<Setlist>(`${base}/entries`, { method: 'POST', body: entry }).then(accept), [api, base, accept])
-  const edit = useCallback((entryId: string, patch: { key?: string | null; link?: string | null; moment?: string }) =>
+  const edit = useCallback((entryId: string, patch: EntryPatch) =>
     api<Setlist>(`${base}/entries/${encodeURIComponent(entryId)}`, { method: 'PATCH', body: patch }).then(accept), [api, base, accept])
   const remove = useCallback((entryId: string) => api<Setlist>(`${base}/entries/${encodeURIComponent(entryId)}`, { method: 'DELETE' }).then(accept), [api, base, accept])
   const createSong = useCallback(async (song: { title: string; author?: string }) => {
