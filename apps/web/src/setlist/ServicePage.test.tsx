@@ -19,8 +19,8 @@ const lib: Song[] = [
   { id: 'l3', title: 'Himno ficticio', author: 'Autor Dos' },
   { id: 'l4', title: 'Tema inventado', author: 'Autora Tres' },
 ]
-const song = (id: string, from: Song, over: Partial<Entry> = {}): Entry => ({ id, kind: 'SONG', song: from, moment: null, key: null, link: null, ...over })
-const moment = (id: string, name: string): Entry => ({ id, kind: 'MOMENT', song: null, moment: name, key: null, link: null })
+const song = (id: string, from: Song, over: Partial<Entry> = {}): Entry => ({ id, kind: 'SONG', song: from, moment: null, key: null, link: null, order: null, ...over })
+const moment = (id: string, name: string): Entry => ({ id, kind: 'MOMENT', song: null, moment: name, key: null, link: null, order: null })
 const initial = () => [
   song('e1', lib[0], { key: 'G', link: 'https://www.youtube.com/watch?v=ejemplo' }),
   moment('e2', 'Ofrenda'),
@@ -68,7 +68,7 @@ function stubSetlist(options: Options = {}) {
     if (url.endsWith('/entries') && method === 'POST') {
       if (options.blockedWrite) return reply(409, { error: 'Song repeat rule' })
       const created: Entry = body && 'songId' in body
-        ? song(`e${state.next++}`, state.library.find((item) => item.id === body.songId)!, { key: (body.key as string | null) ?? null, link: (body.link as string | null) ?? null })
+        ? song(`e${state.next++}`, state.library.find((item) => item.id === body.songId)!, { key: (body.key as string | null) ?? null, link: (body.link as string | null) ?? null, order: (body.order as Entry['order']) ?? null })
         : moment(`e${state.next++}`, String(body?.moment))
       const at = typeof body?.position === 'number' ? body.position : state.entries.length
       state.entries.splice(at, 0, created)
@@ -518,4 +518,47 @@ test('a saved service of another church shows its director and says whose it is'
   render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/servicios/s1']}><Routes><Route path="/servicios/:serviceId" element={<ServicePage />} /></Routes></MemoryRouter></QueryClientProvider>)
   expect(await screen.findByText('Marta Soto')).toBeTruthy()
   expect(screen.getByText('Servicio de Iglesia de Cristo')).toBeTruthy()
+})
+
+const ordered = { key: null, sections: [
+  { ref: 'estrofa', kind: 'VERSE', label: 'Estrofa 1', text: 'Estrofa inventada', chordPro: null, repeat: 1 },
+  { ref: 'coro', kind: 'CHORUS', label: null, text: 'Coro inventado', chordPro: null, repeat: 1 },
+] }
+
+test('an editor gives a song its own order for this service and goes back to the original', async () => {
+  const server = stubSetlist({ lyrics: { l1: ordered } })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
+  const sheet = await screen.findByRole('dialog')
+  fireEvent.click(await within(sheet).findByRole('button', { name: 'Cambiar el orden para este servicio' }))
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Quitar entrada 1' }))
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Más veces: entrada 1' }))
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(server.writes()).toEqual([{ method: 'PATCH', url: '/api/services/s1/setlist/entries/e1', body: { order: [{ ref: 'coro', times: 2 }] } }])
+  expect(screen.getByText('Orden propio')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Editar Canción de ejemplo' }))
+  const again = await screen.findByRole('dialog')
+  fireEvent.click(await within(again).findByRole('button', { name: 'Volver al orden original' }))
+  fireEvent.click(within(again).getByRole('button', { name: 'Listo' }))
+  await waitFor(() => expect(screen.queryByText('Orden propio')).toBeNull())
+  expect(server.writes().at(-1)?.body).toEqual({ order: null })
+})
+
+test('opening the order panel without changing it saves nothing, and undoing a removal keeps the own order', async () => {
+  const own = [{ ref: 'coro', times: 2 }]
+  const server = stubSetlist({ lyrics: { l1: ordered }, entries: [song('e1', lib[0], { order: own })] })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
+  const sheet = await screen.findByRole('dialog')
+  fireEvent.click(await within(sheet).findByRole('button', { name: 'Cambiar el orden para este servicio' }))
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(server.writes()).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: 'Editar Canción de ejemplo' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Quitar del setlist' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }))
+  await waitFor(() => expect(screen.getByText('Orden propio')).toBeTruthy())
+  expect(server.writes().at(-1)?.body).toMatchObject({ songId: 'l1', order: own })
 })

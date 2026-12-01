@@ -16,6 +16,7 @@ import { DocumentPage } from '../share/DocumentPage'
 import { NewLinkPage } from '../share/NewLinkPage'
 import { SharePage } from '../share/SharePage'
 import { ServicePage } from '../setlist/ServicePage'
+import { LivePage } from '../setlist/LivePage'
 import { PersonPage } from '../people/PersonPage'
 import { LyricsEditPage } from '../lyrics/LyricsEditPage'
 import { LyricsPage } from '../lyrics/LyricsPage'
@@ -42,6 +43,7 @@ export function ProductRoutes() {
       <Route path="/servicios/lote" element={<BatchPage />} />
       <Route path="/servicios/:serviceId" element={<ServicePage />} />
       <Route path="/servicios/:serviceId/setlist" element={<RedirectToService />} />
+      <Route path="/servicios/:serviceId/en-vivo" element={<LivePage />} />
       <Route path="/canciones" element={<SongsPage />}>
         <Route path="nueva" element={<NewSongPage />} />
         <Route path=":songId/editar" element={<EditSongPage />} />

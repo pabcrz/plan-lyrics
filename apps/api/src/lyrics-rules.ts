@@ -116,6 +116,17 @@ export const chordSuffixBody = z.strictObject({ suffix: z.string().regex(SUFFIX_
 export type LyricsBody = z.infer<typeof lyricsBody>
 const storedArrangement = z.array(z.object({ ref: z.string(), times: z.number().int().min(1) }))
 
+/** The own order a service gives a song, as the client sends it: refs of its sections. */
+export const ownOrderSchema = z.array(z.strictObject({ ref, times: z.number().int().min(1).max(LYRICS_LIMITS.maxRepeat) })).min(1).max(LYRICS_LIMITS.maxOrder)
+
+/** The entries of an own order whose section the song still has; `null` when none is left (or there is no own order). */
+export function keptOrder(arrangement: unknown, sections: ReadonlyArray<{ ref?: string }>) {
+  const parsed = storedArrangement.safeParse(arrangement)
+  const refs = new Set(sections.map(item => item.ref))
+  const kept = (parsed.success ? parsed.data : []).filter(entry => refs.has(entry.ref))
+  return kept.length > 0 ? kept : null
+}
+
 /**
  * The order of a song as indexes into its sections. The stored arrangement points at refs; whatever no longer exists is
  * dropped. Without a usable one, each section once with its own repetitions.
@@ -133,11 +144,11 @@ export type StoredLyrics = { published: boolean; key?: string | null; arrangemen
  * What the public view may show of a lyrics: only a published one, and only the fields below. A missing lyrics,
  * an unpublished one and a published one without sections are indistinguishable (`null`).
  */
-export function publicLyrics(lyrics: StoredLyrics | null | undefined) {
+export function publicLyrics(lyrics: StoredLyrics | null | undefined, ownOrder?: unknown) {
   if (!lyrics?.published || lyrics.sections.length === 0) return null
   const sections = [...lyrics.sections].sort((a, b) => a.position - b.position)
   const joined: Array<{ section: number; times: number }> = []
-  for (const entry of orderOf(lyrics.arrangement, sections)) {
+  for (const entry of orderOf(keptOrder(ownOrder, sections) ?? lyrics.arrangement, sections)) {
     const last = joined.at(-1)
     if (last?.section === entry.section) last.times += entry.times
     else joined.push({ ...entry })

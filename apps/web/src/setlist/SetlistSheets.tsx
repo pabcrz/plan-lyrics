@@ -5,7 +5,8 @@ import { ApiError } from '../calendar/api'
 import { ChordLine, linesOf } from '../lyrics/ChordParts'
 import { keysOfMode, parseKey } from '../lyrics/chords'
 import { useLyrics, useTransposedLyrics } from '../lyrics/lyrics-api'
-import { entryLabel, referenceOrigin, useSongs, type Entry, type Song } from './setlist-api'
+import { ServiceOrder } from './ServiceOrder'
+import { entryLabel, referenceOrigin, useSongs, type Entry, type EntryPatch, type Song } from './setlist-api'
 import { SongRowBody, rowLabel } from '../songs/SongRow'
 
 const MOMENTS = ['Oración', 'Ofrenda', 'Anuncios', 'Lectura bíblica', 'Predicación', 'Santa cena']
@@ -224,9 +225,10 @@ export function EditSheet({ entry, canEdit, canEditSong = false, onClose, onRemo
   canEditSong?: boolean
   onClose: () => void
   onRemove: () => void
-  onSave: (patch: { key?: string | null; link?: string | null; moment?: string }) => Promise<void>
+  onSave: (patch: EntryPatch) => Promise<void>
 }) {
   const [selected, setSelected] = useState(entry.key)
+  const [order, setOrder] = useState(entry.order ?? null)
   const [link, setLink] = useState(entry.link ?? '')
   const [name, setName] = useState(entry.moment ?? '')
   const [error, setError] = useState('')
@@ -241,13 +243,14 @@ export function EditSheet({ entry, canEdit, canEditSong = false, onClose, onRemo
   )
 
   async function save() {
-    const patch: { key?: string | null; link?: string | null; moment?: string } = {}
+    const patch: EntryPatch = {}
     if (song) {
       const key = selected
       const value = link.trim()
       if (value && !referenceOrigin(value)) { setError('Pega un enlace de YouTube o Spotify.'); return }
       if (key !== entry.key) patch.key = key
       if ((value || null) !== entry.link) patch.link = value || null
+      if (JSON.stringify(order) !== JSON.stringify(entry.order ?? null)) patch.order = order
     } else {
       const value = name.trim().replace(/\s+/g, ' ')
       if (!value) { setError('Escribe un nombre.'); return }
@@ -262,9 +265,9 @@ export function EditSheet({ entry, canEdit, canEditSong = false, onClose, onRemo
   return (
     <Sheet open onClose={onClose} title={entryLabel(entry)}>
       <div className="grid gap-4">
-        {song && <p className="m-0 text-sm text-text-2">{song.author || 'Sin autor'} · de la biblioteca compartida; aquí solo cambian la tonalidad y el enlace de este servicio.</p>}
+        {song && <p className="m-0 text-sm text-text-2">{song.author || 'Sin autor'} · de la biblioteca compartida; aquí solo cambian la tonalidad, el orden y el enlace de este servicio.</p>}
         {song && (
-          <Link to={`/canciones/${encodeURIComponent(song.id)}/letra`} state={{ title: song.title, back: location.pathname, key: entry.key ?? undefined }}
+          <Link to={`/canciones/${encodeURIComponent(song.id)}/letra`} state={{ title: song.title, back: location.pathname, key: entry.key ?? undefined, order: entry.order ?? undefined }}
             className="inline-flex min-h-touch items-center gap-1.5 font-semibold text-accent underline">
             <Icon name="music" width={16} height={16} />Ver letra
           </Link>
@@ -277,6 +280,7 @@ export function EditSheet({ entry, canEdit, canEditSong = false, onClose, onRemo
         {song && canEdit && (
           <>
             <KeyPicker song={song} selected={selected} onSelect={setSelected} />
+            <ServiceOrder songId={song.id} value={order} onChange={setOrder} />
             <TextField label={<>Enlace de referencia <span className="font-normal text-text-3">(opcional)</span></>} type="url" inputMode="url" autoComplete="off" placeholder="YouTube o Spotify"
               value={link} onChange={(event) => { setLink(event.target.value); setError('') }} error={error}
               help="Se abre desde el setlist; no se reproduce dentro de la app." />

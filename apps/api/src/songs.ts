@@ -118,6 +118,27 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     }
   }))
 
+  // A permanent variant: a new song with its own copy of the sections and the order. It starts unpublished.
+  routes.post('/api/songs/:songId/duplicate', guarded(db, 'song_duplication_failed', async (c, db) => {
+    if (!await canEditLibrary(db, c.get('clerkSubject'))) return c.json({ error: 'Forbidden' }, 403)
+    const body = newSongBody.safeParse(await c.req.json().catch(() => undefined))
+    if (!body.success) return c.json({ error: 'Invalid request' }, 400)
+    const source = await db.song.findUnique({
+      where: { id: c.req.param('songId') },
+      select: { lyrics: { select: { key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, position: true, kind: true, label: true, text: true, chordPro: true, repeat: true } } } } },
+    })
+    if (!source) return c.json({ error: 'Not found' }, 404)
+    const keys = { titleKey: nameKey(body.data.title), authorKey: nameKey(body.data.author) }
+    const { key, arrangement, sections } = source.lyrics ?? {}
+    const lyrics = sections ? { create: { key, ...(arrangement ? { arrangement } : {}), sections: { create: sections } } } : undefined
+    try {
+      return c.json(await db.song.create({ data: { ...body.data, ...keys, lyrics }, select: songSelect }), 201)
+    } catch (error) {
+      if (safeErrorCode(error) !== 'P2002') throw error
+      return c.json({ error: 'Song exists', existing: await db.song.findUnique({ where: { titleKey_authorKey: keys }, select: songSelect }) }, 409)
+    }
+  }))
+
   // A song with lyrics or in any setlist is never deleted (the database restricts both): only one created by mistake goes.
   routes.delete('/api/songs/:songId', guarded(db, 'song_deletion_failed', async (c, db) => {
     if (!await canEditLibrary(db, c.get('clerkSubject'))) return c.json({ error: 'Forbidden' }, 403)

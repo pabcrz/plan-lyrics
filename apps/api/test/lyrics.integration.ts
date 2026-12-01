@@ -267,3 +267,31 @@ test('the public songbook follows the order of the song', async () => {
   const songs = await json<Array<{ title: string; sections: Array<{ text: string; repeat: number }> }>>(await call(undefined, 'GET', '/api/public/songbook'))
   expect(songs.find(item => item.title === 'Canción ordenada')?.sections.map(item => `${item.text} x${item.repeat}`)).toEqual(['Coro inventado x1', 'Estrofa inventada x1', 'Coro inventado x2'])
 })
+
+test('duplicating as a new arrangement copies sections and order into an independent, unpublished song', async () => {
+  const song = await newSong()
+  await put('library', song.id, { version: 0, published: true, key: 'G', sections: [{ kind: 'VERSE', chordPro: '[G]Línea inventada' }, chorus()], order: [{ section: 1, times: 2 }, { section: 0 }] })
+  const duplicate = (subject: string | undefined, id: string, body: unknown) => call(subject, 'POST', `/api/songs/${id}/duplicate`, body)
+  expect((await duplicate(undefined, song.id, { title: 'Arreglo' })).status).toBe(401)
+  expect((await duplicate('member', song.id, { title: 'Arreglo' })).status).toBe(403)
+  expect((await duplicate('editor', 'no-existe', { title: 'Arreglo' })).status).toBe(404)
+  expect((await duplicate('editor', song.id, { title: '' })).status).toBe(400)
+  const same = await duplicate('editor', song.id, { title: song.title, author: song.author })
+  expect(same.status).toBe(409)
+  expect(await db.song.count()).toBe(1)
+
+  const created = await duplicate('editor', song.id, { title: 'Canción ficticia uno (acústica)', author: song.author })
+  expect(created.status).toBe(201)
+  const copy = await json<{ id: string }>(created)
+  const [original, copied] = [await read('editor', song.id), await read('editor', copy.id)]
+  expect(copied).toEqual({ ...original, title: 'Canción ficticia uno (acústica)', version: 1, published: false })
+  await put('editor', copy.id, { version: 1, sections: [verse('Texto cambiado inventado')] })
+  expect(await read('editor', song.id)).toEqual(original)
+})
+
+test('a song without lyrics can be duplicated too', async () => {
+  const song = await newSong()
+  const created = await call('editor', 'POST', `/api/songs/${song.id}/duplicate`, { title: 'Otro arreglo' })
+  expect(created.status).toBe(201)
+  expect((await read('editor', (await json<{ id: string }>(created)).id)).sections).toEqual([])
+})

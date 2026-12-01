@@ -1,8 +1,9 @@
 import { Hono } from 'hono'
-import type { PrismaClient } from './generated/prisma/client.ts'
+import { Prisma, type PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
 import { guarded } from './active-guard.js'
 import { MAX_ENTRIES, POSITION_OFFSET, addEntryBody, entryPatch, orderBody, placeAt, sameIds } from './setlist-rules.js'
+import { keptOrder } from './lyrics-rules.js'
 import { canEditLibrary } from './songs.js'
 import { blockedSongs } from './song-rules.js'
 import type { Active } from './services.js'
@@ -10,7 +11,7 @@ import { requireSession, type SessionConfig, type SessionEnvironment } from './s
 
 type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
 
-const entrySelect = { id: true, moment: true, key: true, link: true, song: { select: { id: true, title: true, author: true } } } as const
+const entrySelect = { id: true, moment: true, key: true, link: true, arrangement: true, song: { select: { id: true, title: true, author: true } } } as const
 
 /** The setlist as the client sees it: the array order is the order, and the version guards reordering. */
 async function readSetlist(db: Pick<PrismaClient, 'service'>, church: Active, serviceId: string, canCreateSongs: boolean) {
@@ -22,7 +23,7 @@ async function readSetlist(db: Pick<PrismaClient, 'service'>, church: Active, se
   return {
     service: { id: service.id, title: service.title, date: service.date.toISOString().slice(0, 10), slot: service.slot, time: service.time, status: service.status },
     version: service.setlistVersion, canEdit: church.canEdit, canCreateSongs,
-    entries: service.setlist.map(entry => ({ id: entry.id, kind: entry.song ? 'SONG' : 'MOMENT', song: entry.song, moment: entry.moment, key: entry.key, link: entry.link })),
+    entries: service.setlist.map(entry => ({ id: entry.id, kind: entry.song ? 'SONG' : 'MOMENT', song: entry.song, moment: entry.moment, key: entry.key, link: entry.link, order: entry.arrangement })),
   }
 }
 
@@ -45,6 +46,13 @@ async function renumber(tx: Tx, serviceId: string, ids: string[]) {
 const currentIds = async (tx: Tx, serviceId: string) =>
   (await tx.setlistEntry.findMany({ where: { serviceId }, orderBy: { position: 'asc' }, select: { id: true } })).map(entry => entry.id)
 const bump = (tx: Tx, serviceId: string) => tx.service.update({ where: { id: serviceId }, data: { setlistVersion: { increment: 1 } }, select: { id: true } })
+
+/** What is stored of an own order: only the sections the song has now; nothing left is the order of the library. */
+async function storedOrder(tx: Tx, songId: string, order: unknown) {
+  if (!order) return Prisma.DbNull
+  const sections = await tx.lyricsSection.findMany({ where: { lyrics: { songId } }, select: { ref: true } })
+  return keptOrder(order, sections) ?? Prisma.DbNull
+}
 
 export function setlistRoutes(config: SessionConfig, db?: PrismaClient) {
   const routes = new Hono<SessionEnvironment>()
@@ -72,13 +80,13 @@ export function setlistRoutes(config: SessionConfig, db?: PrismaClient) {
       const ids = await currentIds(tx, serviceId)
       if (ids.length >= MAX_ENTRIES) return 'full' as const
       const { position, ...fields } = body.data
-      let data: { moment: string } | { songId: string; key: string | null; link: string | null }
+      let data: { moment: string } | { songId: string; key: string | null; link: string | null; arrangement: Awaited<ReturnType<typeof storedOrder>> }
       if ('songId' in fields) {
         if (!await tx.song.findUnique({ where: { id: fields.songId }, select: { id: true } })) return 'song' as const
         if (await tx.setlistEntry.findFirst({ where: { serviceId, songId: fields.songId }, select: { id: true } })) return 'duplicate' as const
         // Strict: the church's repetition rule is not a suggestion, so the API refuses what the picker already shows as unavailable.
         if ((await blockedSongs(tx, church, serviceId, [fields.songId])).size > 0) return 'rule' as const
-        data = { songId: fields.songId, key: fields.key ?? null, link: fields.link ?? null }
+        data = { songId: fields.songId, key: fields.key ?? null, link: fields.link ?? null, arrangement: await storedOrder(tx, fields.songId, fields.order) }
       } else data = { moment: fields.moment }
       const created = await tx.setlistEntry.create({ data: { serviceId, position: ids.length, ...data }, select: { id: true } })
       if (position !== undefined && position < ids.length) await renumber(tx, serviceId, placeAt(ids, created.id, position))
@@ -93,7 +101,7 @@ export function setlistRoutes(config: SessionConfig, db?: PrismaClient) {
     return respond(c, db, church, serviceId, 201)
   }))
 
-  // A song entry changes its contextual key and link (never the library); a moment only its name.
+  // A song entry changes its contextual key, link and own order (never the library); a moment only its name.
   routes.patch('/api/services/:serviceId/setlist/entries/:entryId', guarded(db, 'setlist_edit_failed', async (c, db, church) => {
     if (!church.canEdit) return c.json({ error: 'Forbidden' }, 403)
     const serviceId = c.req.param('serviceId')!
@@ -103,9 +111,10 @@ export function setlistRoutes(config: SessionConfig, db?: PrismaClient) {
       if (!await lockService(tx, church.churchId, serviceId)) return 'missing' as const
       const entry = await tx.setlistEntry.findFirst({ where: { id: c.req.param('entryId'), serviceId }, select: { songId: true } })
       if (!entry) return 'missing' as const
-      const { moment, ...contextual } = body.data
-      if (entry.songId ? moment !== undefined : contextual.key !== undefined || contextual.link !== undefined) return 'invalid' as const
-      await tx.setlistEntry.update({ where: { id: c.req.param('entryId') }, data: entry.songId ? contextual : { moment }, select: { id: true } })
+      const { moment, order, ...contextual } = body.data
+      if (entry.songId ? moment !== undefined : contextual.key !== undefined || contextual.link !== undefined || order !== undefined) return 'invalid' as const
+      const data = entry.songId ? { ...contextual, ...(order === undefined ? {} : { arrangement: await storedOrder(tx, entry.songId, order) }) } : { moment }
+      await tx.setlistEntry.update({ where: { id: c.req.param('entryId') }, data, select: { id: true } })
       return 'ok' as const
     })
     if (result === 'missing') return c.json({ error: 'Not found' }, 404)

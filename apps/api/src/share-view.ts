@@ -19,7 +19,7 @@ type Link = {
 type Row = {
   date: Date; slot: string; time?: string | null
   director?: { person: { name: string } }
-  setlist?: Array<{ moment: string | null; key?: string | null; song: { id?: string; title: string; author: string } | null }>
+  setlist?: Array<{ moment: string | null; key?: string | null; arrangement?: unknown; song: { id?: string; title: string; author: string } | null }>
   preaching?: { topic: string; passages: string[]; notes?: string; preacher?: { person: { name: string } } | null } | null
 }
 
@@ -43,7 +43,7 @@ export async function buildView(db: PrismaClient, link: Link) {
       date: true, slot: true,
       ...(full ? { time: true } : {}),
       ...(praise && link.showPeople ? { director: { select: { person: { select: { name: true } } } } } : {}),
-      ...(praise ? { setlist: { orderBy: { position: 'asc' }, select: { moment: true, ...(link.showKeys ? { key: true } : {}), song: { select: { ...(congregation ? { id: true } : {}), title: true, author: true } } } } } : {}),
+      ...(praise ? { setlist: { orderBy: { position: 'asc' }, select: { moment: true, ...(link.showKeys ? { key: true } : {}), ...(congregation ? { arrangement: true } : {}), song: { select: { ...(congregation ? { id: true } : {}), title: true, author: true } } } } } : {}),
       ...(preaching ? { preaching: { select: {
         topic: true, passages: true,
         ...(link.showNotes ? { notes: true } : {}),
@@ -56,13 +56,18 @@ export async function buildView(db: PrismaClient, link: Link) {
   // filtered by `published`, so an unpublished text never reaches this function. The song id is used to match
   // them and never leaves it.
   const songIds = congregation ? [...new Set(rows.flatMap(row => (row.setlist ?? []).flatMap(entry => entry.song?.id ? [entry.song.id] : [])))] : []
-  const lyricsBySong = new Map<string, NonNullable<ReturnType<typeof publicLyrics>>>()
+  const lyricsBySong = new Map<string, Parameters<typeof publicLyrics>[0]>()
   if (songIds.length > 0) {
     const published = await db.songLyrics.findMany({
       where: { songId: { in: songIds }, published: true },
       select: { songId: true, published: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, kind: true, label: true, text: true, repeat: true, position: true } } },
     })
-    for (const lyrics of published) { const shown = publicLyrics(lyrics); if (shown) lyricsBySong.set(lyrics.songId, shown) }
+    for (const lyrics of published) lyricsBySong.set(lyrics.songId, lyrics)
+  }
+  // Each service shows the song in its own order, when it has one.
+  const shownLyrics = (entry: { arrangement?: unknown; song: { id?: string } | null }) => {
+    const shown = entry.song?.id ? publicLyrics(lyricsBySong.get(entry.song.id), entry.arrangement) : null
+    return shown ? { lyrics: shown } : {}
   }
   // «No hay culto» belongs to every range, not to a single service.
   const closed = link.serviceId ? [] : await db.closedDate.findMany({
@@ -76,7 +81,7 @@ export async function buildView(db: PrismaClient, link: Link) {
       ...(full ? { time: row.time ?? null } : {}),
       ...(row.director ? { director: row.director.person.name } : {}),
       ...(row.setlist ? { setlist: row.setlist.map(entry => entry.song
-        ? { kind: 'SONG', title: entry.song.title, author: entry.song.author, ...(link.showKeys ? { key: entry.key ?? null } : {}), ...(entry.song.id && lyricsBySong.has(entry.song.id) ? { lyrics: lyricsBySong.get(entry.song.id) } : {}) }
+        ? { kind: 'SONG', title: entry.song.title, author: entry.song.author, ...(link.showKeys ? { key: entry.key ?? null } : {}), ...shownLyrics(entry) }
         : { kind: 'MOMENT', name: entry.moment }) } : {}),
       ...(preacherAndTopic ? { preaching: row.preaching ? {
         ...(row.preaching.preacher ? { preacher: row.preaching.preacher.person.name } : {}),

@@ -387,6 +387,8 @@ model SetlistEntry {
   key String?
   // Manual reference link (YouTube or Spotify).
   link String?
+  // The order this service sings the song in: [{ref, times}]. Null: the order of the library; never edits it.
+  arrangement Json?
   service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   song Song? @relation(fields: [songId], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now())

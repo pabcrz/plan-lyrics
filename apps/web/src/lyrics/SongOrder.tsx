@@ -2,7 +2,11 @@ import { Button, Icon, Notice } from '../ui'
 import { limits, moveItem, newKey, sectionNames, type DraftEntry, type DraftSection } from './lyrics-model'
 
 /** El orden en que se canta: se arma tocando las etiquetas; cada sección se escribe una sola vez. */
-export function SongOrder({ sections, order, onChange }: { sections: DraftSection[]; order: DraftEntry[]; onChange: (next: DraftEntry[], said: string) => void }) {
+export function SongOrder({ sections, order, onChange, empty = 'Sin orden, se muestra cada sección una vez.' }: {
+  sections: Array<Pick<DraftSection, 'key' | 'kind' | 'label'>>; order: DraftEntry[]; onChange: (next: DraftEntry[], said: string) => void
+  /** Qué pasa si el orden queda vacío. */
+  empty?: string
+}) {
   const names = sectionNames(sections)
   const nameOf = (key: string) => names[sections.findIndex((section) => section.key === key)] ?? ''
   const outside = names.filter((_, index) => !order.some((entry) => entry.section === sections[index]!.key))
@@ -12,7 +16,7 @@ export function SongOrder({ sections, order, onChange }: { sections: DraftSectio
   return (
     <section aria-label="Orden del canto" className="grid gap-3 rounded-lg border border-line bg-surface p-4">
       <h2 className="m-0 font-display text-lg font-bold">Orden del canto</h2>
-      {order.length === 0 && <p className="m-0 text-[0.8125rem] text-text-3">Sin orden, se muestra cada sección una vez.</p>}
+      {order.length === 0 && <p className="m-0 text-[0.8125rem] text-text-3">{empty}</p>}
       <ol className="m-0 grid list-none gap-1 p-0">
         {order.map((entry, index) => (
           <li key={entry.id} className="flex flex-wrap items-center gap-0.5 border-t border-dashed border-line py-1 first:border-t-0">
