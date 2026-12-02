@@ -5,7 +5,7 @@ import { safeErrorCode } from './errors.js'
 import { chordSuffixBody, lyricsBodySchema, orderOf, transposeLyrics, transposeQuery, type LyricsBody } from './lyrics-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
-type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
+export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
 
 const lyricsSelect = { version: true, published: true, key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, kind: true, label: true, text: true, chordPro: true, repeat: true } } } as const
 
@@ -39,7 +39,7 @@ async function readLyrics(db: Pick<PrismaClient, 'song'>, songId: string, canEdi
  * Replaces the whole lyrics under the row lock of its song's lyrics, comparing the version the client read. A lyrics
  * that does not exist yet is version 0; two creations at once end with one winner (the unique song id).
  */
-async function replace(tx: Tx, songId: string, body: LyricsBody) {
+export async function replace(tx: Tx, songId: string, body: LyricsBody) {
   if (!await tx.song.findUnique({ where: { id: songId }, select: { id: true } })) return { result: 'missing' as const }
   const [current] = await tx.$queryRaw<Array<{ id: string; version: number; arrangement: unknown }>>`SELECT id, version, arrangement FROM "SongLyrics" WHERE "songId" = ${songId} FOR UPDATE`
   if ((current?.version ?? 0) !== body.version) return { result: 'stale' as const, version: current?.version ?? 0 }
