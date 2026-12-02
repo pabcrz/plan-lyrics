@@ -58,7 +58,7 @@ describe('convertCho', () => {
   })
 
   test('a BOM and CRLF line breaks do not reach the result', () => {
-    const result = ok('A.cho', `﻿${verse('Verso 1', 'uno', 'dos').replace(/\n/g, '\r\n')}`)
+    const result = ok('A.cho', `\uFEFF${verse('Verso 1', 'uno', 'dos').replace(/\n/g, '\r\n')}`)
     expect(result.sections).toEqual([{ kind: 'VERSE', label: 'Verso 1', text: 'uno\ndos' }])
   })
 

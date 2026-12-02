@@ -55,7 +55,7 @@ export function convertCho(fileName: string, content: string): ChoResult {
     block = null
   }
 
-  for (const line of content.replace(/^﻿/, '').replace(/\r\n?/g, '\n').split('\n')) {
+  for (const line of content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n')) {
     const mark = directive.exec(line.trim())
     if (!mark && /^\{.*\}$/.test(line.trim())) continue
     if (!mark) { (block ? block.lines : stray).push(line); continue }
