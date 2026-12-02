@@ -99,3 +99,16 @@ Desde la letra, quien edita la biblioteca crea otra canción con una copia de la
 - «Cambiar mi orden» mueve los cantos solo en el dispositivo; nunca se envía. Muestra «Tu orden», permite volver al del servicio y avisa si este cambió. Se borra al cerrar sesión.
 - Sin conexión funciona con lo que la aplicación ya guardó para lectura.
 
+
+## Importar una colección de cantos
+
+Es un comando local para una carga inicial desde una carpeta de archivos `.cho`. No hay pantalla ni ruta del API, y las letras nunca entran al repositorio ni se imprimen.
+
+- Primero se hace el **simulacro**, que no escribe nada: `pnpm --filter @plan-lyrics/api db:import-songs <carpeta>`. Con `--aplicar` escribe.
+- `DATABASE_URL` se captura en tu terminal, sin pegarlo en el chat: `read -rs "DATABASE_URL?DATABASE_URL de Neon: " && export DATABASE_URL && echo`, y al terminar `unset DATABASE_URL`. Antes de aplicar en producción, crea un punto de restauración en Neon: el comando no se deshace solo.
+- Todo se importa **sin publicar**. Un canto que ya tiene letra no se toca; uno que existe sin letra la recibe; los demás se crean. Por eso repetir la corrida es inocuo.
+- Coincidencia: mismo título y autor; si no hay, el único canto sin letra con ese título (un archivo sin autor encaja con cualquier autor, uno con autor solo con un canto sin autor). Si hay varios, queda como ambiguo y no se escribe.
+- El autor sale del paréntesis final del nombre del archivo («MI CANTO (JUAN PEREZ).cho»), con mayúscula inicial en cada palabra. `{title}` manda sobre el nombre.
+- Los bloques de verso y coro pasan a secciones. «E1» y «Estrofa 1» se importan como «Verso 1». `{chorus}` repite el último coro en el orden del canto.
+- Un archivo sin bloques entra como una sola sección «Sin estructurar», para ordenarla después en el editor. El texto suelto fuera de los bloques también.
+- Se reportan como problema los archivos sin letra, con más de 60 secciones o con una sección de más de 4000 caracteres.
