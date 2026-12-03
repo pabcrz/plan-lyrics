@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { useIsFetching } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
 import { Button, Field, Icon, Notice, Segmented, TextField, inputClass } from '../ui'
 import { ChurchGate, PageHeader, TopBar } from '../calendar/ChurchGate'
@@ -6,7 +7,11 @@ import { useClosedDates, useServices } from '../calendar/api'
 import { formatDay, monthOf, shiftMonth, todayIn } from '../calendar/dates'
 import { compareSlots, type Church, type Service, type Slot } from '../calendar/model'
 import { Notes } from '../calendar/PreachingSection'
-import { useSetlist } from '../setlist/setlist-api'
+import { useSetlist, type Entry } from '../setlist/setlist-api'
+import { ChordLine, linesOf } from '../lyrics/ChordParts'
+import { sectionName } from '../lyrics/lyrics-model'
+import { useShownLyrics } from '../lyrics/shown-lyrics'
+import { arrange, withOrder, wordsOnly } from '../lyrics/view-prefs'
 import { docToPng, downloadBlob, fileName, periodLabel, rotaDoc, setlistDoc, type PaperDoc } from './documents'
 import { usePreachingDocument, type PreachingDocument } from './share-api'
 import { lastDateOf, monthsBetween } from './share-model'
@@ -124,9 +129,12 @@ function LoadState({ loading, error }: { loading: boolean; error: boolean }) {
   return loading ? <p role="status" className="m-0 text-text-2">Cargando…</p> : null
 }
 
-// ---------- Setlist en imagen ----------
+// ---------- Setlist: en imagen o en PDF con las letras ----------
 
-function SetlistImage({ church }: { church: Church }) {
+type SetlistBody = (props: { church: Church; service: Service; select: ReactNode }) => ReactNode
+
+/** Elige el servicio (el próximo por omisión) y deja el documento a `Body`. */
+function SetlistPick({ church, title, intro, action, Body }: { church: Church; title: string; intro: string; action: string; Body: SetlistBody }) {
   const today = todayIn()
   const base = monthOf(today)
   const { services, loading, error } = useServices([shiftMonth(base, -1), base, shiftMonth(base, 1), shiftMonth(base, 2)])
@@ -142,22 +150,81 @@ function SetlistImage({ church }: { church: Church }) {
       )}
     </Field>
   )
-  const intro = 'Una imagen con la fecha, quién dirige y las canciones numeradas, cada una con su autor entre paréntesis.'
-  if (!chosen) return <Frame church={church} title="Setlist en imagen" intro={intro} options={<>{select}<LoadState loading={loading} error={Boolean(error)} /></>} paper={null} actions={<Button block disabled>Descargar imagen</Button>} />
-  return <SetlistFor key={chosen.id} church={church} service={chosen} select={select} intro={intro} />
+  if (!chosen) return <Frame church={church} title={title} intro={intro} options={<>{select}<LoadState loading={loading} error={Boolean(error)} /></>} paper={null} actions={<Button block disabled>{action}</Button>} />
+  return <Body key={chosen.id} church={church} service={chosen} select={select} />
 }
 
-function SetlistFor({ church, service, select, intro }: { church: Church; service: Service; select: ReactNode; intro: string }) {
+const IMAGE_INTRO = 'Una imagen con la fecha, quién dirige y las canciones numeradas, cada una con su autor entre paréntesis.'
+const SetlistImage = ({ church }: { church: Church }) => <SetlistPick church={church} title="Setlist en imagen" intro={IMAGE_INTRO} action="Descargar imagen" Body={SetlistFor} />
+
+function SetlistFor({ church, service, select }: { church: Church; service: Service; select: ReactNode }) {
   const setlist = useSetlist(service.id)
   const doc = setlistDoc({ church: church.name, date: service.date, entries: setlist.data?.entries ?? [], director: service.director?.name })
   const name = fileName('setlist', service.date)
   const ready = doc.rows.length > 0
   return (
-    <Frame church={church} title="Setlist en imagen" intro={intro}
+    <Frame church={church} title="Setlist en imagen" intro={IMAGE_INTRO}
       options={<>{select}<LoadState loading={setlist.isPending} error={setlist.isError} />
         {setlist.data && !ready && <Notice tone="warn" icon="alert" title="Este servicio aún no tiene canciones">Prepara el setlist para poder compartirlo en imagen.</Notice>}</>}
       paper={setlist.data ? <ListPaper doc={doc} empty="Sin canciones." /> : null}
       actions={<ImageActions doc={doc} name={name} ready={ready} />} />
+  )
+}
+
+const LYRICS_INTRO = 'Las letras del servicio en su orden y en el tono del servicio, para imprimir: solo la letra o con los acordes.'
+const SetlistLyrics = ({ church }: { church: Church }) => <SetlistPick church={church} title="Setlist en PDF" intro={LYRICS_INTRO} action="Descargar PDF" Body={LyricsFor} />
+
+function LyricsFor({ church, service, select }: { church: Church; service: Service; select: ReactNode }) {
+  const setlist = useSetlist(service.id)
+  const [mode, setMode] = useState<'words' | 'chords'>('words')
+  // Se imprime solo con todas las letras ya cargadas.
+  const loadingLyrics = useIsFetching({ queryKey: ['lyrics'] }) > 0
+  const entries = setlist.data?.entries ?? []
+  const ready = entries.some((entry) => entry.song) && !loadingLyrics
+  const title = `Setlist · ${formatDay(service.date)}${SLOT[service.slot]}`
+  return (
+    <Frame church={church} title="Setlist en PDF" intro={LYRICS_INTRO}
+      options={<>{select}
+        <Segmented label="Contenido" value={mode} onChange={setMode} options={[{ value: 'words', label: 'Solo letra' }, { value: 'chords', label: 'Con acordes' }]} />
+        <LoadState loading={setlist.isPending} error={setlist.isError} />
+        {setlist.data && !entries.some((entry) => entry.song) && <Notice tone="warn" icon="alert" title="Este servicio aún no tiene canciones">Prepara el setlist para poder imprimirlo.</Notice>}</>}
+      paper={setlist.data ? (
+        <Paper>
+          <PaperHead title={title} meta={`${church.name}${service.director ? ` · Dirige: ${service.director.name}` : ''}`} />
+          {entries.map((entry) => entry.song
+            ? <PrintSong key={entry.id} entry={entry} chords={mode === 'chords'} />
+            : <p key={entry.id} className="m-0 border-y border-[#d4d4d4] py-1 text-center text-sm font-semibold text-[#555]">{entry.moment}</p>)}
+        </Paper>
+      ) : null}
+      actions={<>
+        <Button block disabled={!ready} onClick={() => printDocument(`${title}${mode === 'chords' ? ' (acordes)' : ''}`)}>Descargar PDF</Button>
+        <p className="m-0 text-center text-[0.8125rem] text-text-3">Se abre la impresión del navegador: elige «Guardar como PDF».</p>
+      </>} />
+  )
+}
+
+/** Un canto como en el modo en vivo (tono y orden del servicio), con los colores fijos de la hoja. */
+function PrintSong({ entry, chords }: { entry: Entry; chords: boolean }) {
+  const song = entry.song!
+  const { query, stored, lyrics } = useShownLyrics(song.id, entry.key ?? undefined)
+  const key = entry.key ?? stored?.key
+  return (
+    <article aria-label={song.title} className="grid gap-2 pt-2">
+      <header className="break-after-avoid">
+        <h4 className="m-0 font-display text-lg font-bold">{song.title}{key && <span className="ml-2 font-mono text-sm font-medium text-[#555]">Tono {key}</span>}</h4>
+        {song.author && <p className="m-0 text-[0.8125rem] text-[#555]">{song.author}</p>}
+      </header>
+      {!stored && <p className="m-0 text-sm text-[#555]">{query.isError ? 'No se pudo cargar la letra.' : 'Cargando la letra…'}</p>}
+      {lyrics && lyrics.sections.length === 0 && <p className="m-0 text-sm text-[#555]">Este canto todavía no tiene letra.</p>}
+      {lyrics && arrange(withOrder(lyrics, entry.order), false).map(({ section, times }, index) => (
+        <div key={index} className="break-inside-avoid">
+          <p className="m-0 text-[0.8125rem] font-semibold text-[#555]">{sectionName(section)}{times > 1 && <span className="ml-1.5 font-mono">×{times}</span>}</p>
+          {chords && section.chordPro
+            ? <div className="grid gap-1">{linesOf(section).map((line, at) => <ChordLine key={at} line={line} chordClass="text-[#111] font-bold" />)}</div>
+            : <p className="m-0 leading-[1.6] whitespace-pre-line [overflow-wrap:anywhere]">{wordsOnly(section)}</p>}
+        </div>
+      ))}
+    </article>
   )
 }
 
@@ -252,9 +319,9 @@ function PreachingPdf({ church }: { church: Church }) {
   )
 }
 
-const kinds = { imagen: SetlistImage, rol: Rota, predicaciones: PreachingPdf } as const
+const kinds = { imagen: SetlistImage, letras: SetlistLyrics, rol: Rota, predicaciones: PreachingPdf } as const
 
-/** `/compartir/documento/:kind`: imagen del setlist, lista mensual de dirección o PDF de predicaciones. */
+/** `/compartir/documento/:kind`: imagen del setlist, setlist en PDF con letras, lista mensual de dirección o PDF de predicaciones. */
 export function DocumentPage() {
   const { kind = '' } = useParams()
   const Screen = kind in kinds ? kinds[kind as keyof typeof kinds] : null
