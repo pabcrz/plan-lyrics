@@ -5,7 +5,8 @@ import { Button, Icon, Notice, format12h, from24h } from '../ui'
 import { formatLongDay } from '../calendar/dates'
 import { compareSlots } from '../calendar/model'
 import { Notes } from '../calendar/PreachingSection'
-import { fetchPublicLink, PublicLinkError, type PublicSection, type PublicService, type PublicView } from './share-api'
+import { groupBlocks, songCount } from '../setlist/setlist-api'
+import { fetchPublicLink, PublicLinkError, type PublicSection, type PublicService, type PublicSong, type PublicView } from './share-api'
 import { clearSaved, readSaved, writeSaved } from './public-saved'
 import { formatFull, versionLabel } from './share-model'
 
@@ -48,8 +49,33 @@ function Lyrics({ sections }: { sections: PublicSection[] }) {
   )
 }
 
+function SongRow({ song, number }: { song: PublicSong; number: number }) {
+  return (
+    <li className="grid grid-cols-[1.75rem_1fr] gap-2 border-t border-line py-2.5 text-[0.9375rem] first:border-t-0 first:pt-0 last:pb-0">
+      <span className="text-[0.8125rem] leading-[1.4rem] text-text-3 tabular-nums">{number}</span>
+      <div className="min-w-0">
+        {/* Arriba el título y el tono; abajo el autor y el BPM. Así cada canto ocupa lo mismo aunque el título sea largo. */}
+        <div className="flex items-start gap-2">
+          <span className="min-w-0 flex-1 leading-snug font-semibold [overflow-wrap:anywhere]">{song.title}</span>
+          {/* Mismo ancho para todos los tonos: forman una columna que se lee de un vistazo. Lleva el acento de quien lo abre. */}
+          {song.key && <span className="w-10 flex-none rounded-sm bg-accent-soft py-0.5 text-center font-mono text-[0.8125rem] font-medium text-accent-soft-text">{song.key}</span>}
+        </div>
+        {(song.author || song.bpm != null) && (
+          <div className="mt-0.5 flex flex-wrap gap-x-3 text-[0.8125rem] text-text-2">
+            {song.author && <span>{song.author}</span>}
+            {song.bpm != null && <span className="font-mono tabular-nums">{song.bpm} BPM</span>}
+          </div>
+        )}
+        {song.lyrics && <Lyrics sections={song.lyrics} />}
+      </div>
+    </li>
+  )
+}
+
 function ServiceCard({ service, congregation }: { service: PublicService; congregation: boolean }) {
   const showSetlist = service.setlist !== undefined
+  // Los cantos se numeran de corrido en todo el setlist; los momentos no llevan número.
+  const numbers = new Map((service.setlist ?? []).filter((entry) => entry.kind === 'SONG').map((entry, index) => [entry, index + 1]))
   const preaching = service.preaching
   return (
     <li className="grid gap-3 rounded-lg border border-line bg-surface p-4">
@@ -64,30 +90,19 @@ function ServiceCard({ service, congregation }: { service: PublicService; congre
         ? <p className="m-0 text-[0.9375rem] text-text-2">El setlist aún no está listo.</p>
         : (
           <ol aria-label="Setlist" className="m-0 grid list-none p-0">
-            {service.setlist!.map((entry, index) => (
-              <li key={index} className="grid grid-cols-[1.75rem_1fr] gap-2 border-t border-line py-2.5 text-[0.9375rem] first:border-t-0 first:pt-0 last:pb-0">
-                <span className="text-[0.8125rem] leading-[1.4rem] text-text-3 tabular-nums">{index + 1}</span>
-                {entry.kind === 'SONG'
-                  ? (
-                    <div className="min-w-0">
-                      {/* Arriba el título y el tono; abajo el autor y el BPM. Así cada canto ocupa lo mismo aunque el título sea largo. */}
-                      <div className="flex items-start gap-2">
-                        <span className="min-w-0 flex-1 leading-snug font-semibold [overflow-wrap:anywhere]">{entry.title}</span>
-                        {/* Mismo ancho para todos los tonos: forman una columna que se lee de un vistazo. Lleva el acento de quien lo abre. */}
-                        {entry.key && <span className="w-10 flex-none rounded-sm bg-accent-soft py-0.5 text-center font-mono text-[0.8125rem] font-medium text-accent-soft-text">{entry.key}</span>}
-                      </div>
-                      {(entry.author || entry.bpm != null) && (
-                        <div className="mt-0.5 flex flex-wrap gap-x-3 text-[0.8125rem] text-text-2">
-                          {entry.author && <span>{entry.author}</span>}
-                          {entry.bpm != null && <span className="font-mono tabular-nums">{entry.bpm} BPM</span>}
-                        </div>
-                      )}
-                      {entry.lyrics && <Lyrics sections={entry.lyrics} />}
-                    </div>
-                  )
-                  : <span className="inline-flex items-center gap-1.5 text-text-2"><Icon name="clock" width={15} height={15} />{entry.name}</span>}
-              </li>
-            ))}
+            {groupBlocks(service.setlist!, (entry) => entry.kind === 'MOMENT', (entry) => entry.kind === 'SONG' && entry.inMoment === true).map(({ head, songs }, index) => (head.kind === 'SONG'
+              ? <SongRow key={index} song={head} number={numbers.get(head)!} />
+              : (
+                <li key={index} className="grid gap-2 border-t border-line py-2.5 text-[0.9375rem] first:border-t-0 first:pt-0 last:pb-0">
+                  {/* Un momento sin número; si lleva cantos, los encierra en su bloque. */}
+                  <span className="inline-flex items-center gap-1.5 text-text-2"><Icon name="clock" width={15} height={15} />{songs.length ? `${head.name} · ${songCount(songs.length)}` : head.name}</span>
+                  {songs.length > 0 && (
+                    <ol aria-label={`Cantos de ${head.name}`} className="m-0 grid list-none rounded-md border border-line p-0 px-3 py-2.5">
+                      {songs.map((song, inner) => song.kind === 'SONG' && <SongRow key={inner} song={song} number={numbers.get(song)!} />)}
+                    </ol>
+                  )}
+                </li>
+              )))}
           </ol>
         ))}
       {preaching !== undefined && (

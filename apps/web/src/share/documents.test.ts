@@ -6,8 +6,8 @@ afterEach(() => { vi.restoreAllMocks() })
 // Eight pixels per character: enough to check the layout without a real canvas.
 const measure = (text: string) => text.length * 8
 
-const song = (id: string, title: string, author: string) => ({ id, kind: 'SONG' as const, song: { id, title, author }, moment: null, key: 'G', link: 'https://youtu.be/ficticio' })
-const moment = (id: string, name: string) => ({ id, kind: 'MOMENT' as const, song: null, moment: name, key: null, link: null })
+const song = (id: string, title: string, author: string) => ({ id, kind: 'SONG' as const, song: { id, title, author }, moment: null, key: 'G', link: 'https://youtu.be/ficticio', momentId: null })
+const moment = (id: string, name: string) => ({ id, kind: 'MOMENT' as const, song: null, moment: name, key: null, link: null, momentId: null })
 
 test('the setlist image has the date and only the songs, numbered, each with its author in parentheses', () => {
   const doc = setlistDoc({ church: 'Betel', date: '2026-11-13', entries: [song('a', 'Canción de ejemplo', 'Autora Uno'), moment('m', 'Ofrenda'), song('b', 'Himno ficticio', 'Autor Dos')] })

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router'
-import { Button, Icon, Notice, Segmented, Sheet, TextField, inputClass } from '../ui'
+import { Button, Field, Icon, Notice, Segmented, Sheet, TextField, inputClass } from '../ui'
 import { ApiError } from '../calendar/api'
 import { ChordLine, linesOf } from '../lyrics/ChordParts'
 import { keysOfMode, parseKey } from '../lyrics/chords'
@@ -12,11 +12,12 @@ import { BPM_ERROR, BpmField, readBpm, type NewSong } from '../songs/SongForm'
 
 const MOMENTS = ['Oración', 'Ofrenda', 'Anuncios', 'Lectura bíblica', 'Predicación', 'Santa cena']
 
-/** Hoja «Agregar al setlist»: una canción de la biblioteca o un momento del servicio. */
-export function AddSheet({ serviceId, entries, canCreateSongs, onClose, createSong, onAddSong, onAddMoment }: {
+/** Hoja «Agregar al setlist»: una canción de la biblioteca o un momento del servicio. Con `moment`, solo un canto para ese momento. */
+export function AddSheet({ serviceId, entries, canCreateSongs, moment, onClose, createSong, onAddSong, onAddMoment }: {
   serviceId: string
   entries: Entry[]
   canCreateSongs: boolean
+  moment?: string
   onClose: () => void
   createSong: (song: NewSong) => Promise<Song>
   onAddSong: (song: Song) => Promise<boolean>
@@ -24,10 +25,10 @@ export function AddSheet({ serviceId, entries, canCreateSongs, onClose, createSo
 }) {
   const [mode, setMode] = useState<'song' | 'moment'>('song')
   return (
-    <Sheet open onClose={onClose} title="Agregar al setlist">
+    <Sheet open onClose={onClose} title={moment ? `Agregar canto a ${moment}` : 'Agregar al setlist'}>
       <div className="grid gap-3">
-        <Segmented label="Qué agregar" value={mode} onChange={setMode} options={[{ value: 'song', label: 'Canción' }, { value: 'moment', label: 'Momento' }]} />
-        {mode === 'song'
+        {!moment && <Segmented label="Qué agregar" value={mode} onChange={setMode} options={[{ value: 'song', label: 'Canción' }, { value: 'moment', label: 'Momento' }]} />}
+        {mode === 'song' || moment
           ? <SongTab serviceId={serviceId} entries={entries} canCreateSongs={canCreateSongs} createSong={createSong} onAdd={onAddSong} />
           : <MomentTab onAdd={onAddMoment} />}
         <Button variant="quiet" block onClick={onClose}>Cerrar</Button>
@@ -221,10 +222,14 @@ function KeyPicker({ song, selected, onSelect }: { song: Song; selected: string 
   )
 }
 
-/** Edición de una entrada: tonalidad y enlace de una canción, nombre de un momento; quien no edita solo la lee. */
-export function EditSheet({ entry, canEdit, canEditSong = false, onClose, onRemove, onSave }: {
+/** Edición de una entrada: tonalidad, enlace y momento de una canción, nombre de un momento; quien no edita solo la lee. */
+export function EditSheet({ entry, canEdit, canEditSong = false, moments = [], songsInMoment = 0, onClose, onRemove, onSave }: {
   entry: Entry
   canEdit: boolean
+  /** Los momentos del setlist, para meter o sacar la canción de uno. */
+  moments?: Entry[]
+  /** Cuántos cantos tiene el momento que se edita. */
+  songsInMoment?: number
   /** Quien edita la biblioteca puede corregir el título y el autor de la canción desde aquí. */
   canEditSong?: boolean
   onClose: () => void
@@ -235,6 +240,7 @@ export function EditSheet({ entry, canEdit, canEditSong = false, onClose, onRemo
   const [order, setOrder] = useState(entry.order ?? null)
   const [link, setLink] = useState(entry.link ?? '')
   const [name, setName] = useState(entry.moment ?? '')
+  const [momentId, setMomentId] = useState(entry.momentId ?? '')
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
   const location = useLocation()
@@ -255,6 +261,7 @@ export function EditSheet({ entry, canEdit, canEditSong = false, onClose, onRemo
       if (key !== entry.key) patch.key = key
       if ((value || null) !== entry.link) patch.link = value || null
       if (JSON.stringify(order) !== JSON.stringify(entry.order ?? null)) patch.order = order
+      if ((momentId || null) !== entry.momentId) patch.momentId = momentId || null
     } else {
       const value = name.trim().replace(/\s+/g, ' ')
       if (!value) { setError('Escribe un nombre.'); return }
@@ -285,6 +292,16 @@ export function EditSheet({ entry, canEdit, canEditSong = false, onClose, onRemo
           <>
             <KeyPicker song={song} selected={selected} onSelect={setSelected} />
             <ServiceOrder songId={song.id} value={order} onChange={setOrder} />
+            {moments.length > 0 && (
+              <Field label="Momento" help="Dentro de un momento, el canto va al final de su bloque.">
+                {(control) => (
+                  <select {...control} className={inputClass} value={momentId} onChange={(event) => setMomentId(event.target.value)}>
+                    <option value="">Ninguno</option>
+                    {moments.map((item) => <option key={item.id} value={item.id}>{item.moment}</option>)}
+                  </select>
+                )}
+              </Field>
+            )}
             <TextField label={<>Enlace de referencia <span className="font-normal text-text-3">(opcional)</span></>} type="url" inputMode="url" autoComplete="off" placeholder="YouTube o Spotify"
               value={link} onChange={(event) => { setLink(event.target.value); setError('') }} error={error}
               help="Se abre desde el setlist; no se reproduce dentro de la app." />
@@ -298,6 +315,7 @@ export function EditSheet({ entry, canEdit, canEditSong = false, onClose, onRemo
           </>
         )}
         {!song && canEdit && <TextField label="Nombre del momento" value={name} onChange={(event) => { setName(event.target.value); setError('') }} maxLength={60} autoComplete="off" error={error} />}
+        {!song && canEdit && songsInMoment > 0 && <p className="m-0 text-[0.8125rem] text-text-2">Si lo quitas, sus {songsInMoment === 1 ? 'canto queda' : `${songsInMoment} cantos quedan`} en el setlist, sueltos y en el mismo lugar.</p>}
         {!song && !canEdit && <p className="m-0 text-text-2">Momento del servicio.</p>}
         {canEdit ? (
           <div className="grid gap-2">

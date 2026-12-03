@@ -19,8 +19,18 @@ const lib: Song[] = [
   { id: 'l3', title: 'Himno ficticio', author: 'Autor Dos' },
   { id: 'l4', title: 'Tema inventado', author: 'Autora Tres' },
 ]
-const song = (id: string, from: Song, over: Partial<Entry> = {}): Entry => ({ id, kind: 'SONG', song: from, moment: null, key: null, link: null, order: null, ...over })
-const moment = (id: string, name: string): Entry => ({ id, kind: 'MOMENT', song: null, moment: name, key: null, link: null, order: null })
+const song = (id: string, from: Song, over: Partial<Entry> = {}): Entry => ({ id, kind: 'SONG', song: from, moment: null, key: null, link: null, order: null, momentId: null, ...over })
+const moment = (id: string, name: string): Entry => ({ id, kind: 'MOMENT', song: null, moment: name, key: null, link: null, order: null, momentId: null })
+/** Un canto suelto, «Ofrenda» con dos cantos, «Oración» con uno, «Anuncios» vacío y otro canto suelto. */
+const withMoments = () => [
+  song('e1', lib[0], { key: 'G' }),
+  moment('m1', 'Ofrenda'),
+  song('e3', lib[2], { momentId: 'm1' }),
+  song('e4', lib[3], { momentId: 'm1' }),
+  moment('m2', 'Oración'),
+  song('e5', lib[1], { momentId: 'm2' }),
+  moment('m3', 'Anuncios'),
+]
 const initial = () => [
   song('e1', lib[0], { key: 'G', link: 'https://www.youtube.com/watch?v=ejemplo' }),
   moment('e2', 'Ofrenda'),
@@ -34,6 +44,11 @@ type Options = { blocked?: Record<string, string>; blockedWrite?: boolean; servi
 function stubSetlist(options: Options = {}) {
   const state = { version: 4, entries: options.entries ?? initial(), library: [...lib], stale: options.staleOnce ?? false, next: 100 }
   const calls: Array<{ method: string; url: string; body?: Record<string, unknown> }> = []
+  const blockEnd = (momentId: string) => {
+    let at = state.entries.findIndex((item) => item.id === momentId) + 1
+    while (state.entries[at]?.momentId === momentId) at += 1
+    return at
+  }
   const snapshot = (): Setlist => ({
     service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'DRAFT' },
     version: state.version, canEdit: options.canEdit ?? true, canCreateSongs: options.canCreateSongs ?? false, entries: structuredClone(state.entries),
@@ -70,18 +85,26 @@ function stubSetlist(options: Options = {}) {
       const created: Entry = body && 'songId' in body
         ? song(`e${state.next++}`, state.library.find((item) => item.id === body.songId)!, { key: (body.key as string | null) ?? null, link: (body.link as string | null) ?? null, order: (body.order as Entry['order']) ?? null })
         : moment(`e${state.next++}`, String(body?.moment))
-      const at = typeof body?.position === 'number' ? body.position : state.entries.length
+      if (typeof body?.momentId === 'string') created.momentId = body.momentId
+      const at = created.momentId ? blockEnd(created.momentId) : typeof body?.position === 'number' ? body.position : state.entries.length
       state.entries.splice(at, 0, created)
       state.version += 1
       return reply(201, snapshot())
     }
     if (entryId && method === 'PATCH') {
       const entry = state.entries.find((item) => item.id === entryId)!
+      const before = entry.momentId
       Object.assign(entry, body)
+      if (body && 'momentId' in body) {
+        // Entrar va al final del bloque destino; salir deja el canto suelto justo después de su bloque anterior.
+        state.entries = state.entries.filter((item) => item !== entry)
+        state.entries.splice(blockEnd(entry.momentId ?? before!), 0, entry)
+      }
       return reply(200, snapshot())
     }
     if (entryId && method === 'DELETE') {
       state.entries = state.entries.filter((item) => item.id !== entryId)
+      state.entries.forEach((item) => { if (item.momentId === entryId) item.momentId = null })
       state.version += 1
       return reply(200, snapshot())
     }
@@ -135,7 +158,8 @@ test('shows the service, the numbered entries in order, and what each one carrie
   // Sin BPM en la biblioteca no se muestra nada.
   const third = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')[2]
   expect(within(third).queryByText(/BPM/)).toBeNull()
-  expect(screen.getByText('Momento')).toBeTruthy()
+  // Un momento sin cantos se lee como bloque vacío.
+  expect(screen.getByRole('button', { name: 'Editar Ofrenda' }).textContent).toBe('Ofrenda · Sin cantos')
   expect(screen.getByText(/Los tonos, el BPM y las notas son solo para el equipo/)).toBeTruthy()
   expect(screen.getByText(/Arrastra el asa para reordenar/)).toBeTruthy()
 })
@@ -574,4 +598,143 @@ test('opening the order panel without changing it saves nothing, and undoing a r
   fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }))
   await waitFor(() => expect(screen.getByText('Orden propio')).toBeTruthy())
   expect(server.writes().at(-1)?.body).toMatchObject({ songId: 'l1', order: own })
+})
+
+// ---------- Momentos con cantos ----------
+
+const block = (name: string) => screen.getByRole('list', { name: `Cantos de ${name}` })
+const blockTitles = (name: string) => within(block(name)).getAllByRole('listitem').map((row) => row.querySelector('b')?.textContent)
+const rowOf = (title: string) => screen.getByRole('button', { name: `Editar ${title}` }).closest('li')!
+
+test('a moment is a block with its songs inside, «Ofrenda · 2 cantos», and the songs are numbered straight through', async () => {
+  stubSetlist({ entries: withMoments() })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.getByText('4 canciones · 3 momentos')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Editar Ofrenda' }).textContent).toBe('Ofrenda · 2 cantos')
+  expect(screen.getByRole('button', { name: 'Editar Oración' }).textContent).toBe('Oración · 1 canto')
+  expect(screen.getByRole('button', { name: 'Editar Anuncios' }).textContent).toBe('Anuncios · Sin cantos')
+  expect(blockTitles('Ofrenda')).toEqual(['Himno ficticio', 'Tema inventado'])
+  expect(blockTitles('Oración')).toEqual(['Canción de ejemplo'])
+  expect(within(block('Anuncios')).queryAllByRole('listitem')).toEqual([])
+  // Los cantos llevan número corrido; los momentos, ninguno.
+  expect(rowOf('Himno ficticio').firstElementChild?.textContent).toBe('2')
+  expect(rowOf('Tema inventado').firstElementChild?.textContent).toBe('3')
+  expect(within(block('Oración')).getAllByRole('listitem')[0].firstElementChild?.textContent).toBe('4')
+  expect(screen.getByRole('button', { name: 'Editar Ofrenda' }).closest('li')!.textContent).not.toMatch(/^\d/)
+  expect(screen.getByRole('button', { name: 'Agregar canto a Ofrenda' })).toBeTruthy()
+})
+
+test('a member sees the blocks but cannot add songs to a moment', async () => {
+  stubSetlist({ entries: withMoments(), canEdit: false })
+  page()
+  expect((await screen.findByRole('button', { name: 'Ver Ofrenda' })).textContent).toBe('Ofrenda · 2 cantos')
+  expect(screen.queryByRole('button', { name: /Agregar canto/ })).toBeNull()
+})
+
+test('«Agregar canto» of a moment searches the library and adds the song at the end of that block', async () => {
+  const server = stubSetlist({ entries: [moment('m1', 'Ofrenda'), song('e3', lib[2], { momentId: 'm1' }), song('e1', lib[0])] })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto a Ofrenda' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Agregar canto a Ofrenda' })
+  expect(within(sheet).queryByRole('button', { name: 'Momento' })).toBeNull()
+  fireEvent.click(await within(sheet).findByRole('button', { name: /^Agregar Tema inventado, Autora Tres/ }))
+  await waitFor(() => expect(blockTitles('Ofrenda')).toEqual(['Himno ficticio', 'Tema inventado']))
+  expect(server.writes()).toEqual([{ method: 'POST', url: '/api/services/s1/setlist/entries', body: { songId: 'l4', momentId: 'm1' } }])
+  expect(screen.getByRole('button', { name: 'Editar Ofrenda' }).textContent).toBe('Ofrenda · 2 cantos')
+})
+
+test('the «Momento» selector of a song puts it in a moment or takes it out', async () => {
+  const server = stubSetlist({ entries: withMoments() })
+  page()
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Editar Canción de ejemplo' }))[0])
+  let sheet = await screen.findByRole('dialog', { name: 'Canción de ejemplo' })
+  const select = within(sheet).getByLabelText('Momento') as HTMLSelectElement
+  expect([...select.options].map((option) => option.text)).toEqual(['Ninguno', 'Ofrenda', 'Oración', 'Anuncios'])
+  expect(select.value).toBe('')
+  fireEvent.change(select, { target: { value: 'm3' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
+  await waitFor(() => expect(blockTitles('Anuncios')).toEqual(['Canción de ejemplo']))
+  fireEvent.click(screen.getByRole('button', { name: 'Editar Himno ficticio' }))
+  sheet = await screen.findByRole('dialog', { name: 'Himno ficticio' })
+  fireEvent.change(within(sheet).getByLabelText('Momento'), { target: { value: '' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
+  await waitFor(() => expect(blockTitles('Ofrenda')).toEqual(['Tema inventado']))
+  expect(server.writes().map((call) => [call.method, call.url, call.body])).toEqual([
+    ['PATCH', '/api/services/s1/setlist/entries/e1', { momentId: 'm3' }],
+    ['PATCH', '/api/services/s1/setlist/entries/e3', { momentId: null }],
+  ])
+  // Suelto, justo después de su bloque anterior.
+  expect(titles()).toEqual(['Ofrenda', 'Tema inventado', 'Himno ficticio', 'Oración', 'Canción de ejemplo', 'Anuncios', 'Canción de ejemplo'])
+})
+
+test('without moments the song sheet has no «Momento» selector, and a moment never has one', async () => {
+  stubSetlist({ entries: [song('e1', lib[0])] })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
+  expect(within(await screen.findByRole('dialog')).queryByLabelText('Momento')).toBeNull()
+  cleanup()
+  stubSetlist()
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Ofrenda' }))
+  expect(within(await screen.findByRole('dialog')).queryByLabelText('Momento')).toBeNull()
+})
+
+test('removing a moment says its songs stay, and they stay in place as loose songs', async () => {
+  const server = stubSetlist({ entries: withMoments() })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Ofrenda' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Ofrenda' })
+  expect(within(sheet).getByText('Si lo quitas, sus 2 cantos quedan en el setlist, sueltos y en el mismo lugar.')).toBeTruthy()
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Quitar del setlist' }))
+  await waitFor(() => expect(screen.queryByRole('list', { name: 'Cantos de Ofrenda' })).toBeNull())
+  expect(titles()).toEqual(['Canción de ejemplo', 'Himno ficticio', 'Tema inventado', 'Oración', 'Canción de ejemplo', 'Anuncios'])
+  expect(server.writes()).toEqual([{ method: 'DELETE', url: '/api/services/s1/setlist/entries/m1', body: undefined }])
+})
+
+test('with the keyboard a moment moves with all its songs, and a song moves only within its level', async () => {
+  const server = stubSetlist({ entries: [song('e1', lib[0]), moment('m1', 'Ofrenda'), song('e3', lib[2], { momentId: 'm1' }), song('e4', lib[3], { momentId: 'm1' }), song('e5', lib[1])] })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  const order = () => (server.writes().at(-1)?.body as { entryIds: string[] }).entryIds
+  // El primer canto del bloque no sale hacia arriba; baja dentro del bloque.
+  fireEvent.keyDown(grip(/Mover Himno ficticio\. Posición 1 de 2/), { key: 'ArrowUp' })
+  expect(server.writes()).toEqual([])
+  fireEvent.keyDown(grip(/Mover Himno ficticio\. Posición 1 de 2/), { key: 'ArrowDown' })
+  await waitFor(() => expect(blockTitles('Ofrenda')).toEqual(['Tema inventado', 'Himno ficticio']))
+  expect(order()).toEqual(['e1', 'm1', 'e4', 'e3', 'e5'])
+  // El último canto del bloque tampoco sale hacia abajo.
+  fireEvent.keyDown(grip(/Mover Himno ficticio\. Posición 2 de 2/), { key: 'ArrowDown' })
+  expect(server.writes()).toHaveLength(1)
+  // El momento sube con sus cantos.
+  fireEvent.keyDown(grip(/Mover Ofrenda\. Posición 2 de 3/), { key: 'ArrowUp' })
+  await waitFor(() => expect(order()).toEqual(['m1', 'e4', 'e3', 'e1', 'e5']))
+  // Un canto suelto salta el bloque entero, sin entrar en él.
+  fireEvent.keyDown(grip(/Mover Canción de ejemplo\. Posición 2 de 3/), { key: 'ArrowUp' })
+  await waitFor(() => expect(order()).toEqual(['e1', 'm1', 'e4', 'e3', 'e5']))
+  expect(blockTitles('Ofrenda')).toEqual(['Tema inventado', 'Himno ficticio'])
+})
+
+test('dragging a moment carries its whole block', async () => {
+  const server = stubSetlist({ entries: [song('e1', lib[0]), moment('m1', 'Ofrenda'), song('e3', lib[2], { momentId: 'm1' }), song('e4', lib[3], { momentId: 'm1' }), song('e5', lib[1])] })
+  // Cada fila mide 68 px; un bloque mide su encabezado más sus cantos.
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const list = this.parentElement
+    let top = 0
+    let height = 0
+    if (this.tagName === 'LI' && list?.getAttribute('aria-label') === 'Setlist') {
+      const size = (item: Element) => 68 * (1 + item.querySelectorAll('li').length)
+      top = Array.from(list.children).slice(0, Array.from(list.children).indexOf(this)).reduce((sum, item) => sum + size(item), 0)
+      height = size(this)
+    }
+    return { top, height, bottom: top + height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) } as DOMRect
+  })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  const handle = grip(/Mover Ofrenda/)
+  fireEvent.pointerDown(handle, { pointerId: 1, pointerType: 'touch', button: 0, clientY: 100 })
+  fireEvent.pointerMove(handle, { pointerId: 1, pointerType: 'touch', clientY: 100 + 150 })
+  fireEvent.pointerUp(handle, { pointerId: 1, pointerType: 'touch' })
+  await waitFor(() => expect(server.writes()).toEqual([{ method: 'PUT', url: '/api/services/s1/setlist/order', body: { version: 4, entryIds: ['e1', 'e5', 'm1', 'e3', 'e4'] } }]))
+  expect(blockTitles('Ofrenda')).toEqual(['Himno ficticio', 'Tema inventado'])
 })

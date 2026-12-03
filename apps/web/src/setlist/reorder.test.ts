@@ -39,3 +39,13 @@ test('moveItem returns a new list with the item at the new index and leaves the 
   expect(moveItem(list, 3, 1)).toEqual(['a', 'd', 'b', 'c'])
   expect(list).toEqual(['a', 'b', 'c', 'd'])
 })
+
+test('a tall row (a moment with its songs) can pass a short one, and a short one passes it only after its whole height', () => {
+  // Una fila de 60, un bloque de 180 y otra fila de 60.
+  const mixed: Rect[] = [{ top: 0, height: 60 }, { top: 60, height: 180 }, { top: 240, height: 60 }]
+  expect(targetIndex(mixed, 1, 59)).toBe(1)
+  expect(targetIndex(mixed, 1, 60)).toBe(2) // el bloque llega al final aunque no pueda bajar más que la última fila
+  expect(targetIndex(mixed, 1, -60)).toBe(0)
+  expect(targetIndex(mixed, 0, 179)).toBe(0)
+  expect(targetIndex(mixed, 0, 180)).toBe(1)
+})

@@ -13,8 +13,8 @@ vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-
 afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 // Solo textos inventados.
-const song = (id: string, title: string, over: Partial<Entry> = {}): Entry => ({ id, kind: 'SONG', song: { id: `c-${id}`, title, author: '' }, moment: null, key: null, link: null, order: null, ...over })
-const offering: Entry = { id: 'm', kind: 'MOMENT', song: null, moment: 'Ofrenda', key: null, link: null, order: null }
+const song = (id: string, title: string, over: Partial<Entry> = {}): Entry => ({ id, kind: 'SONG', song: { id: `c-${id}`, title, author: '' }, moment: null, key: null, link: null, order: null, momentId: null, ...over })
+const offering: Entry = { id: 'm', kind: 'MOMENT', song: null, moment: 'Ofrenda', key: null, link: null, order: null, momentId: null }
 const lyricsOf = (word: string, chordPro: string | null = null) => ({ version: 1, published: false, key: chordPro ? 'G' : null, canEdit: false, sections: [
   { ref: 'estrofa', type: 'verso', typeName: 'Verso', label: null, text: `Estrofa ${word}`, chordPro, repeat: 1 },
   { ref: 'coro', type: 'coro', typeName: 'Coro', label: '2', text: `Coro ${word}`, chordPro: null, repeat: 1 },
@@ -114,4 +114,13 @@ test('goes back to the setlist', async () => {
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Volver al setlist' }))
   expect(await screen.findByText('Setlist del servicio')).toBeInTheDocument()
+})
+
+test('a moment with songs is the heading of its block, «Ofrenda · 2 cantos», with its songs inside', async () => {
+  stub([song('a', 'Primer canto'), offering, song('b', 'Segundo canto', { momentId: 'm' }), song('c', 'Canto sin letra', { momentId: 'm' })])
+  page()
+  const block = await screen.findByRole('region', { name: 'Ofrenda · 2 cantos' })
+  expect(within(block).getByRole('heading', { level: 2, name: 'Ofrenda · 2 cantos' })).toBeInTheDocument()
+  expect(within(block).getAllByRole('article').map((item) => item.getAttribute('aria-label'))).toEqual(['Segundo canto', 'Canto sin letra'])
+  expect(within(block).queryByRole('article', { name: 'Primer canto' })).not.toBeInTheDocument()
 })
