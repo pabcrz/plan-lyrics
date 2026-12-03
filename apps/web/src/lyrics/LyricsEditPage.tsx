@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Button, Field, Icon, Notice, Segmented, Sheet, Switch, TextField, Toast, inputClass } from '../ui'
+import { useLeaveGuard } from '../calendar/leave-guard'
 import { ApiError } from '../calendar/api'
 import { PasteSheet, UnknownChords } from './PasteSong'
 import { SongOrder } from './SongOrder'
@@ -91,7 +92,8 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
   const catalog = useSectionTypes().data
   const [invalid, setInvalid] = useState<ReadonlySet<string>>(new Set())
   const [confirming, setConfirming] = useState(false)
-  const [leaving, setLeaving] = useState(false)
+  // A dónde se iba al pedir salir con cambios sin guardar.
+  const [leaving, setLeaving] = useState<(() => void) | null>(null)
   const [sending, setSending] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [failure, setFailure] = useState('')
@@ -179,10 +181,13 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
   }
 
   const leave = () => void navigate(viewPath, { state: { title, back, key: serviceKey, order: serviceOrder } })
+  // En su propia pantalla, la navegación principal y cerrar la pestaña también preguntan; en el panel lo hace la biblioteca.
+  const ask = useCallback((go: () => void) => setLeaving(() => go), [])
+  useLeaveGuard(dirty && !song ? ask : null)
 
   return (
     <div className={song ? 'mx-auto flex min-h-full max-w-[720px] flex-col' : 'mx-auto flex min-h-dvh max-w-[480px] lg:max-w-[720px] flex-col'}>
-      {song ? song.fields : <EditHeader title="Editar letra" onBack={() => (dirty ? setLeaving(true) : leave())} />}
+      {song ? song.fields : <EditHeader title="Editar letra" onBack={() => (dirty ? ask(leave) : leave())} />}
       <main className="flex-1 pb-4">
         <LyricsHeader title={title} lyrics={lyrics} />
         <p role="status" className="sr-only">{announcement}</p>
@@ -262,12 +267,13 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
           {song?.footer}
         </div>
       </main>
-      {notice && (
-        <div className="fixed inset-x-0 bottom-32 z-40 mx-auto max-w-[480px] lg:max-w-[720px] px-4">
-          <Toast message={notice.message} onUndo={notice.restore} onDismiss={() => setNotice(null)} />
-        </div>
-      )}
-      <div className="sticky bottom-0 grid gap-1 border-t border-line bg-surface px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+      <div className="sticky bottom-0 z-40 grid gap-1 border-t border-line bg-surface px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+        {/* «Deshacer» va sobre la barra de guardar, del ancho de la pantalla o del panel donde está el editor. */}
+        {notice && (
+          <div className="absolute inset-x-4 bottom-[calc(100%+0.75rem)]">
+            <Toast message={notice.message} onUndo={notice.restore} onDismiss={() => setNotice(null)} />
+          </div>
+        )}
         <Button block loading={sending} disabled={!dirty || conflict} onClick={requestSave}>Guardar</Button>
         {lyricsDirty && <Button variant="quiet" block onClick={() => { setSections(loaded.sections); setOrder(loaded.order); setBaseKey(lyrics.key); setMinor(parseKey(lyrics.key ?? '')?.minor ?? false); setPublished(lyrics.published); setInvalid(new Set()); setFailure(''); setConflict(false) }}>Descartar cambios</Button>}
       </div>
@@ -288,11 +294,11 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
           <Button variant="quiet" block onClick={() => setConfirming(false)}>Seguir editando</Button>
         </div>
       </Sheet>
-      <Sheet open={leaving} onClose={() => setLeaving(false)} title="¿Salir sin guardar?">
+      <Sheet open={leaving !== null} onClose={() => setLeaving(null)} title="¿Salir sin guardar?">
         <div className="grid gap-3">
           <p className="m-0 text-[0.9375rem] text-text-2">Tienes cambios sin guardar en esta letra. Si sales, se pierden.</p>
-          <Button variant="danger" block onClick={leave}>Salir sin guardar</Button>
-          <Button variant="quiet" block onClick={() => setLeaving(false)}>Seguir editando</Button>
+          <Button variant="danger" block onClick={() => { const go = leaving; setLeaving(null); go?.() }}>Salir sin guardar</Button>
+          <Button variant="quiet" block onClick={() => setLeaving(null)}>Seguir editando</Button>
         </div>
       </Sheet>
     </div>

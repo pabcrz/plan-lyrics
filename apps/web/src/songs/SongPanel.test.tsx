@@ -166,6 +166,19 @@ test('switching songs or starting a new one with unsaved changes asks first, and
   await waitFor(() => expect(screen.getByLabelText('Título')).toHaveValue('Otra canción inventada'))
 })
 
+test('with unsaved changes, the main navigation asks first and closing the tab is held back', async () => {
+  desktop(true)
+  server()
+  await open()
+  const unload = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented }
+  expect(unload()).toBe(false)
+  fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Título cambiado' } })
+  expect(unload()).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Inicio' }))
+  fireEvent.click(within(await screen.findByRole('dialog', { name: '¿Cambiar sin guardar?' })).getByRole('button', { name: 'Seguir editando' }))
+  expect(screen.getByLabelText('Título')).toHaveValue('Título cambiado')
+})
+
 test('switching songs without changes opens the other song right away', async () => {
   desktop(true)
   server()

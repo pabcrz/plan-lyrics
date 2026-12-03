@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, Outlet, useMatch, useNavigate, useParams } from 'react-router'
 import { Button, Icon, Notice, Sheet, inputClass } from '../ui'
 import { cx } from '../ui/cx'
 import { AppShell } from '../calendar/AppShell'
 import { ChurchGate } from '../calendar/ChurchGate'
+import { useLeaveGuard } from '../calendar/leave-guard'
 import type { Church } from '../calendar/model'
 import { lyricsPath, useLibrary, useLibraryAccess, type LibraryOrder } from './songs-api'
 import { SongRowBody } from './SongRow'
@@ -53,10 +54,11 @@ function Library({ church }: { church: Church }) {
   const canCreate = Boolean(access.data?.canCreate)
   const rows = songs.rows
   // El panel avisa si tiene cambios sin guardar; antes de cambiar de canción o empezar una nueva se pregunta.
-  const dirty = useRef(false)
-  const setDirty = useCallback((value: boolean) => { dirty.current = value }, [])
+  const [dirty, setDirty] = useState(false)
   const [pending, setPending] = useState<(() => void) | null>(null)
-  const guarded = (go: () => void) => (dirty.current ? setPending(() => go) : go())
+  const ask = useCallback((go: () => void) => setPending(() => go), [])
+  useLeaveGuard(dirty ? ask : null)
+  const guarded = (go: () => void) => (dirty ? ask(go) : go())
   const add = () => guarded(() => void navigate('/canciones/nueva', { state: { title: text.trim() } }))
   const edit = (song: { id: string }) => {
     if (editing !== song.id) guarded(() => void navigate(`/canciones/${encodeURIComponent(song.id)}/editar`, { state: { song } }))
@@ -68,11 +70,6 @@ function Library({ church }: { church: Church }) {
           <main className={cx('flex-1 content-start gap-3 p-4 lg:max-w-[400px] lg:flex-none lg:basis-[400px] lg:overflow-y-auto lg:border-r lg:border-line', panel ? 'hidden lg:grid' : 'grid')}>
             <div className="flex items-center gap-3">
               <h1 className="m-0 flex-1 font-display text-2xl font-bold tracking-tight">Canciones</h1>
-              {canCreate && (
-                <Link to="/canciones/tipos" className="inline-flex min-h-touch items-center gap-1.5 rounded-md px-2 text-sm font-semibold text-accent no-underline hover:bg-accent-soft">
-                  <Icon name="settings" width={18} height={18} />Tipos de sección
-                </Link>
-              )}
               {canCreate && <Button variant="primary" onClick={add} className="max-lg:hidden"><Icon name="plus" />Nueva</Button>}
             </div>
             <div className="relative">
@@ -99,10 +96,18 @@ function Library({ church }: { church: Church }) {
                 <Button variant="secondary" onClick={() => void songs.refetch()}>Reintentar</Button>
               </>
             )}
-            {songs.data && rows.length > 0 && (
-              <p aria-live="polite" className="m-0 text-[0.8125rem] text-text-2">
-                {rows.length} {rows.length === 1 && !songs.hasNextPage ? 'canción' : 'canciones'}{songs.hasNextPage ? ' o más' : ''}
-              </p>
+            {/* El conteo y, para quien edita la biblioteca, el enlace a los tipos de sección (en el encabezado no cabe junto a «Nueva»). */}
+            {((songs.data && rows.length > 0) || canCreate) && (
+              <div className="flex items-center gap-2">
+                <p aria-live="polite" className="m-0 flex-1 text-[0.8125rem] text-text-2">
+                  {songs.data && rows.length > 0 && <>{rows.length} {rows.length === 1 && !songs.hasNextPage ? 'canción' : 'canciones'}{songs.hasNextPage ? ' o más' : ''}</>}
+                </p>
+                {canCreate && (
+                  <Link to="/canciones/tipos" className="inline-flex min-h-touch items-center gap-1.5 rounded-md px-2 text-sm font-semibold whitespace-nowrap text-accent no-underline hover:bg-accent-soft">
+                    <Icon name="settings" width={18} height={18} />Tipos de sección
+                  </Link>
+                )}
+              </div>
             )}
             {rows.length > 0 && (
               <ul className="m-0 list-none overflow-hidden rounded-md border border-line bg-surface p-0">
@@ -140,7 +145,7 @@ function Library({ church }: { church: Church }) {
         <Sheet open={pending !== null} onClose={() => setPending(null)} title="¿Cambiar sin guardar?">
           <div className="grid gap-3">
             <p className="m-0 text-[0.9375rem] text-text-2">Tienes cambios sin guardar en esta canción. Si cambias, se pierden.</p>
-            <Button variant="danger" block onClick={() => { const go = pending; setPending(null); dirty.current = false; go?.() }}>Descartar cambios</Button>
+            <Button variant="danger" block onClick={() => { const go = pending; setPending(null); setDirty(false); go?.() }}>Descartar cambios</Button>
             <Button variant="quiet" block onClick={() => setPending(null)}>Seguir editando</Button>
           </div>
         </Sheet>

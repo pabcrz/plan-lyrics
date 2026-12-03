@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { Button, Icon, Sheet, Tabbar, type IconName } from '../ui'
+import { leave } from './leave-guard'
 import { cx } from '../ui/cx'
 import { TopBar } from './ChurchGate'
 import type { Church } from './model'
@@ -25,7 +26,7 @@ export const extras = (church: Pick<Church, 'canEdit' | 'canConfigure'>) => [
 export function NewSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate()
   const option = (label: string, hint: string, path: string) => (
-    <button type="button" onClick={() => { onClose(); void navigate(path) }}
+    <button type="button" onClick={() => { onClose(); leave(() => void navigate(path)) }}
       className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 border-0 border-b border-line bg-transparent px-4 text-left last:border-b-0 hover:bg-surface-2">
       <span className="font-semibold">{label}<small className="block font-normal text-text-3">{hint}</small></span>
       <Icon name="right" />
@@ -64,11 +65,11 @@ export function AppShell({ church, current, wide = false, focus = false, action,
           </Button>
         )}
         <Tabbar label="Principal" current={current} items={[...sections(church), ...(extra.length > 0 ? [{ id: 'more', label: 'Más', icon: 'more' as const }] : [])]}
-          onSelect={(id) => (id === 'more' ? setMore(true) : void navigate(sections(church).find((section) => section.id === id)?.path ?? '/'))} />
+          onSelect={(id) => (id === 'more' ? setMore(true) : leave(() => void navigate(sections(church).find((section) => section.id === id)?.path ?? '/')))} />
         <Sheet open={more} onClose={() => setMore(false)} title="Más">
           <div className="overflow-hidden rounded-lg border border-line">
             {extra.map((item) => (
-              <button key={item.path} type="button" onClick={() => void navigate(item.path)}
+              <button key={item.path} type="button" onClick={() => { setMore(false); leave(() => void navigate(item.path)) }}
                 className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 border-0 border-b border-line bg-transparent px-4 text-left font-semibold last:border-b-0 hover:bg-surface-2">
                 {item.label}<Icon name="right" />
               </button>

@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
+import { guarding, leave } from './leave-guard'
 import { useQueryClient } from '@tanstack/react-query'
 import { UserButton } from '@clerk/react'
 import { Button, Icon } from '../ui'
@@ -37,6 +38,12 @@ export function ShellLayout() {
     void client.resetQueries({ predicate: (query) => query.queryKey[0] !== 'my-churches' })
     void navigate('/iglesias')
   }
+  // Con cambios sin guardar, un enlace de la barra pregunta antes de salir.
+  const guard = (path: string) => (event: MouseEvent) => {
+    if (!guarding() || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+    event.preventDefault()
+    leave(() => void navigate(path))
+  }
   const current = sectionOf(pathname)
   const extra = church ? extras(church) : []
   const link = 'flex min-h-11 items-center gap-3 rounded-md px-3 font-medium no-underline hover:bg-surface-2 hover:text-text'
@@ -49,7 +56,7 @@ export function ShellLayout() {
     {church?.support && (
       <div role="status" className="flex min-h-11 items-center gap-3 bg-accent-soft px-4 text-sm text-accent-soft-text">
         <span className="min-w-0 flex-1 truncate font-semibold">Modo soporte · {church.name}</span>
-        <Button variant="quiet" onClick={leaveSupport}>Salir</Button>
+        <Button variant="quiet" onClick={() => leave(leaveSupport)}>Salir</Button>
       </div>
     )}
     <div className={cx('group/app', church && 'lg:grid lg:grid-cols-[248px_minmax(0,1fr)]')} data-frame={church ? '' : undefined}>
@@ -62,14 +69,14 @@ export function ShellLayout() {
           {church.canEdit && <Button variant="primary" block onClick={() => setCreating(true)}><Icon name="plus" />Nuevo servicio</Button>}
           <nav aria-label="Secciones" className="grid gap-1 pt-3">
             {(church ? sections(church) : []).map((section) => (
-              <Link key={section.id} to={section.path} aria-current={section.id === current ? 'page' : undefined} className={item(section.id === current)}>
+              <Link key={section.id} to={section.path} onClick={guard(section.path)} aria-current={section.id === current ? 'page' : undefined} className={item(section.id === current)}>
                 <Icon name={section.icon} />{section.label}
               </Link>
             ))}
             {extra.length > 0 && <p className="m-0 px-3 pt-4 pb-1 text-xs font-semibold tracking-wide text-text-3">Más</p>}
             {extra.map((entry) => {
               const active = entry.path === '/ajustes' ? SETTINGS.includes(pathname) : pathname === entry.path || pathname.startsWith(`${entry.path}/`)
-              return <Link key={entry.path} to={entry.path} aria-current={active ? 'page' : undefined} className={item(active)}>{entry.label}</Link>
+              return <Link key={entry.path} to={entry.path} onClick={guard(entry.path)} aria-current={active ? 'page' : undefined} className={item(active)}>{entry.label}</Link>
             })}
           </nav>
           <div className="mt-auto flex items-center gap-3 border-t border-line px-2 pt-3 text-sm text-text-2">

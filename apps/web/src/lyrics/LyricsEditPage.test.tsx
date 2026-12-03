@@ -134,6 +134,25 @@ test('pasting a Precoro creates a section of that type', async () => {
   expect(server.writes()[0].body?.sections.map((section) => [section.type, section.label])).toEqual([['verso', '1'], ['precoro', null]])
 })
 
+test('pasting waits for the section types before reading the headings', async () => {
+  page({ sections: [], sectionTypes: 'pending' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Pegar canto completo' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Pegar canto completo' }))
+  fireEvent.change(dialog.getByLabelText('Texto del canto'), { target: { value: 'Precoro:\ndos' } })
+  expect(dialog.getByRole('status')).toHaveTextContent('Cargando los tipos de sección…')
+  expect(dialog.getByRole('button', { name: 'Usar este texto' })).toBeDisabled()
+  expect(dialog.queryByRole('list', { name: 'Secciones detectadas' })).not.toBeInTheDocument()
+})
+
+test('if the section types cannot load, pasting says the headings are not read and uses verses', async () => {
+  page({ sections: [], sectionTypes: 'error' })
+  fireEvent.click(await screen.findByRole('button', { name: 'Pegar canto completo' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Pegar canto completo' }))
+  fireEvent.change(dialog.getByLabelText('Texto del canto'), { target: { value: 'uno\n\ndos' } })
+  expect(await dialog.findByText(/No se pudieron cargar los tipos de sección/)).toBeInTheDocument()
+  expect(dialog.getByRole('button', { name: 'Usar este texto' })).toBeEnabled()
+})
+
 test('adds a section at the end and writes into it', async () => {
   const server = page()
   await ready()
@@ -279,6 +298,15 @@ test('hides the form from someone who cannot edit the library', async () => {
 test('shows the reasons a letter cannot load', async () => {
   page({ readStatus: 404 })
   expect(await screen.findByText('No encontramos esta canción')).toBeInTheDocument()
+})
+
+test('closing the tab with unsaved edits is held back, and not without them', async () => {
+  page()
+  await ready()
+  const unload = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented }
+  expect(unload()).toBe(false)
+  typeIn('Texto', 'Cambio sin guardar', 0)
+  expect(unload()).toBe(true)
 })
 
 test('going back leaves at once when nothing changed and asks first when there are unsaved edits', async () => {

@@ -52,6 +52,8 @@ export type LyricsOptions = {
   readStatus?: number
   /** Estado HTTP con el que falla el guardado (409 simula a otra persona que guardó antes). */
   writeStatus?: number
+  /** El catálogo de tipos tarda (`pending`, nunca llega) o falla (`error`). */
+  sectionTypes?: 'pending' | 'error'
 }
 
 /** Servidor ficticio de una letra, con las mismas reglas que la API: versión, permiso de escritura y 409 si la versión no coincide. */
@@ -69,7 +71,7 @@ export function stubLyrics(options: LyricsOptions = {}) {
     const [route, query = ''] = url.split('?')
     if (route === '/api/people' && options.myRoles) return reply(200, [{ id: 'yo', isYou: true, roleIds: options.myRoles }])
     if (route === '/api/roles' && options.myRoles) return reply(200, options.myRoles.map((name) => ({ id: name, name })))
-    if (route === '/api/section-types') return reply(200, sectionTypes)
+    if (route === '/api/section-types') return options.sectionTypes === 'pending' ? new Promise<Response>(() => undefined) : options.sectionTypes === 'error' ? reply(500, {}) : reply(200, sectionTypes)
     if (route === '/api/chord-suffixes') {
       if (body) suffixes.push((body as unknown as { suffix: string }).suffix)
       return reply(200, body ?? { suffixes })
