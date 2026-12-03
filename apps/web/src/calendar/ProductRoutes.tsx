@@ -23,6 +23,7 @@ import { LyricsPage } from '../lyrics/LyricsPage'
 import { EditSongPage } from '../songs/EditSongPage'
 import { NewSongPage } from '../songs/NewSongPage'
 import { SongsPage } from '../songs/SongsPage'
+import { SectionTypesPage } from '../songs/SectionTypesPage'
 
 /** Enlaces anteriores al setlist: ahora todo vive en la pantalla del servicio. */
 /** Los acordes se editan junto con la letra: la dirección anterior lleva ahí, con el mismo estado. */
@@ -48,6 +49,7 @@ export function ProductRoutes() {
         <Route path="nueva" element={<NewSongPage />} />
         <Route path=":songId/editar" element={<EditSongPage />} />
       </Route>
+      <Route path="/canciones/tipos" element={<SectionTypesPage />} />
       <Route path="/canciones/:songId/letra" element={<LyricsPage />} />
       <Route path="/canciones/:songId/letra/editar" element={<LyricsEditPage />} />
       <Route path="/predicaciones" element={<PreachingPlanPage />} />

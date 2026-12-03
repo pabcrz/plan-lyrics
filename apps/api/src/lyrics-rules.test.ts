@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { CHORD_LIMITS, parseChordPro } from './chord-rules.js'
-import { LYRICS_LIMITS, lyricsBody, orderOf, publicLyrics, sectionName, transposeLyrics, transposeQuery } from './lyrics-rules.js'
+import { LYRICS_LIMITS, lyricsBody, sectionTypeBody, sectionTypeConflict, orderOf, publicLyrics, sectionName, transposeLyrics, transposeQuery } from './lyrics-rules.js'
 
 // Every text below is invented for these tests.
 const section = (over: Record<string, unknown> = {}) => ({ type: 'verso', text: 'Línea ficticia uno\nLínea ficticia dos', ...over })
@@ -261,5 +261,29 @@ describe('the order of a song', () => {
     const shown = publicLyrics({ published: true, sections: [section('a', 0), section('b', 1)], arrangement: [{ ref: 'b', times: 2 }, { ref: 'b', times: 1 }, { ref: 'a', times: 1 }, { ref: 'b', times: 1 }] })
     expect(shown?.map(item => `${item.name}x${item.repeat}`)).toEqual(['Coro bx3', 'Coro ax1', 'Coro bx1'])
     expect(Object.keys(shown![0]!)).toEqual(['name', 'text', 'repeat'])
+  })
+})
+
+describe('section types', () => {
+  const catalog = [
+    { id: 'verso', name: 'Verso', keywords: ['estrofa', 'e'] },
+    { id: 'coro', name: 'Coro', keywords: ['chorus'] },
+  ]
+
+  test('a name is trimmed and 1 to 40 characters; keywords are trimmed, lowercased, deduplicated, 1 to 30 characters, at most 20', () => {
+    expect(sectionTypeBody.parse({ name: '  Pre   coro ', keywords: [' Pre ', 'pre', 'PRÉ', 'Antecoro'] })).toEqual({ name: 'Pre coro', keywords: ['pre', 'antecoro'] })
+    expect(sectionTypeBody.parse({ name: 'Puente' })).toEqual({ name: 'Puente' })
+    for (const body of [{ name: '  ' }, { name: 'x'.repeat(41) }, { name: 'A', keywords: [' '] }, { name: 'A', keywords: ['x'.repeat(31)] },
+      { name: 'A', keywords: Array.from({ length: 21 }, (_, index) => `w${index}`) }, { name: 'A', extra: 1 }, { name: 3 }])
+      expect(sectionTypeBody.safeParse(body).success, JSON.stringify(body).slice(0, 40)).toBe(false)
+  })
+
+  test('a name or a keyword that another type already answers to is a conflict; the own ones are not', () => {
+    expect(sectionTypeConflict(catalog, undefined, 'CORO', [])).toEqual({ error: 'Name taken' })
+    expect(sectionTypeConflict(catalog, undefined, 'Estrofa', [])).toEqual({ error: 'Name taken' })
+    expect(sectionTypeConflict(catalog, undefined, 'Puente', ['bridge', 'chorus'])).toEqual({ error: 'Keyword taken', keyword: 'chorus' })
+    expect(sectionTypeConflict(catalog, undefined, 'Puente', ['verso'])).toEqual({ error: 'Keyword taken', keyword: 'verso' })
+    expect(sectionTypeConflict(catalog, 'verso', 'Verso', ['estrofa', 'e', 'verse'])).toBeNull()
+    expect(sectionTypeConflict(catalog, undefined, 'Puente', ['bridge'])).toBeNull()
   })
 })
