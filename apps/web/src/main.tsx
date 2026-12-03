@@ -10,6 +10,7 @@ import { persistCache, restoreCache } from './offline-cache'
 import { registerServiceWorker } from './pwa'
 import { SongbookPage } from './share/SongbookPage'
 import { Toaster, initAppearance } from './ui'
+import { ScrollToTop } from './calendar/ScrollToTop'
 import './styles.css'
 
 initAppearance()
@@ -26,6 +27,7 @@ const Reference = import.meta.env.DEV ? lazy(() => import('./ui/Reference')) : n
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
+      <ScrollToTop />
       <QueryClientProvider client={client}>
         <Routes>
           {Reference && (
