@@ -6,7 +6,7 @@ import type { RefEntry } from '../lyrics/lyrics-model'
 
 /** `hasLyrics` y `hasChords` solo vienen en la lista de la biblioteca. */
 /** `lastUsed` y `uses`: último servicio cumplido de esta iglesia con la canción (YYYY-MM-DD) y cuántas veces. `blockedBy`: con la regla de repetición, la fecha del uso que impide ponerla en el servicio que se arma. */
-export type Song = { id: string; title: string; author: string; hasLyrics?: boolean; hasChords?: boolean; lastUsed?: string | null; uses?: number; blockedBy?: string | null }
+export type Song = { id: string; title: string; author: string; bpm?: number | null; hasLyrics?: boolean; hasChords?: boolean; lastUsed?: string | null; uses?: number; blockedBy?: string | null }
 /** `order` es el orden propio de la canción en este servicio; sin él vale el de la biblioteca. */
 export type Entry = { id: string; kind: 'SONG' | 'MOMENT'; song: Song | null; moment: string | null; key: string | null; link: string | null; order?: RefEntry[] | null }
 export type Setlist = {

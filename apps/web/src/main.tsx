@@ -9,7 +9,7 @@ import { watchInstall } from './install'
 import { persistCache, restoreCache } from './offline-cache'
 import { registerServiceWorker } from './pwa'
 import { SongbookPage } from './share/SongbookPage'
-import { initAppearance } from './ui'
+import { Toaster, initAppearance } from './ui'
 import './styles.css'
 
 initAppearance()
@@ -37,6 +37,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/cancionero" element={<SongbookPage />} />
           <Route path="*" element={<ClerkApp publishableKey={import.meta.env.VITE_CLERK_PUBLISHABLE_KEY} />} />
         </Routes>
+        {/* Avisos breves que siguen a la vista al cambiar de pantalla (`showToast`). */}
+        <Toaster />
       </QueryClientProvider>
     </BrowserRouter>
   </StrictMode>,

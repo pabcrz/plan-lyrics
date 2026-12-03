@@ -17,7 +17,7 @@ const desktop = (matches: boolean) => vi.stubGlobal('matchMedia', (query: string
 
 /** La letra la sirve `stubLyrics`; aquí se agregan la biblioteca y el guardado de título y autor. */
 function server(options: LyricsOptions & { songFailure?: Response } = {}) {
-  const lyrics = stubLyrics(options)
+  const lyrics = stubLyrics({ song: { title: 'Canción de ejemplo', author: 'Autora Uno', bpm: null }, ...options })
   const lyricsFetch = globalThis.fetch
   const patches: unknown[] = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -71,7 +71,7 @@ test('changing only the title sends only the song', async () => {
   fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Título nuevo' } })
   fireEvent.click(save())
   expect(await screen.findByText('Elige una canción')).toBeInTheDocument()
-  expect(api.patches).toEqual([{ title: 'Título nuevo', author: 'Autora Uno' }])
+  expect(api.patches).toEqual([{ title: 'Título nuevo', author: 'Autora Uno', bpm: null }])
   expect(api.puts()).toHaveLength(0)
 })
 
@@ -104,7 +104,7 @@ test('changing both sends both', async () => {
   fireEvent.change(screen.getAllByLabelText('Texto')[0], { target: { value: 'Texto nuevo inventado' } })
   fireEvent.click(save())
   expect(await screen.findByText('Elige una canción')).toBeInTheDocument()
-  expect(api.patches).toEqual([{ title: 'Canción de ejemplo', author: '' }])
+  expect(api.patches).toEqual([{ title: 'Canción de ejemplo', author: '', bpm: null }])
   expect(api.puts()).toHaveLength(1)
 })
 
@@ -188,17 +188,95 @@ test('switching songs without changes opens the other song right away', async ()
   expect(screen.queryByRole('dialog', { name: '¿Cambiar sin guardar?' })).not.toBeInTheDocument()
 })
 
-test('on mobile the edit screen keeps only title and author, and the lyrics editor stays apart', async () => {
+test('on mobile «Editar canción» edits the song and only shows the lyrics; the lyrics editor is its own screen', async () => {
   desktop(false)
   server()
   app('/canciones/s1/editar')
   expect(await screen.findByLabelText('Título')).toHaveValue('Canción de ejemplo')
-  expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeInTheDocument()
+  expect(screen.getByLabelText('Autor (opcional)')).toHaveValue('Autora Uno')
+  expect(screen.getByLabelText('BPM (opcional)')).toHaveValue('')
+  expect(screen.getByText('Tonalidad base de la canción')).toBeInTheDocument()
+  expect(screen.getByText('Texto inventado del coro')).toBeInTheDocument()
+  expect(screen.queryByLabelText('Texto')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Pegar canto completo' })).not.toBeInTheDocument()
-  cleanup()
-  server()
-  app('/canciones/s1/letra/editar')
+  expect(screen.queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Editar letra y acordes' }))
   expect(await screen.findByRole('group', { name: 'Sección 1 de 3' })).toBeInTheDocument()
   expect(screen.queryByLabelText('Título')).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Volver a la letra' })).toBeInTheDocument()
+})
+
+test('going back steps one screen at a time, however many times the lyrics editor was opened', async () => {
+  desktop(false)
+  server()
+  app('/canciones/s1/editar')
+  for (let round = 0; round < 3; round++) {
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar letra y acordes' }))
+    await screen.findByRole('group', { name: 'Sección 1 de 3' })
+    fireEvent.click(screen.getByRole('button', { name: 'Volver' }))
+    await screen.findByLabelText('Título')
+  }
+  // Guardar la letra también regresa a «Editar canción», sin apilarla; desde ahí, atrás va a la letra.
+  fireEvent.click(screen.getByRole('button', { name: 'Editar letra y acordes' }))
+  fireEvent.change((await screen.findAllByLabelText('Texto'))[0], { target: { value: 'Texto nuevo inventado' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+  expect(await screen.findByLabelText('Título')).toHaveValue('Canción de ejemplo')
+  expect(screen.getByText('Letra guardada')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Volver' }))
+  expect(await screen.findByText('Vista de la letra')).toBeInTheDocument()
+})
+
+test('saves the tempo and the base key with the song, stays on the screen and checks the tempo', async () => {
+  desktop(false)
+  const api = server({ key: 'G' })
+  app('/canciones/s1/editar')
+  fireEvent.change(await screen.findByLabelText('BPM (opcional)'), { target: { value: '7' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  expect(await screen.findByText('Escribe un número entero de 20 a 300, o déjalo vacío.')).toBeInTheDocument()
+  expect(api.patches).toHaveLength(0)
+  fireEvent.change(screen.getByLabelText('BPM (opcional)'), { target: { value: '72' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Menor' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Em' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  expect(await screen.findByText('Cambios guardados')).toBeInTheDocument()
+  expect(api.patches).toEqual([{ title: 'Canción de ejemplo', author: 'Autora Uno', bpm: 72, key: 'Em' }])
+  expect(screen.getByRole('button', { name: 'Editar letra y acordes' })).toBeInTheDocument()
+  // Tocar de nuevo la tonalidad la quita; sin cambios en la tonalidad, no se manda.
+  fireEvent.click(screen.getByRole('button', { name: 'Em' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  await waitFor(() => expect(api.patches).toHaveLength(2))
+  expect(api.patches[1]).toEqual({ title: 'Canción de ejemplo', author: 'Autora Uno', bpm: 72, key: null })
+  fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Otro título' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  await waitFor(() => expect(api.patches).toHaveLength(3))
+  expect(api.patches[2]).toEqual({ title: 'Otro título', author: 'Autora Uno', bpm: 72 })
+})
+
+test('leaving with unsaved changes asks first', async () => {
+  desktop(false)
+  const api = server()
+  app('/canciones/s1/editar')
+  fireEvent.change(await screen.findByLabelText('Título'), { target: { value: 'Cambio sin guardar' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Volver' }))
+  const dialog = await screen.findByRole('dialog', { name: '¿Salir sin guardar?' })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Seguir editando' }))
+  expect(screen.getByLabelText('Título')).toHaveValue('Cambio sin guardar')
+  fireEvent.click(screen.getByRole('button', { name: 'Volver' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Descartar cambios' }))
+  expect(await screen.findByText('Vista de la letra')).toBeInTheDocument()
+  expect(api.patches).toHaveLength(0)
+})
+
+test('duplicates the song as a new arrangement and opens it; a taken title is explained', async () => {
+  desktop(false)
+  server()
+  app('/canciones/s1/editar')
+  fireEvent.click(await screen.findByRole('button', { name: 'Duplicar como arreglo nuevo' }))
+  const sheet = await screen.findByRole('dialog')
+  expect(within(sheet).getByLabelText('Título')).toHaveValue('Canción de ejemplo (arreglo)')
+  fireEvent.change(within(sheet).getByLabelText('Título'), { target: { value: 'Repetido' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Crear arreglo' }))
+  expect(await within(sheet).findByRole('alert')).toHaveTextContent('Ya existe una canción con ese título y autor')
+  fireEvent.change(within(sheet).getByLabelText('Título'), { target: { value: 'Canto acústico' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Crear arreglo' }))
+  expect(await screen.findByText('Vista de la letra')).toBeInTheDocument()
 })

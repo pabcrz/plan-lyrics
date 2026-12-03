@@ -1,21 +1,34 @@
-import { useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
-import { Button, Notice, Sheet, TextField } from '../ui'
+import { useCallback, useEffect, useState } from 'react'
+import { Navigate, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Button, Icon, Notice, Sheet, TextField, showToast } from '../ui'
 import { ApiError } from '../calendar/api'
+import { useGoBack } from '../calendar/go-back'
+import { useLeaveGuard } from '../calendar/leave-guard'
 import { useSongs, type Song } from '../setlist/setlist-api'
-import { Editor as LyricsEditor } from '../lyrics/LyricsEditPage'
+import { DuplicateSheet } from '../lyrics/DuplicateSheet'
+import { KeyPicker } from '../lyrics/KeyPicker'
+import { EditHeader, Editor as LyricsEditor } from '../lyrics/LyricsEditPage'
+import { LyricsLoadFailure } from '../lyrics/LyricsPage'
+import { SongSections } from '../lyrics/SongSections'
 import { useLyrics } from '../lyrics/lyrics-api'
 import type { Lyrics } from '../lyrics/lyrics-model'
-import { SongForm, songFailureText } from './SongForm'
+import { useViewPrefs } from '../lyrics/view-prefs'
+import { BPM_ERROR, readBpm, songFailureText } from './SongForm'
 import { useDesktop, type PanelContext } from './SongsPage'
 import { lyricsPath, useDeleteSong, useLibraryAccess, useUpdateSong } from './songs-api'
 
 /**
- * Panel «Editar canción». En escritorio, si quien entra puede editar la letra, título, autor y letra van juntos con un solo «Guardar»;
- * en móvil (o sin acceso a la letra) solo título y autor, y la letra se abre aparte. La canción llega por el estado de la ruta o, al recargar, de la biblioteca.
+ * «Editar canción». En el teléfono es una pantalla propia: los datos de la canción y su letra para leer; la letra se edita en
+ * otra pantalla. En escritorio, si quien entra puede editar la letra, todo va junto en el panel con un solo «Guardar».
  */
 export function EditSongPage() {
-  const { songId } = useParams()
+  const { songId = '' } = useParams()
+  const desktop = useDesktop()
+  return desktop ? <DesktopPanel songId={songId} /> : <SongScreen songId={songId} />
+}
+
+/** En escritorio la canción llega por el estado de la ruta o, al recargar, de la biblioteca. */
+function DesktopPanel({ songId }: { songId: string }) {
   const fromState = (useLocation().state as { song?: Song } | null)?.song
   const library = useSongs('', !fromState)
   const song = fromState ?? library.data?.find((candidate) => candidate.id === songId)
@@ -24,25 +37,133 @@ export function EditSongPage() {
 }
 
 function Panel({ song }: { song: Song }) {
-  const desktop = useDesktop()
   const access = useLibraryAccess()
-  const lyrics = useLyrics(song.id, true, desktop)
-  if (desktop && (access.isPending || lyrics.isPending)) return <p role="status" className="p-4">Cargando…</p>
+  const lyrics = useLyrics(song.id, true)
+  if (access.isPending || lyrics.isPending) return <p role="status" className="p-4">Cargando…</p>
   // Al recargar la letra (tras un conflicto) el editor empieza de nuevo; título y autor viven aquí y se conservan.
-  if (desktop && access.data?.canCreate && lyrics.data?.canEdit) return <Unified song={song} lyrics={lyrics.data} loadedAt={lyrics.dataUpdatedAt} />
-  return <SongOnly song={song} />
+  if (access.data?.canCreate && lyrics.data?.canEdit) return <Unified song={{ ...song, bpm: lyrics.data.bpm ?? song.bpm }} lyrics={lyrics.data} loadedAt={lyrics.dataUpdatedAt} />
+  return <SongScreen songId={song.id} />
 }
 
-function SongOnly({ song }: { song: Song }) {
+/** Los datos de la canción (título, autor, tonalidad y BPM) con su letra para leer; «Editar letra y acordes» abre el editor. */
+function SongScreen({ songId }: { songId: string }) {
+  const query = useLyrics(songId, true)
+  const goBack = useGoBack()
+  const back = () => goBack(lyricsPath(songId))
+  return query.data?.canEdit
+    ? <SongDetails key={songId} songId={songId} lyrics={query.data} back={back} />
+    : (
+      <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col lg:min-h-full">
+        <div className="lg:hidden"><EditHeader title="Editar canción" onBack={back} /></div>
+        <main className="grid gap-4 p-4">
+          {query.isPending && <p role="status" className="m-0 text-text-2">Cargando…</p>}
+          {query.isError && <LyricsLoadFailure error={query.error} onRetry={() => void query.refetch()} />}
+          {query.data && <Notice title="Solo lectura">Editar canciones requiere el acceso de editor de biblioteca.</Notice>}
+        </main>
+      </div>
+    )
+}
+
+function SongDetails({ songId, lyrics, back }: { songId: string; lyrics: Lyrics; back: () => void }) {
   const navigate = useNavigate()
   const update = useUpdateSong()
+  const panel = useOutletContext<PanelContext | undefined>()
+  const [prefs] = useViewPrefs()
+  // Lo guardado empieza con lo que trae la letra y se actualiza al guardar; lo escrito es el estado de esta pantalla.
+  const [saved, setSaved] = useState({ title: lyrics.title ?? '', author: lyrics.author ?? '', bpm: lyrics.bpm == null ? '' : String(lyrics.bpm), key: lyrics.key })
+  const [title, setTitle] = useState(saved.title)
+  const [author, setAuthor] = useState(saved.author)
+  const [bpm, setBpm] = useState(saved.bpm)
+  const [key, setKey] = useState(saved.key)
+  const [errors, setErrors] = useState<{ title?: string; bpm?: string }>({})
+  const [failure, setFailure] = useState('')
+  const [sending, setSending] = useState(false)
+  const [duplicating, setDuplicating] = useState(false)
+  const [leaving, setLeaving] = useState<(() => void) | null>(null)
+  const dirty = title.trim() !== saved.title || author.trim() !== saved.author || bpm.trim() !== saved.bpm || key !== saved.key
+  const ask = useCallback((go: () => void) => setLeaving(() => go), [])
+  // Dentro de la biblioteca, ella pregunta antes de salir por la navegación principal o cerrar la pestaña.
+  useLeaveGuard(dirty && !panel ? ask : null)
+  const setDirty = panel?.setDirty
+  useEffect(() => { setDirty?.(dirty) }, [setDirty, dirty])
+  useEffect(() => () => setDirty?.(false), [setDirty])
+  const hasLyrics = lyrics.sections.length > 0
+
+  function discard() {
+    setTitle(saved.title); setAuthor(saved.author); setBpm(saved.bpm); setKey(saved.key); setErrors({}); setFailure('')
+  }
+
+  async function save() {
+    const tempo = readBpm(bpm)
+    const next = { title: !title.trim() ? 'Escribe el título.' : undefined, bpm: tempo === undefined ? BPM_ERROR : undefined }
+    setErrors(next)
+    if (next.title || next.bpm) return
+    setSending(true)
+    setFailure('')
+    try {
+      await update(songId, { title: title.trim(), author: author.trim(), bpm: tempo, ...(key === saved.key ? {} : { key }) })
+      const now = { title: title.trim(), author: author.trim(), bpm: tempo == null ? '' : String(tempo), key }
+      setSaved(now); setTitle(now.title); setAuthor(now.author); setBpm(now.bpm)
+      showToast('Cambios guardados')
+    } catch (caught) {
+      setFailure(caught instanceof ApiError && caught.status === 400 ? 'Revisa los datos e inténtalo de nuevo.' : songFailureText(caught))
+    }
+    setSending(false)
+  }
+
   return (
-    <SongForm heading="Editar canción" initial={song} submit="Guardar cambios"
-      intro="Cambiar el título o el autor no afecta los setlists ni la letra: la canción es la misma."
-      onSave={async (next) => { await update(song.id, next); void navigate('/canciones', { replace: true }) }}>
-      <Link to={lyricsPath(song.id)} className="grid min-h-12 place-items-center rounded-md border border-line-strong bg-surface font-semibold text-text no-underline hover:bg-surface-2">Abrir letra y acordes</Link>
-      <DeleteSong song={song} />
-    </SongForm>
+    <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col lg:min-h-full">
+      <div className="lg:hidden"><EditHeader title="Editar canción" onBack={() => (dirty ? ask(back) : back())} /></div>
+      <main className="flex-1 pb-4">
+        <form noValidate onSubmit={(event) => { event.preventDefault(); void save() }} className="grid gap-4 p-4 lg:pt-6">
+          <h2 className="m-0 hidden font-display text-xl font-bold lg:block">Editar canción</h2>
+          <TextField label="Título" value={title} maxLength={120} autoComplete="off" error={errors.title} onChange={(event) => setTitle(event.target.value)} />
+          <TextField label="Autor (opcional)" value={author} maxLength={120} autoComplete="off" onChange={(event) => setAuthor(event.target.value)} />
+          <TextField label="BPM (opcional)" value={bpm} inputMode="numeric" maxLength={3} autoComplete="off" placeholder="Por ejemplo, 72" error={errors.bpm}
+            help={errors.bpm ? undefined : 'Pulsos por minuto: el tempo de la canción.'} onChange={(event) => setBpm(event.target.value)} />
+          <KeyPicker value={key} onChange={setKey} />
+          {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
+        </form>
+
+        <section aria-labelledby="song-lyrics" className="grid gap-3 border-t border-line px-4 pt-4">
+          <h2 id="song-lyrics" className="m-0 font-display text-lg font-bold">Letra</h2>
+          {hasLyrics
+            ? <SongSections lyrics={lyrics} prefs={prefs} label="Letra de la canción" />
+            : <p className="m-0 text-[0.9375rem] text-text-2">Aún no tiene letra. Escríbela por secciones con «Escribir letra».</p>}
+        </section>
+
+        <div className="mt-6 grid gap-2 px-4">
+          {hasLyrics && <Button variant="quiet" block onClick={() => setDuplicating(true)}>Duplicar como arreglo nuevo</Button>}
+          <DeleteSong song={{ id: songId, title: saved.title }} />
+        </div>
+      </main>
+
+      {/* Una sola acción a la vista: con cambios, guardarlos; sin cambios, pasar a la letra. */}
+      <div className="sticky bottom-0 z-40 grid gap-1 border-t border-line bg-surface px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+        {dirty ? (
+          <>
+            <Button variant="primary" block loading={sending} onClick={() => void save()}>Guardar cambios</Button>
+            <Button variant="quiet" block onClick={discard}>Descartar cambios</Button>
+          </>
+        ) : (
+          <Button variant="primary" block onClick={() => void navigate(`${lyricsPath(songId)}/editar`)}>
+            <Icon name="music" width={18} height={18} />{hasLyrics ? 'Editar letra y acordes' : 'Escribir letra'}
+          </Button>
+        )}
+      </div>
+
+      {duplicating && (
+        <DuplicateSheet songId={songId} title={saved.title} onClose={() => setDuplicating(false)}
+          onCreated={(song) => { setDuplicating(false); void navigate(lyricsPath(song.id), { replace: true, state: { title: song.title, back: '/canciones' } }) }} />
+      )}
+      <Sheet open={leaving !== null} onClose={() => setLeaving(null)} title="¿Salir sin guardar?">
+        <div className="grid gap-3">
+          <p className="m-0 text-[0.9375rem] text-text-2">Tienes cambios sin guardar en esta canción. Si sales, se pierden.</p>
+          <Button variant="danger" block onClick={() => { const go = leaving; setLeaving(null); discard(); go?.() }}>Descartar cambios</Button>
+          <Button variant="quiet" block onClick={() => setLeaving(null)}>Seguir editando</Button>
+        </div>
+      </Sheet>
+    </div>
   )
 }
 
@@ -50,18 +171,24 @@ function Unified({ song, lyrics, loadedAt }: { song: Song; lyrics: Lyrics; loade
   const navigate = useNavigate()
   const update = useUpdateSong()
   const panel = useOutletContext<PanelContext | undefined>()
-  const [saved, setSaved] = useState({ title: song.title, author: song.author })
-  const [title, setTitle] = useState(song.title)
-  const [author, setAuthor] = useState(song.author)
-  const [error, setError] = useState('')
-  const next = { title: title.trim(), author: author.trim() }
+  const initial = { title: song.title, author: song.author, bpm: song.bpm == null ? '' : String(song.bpm) }
+  const [saved, setSaved] = useState(initial)
+  const [title, setTitle] = useState(initial.title)
+  const [author, setAuthor] = useState(initial.author)
+  const [bpm, setBpm] = useState(initial.bpm)
+  const [errors, setErrors] = useState<{ title?: string; bpm?: string }>({})
+  const next = { title: title.trim(), author: author.trim(), bpm: bpm.trim() }
   return (
     <LyricsEditor key={loadedAt} songId={song.id} lyrics={lyrics} title="Letra y acordes" song={{
-      dirty: next.title !== saved.title || next.author !== saved.author,
-      validate: () => { setError(next.title ? '' : 'Escribe el título.'); return Boolean(next.title) },
+      dirty: next.title !== saved.title || next.author !== saved.author || next.bpm !== saved.bpm,
+      validate: () => {
+        const found = { title: next.title ? undefined : 'Escribe el título.', bpm: readBpm(next.bpm) === undefined ? BPM_ERROR : undefined }
+        setErrors(found)
+        return !found.title && !found.bpm
+      },
       save: async () => {
         try {
-          await update(song.id, next)
+          await update(song.id, { title: next.title, author: next.author, bpm: readBpm(next.bpm) ?? null })
           setSaved(next)
           return undefined
         } catch (caught) {
@@ -73,8 +200,11 @@ function Unified({ song, lyrics, loadedAt }: { song: Song; lyrics: Lyrics; loade
       fields: (
         <div className="grid gap-4 p-4 lg:pt-6">
           <h2 className="m-0 font-display text-xl font-bold">Editar canción</h2>
-          <TextField label="Título" value={title} maxLength={120} autoComplete="off" error={error || undefined} onChange={(event) => setTitle(event.target.value)} />
-          <TextField label="Autor (opcional)" value={author} maxLength={120} autoComplete="off" onChange={(event) => setAuthor(event.target.value)} />
+          <TextField label="Título" value={title} maxLength={120} autoComplete="off" error={errors.title} onChange={(event) => setTitle(event.target.value)} />
+          <div className="grid grid-cols-[1fr_8rem] items-start gap-3">
+            <TextField label="Autor (opcional)" value={author} maxLength={120} autoComplete="off" onChange={(event) => setAuthor(event.target.value)} />
+            <TextField label="BPM (opcional)" value={bpm} inputMode="numeric" maxLength={3} autoComplete="off" placeholder="72" error={errors.bpm} onChange={(event) => setBpm(event.target.value)} />
+          </div>
         </div>
       ),
       footer: <DeleteSong song={song} />,
@@ -83,7 +213,7 @@ function Unified({ song, lyrics, loadedAt }: { song: Song; lyrics: Lyrics; loade
 }
 
 /** Elimina una canción que ya no se canta, con su letra (no una que está en un setlist), tras confirmar. */
-function DeleteSong({ song }: { song: Song }) {
+function DeleteSong({ song }: { song: Pick<Song, 'id' | 'title'> }) {
   const navigate = useNavigate()
   const remove = useDeleteSong()
   const [confirming, setConfirming] = useState(false)

@@ -132,7 +132,7 @@ function Library({ church }: { church: Church }) {
               </div>
             )}
           </main>
-          <section aria-label="Canción" className={cx('min-w-0 flex-1 overflow-y-auto', panel ? 'block' : 'hidden lg:grid lg:place-items-center')}>
+          <section aria-label="Canción" className={cx('min-w-0 flex-1 lg:overflow-y-auto', panel ? 'block' : 'hidden lg:grid lg:place-items-center')}>
             {panel ? <Outlet context={{ setDirty } satisfies PanelContext} /> : (
               <div className="grid justify-items-center gap-2 p-6 text-center text-text-2">
                 <span className="grid size-14 place-items-center rounded-full bg-accent-soft text-accent-soft-text"><Icon name="music" /></span>

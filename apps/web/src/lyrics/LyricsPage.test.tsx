@@ -13,6 +13,7 @@ const page = (entry: Parameters<typeof mountAt>[1] = '/canciones/c1/letra') => m
   <Routes>
     <Route path="/canciones/:songId/letra" element={<LyricsPage />} />
     <Route path="/canciones/:songId/letra/editar" element={<p>Pantalla de edición</p>} />
+    <Route path="/canciones/:songId/editar" element={<p>Pantalla de editar canción</p>} />
     <Route path="*" element={<p>Otra pantalla</p>} />
   </Routes>, entry)
 
@@ -55,11 +56,14 @@ test('ignores a back destination that leaves the app', async () => {
   expect(await screen.findByText('Otra pantalla')).toBeInTheDocument()
 })
 
-test('offers editing only to whoever can edit the library', async () => {
+test('offers editing only to whoever can edit the library, with one action that opens «Editar canción»', async () => {
   stubLyrics({ canEdit: true })
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Editar letra y acordes' }))
-  expect(await screen.findByText('Pantalla de edición')).toBeInTheDocument()
+  await screen.findAllByRole('listitem')
+  expect(screen.queryByRole('button', { name: 'Editar letra y acordes' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Duplicar como arreglo nuevo' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Editar canción' }))
+  expect(await screen.findByText('Pantalla de editar canción')).toBeInTheDocument()
 })
 
 test('a member who cannot edit sees no editing action and is told why', async () => {
@@ -74,12 +78,12 @@ test('a song without lyrics shows an empty state, with the way to write them onl
   stubLyrics({ sections: [], canEdit: true })
   page()
   expect(await screen.findByText('Esta canción aún no tiene letra')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: 'Escribir letra' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Editar canción' })).toBeInTheDocument()
   cleanup()
   stubLyrics({ sections: [], canEdit: false })
   page()
   expect(await screen.findByText('Esta canción aún no tiene letra')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'Escribir letra' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Editar canción' })).not.toBeInTheDocument()
 })
 
 test('explains a refused read, a missing song and a failure, and lets the person retry', async () => {
@@ -95,12 +99,6 @@ test('explains a refused read, a missing song and a failure, and lets the person
   page()
   expect(await screen.findByText('No se pudo cargar la letra')).toBeInTheDocument()
   await waitFor(() => expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument())
-})
-
-test('confirms a save that comes from the editor', async () => {
-  stubLyrics()
-  page({ pathname: '/canciones/c1/letra', state: { saved: true } })
-  expect(await screen.findByText('Letra guardada')).toBeInTheDocument()
 })
 
 const arranged = { sections: chorded, sample, order: [{ section: 2, times: 2 }, { section: 1, times: 1 }, { section: 2, times: 1 }, { section: 2, times: 1 }] }
@@ -149,23 +147,6 @@ test('opened from a service with its own order, shows the song that way; what no
   await screen.findByRole('list', { name: 'Secciones de la letra' })
   expect(titles()).toHaveLength(3)
   expect(screen.queryByText('Orden propio de este servicio.')).not.toBeInTheDocument()
-})
-
-test('duplicates the song as a new arrangement and opens it; a taken title is explained', async () => {
-  const server = stubLyrics()
-  page({ pathname: '/canciones/c1/letra', state: { title: 'Canto inventado' } })
-  fireEvent.click(await screen.findByRole('button', { name: 'Duplicar como arreglo nuevo' }))
-  const sheet = await screen.findByRole('dialog')
-  expect(within(sheet).getByLabelText('Título')).toHaveValue('Canto inventado (arreglo)')
-  fireEvent.change(within(sheet).getByLabelText('Título'), { target: { value: 'Repetido' } })
-  fireEvent.click(within(sheet).getByRole('button', { name: 'Crear arreglo' }))
-  expect(await within(sheet).findByRole('alert')).toHaveTextContent('Ya existe una canción con ese título y autor')
-  fireEvent.change(within(sheet).getByLabelText('Título'), { target: { value: 'Canto acústico' } })
-  fireEvent.change(within(sheet).getByLabelText(/Autor/), { target: { value: 'Autora Inventada' } })
-  fireEvent.click(within(sheet).getByRole('button', { name: 'Crear arreglo' }))
-  expect(await screen.findByRole('heading', { name: 'Canto acústico' })).toBeInTheDocument()
-  expect(server.calls.filter((call) => call.method === 'POST').at(-1)).toMatchObject({ url: '/api/songs/c1/duplicate', body: { title: 'Canto acústico', author: 'Autora Inventada' } })
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
 test('whoever cannot edit the library gets no duplicate', async () => {

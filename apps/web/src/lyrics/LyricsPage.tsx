@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { Button, Icon, Notice, Segmented, Toast } from '../ui'
-import { PageHeader } from '../calendar/ChurchGate'
+import { Button, Icon, Notice, Segmented } from '../ui'
+import { useGoBack } from '../calendar/go-back'
+import { EditHeader } from './LyricsEditPage'
 import { ApiError } from '../calendar/api'
 import { useShownLyrics } from './shown-lyrics'
 import { navState, type Lyrics } from './lyrics-model'
-import { DuplicateSheet } from './DuplicateSheet'
 import { SongSections, ViewControls } from './SongSections'
 import { useViewPrefs, withOrder } from './view-prefs'
 
@@ -74,19 +74,17 @@ function KeyBar({ base, now, serviceKey, offset, onOffset, note }: {
 export function LyricsPage() {
   const { songId = '' } = useParams()
   const navigate = useNavigate()
-  const { title, back = '/canciones', saved, key: serviceKey, order } = navState(useLocation().state)
-  const [toast, setToast] = useState(saved === true)
+  const goBack = useGoBack()
+  const { title, back = '/canciones', key: serviceKey, order } = navState(useLocation().state)
   const [offset, setOffset] = useState(0)
-  const [duplicating, setDuplicating] = useState(false)
   const [prefs, setPrefs] = useViewPrefs()
   const { query, stored, lyrics, service, hasChords, unavailable, failed, waiting, unusable } = useShownLyrics(songId, serviceKey, offset)
   const ordered = lyrics && withOrder(lyrics, order)
-  const editState = { title, back, key: serviceKey, order }
-  const go = (suffix: string) => void navigate(`/canciones/${encodeURIComponent(songId)}/letra/${suffix}`, { state: editState })
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-[480px] lg:max-w-[720px] flex-col">
-      <PageHeader title="Letra" backLabel="Volver" back={back} />
+      {/* Atrás regresa a donde se abrió la letra, sin apilar otra pantalla. */}
+      <EditHeader title="Letra" onBack={() => goBack(back)} />
       <main className="flex-1 pb-4">
         {query.isPending && <p role="status" className="m-0 p-4 text-text-2">Cargando la letra…</p>}
         {query.isError && !stored && <div className="grid gap-4 p-4"><LyricsLoadFailure error={query.error} onRetry={() => void query.refetch()} /></div>}
@@ -114,26 +112,11 @@ export function LyricsPage() {
           </>
         )}
       </main>
-      {toast && (
-        <div className="fixed inset-x-0 bottom-24 z-40 mx-auto max-w-[480px] lg:max-w-[720px] px-4">
-          <Toast message="Letra guardada" onDismiss={() => setToast(false)} />
-        </div>
-      )}
-      {duplicating && stored && (
-        <DuplicateSheet songId={songId} title={title ?? stored.title ?? ''} onClose={() => setDuplicating(false)}
-          onCreated={(song) => { setDuplicating(false); setOffset(0); void navigate(`/canciones/${encodeURIComponent(song.id)}/letra`, { state: { title: song.title, back: '/canciones' } }) }} />
-      )}
       {stored && (
         <div className="sticky bottom-0 grid gap-1 border-t border-line bg-surface px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
-          {stored.canEdit ? (
-            stored.sections.length === 0
-              ? <Button block onClick={() => go('editar')}>Escribir letra</Button>
-              : <Button block onClick={() => go('editar')}>Editar letra y acordes</Button>
-          ) : (
-            <p className="m-0 text-center text-sm text-text-2">Solo quien edita la biblioteca puede cambiar la letra y los acordes.</p>
-          )}
-          {stored.canEdit && <Button variant="quiet" block onClick={() => void navigate(`/canciones/${encodeURIComponent(songId)}/editar`)}>Editar título y autor</Button>}
-          {stored.canEdit && stored.sections.length > 0 && <Button variant="quiet" block onClick={() => setDuplicating(true)}>Duplicar como arreglo nuevo</Button>}
+          {stored.canEdit
+            ? <Button block onClick={() => void navigate(`/canciones/${encodeURIComponent(songId)}/editar`)}>Editar canción</Button>
+            : <p className="m-0 text-center text-sm text-text-2">Solo quien edita la biblioteca puede cambiar la letra y los acordes.</p>}
         </div>
       )}
     </div>

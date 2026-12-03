@@ -24,6 +24,8 @@ function stub(canCreate: boolean, post?: () => Response, write?: (method: string
     if (init?.body) bodies.push(JSON.parse(String(init.body)))
     if (url === '/api/active-church') return reply(200, church)
     if (url === '/api/songs/access') return reply(200, { canCreate })
+    const lyrics = library.find((song) => url === `/api/songs/${song.id}/lyrics`)
+    if (lyrics) return reply(200, { title: lyrics.title, author: lyrics.author, bpm: null, version: 1, published: false, key: null, canEdit: canCreate, sections: [] })
     if (url.startsWith('/api/songs/s') && (init?.method === 'PATCH' || init?.method === 'DELETE')) return write?.(init.method) ?? (init.method === 'DELETE' ? new Response(null, { status: 204 }) : reply(200, { id: 's1', ...JSON.parse(String(init.body)) }))
     if (url === '/api/songs' && init?.method === 'POST') return post?.() ?? reply(201, { id: 's9', ...JSON.parse(String(init.body)) })
     if (url.startsWith('/api/songs?')) {
@@ -91,7 +93,7 @@ test('an editor renames a song from its edit panel, and the list rows carry no e
   app('/canciones/s1/editar')
   fireEvent.change(await screen.findByLabelText('Autor (opcional)'), { target: { value: 'Autora Uno Bis' } })
   fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
-  expect(await screen.findByText('Himno ficticio')).toBeTruthy()
+  expect(await screen.findByText('Cambios guardados')).toBeTruthy()
   expect(calls).toContain('PATCH /api/songs/s1')
   cleanup()
   stub(false)
@@ -122,8 +124,10 @@ test('on desktop an editor picks a song and edits it beside the list, keeping th
   expect((await screen.findByLabelText('Título') as HTMLInputElement).value).toBe('Canción de ejemplo')
   expect((screen.getByLabelText('Buscar canciones') as HTMLInputElement).value).toBe('ejemplo')
   expect(screen.getByRole('button', { name: /^Canción de ejemplo\s*Autora Uno/ }).getAttribute('aria-current')).toBe('true')
-  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  fireEvent.change(screen.getByLabelText('BPM (opcional)'), { target: { value: '72' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
   await waitFor(() => expect(calls).toContain('PATCH /api/songs/s1'))
+  expect(calls.bodies).toContainEqual({ title: 'Canción de ejemplo', author: 'Autora Uno', bpm: 72 })
   expect(await screen.findByText('Elige una canción')).toBeTruthy()
   cleanup()
   stub(false)
@@ -204,7 +208,7 @@ test('the author is optional when creating and editing; the title is still requi
   fireEvent.change(await screen.findByLabelText('Autor (opcional)'), { target: { value: '  ' } })
   fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
   await waitFor(() => expect(edits).toContain('PATCH /api/songs/s1'))
-  expect(edits.bodies).toContainEqual({ title: 'Canción de ejemplo', author: '' })
+  expect(edits.bodies).toContainEqual({ title: 'Canción de ejemplo', author: '', bpm: null })
 })
 
 test('a song without author shows only its title in the list', async () => {
