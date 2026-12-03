@@ -63,18 +63,29 @@ function ServiceCard({ service, congregation }: { service: PublicService; congre
       {showSetlist && (service.setlist!.length === 0
         ? <p className="m-0 text-[0.9375rem] text-text-2">El setlist aún no está listo.</p>
         : (
-          <ol aria-label="Setlist" className="m-0 grid list-none gap-1.5 p-0">
+          <ol aria-label="Setlist" className="m-0 grid list-none p-0">
             {service.setlist!.map((entry, index) => (
-              <li key={index} className="grid grid-cols-[1.75rem_1fr] gap-2 text-[0.9375rem]">
-                <span className="text-text-3 tabular-nums">{index + 1}</span>
+              <li key={index} className="grid grid-cols-[1.75rem_1fr] gap-2 border-t border-line py-2.5 text-[0.9375rem] first:border-t-0 first:pt-0 last:pb-0">
+                <span className="text-[0.8125rem] leading-[1.4rem] text-text-3 tabular-nums">{index + 1}</span>
                 {entry.kind === 'SONG'
                   ? (
                     <div className="min-w-0">
-                      <span>{entry.title} {entry.author && <span className="text-text-2">({entry.author})</span>}{entry.key && <span className="ml-2 rounded border border-line-strong px-1.5 text-[0.8125rem] font-medium">{entry.key}</span>}</span>
+                      {/* Arriba el título y el tono; abajo el autor y el BPM. Así cada canto ocupa lo mismo aunque el título sea largo. */}
+                      <div className="flex items-start gap-2">
+                        <span className="min-w-0 flex-1 leading-snug font-semibold [overflow-wrap:anywhere]">{entry.title}</span>
+                        {/* Mismo ancho para todos los tonos: forman una columna que se lee de un vistazo. Lleva el acento de quien lo abre. */}
+                        {entry.key && <span className="w-10 flex-none rounded-sm bg-accent-soft py-0.5 text-center font-mono text-[0.8125rem] font-medium text-accent-soft-text">{entry.key}</span>}
+                      </div>
+                      {(entry.author || entry.bpm != null) && (
+                        <div className="mt-0.5 flex flex-wrap gap-x-3 text-[0.8125rem] text-text-2">
+                          {entry.author && <span>{entry.author}</span>}
+                          {entry.bpm != null && <span className="font-mono tabular-nums">{entry.bpm} BPM</span>}
+                        </div>
+                      )}
                       {entry.lyrics && <Lyrics sections={entry.lyrics} />}
                     </div>
                   )
-                  : <span className="italic text-text-2">{entry.name}</span>}
+                  : <span className="inline-flex items-center gap-1.5 text-text-2"><Icon name="clock" width={15} height={15} />{entry.name}</span>}
               </li>
             ))}
           </ol>

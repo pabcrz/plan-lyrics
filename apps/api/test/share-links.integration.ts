@@ -58,6 +58,7 @@ const tokenOf = (path: string) => path.slice('/m/'.length)
 async function fullService(date = '2026-11-13') {
   const created = await service(date)
   const [one, other] = [await song('Canción ficticia uno', 'Autora Uno'), await song('Canción ficticia dos', 'Autor Dos')]
+  await db.song.update({ where: { id: one.id }, data: { bpm: 72 } })
   await db.setlistEntry.createMany({ data: [
     { serviceId: created.id, position: 0, songId: one.id, key: 'G', link: 'https://www.youtube.com/watch?v=ficticio' },
     { serviceId: created.id, position: 1, moment: 'Ofrenda' },
@@ -150,9 +151,12 @@ test('the praise version shows dates, director and setlist; tones only when aske
     }],
   })
   const raw = JSON.stringify(plain)
-  for (const leaked of ['youtube', 'La fe', 'Nota interna', 'Luis Ficticio', 'church-a', '19:30']) expect(raw).not.toContain(leaked)
+  for (const leaked of ['youtube', 'La fe', 'Nota interna', 'Luis Ficticio', 'church-a', '19:30', 'bpm']) expect(raw).not.toContain(leaked)
   const withKeys = await json(await open((await json(await create('editor', { version: 'PRAISE', blocks: { keys: true } }))).path))
   expect(withKeys.services[0].setlist.map((entry: { key?: string | null }) => entry.key)).toEqual(['G', undefined, 'Bbm'])
+  // El BPM va con los tonos y solo cuando la canción lo tiene.
+  expect(withKeys.services[0].setlist[0]).toMatchObject({ key: 'G', bpm: 72 })
+  expect(withKeys.services[0].setlist[2]).not.toHaveProperty('bpm')
   const anonymous = await json(await open((await json(await create('editor', { version: 'PRAISE', blocks: { people: false } }))).path))
   expect(anonymous.services[0]).not.toHaveProperty('director')
 })
@@ -350,7 +354,7 @@ test('the congregation view shows the setlist with authors and nothing that is i
     }],
   })
   // No director, no preacher, no topic, no notes, no passages, no tones, no time, no reference links.
-  for (const leaked of ['Director person-a', 'Luis Ficticio', 'La fe', 'Nota interna', 'Hebreos', 'youtube', '19:30', '"key"']) expect(JSON.stringify(view)).not.toContain(leaked)
+  for (const leaked of ['Director person-a', 'Luis Ficticio', 'La fe', 'Nota interna', 'Hebreos', 'youtube', '19:30', '"key"', '"bpm"']) expect(JSON.stringify(view)).not.toContain(leaked)
 })
 
 test('when the church turns it on, the congregation view adds only the preacher and the topic of each service', async () => {

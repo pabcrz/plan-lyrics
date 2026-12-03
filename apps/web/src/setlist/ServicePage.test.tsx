@@ -14,7 +14,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.resto
 
 // Solo datos ficticios: ningún título ni autor de la biblioteca real.
 const lib: Song[] = [
-  { id: 'l1', title: 'Canción de ejemplo', author: 'Autora Uno' },
+  { id: 'l1', title: 'Canción de ejemplo', author: 'Autora Uno', bpm: 72 },
   { id: 'l2', title: 'Canción de ejemplo', author: 'Autor Dos' },
   { id: 'l3', title: 'Himno ficticio', author: 'Autor Dos' },
   { id: 'l4', title: 'Tema inventado', author: 'Autora Tres' },
@@ -126,9 +126,15 @@ test('shows the service, the numbered entries in order, and what each one carrie
   expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio'])
   const first = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')[0]
   expect(within(first).getByText('1')).toBeTruthy()
+  // Arriba el título y el tono; abajo el autor y el BPM.
+  expect(within(first).getByRole('button', { name: /^Editar/ }).textContent).toMatch(/^Canción de ejemploGAutora Uno72 BPM/)
   expect(within(first).getByText('Autora Uno')).toBeTruthy()
   expect(within(first).getByText('G')).toBeTruthy()
+  expect(within(first).getByText('72 BPM')).toBeTruthy()
   expect(within(first).getByText('YouTube')).toBeTruthy()
+  // Sin BPM en la biblioteca no se muestra nada.
+  const third = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')[2]
+  expect(within(third).queryByText(/BPM/)).toBeNull()
   expect(screen.getByText('Momento')).toBeTruthy()
   expect(screen.getByText(/Los tonos, el BPM y las notas son solo para el equipo/)).toBeTruthy()
   expect(screen.getByText(/Arrastra el asa para reordenar/)).toBeTruthy()
@@ -206,10 +212,15 @@ test('a library editor creates a song with title and author and adds it to the s
   expect(server.writes()).toEqual([])
   fireEvent.change(within(sheet).getByLabelText('Título'), { target: { value: 'Canto nuevo' } })
   fireEvent.change(within(sheet).getByLabelText('Autor (opcional)'), { target: { value: '  Autor Nuevo ' } })
+  fireEvent.change(within(sheet).getByLabelText('BPM (opcional)'), { target: { value: '400' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Guardar y agregar' }))
+  expect(await within(sheet).findByText('Escribe un número entero de 20 a 300, o déjalo vacío.')).toBeTruthy()
+  expect(server.writes()).toEqual([])
+  fireEvent.change(within(sheet).getByLabelText('BPM (opcional)'), { target: { value: '96' } })
   fireEvent.click(within(sheet).getByRole('button', { name: 'Guardar y agregar' }))
   await waitFor(() => expect(titles()).toContain('Canto nuevo'))
   expect(server.calls.filter((call) => call.method === 'POST').map((call) => [call.url, call.body])).toEqual([
-    ['/api/songs', { title: 'Canto nuevo', author: 'Autor Nuevo' }],
+    ['/api/songs', { title: 'Canto nuevo', author: 'Autor Nuevo', bpm: 96 }],
     ['/api/services/s1/setlist/entries', { songId: 'new-100' }],
   ])
 })
