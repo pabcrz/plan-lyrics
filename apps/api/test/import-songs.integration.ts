@@ -25,7 +25,7 @@ test('creates a song and its unpublished lyrics from a structured file', async (
   const report = await importSongs(db, [file('CANTO UNO (ANA LOPEZ)', `${verse('E1', 'uno')}\n${chorus('Coro', 'dos')}`)], true)
   expect(report).toMatchObject({ created: 1, filled: 0, skipped: [], ambiguous: [], problems: [] })
   const [row] = await stored()
-  expect(row).toMatchObject({ published: false, song: { title: 'CANTO UNO', author: 'Ana Lopez' } })
+  expect(row).toMatchObject({ published: false, song: { title: 'Canto Uno', author: 'Ana Lopez' } })
   expect(row!.sections.map(({ kind, label, text }) => [kind, label, text])).toEqual([['VERSE', 'Verso 1', 'uno'], ['CHORUS', 'Coro', 'dos']])
 })
 

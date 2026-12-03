@@ -23,7 +23,8 @@ function labelOf(raw: string | null, blockKind: Kind): { kind: Kind; label: stri
   return { kind: blockKind, label: text }
 }
 
-const capitalize = (value: string) => value.toLowerCase().split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
+/** Title Case: the first letter of every word up, the rest down; an opening «¡», «¿» or quote keeps its letter first. */
+const capitalize = (value: string) => value.toLowerCase().replace(/\s+/g, ' ').replace(/(^|\s)([^\p{L}\s]*)(\p{L})/gu, (_, space: string, lead: string, letter: string) => space + lead + letter.toUpperCase())
 /** «MI CANTO (JUAN PEREZ)» → title «MI CANTO», author «Juan Perez»; without a trailing parenthesis the author is empty. */
 function splitAuthor(value: string) {
   const match = /^(.*?)\s*\(([^()]*)\)$/.exec(value)
@@ -33,10 +34,11 @@ const trimmed = (lines: string[]) => lines.map(line => line.trim()).join('\n').r
 
 /**
  * Converts one `.cho` file (chords are not expected) into the sections of a song. The name gives the author when it ends
- * in «(AUTOR)»; `{title}` wins over the name. A `{chorus}` directive repeats the last chorus in the order of the song.
+ * in «(AUTOR)»; `{title}` wins over the name. Title and author are stored in Title Case. A `{chorus}` directive repeats the last chorus in the order of the song.
  */
 export function convertCho(fileName: string, content: string): ChoResult {
-  const named = splitAuthor(fileName.replace(/\.cho$/i, '').trim())
+  // macOS hands file names (and some editors write text) with decomposed accents; store them composed.
+  const named = splitAuthor(fileName.normalize('NFC').replace(/\.cho$/i, '').trim())
   let titled: { title: string; author: string } | null = null
 
   const sections: ImportSection[] = []
@@ -58,7 +60,7 @@ export function convertCho(fileName: string, content: string): ChoResult {
     block = null
   }
 
-  for (const line of content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n')) {
+  for (const line of content.normalize('NFC').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n')) {
     const mark = directive.exec(line.trim())
     if (!mark && /^\{.*\}$/.test(line.trim())) continue
     if (!mark) { (block ? block.lines : stray).push(line); continue }
@@ -81,7 +83,7 @@ export function convertCho(fileName: string, content: string): ChoResult {
   flushStray()
 
   if (sections.length === 0) return { ok: false, reason: 'empty' }
-  const title = titled?.title || named.title
+  const title = capitalize(titled?.title || named.title)
   const author = named.author || titled?.author || ''
   return { ok: true, title, author, sections, ...(hasChorusDirective ? { order } : {}) }
 }
