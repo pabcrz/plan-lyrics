@@ -112,3 +112,13 @@ Es un comando local para una carga inicial desde una carpeta de archivos `.cho`.
 - Los bloques de verso y coro pasan a secciones. «E1» y «Estrofa 1» se importan como «Verso 1». `{chorus}` repite el último coro en el orden del canto.
 - Un archivo sin bloques entra como una sola sección «Sin estructurar», para ordenarla después en el editor. El texto suelto fuera de los bloques también.
 - Se reportan como problema los archivos sin letra, con más de 60 secciones o con una sección de más de 4000 caracteres.
+
+## Aplicar un plan de cambios a la biblioteca
+
+También es un comando local, para ajustes masivos después de una importación: tonalidades, autores, títulos, versiones nuevas y cantos descartados. Recibe un archivo JSON con una lista de pasos (el formato está en `apps/api/src/song-plan.ts`) que se arma fuera del repositorio.
+
+- Simulacro: `pnpm --filter @plan-lyrics/api db:apply-song-plan <plan.json>`. Con `--aplicar` escribe. Igual que en la importación, `DATABASE_URL` se captura con `read -rs` y antes de aplicar en producción se crea un punto de restauración en Neon.
+- Todo el plan corre en una sola transacción: si algún paso tiene problema (canto no encontrado, choque con otro canto, canto en uso en un programa o paso inválido), no se escribe nada y el reporte dice cuál fue.
+- Un paso `song` busca su canto con `find` (que debe existir) o, sin `find`, por su propio título y autor (si no existe, lo crea). Con `find` cambia título y autor conservando el id; la tonalidad se guarda en la letra. Un canto sin letra recibe la de `copyLyricsFrom` (secciones y orden) o, si no hay, su título como única sección.
+- Un paso `delete` elimina un canto con su letra, solo si ningún programa lo usa.
+- Nada se publica.
