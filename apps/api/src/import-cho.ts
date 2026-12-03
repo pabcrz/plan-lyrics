@@ -24,6 +24,11 @@ function labelOf(raw: string | null, blockKind: Kind): { kind: Kind; label: stri
 }
 
 const capitalize = (value: string) => value.toLowerCase().split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')
+/** «MI CANTO (JUAN PEREZ)» → title «MI CANTO», author «Juan Perez»; without a trailing parenthesis the author is empty. */
+function splitAuthor(value: string) {
+  const match = /^(.*?)\s*\(([^()]*)\)$/.exec(value)
+  return match ? { title: match[1]!.trim(), author: capitalize(match[2]!.trim().replace(/\s+/g, ' ')) } : { title: value, author: '' }
+}
 const trimmed = (lines: string[]) => lines.map(line => line.trim()).join('\n').replace(/^\n+|\n+$/g, '')
 
 /**
@@ -31,10 +36,8 @@ const trimmed = (lines: string[]) => lines.map(line => line.trim()).join('\n').r
  * in «(AUTOR)»; `{title}` wins over the name. A `{chorus}` directive repeats the last chorus in the order of the song.
  */
 export function convertCho(fileName: string, content: string): ChoResult {
-  const base = fileName.replace(/\.cho$/i, '').trim()
-  const named = /^(.*?)\s*\(([^()]*)\)$/.exec(base)
-  let title = named ? named[1]!.trim() : base
-  const author = named ? capitalize(named[2]!.trim().replace(/\s+/g, ' ')) : ''
+  const named = splitAuthor(fileName.replace(/\.cho$/i, '').trim())
+  let titled: { title: string; author: string } | null = null
 
   const sections: ImportSection[] = []
   const order: Array<{ section: number; times: number }> = []
@@ -60,7 +63,7 @@ export function convertCho(fileName: string, content: string): ChoResult {
     if (!mark && /^\{.*\}$/.test(line.trim())) continue
     if (!mark) { (block ? block.lines : stray).push(line); continue }
     const [, name, value] = mark
-    if (name === 'title' && value) title = value
+    if (name === 'title' && value) titled = splitAuthor(value.trim())
     else if (name === 'start_of_verse' || name === 'start_of_chorus') {
       closeBlock()
       flushStray()
@@ -78,5 +81,7 @@ export function convertCho(fileName: string, content: string): ChoResult {
   flushStray()
 
   if (sections.length === 0) return { ok: false, reason: 'empty' }
+  const title = titled?.title || named.title
+  const author = named.author || titled?.author || ''
   return { ok: true, title, author, sections, ...(hasChorusDirective ? { order } : {}) }
 }
