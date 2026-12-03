@@ -12,7 +12,7 @@ const ORDERS: ReadonlyArray<{ value: LibraryOrder; label: string }> = [{ value: 
 const DESKTOP = '(min-width: 1024px)'
 
 /** Escritorio ≥1024 px (la misma frontera que `lg:` de Tailwind); sin `matchMedia` (pruebas) cuenta como móvil. */
-function useDesktop() {
+export function useDesktop() {
   const [desktop, setDesktop] = useState(() => window.matchMedia?.(DESKTOP).matches ?? false)
   useEffect(() => {
     const query = window.matchMedia?.(DESKTOP)
@@ -98,7 +98,7 @@ function Library({ church }: { church: Church }) {
               <ul className="m-0 list-none overflow-hidden rounded-md border border-line bg-surface p-0">
                 {rows.map((song) => (
                   <li key={song.id} className={cx('flex items-center border-b border-line last:border-b-0', editing === song.id && 'bg-accent-soft')}>
-                    {/* Escritorio con permiso: elegir abre el panel de edición, que ofrece la letra; en móvil abre la letra. */}
+                    {/* Escritorio con permiso: elegir abre el panel que edita la canción y su letra; en móvil abre la letra. */}
                     <button type="button" aria-current={editing === song.id ? 'true' : undefined} onClick={() => (desktop && canCreate ? edit(song) : void navigate(lyricsPath(song.id)))}
                       className="flex min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-3 border-0 bg-transparent px-4 text-left hover:bg-surface-2">
                       <SongRowBody song={song} count={order !== 'title'} />

@@ -10,10 +10,10 @@ export const path = (songId: string) => `/api/songs/${encodeURIComponent(songId)
  * La letra de una canción. Al editar (`stable`) no se vuelve a pedir sola al volver a la ventana: lo que alguien
  * escribe no se reemplaza a escondidas; el servidor rechaza con 409 un guardado sobre una versión vieja.
  */
-export function useLyrics(songId: string, stable = false) {
+export function useLyrics(songId: string, stable = false, enabled = true) {
   const api = useApiFetch()
   return useQuery({
-    queryKey: key(songId), queryFn: () => api<Lyrics>(path(songId)), retry: false,
+    queryKey: key(songId), queryFn: () => api<Lyrics>(path(songId)), retry: false, enabled,
     ...(stable ? { refetchOnWindowFocus: false, refetchOnReconnect: false } : {}),
   })
 }
