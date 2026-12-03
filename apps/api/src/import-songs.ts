@@ -1,5 +1,5 @@
 import type { PrismaClient } from './generated/prisma/client.ts'
-import { convertCho } from './import-cho.js'
+import { convertCho, type SectionCatalog } from './import-cho.js'
 import { replace, type Tx } from './lyrics.js'
 import { lyricsBody } from './lyrics-rules.js'
 import { nameKey } from './people-rules.js'
@@ -21,8 +21,8 @@ class DryRun extends Error {}
 const lyricless = { OR: [{ lyrics: { is: null } }, { lyrics: { sections: { none: {} } } }] }
 
 /** Imports one file: finds its song (or creates it) and gives it lyrics only when it has none. Never publishes. */
-async function importOne(tx: Tx, { file, content }: ImportFile): Promise<Outcome> {
-  const converted = convertCho(file, content)
+async function importOne(tx: Tx, { file, content }: ImportFile, catalog: SectionCatalog): Promise<Outcome> {
+  const converted = convertCho(file, content, catalog)
   if (!converted.ok) return 'empty'
   const parsed = lyricsBody.safeParse({ version: 0, sections: converted.sections, ...(converted.order ? { order: converted.order } : {}), published: false })
   if (!parsed.success) return 'invalid'
@@ -56,12 +56,14 @@ export async function importSongs(db: PrismaClient, files: ImportFile[], apply: 
     else if (outcome === 'skipped' || outcome === 'ambiguous') report[outcome].push({ file })
     else report.problems.push({ file, reason: outcome })
   }
+  // The headings of the files are read with the section types of the library.
+  const catalog = await db.sectionType.findMany({ select: { id: true, name: true, keywords: true, system: true } })
   if (apply) {
-    for (const item of sorted) record(item.file, await db.$transaction(tx => importOne(tx, item)))
+    for (const item of sorted) record(item.file, await db.$transaction(tx => importOne(tx, item, catalog)))
     return report
   }
   await db.$transaction(async tx => {
-    for (const item of sorted) record(item.file, await importOne(tx, item))
+    for (const item of sorted) record(item.file, await importOne(tx, item, catalog))
     throw new DryRun()
   }, { timeout: 10 * 60_000, maxWait: 10_000 }).catch(error => { if (!(error instanceof DryRun)) throw error })
   return report

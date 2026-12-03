@@ -1,11 +1,22 @@
 import { describe, expect, test } from 'vitest'
-import { convertCho } from './import-cho.js'
+import { convertCho, type SectionCatalog } from './import-cho.js'
 
 // Every text below is invented for these tests.
 const verse = (label: string | null, ...lines: string[]) => [`{start_of_verse${label === null ? '' : `: label="${label}"`}}`, ...lines, '{end_of_verse}'].join('\n')
 const chorus = (label: string | null, ...lines: string[]) => [`{start_of_chorus${label === null ? '' : `: label="${label}"`}}`, ...lines, '{end_of_chorus}'].join('\n')
+// The default catalog of the library (see the section_types migration).
+const catalog: SectionCatalog = [
+  { id: 'intro', name: 'Intro', keywords: [], system: null },
+  { id: 'verso', name: 'Verso', keywords: ['estrofa', 'estr', 'e', 'verse'], system: 'VERSE' },
+  { id: 'precoro', name: 'Precoro', keywords: ['pre-coro', 'pre coro', 'pre'], system: null },
+  { id: 'coro', name: 'Coro', keywords: ['chorus', 'c'], system: 'CHORUS' },
+  { id: 'puente', name: 'Puente', keywords: ['bridge'], system: null },
+  { id: 'instrumental', name: 'Instrumental', keywords: [], system: null },
+  { id: 'outro', name: 'Outro', keywords: [], system: null },
+  { id: 'final', name: 'Final', keywords: ['cierre'], system: null },
+]
 const ok = (name: string, content: string) => {
-  const result = convertCho(name, content)
+  const result = convertCho(name, content, catalog)
   if (!result.ok) throw new Error('expected a conversion')
   return result
 }
@@ -38,21 +49,27 @@ describe('convertCho', () => {
     expect(result).toMatchObject({ title: 'Corazón', sections: [{ label: 'Canción', text: 'Jesús' }] })
   })
 
-  test.each([['E1', 'Verso 1'], ['Estrofa 2', 'Verso 2'], ['verso 3', 'Verso 3'], ['3', 'Verso 3'], ['verso', 'Verso'], ['estr', 'Verso'], ['e', 'Verso'], ['Verso 1.2', 'Verso 1.2']])('the verse label %s becomes %s', (raw, label) => {
-    expect(ok('A.cho', verse(raw, 'Línea inventada')).sections).toEqual([{ kind: 'VERSE', label, text: 'Línea inventada' }])
+  test.each([['E1', '1'], ['Estrofa 2', '2'], ['verso 3', '3'], ['3', '3'], ['verso', null], ['estr', null], ['e', null], ['Verso 1.2', '1.2']])('the verse heading %s becomes Verso with the label %s', (raw, label) => {
+    expect(ok('A.cho', verse(raw, 'Línea inventada')).sections).toEqual([{ type: 'verso', label, text: 'Línea inventada' }])
   })
 
-  test('chorus, bridge, closing and intro labels pick their kind', () => {
-    const result = ok('A.cho', [chorus('Coro', 'uno'), verse('Puente', 'dos'), verse('Final', 'tres'), verse('Intro', 'cuatro')].join('\n'))
-    expect(result.sections.map(({ kind, label }) => [kind, label])).toEqual([['CHORUS', 'Coro'], ['BRIDGE', 'Puente'], ['CLOSING', 'Final'], ['INTRO', 'Intro']])
+  test('chorus, bridge, closing, intro and instrumental headings pick their type; the label is only the number', () => {
+    const result = ok('A.cho', [chorus('Coro 2', 'uno'), verse('Puente', 'dos'), verse('Final', 'tres'), verse('Intro', 'cuatro'), verse('Instrumental', 'cinco'), verse('Cierre', 'seis')].join('\n'))
+    expect(result.sections.map(({ type, label }) => [type, label])).toEqual([['coro', '2'], ['puente', null], ['final', null], ['intro', null], ['instrumental', null], ['final', null]])
   })
 
-  test.each(['Pre coro', 'precoro', 'pre-coro', 'pre'])('the label %s becomes Precoro and keeps the kind of its block', raw => {
-    expect(ok('A.cho', chorus(raw, 'uno')).sections).toEqual([{ kind: 'CHORUS', label: 'Precoro', text: 'uno' }])
+  test.each(['Pre coro', 'precoro', 'pre-coro', 'pre', 'Precoro'])('the heading %s becomes a Precoro', raw => {
+    expect(ok('A.cho', chorus(raw, 'uno')).sections).toEqual([{ type: 'precoro', label: null, text: 'uno' }])
   })
 
-  test('a block without label has no label and keeps its kind; another label is kept as written', () => {
-    expect(ok('A.cho', `${verse(null, 'uno')}\n${chorus('Tema', 'dos')}`).sections).toEqual([{ kind: 'VERSE', label: null, text: 'uno' }, { kind: 'CHORUS', label: 'Tema', text: 'dos' }])
+  test('a block without label has no label and keeps its type; another label is kept as written', () => {
+    expect(ok('A.cho', `${verse(null, 'uno')}\n${chorus('Tema', 'dos')}`).sections).toEqual([{ type: 'verso', label: null, text: 'uno' }, { type: 'coro', label: 'Tema', text: 'dos' }])
+  })
+
+  test('headings are read with the words of the catalog given', () => {
+    const own = catalog.map(type => type.id === 'puente' ? { ...type, keywords: ['enlace'] } : type)
+    const result = convertCho('A.cho', verse('Enlace 2', 'uno'), own)
+    expect(result.ok && result.sections).toEqual([{ type: 'puente', label: '2', text: 'uno' }])
   })
 
   test('{chorus} repeats the last chorus in the order, without copying its text', () => {
@@ -67,20 +84,20 @@ describe('convertCho', () => {
 
   test('text outside the blocks is kept as a section where it appears', () => {
     const result = ok('A.cho', `${verse('Verso 1', 'uno')}\nlínea suelta\n${chorus('Coro', 'dos')}`)
-    expect(result.sections.map(({ label, text }) => [label, text])).toEqual([['Verso 1', 'uno'], ['Sin estructurar', 'línea suelta'], ['Coro', 'dos']])
+    expect(result.sections.map(({ label, text }) => [label, text])).toEqual([['1', 'uno'], [null, 'línea suelta'], [null, 'dos']])
   })
 
   test('a file without blocks is one section with every line that is not a directive', () => {
-    expect(ok('A.cho', '{title: X}\nlínea uno\nlínea dos').sections).toEqual([{ kind: 'VERSE', label: 'Sin estructurar', text: 'línea uno\nlínea dos' }])
+    expect(ok('A.cho', '{title: X}\nlínea uno\nlínea dos').sections).toEqual([{ type: 'verso', label: null, text: 'línea uno\nlínea dos' }])
   })
 
   test('a BOM and CRLF line breaks do not reach the result', () => {
     const result = ok('A.cho', `\uFEFF${verse('Verso 1', 'uno', 'dos').replace(/\n/g, '\r\n')}`)
-    expect(result.sections).toEqual([{ kind: 'VERSE', label: 'Verso 1', text: 'uno\ndos' }])
+    expect(result.sections).toEqual([{ type: 'verso', label: '1', text: 'uno\ndos' }])
   })
 
   test('unknown directives are ignored and a file without lyrics cannot be converted', () => {
     expect(ok('A.cho', `{capo: 2}\n${verse('Verso 1', 'uno')}`).sections).toHaveLength(1)
-    expect(convertCho('A.cho', '{title: X}\n\n')).toEqual({ ok: false, reason: 'empty' })
+    expect(convertCho('A.cho', '{title: X}\n\n', catalog)).toEqual({ ok: false, reason: 'empty' })
   })
 })

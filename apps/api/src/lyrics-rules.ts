@@ -3,8 +3,8 @@ import { CHORD_LIMITS, SUFFIX_SHAPE, parseChordPro, parseKey, planTransposition,
 
 export const LYRICS_LIMITS = { maxSections: 60, maxText: 4000, maxLabel: 60, maxRepeat: 8, maxOrder: 120 } as const
 
-/** Producto, etapa 2: intro, estrofa/verso, coro, puente, outro y cierre. */
-export const SECTION_KINDS = ['INTRO', 'VERSE', 'CHORUS', 'BRIDGE', 'OUTRO', 'CLOSING'] as const
+/** The name a section is shown with: its type's name plus its numbering label («Coro 2», «Final»). */
+export const sectionName = (typeName: string, label: string | null) => label ? `${typeName} ${label}` : typeName
 
 // Control characters other than the line break are refused (the text is later rendered by other clients).
 const hasControl = (value: string) => [...value].some(char => { const code = char.charCodeAt(0); return code === 0x7f || (code < 0x20 && code !== 0x0a) })
@@ -31,7 +31,8 @@ const ref = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
 
 const sectionSchema = (accepted: ReadonlySet<string>) => z.strictObject({
   ref: ref.optional(),
-  kind: z.enum(SECTION_KINDS),
+  // The id of a section type; that it exists is checked where the database is (`replace` in lyrics.ts).
+  type: z.string().min(1).max(64),
   label: label.nullish().transform(value => value ?? null),
   text: z.string().optional(),
   chordPro: z.string().nullish(),
@@ -53,11 +54,11 @@ const sectionSchema = (accepted: ReadonlySet<string>) => z.strictObject({
     // A chorded text is already canonical (and may be only chords): normalizing it again would lose its spacing.
     if (chordPro !== null) {
       return canonical.text.length <= LYRICS_LIMITS.maxText && !hasControl(canonical.text)
-        ? { ref: value.ref, kind: value.kind, label: value.label, text: canonical.text, chordPro, repeat: value.repeat } : fail()
+        ? { ref: value.ref, type: value.type, label: value.label, text: canonical.text, chordPro, repeat: value.repeat } : fail()
     }
   }
   const clean = text.safeParse(candidate)
-  return clean.success ? { ref: value.ref, kind: value.kind, label: value.label, text: clean.data, chordPro, repeat: value.repeat } : fail()
+  return clean.success ? { ref: value.ref, type: value.type, label: value.label, text: clean.data, chordPro, repeat: value.repeat } : fail()
 })
 
 /** A line without words: an intro, an instrumental or a blank one. */
@@ -138,7 +139,7 @@ export function orderOf(arrangement: unknown, sections: ReadonlyArray<{ ref?: st
   return order.length > 0 ? order : sections.map((item, section) => ({ section, times: item.repeat }))
 }
 
-export type StoredLyrics = { published: boolean; key?: string | null; arrangement?: unknown; sections: Array<{ ref?: string; kind: (typeof SECTION_KINDS)[number]; label: string | null; text: string; chordPro?: string | null; repeat: number; position: number }> }
+export type StoredLyrics = { published: boolean; key?: string | null; arrangement?: unknown; sections: Array<{ ref?: string; type: { name: string }; label: string | null; text: string; chordPro?: string | null; repeat: number; position: number }> }
 
 /**
  * What the public view may show of a lyrics: only a published one, and only the fields below. A missing lyrics,
@@ -156,7 +157,7 @@ export function publicLyrics(lyrics: StoredLyrics | null | undefined, ownOrder?:
   // Intros and instrumentals are for the musicians: lines of bars or blank space left by chords are not shown.
   const shown = joined.map(({ section, times }) => {
     const item = sections[section]!
-    return { kind: item.kind, label: item.label, text: item.text.split('\n').filter(line => line === '' || !/^[\s|:-]+$/.test(line)).join('\n').replace(/^\n+|\n+$/g, ''), repeat: times }
+    return { name: sectionName(item.type.name, item.label), text: item.text.split('\n').filter(line => line === '' || !/^[\s|:-]+$/.test(line)).join('\n').replace(/^\n+|\n+$/g, ''), repeat: times }
   }).filter(item => item.text !== '')
   return shown.length > 0 ? shown : null
 }

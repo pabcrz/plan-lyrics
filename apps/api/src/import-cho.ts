@@ -1,26 +1,35 @@
-type Kind = 'INTRO' | 'VERSE' | 'CHORUS' | 'BRIDGE' | 'OUTRO' | 'CLOSING'
-export type ImportSection = { kind: Kind; label: string | null; text: string }
+import { nameKey } from './people-rules.js'
+
+/** The section types of the library, as the importer needs them. */
+export type SectionCatalog = ReadonlyArray<{ id: string; name: string; keywords: readonly string[]; system: string | null }>
+export type ImportSection = { type: string; label: string | null; text: string }
 export type ChoResult =
   | { ok: true; title: string; author: string; sections: ImportSection[]; order?: Array<{ section: number; times: number }> }
   | { ok: false; reason: 'empty' }
 
-const UNSTRUCTURED = 'Sin estructurar'
 const directive = /^\{\s*([a-z_]+)\s*(?::\s*(.*?))?\s*\}$/
+const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** The kind and label a block gets from the label its file gave it (`null`: it had none). */
-function labelOf(raw: string | null, blockKind: Kind): { kind: Kind; label: string | null } {
-  const text = raw?.trim().replace(/\s+/g, ' ')
-  if (!text) return { kind: blockKind, label: null }
-  const lower = text.toLowerCase()
-  const verse = /^(?:verso|estrofa|estr|e)?\s*(\d+(?:\.\d+)?)?$/.exec(lower)
-  if (verse) return { kind: 'VERSE', label: verse[1] ? `Verso ${verse[1]}` : 'Verso' }
-  const chorus = /^coro(?:\s*(\d+))?$/.exec(lower)
-  if (chorus) return { kind: 'CHORUS', label: chorus[1] ? `Coro ${chorus[1]}` : 'Coro' }
-  if (lower === 'puente') return { kind: 'BRIDGE', label: 'Puente' }
-  if (lower === 'final') return { kind: 'CLOSING', label: 'Final' }
-  if (lower === 'intro') return { kind: 'INTRO', label: 'Intro' }
-  if (/^pre[\s-]?(?:coro)?$/.test(lower)) return { kind: blockKind, label: 'Precoro' }
-  return { kind: blockKind, label: text }
+/**
+ * Reads a heading as a type of the catalog plus its numbering: «E1» and «Estrofa 1» are Verso «1», «Coro 2» is Coro «2»,
+ * «Final» is Final without label and a bare number is a numbered verse. Any other heading keeps the type of its block
+ * and is kept as written (`null`: the block had none).
+ */
+export function headingReader(catalog: SectionCatalog) {
+  const words = new Map<string, string>()
+  for (const type of catalog) for (const word of [type.name, ...type.keywords]) if (!words.has(nameKey(word))) words.set(nameKey(word), type.id)
+  const verse = catalog.find(type => type.system === 'VERSE')!.id
+  const chorus = catalog.find(type => type.system === 'CHORUS')!.id
+  // Longest first, so «precoro» is never read as «pre» plus something else.
+  const pattern = new RegExp(`^(${[...words.keys()].sort((a, b) => b.length - a.length).map(escape).join('|')})?\\s*(\\d+(?:\\.\\d+)?)?$`)
+  const read = (raw: string | null, blockType: string): { type: string; label: string | null } => {
+    const text = raw?.trim().replace(/\s+/g, ' ')
+    if (!text) return { type: blockType, label: null }
+    const match = pattern.exec(nameKey(text))
+    if (!match || (!match[1] && !match[2])) return { type: blockType, label: text }
+    return { type: match[1] ? words.get(match[1])! : verse, label: match[2] ?? null }
+  }
+  return { read, verse, chorus }
 }
 
 /** Title Case: the first letter of every word up, the rest down; an opening «¡», «¿» or quote keeps its letter first. */
@@ -36,7 +45,8 @@ const trimmed = (lines: string[]) => lines.map(line => line.trim()).join('\n').r
  * Converts one `.cho` file (chords are not expected) into the sections of a song. The name gives the author when it ends
  * in «(AUTOR)»; `{title}` wins over the name. Title and author are stored in Title Case. A `{chorus}` directive repeats the last chorus in the order of the song.
  */
-export function convertCho(fileName: string, content: string): ChoResult {
+export function convertCho(fileName: string, content: string, catalog: SectionCatalog): ChoResult {
+  const headings = headingReader(catalog)
   // macOS hands file names (and some editors write text) with decomposed accents; store them composed.
   const named = splitAuthor(fileName.normalize('NFC').replace(/\.cho$/i, '').trim())
   let titled: { title: string; author: string } | null = null
@@ -44,19 +54,19 @@ export function convertCho(fileName: string, content: string): ChoResult {
   const sections: ImportSection[] = []
   const order: Array<{ section: number; times: number }> = []
   let hasChorusDirective = false
-  let block: { kind: Kind; label: string | null; lines: string[] } | null = null
+  let block: { type: string; label: string | null; lines: string[] } | null = null
   let stray: string[] = []
 
   const add = (section: ImportSection) => { order.push({ section: sections.length, times: 1 }); sections.push(section) }
   const flushStray = () => {
     const text = trimmed(stray)
     stray = []
-    if (text) add({ kind: 'VERSE', label: UNSTRUCTURED, text })
+    if (text) add({ type: headings.verse, label: null, text })
   }
   const closeBlock = () => {
     if (!block) return
     const text = trimmed(block.lines)
-    if (text) add({ kind: block.kind, label: block.label, text })
+    if (text) add({ type: block.type, label: block.label, text })
     block = null
   }
 
@@ -70,12 +80,12 @@ export function convertCho(fileName: string, content: string): ChoResult {
       closeBlock()
       flushStray()
       const raw = /label\s*=\s*"([^"]*)"/.exec(value ?? '')?.[1] ?? null
-      block = { ...labelOf(raw, name === 'start_of_chorus' ? 'CHORUS' : 'VERSE'), lines: [] }
+      block = { ...headings.read(raw, name === 'start_of_chorus' ? headings.chorus : headings.verse), lines: [] }
     } else if (name === 'end_of_verse' || name === 'end_of_chorus') closeBlock()
     else if (name === 'chorus') {
       closeBlock()
       flushStray()
-      const last = sections.findLastIndex(section => section.kind === 'CHORUS')
+      const last = sections.findLastIndex(section => section.type === headings.chorus)
       if (last >= 0) { order.push({ section: last, times: 1 }); hasChorusDirective = true }
     }
   }

@@ -395,7 +395,7 @@ test('the congregation view of one church never shows another church, with the s
 test('the congregation view follows the own order of each service, and the library order when nothing of it is left', async () => {
   const song = await db.song.create({ data: { title: 'Canto ordenado inventado', author: 'Autora Uno', titleKey: 'canto ordenado inventado', authorKey: 'autora uno' } })
   await db.songLyrics.create({ data: { songId: song.id, published: true, sections: { create: [
-    { position: 0, ref: 'estrofa', kind: 'VERSE', text: 'Estrofa inventada' }, { position: 1, ref: 'coro', kind: 'CHORUS', text: 'Coro inventado' },
+    { position: 0, ref: 'estrofa', typeId: 'verso', text: 'Estrofa inventada' }, { position: 1, ref: 'coro', typeId: 'coro', text: 'Coro inventado' },
   ] } } })
   const own = await service('2026-11-13')
   const gone = await service('2026-11-20')

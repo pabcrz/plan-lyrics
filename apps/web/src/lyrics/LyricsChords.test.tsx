@@ -143,7 +143,7 @@ test('offers editing only to whoever can edit the library, and keeps the way bac
 })
 
 test('an intro made only of chords shows them with their bars', async () => {
-  stubLyrics({ sections: [{ kind: 'INTRO', label: 'Intro', text: '| - | - |', chordPro: '|[E] - |[Bm7] - |', repeat: 1 }] })
+  stubLyrics({ sections: [{ type: 'intro', typeName: 'Intro', label: null, text: '| - | - |', chordPro: '|[E] - |[Bm7] - |', repeat: 1 }] })
   page()
   expect(await screen.findByText('Bm7')).toBeInTheDocument()
   expect(screen.getByText('E')).toBeInTheDocument()

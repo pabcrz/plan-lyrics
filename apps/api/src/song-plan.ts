@@ -31,12 +31,15 @@ const findSong = (tx: Tx, song: SongRef) => tx.song.findUnique({
 
 /** The lyrics a song without them receives: a copy of another song's (sections and order) or its title alone. */
 async function lyricsFor(tx: Tx, title: string, key: string | undefined, source?: SongRef) {
-  if (!source) return lyricsBody.safeParse({ version: 0, sections: [{ kind: 'VERSE', text: title }], published: false, ...(key ? { key } : {}) })
-  const from = await tx.song.findUnique({ where: { titleKey_authorKey: keysOf(source) }, select: { lyrics: { select: { arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, kind: true, label: true, text: true, chordPro: true, repeat: true } } } } } })
+  if (!source) {
+    const verse = await tx.sectionType.findUniqueOrThrow({ where: { system: 'VERSE' }, select: { id: true } })
+    return lyricsBody.safeParse({ version: 0, sections: [{ type: verse.id, text: title }], published: false, ...(key ? { key } : {}) })
+  }
+  const from = await tx.song.findUnique({ where: { titleKey_authorKey: keysOf(source) }, select: { lyrics: { select: { arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, typeId: true, label: true, text: true, chordPro: true, repeat: true } } } } } })
   const sections = from?.lyrics?.sections ?? []
   if (sections.length === 0) return null
   const order = keptOrder(from!.lyrics!.arrangement, sections)?.map(entry => ({ section: sections.findIndex(section => section.ref === entry.ref), times: entry.times }))
-  return lyricsBody.safeParse({ version: 0, sections: sections.map(({ kind, label, text, chordPro, repeat }) => ({ kind, label, text, chordPro, repeat })), published: false, ...(key ? { key } : {}), ...(order ? { order } : {}) })
+  return lyricsBody.safeParse({ version: 0, sections: sections.map(({ typeId, label, text, chordPro, repeat }) => ({ type: typeId, label, text, chordPro, repeat })), published: false, ...(key ? { key } : {}), ...(order ? { order } : {}) })
 }
 
 async function runStep(tx: Tx, raw: PlanStep): Promise<PlanOutcome> {

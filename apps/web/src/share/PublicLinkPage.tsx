@@ -5,7 +5,6 @@ import { Button, Icon, Notice, format12h, from24h } from '../ui'
 import { formatLongDay } from '../calendar/dates'
 import { compareSlots } from '../calendar/model'
 import { Notes } from '../calendar/PreachingSection'
-import { kindLabel } from '../lyrics/lyrics-model'
 import { fetchPublicLink, PublicLinkError, type PublicSection, type PublicService, type PublicView } from './share-api'
 import { clearSaved, readSaved, writeSaved } from './public-saved'
 import { formatFull, versionLabel } from './share-model'
@@ -39,7 +38,7 @@ function Lyrics({ sections }: { sections: PublicSection[] }) {
         {sections.map((section, index) => (
           <div key={index}>
             <p className="m-0 text-[0.8125rem] font-semibold text-text-2">
-              {section.label || kindLabel(section.kind)}{section.repeat > 1 && <span className="ml-1.5 font-mono font-medium">×{section.repeat}</span>}
+              {section.name}{section.repeat > 1 && <span className="ml-1.5 font-mono font-medium">×{section.repeat}</span>}
             </p>
             <p className="m-0 text-base leading-[1.65] whitespace-pre-line [overflow-wrap:anywhere]">{section.text}</p>
           </div>

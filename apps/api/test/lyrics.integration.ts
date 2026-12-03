@@ -35,10 +35,10 @@ function call(subject: string | undefined, method: string, path: string, body?: 
 const json = async <T = any>(response: Response) => (await response.json()) as T // eslint-disable-line @typescript-eslint/no-explicit-any
 const newSong = (title = 'Canción ficticia uno', author = 'Autora Uno') => db.song.create({ data: { title, author, titleKey: nameKey(title), authorKey: nameKey(author) } })
 const path = (songId: string) => `/api/songs/${songId}/lyrics`
-const verse = (text = 'Primera línea inventada\nSegunda línea inventada') => ({ kind: 'VERSE', text })
-const chorus = (text = 'Coro inventado', repeat = 1) => ({ kind: 'CHORUS', text, repeat })
+const verse = (text = 'Primera línea inventada\nSegunda línea inventada') => ({ type: 'verso', text })
+const chorus = (text = 'Coro inventado', repeat = 1) => ({ type: 'coro', text, repeat })
 const put = (subject: string | undefined, songId: string, body: unknown) => call(subject, 'PUT', path(songId), body)
-type Lyrics = { version: number; published: boolean; key: string | null; canEdit: boolean; sections: Array<{ kind: string; label: string | null; text: string; chordPro: string | null; repeat: number }> }
+type Lyrics = { version: number; published: boolean; key: string | null; canEdit: boolean; sections: Array<{ type: string; typeName: string; label: string | null; text: string; chordPro: string | null; repeat: number }> }
 const read = async (subject: string, songId: string) => json<Lyrics>(await call(subject, 'GET', path(songId)))
 
 test('everyone who sees the library reads the lyrics, the internal data included, and an empty song answers an empty lyrics', async () => {
@@ -50,7 +50,7 @@ test('everyone who sees the library reads the lyrics, the internal data included
     expect(await json(response)).toEqual({ title: song.title, version: 0, published: false, key: null, canEdit: ['library', 'owner', 'editor', 'admin'].includes(subject), sections: [], order: [] })
   }
   await put('library', song.id, { version: 0, sections: [verse(), chorus()] })
-  expect((await read('member', song.id)).sections.map(section => section.kind)).toEqual(['VERSE', 'CHORUS'])
+  expect((await read('member', song.id)).sections.map(section => [section.type, section.typeName])).toEqual([['verso', 'Verso'], ['coro', 'Coro']])
 })
 
 test('without a session, without any access, or for a song that does not exist, nothing is read', async () => {
@@ -78,19 +78,19 @@ test('the owner, library editors and church administrators and editors write; a 
   }
 })
 
-test('a new lyrics keeps its sections in order, with kind, label and repeat, and starts unpublished at version 1', async () => {
+test('a new lyrics keeps its sections in order, with type, label and repeat, and starts unpublished at version 1', async () => {
   const song = await newSong()
   const response = await put('library', song.id, { version: 0, sections: [
-    { kind: 'INTRO', text: 'Intro inventada' }, { kind: 'VERSE', label: 'Estrofa 1', text: 'Verso uno\nVerso dos' }, chorus('Coro uno', 2), { kind: 'BRIDGE', text: 'Puente inventado' }, { kind: 'CLOSING', text: 'Cierre inventado' },
+    { type: 'intro', text: 'Intro inventada' }, { type: 'verso', label: '1', text: 'Verso uno\nVerso dos' }, chorus('Coro uno', 2), { type: 'puente', text: 'Puente inventado' }, { type: 'final', text: 'Cierre inventado' },
   ] })
   expect(response.status).toBe(200)
   const saved = await json<Lyrics>(response)
   expect(saved).toEqual({ title: song.title, version: 1, published: false, key: null, canEdit: true, sections: [
-    { kind: 'INTRO', label: null, text: 'Intro inventada', chordPro: null, repeat: 1, ref: expect.any(String) },
-    { kind: 'VERSE', label: 'Estrofa 1', text: 'Verso uno\nVerso dos', chordPro: null, repeat: 1, ref: expect.any(String) },
-    { kind: 'CHORUS', label: null, text: 'Coro uno', chordPro: null, repeat: 2, ref: expect.any(String) },
-    { kind: 'BRIDGE', label: null, text: 'Puente inventado', chordPro: null, repeat: 1, ref: expect.any(String) },
-    { kind: 'CLOSING', label: null, text: 'Cierre inventado', chordPro: null, repeat: 1, ref: expect.any(String) },
+    { type: 'intro', typeName: 'Intro', label: null, text: 'Intro inventada', chordPro: null, repeat: 1, ref: expect.any(String) },
+    { type: 'verso', typeName: 'Verso', label: '1', text: 'Verso uno\nVerso dos', chordPro: null, repeat: 1, ref: expect.any(String) },
+    { type: 'coro', typeName: 'Coro', label: null, text: 'Coro uno', chordPro: null, repeat: 2, ref: expect.any(String) },
+    { type: 'puente', typeName: 'Puente', label: null, text: 'Puente inventado', chordPro: null, repeat: 1, ref: expect.any(String) },
+    { type: 'final', typeName: 'Final', label: null, text: 'Cierre inventado', chordPro: null, repeat: 1, ref: expect.any(String) },
   ], order: [1, 1, 2, 1, 1].map((times, section) => ({ section, times })) })
   expect(await read('member', song.id)).toEqual({ ...saved, canEdit: false })
 })
@@ -103,7 +103,7 @@ test('every replacement bumps the version, replaces the sections and respects th
   expect(stale.status).toBe(409)
   expect(await json(stale)).toEqual({ error: 'Lyrics changed', version: 1 })
   const second = await put('owner', song.id, { version: 1, sections: [chorus('Solo el coro')] })
-  expect(await json<Lyrics>(second)).toMatchObject({ version: 2, sections: [{ kind: 'CHORUS', text: 'Solo el coro' }] })
+  expect(await json<Lyrics>(second)).toMatchObject({ version: 2, sections: [{ type: 'coro', text: 'Solo el coro' }] })
   expect((await put('library', song.id, { version: 1, sections: [verse()] })).status).toBe(409)
   expect((await read('member', song.id)).sections).toHaveLength(1)
   expect(await db.lyricsSection.count()).toBe(1)
@@ -121,7 +121,7 @@ test('invalid bodies are refused with 400 and change nothing; a missing song is 
   const song = await newSong()
   await put('library', song.id, { version: 0, sections: [verse('Texto estable')] })
   for (const body of [
-    { version: 1 }, { sections: [verse()] }, { version: 1, sections: [{ kind: 'SOLO', text: 'x' }] }, { version: 1, sections: [{ kind: 'VERSE', text: '  ' }] },
+    { version: 1 }, { sections: [verse()] }, { version: 1, sections: [{ type: 'solo', text: 'x' }] }, { version: 1, sections: [{ type: 'verso', text: '  ' }] },
     { version: 1, sections: [verse()], extra: 1 }, { version: 1, sections: [{ ...verse(), chords: 'G C' }] }, { version: 1, sections: [{ ...chorus(), repeat: 99 }] },
     { version: 1, sections: Array.from({ length: 61 }, () => verse()) }, { version: 1, published: true, sections: [] }, { version: 1, published: 'yes', sections: [verse()] },
   ]) expect((await put('library', song.id, body)).status, JSON.stringify(body).slice(0, 60)).toBe(400)
@@ -130,15 +130,40 @@ test('invalid bodies are refused with 400 and change nothing; a missing song is 
   expect((await put('library', 'does-not-exist', { version: 0, sections: [verse()] })).status).toBe(404)
 })
 
+test('a section type that the library does not have is refused with 400 and changes nothing', async () => {
+  const song = await newSong()
+  await put('library', song.id, { version: 0, sections: [verse('Texto estable')] })
+  expect((await put('library', song.id, { version: 1, sections: [verse(), { type: 'no-existe', text: 'x' }] })).status).toBe(400)
+  expect(await read('member', song.id)).toMatchObject({ version: 1, sections: [{ type: 'verso', text: 'Texto estable' }] })
+})
+
+test('the section types of the library are read in their order by any member, never without a session', async () => {
+  expect((await call(undefined, 'GET', '/api/section-types')).status).toBe(401)
+  expect((await call('accounts', 'GET', '/api/section-types')).status).toBe(403)
+  const response = await call('member', 'GET', '/api/section-types')
+  expect(response.status).toBe(200)
+  expect(response.headers.get('cache-control')).toBe('no-store')
+  const types = await json<Array<{ id: string; name: string; keywords: string[]; system: string | null; position: number }>>(response)
+  expect(types.map(type => type.name)).toEqual(['Intro', 'Verso', 'Precoro', 'Coro', 'Puente', 'Instrumental', 'Outro', 'Final'])
+  expect(types.find(type => type.id === 'verso')).toEqual({ id: 'verso', name: 'Verso', keywords: ['estrofa', 'estr', 'e', 'verse'], system: 'VERSE', position: 1 })
+  expect(types.filter(type => type.system).map(type => [type.id, type.system])).toEqual([['verso', 'VERSE'], ['coro', 'CHORUS']])
+})
+
+test('a section type in use cannot be deleted', async () => {
+  const song = await newSong()
+  await put('library', song.id, { version: 0, sections: [chorus()] })
+  await expect(db.sectionType.delete({ where: { id: 'coro' } })).rejects.toThrow()
+})
+
 test('the database itself refuses sections out of bounds and a second lyrics for the same song', async () => {
   const song = await newSong()
   const lyrics = await db.songLyrics.create({ data: { songId: song.id } })
   await expect(db.songLyrics.create({ data: { songId: song.id } })).rejects.toThrow()
   for (const data of [{ position: -1 }, { text: '' }, { repeat: 0 }, { repeat: 9 }, { label: '' }]) {
-    await expect(db.lyricsSection.create({ data: { lyricsId: lyrics.id, position: 0, kind: 'VERSE', text: 'ok', ...data } }), JSON.stringify(data)).rejects.toThrow()
+    await expect(db.lyricsSection.create({ data: { lyricsId: lyrics.id, position: 0, typeId: 'verso', text: 'ok', ...data } }), JSON.stringify(data)).rejects.toThrow()
   }
-  await db.lyricsSection.create({ data: { lyricsId: lyrics.id, position: 0, kind: 'VERSE', text: 'ok' } })
-  await expect(db.lyricsSection.create({ data: { lyricsId: lyrics.id, position: 0, kind: 'CHORUS', text: 'again' } })).rejects.toThrow()
+  await db.lyricsSection.create({ data: { lyricsId: lyrics.id, position: 0, typeId: 'verso', text: 'ok' } })
+  await expect(db.lyricsSection.create({ data: { lyricsId: lyrics.id, position: 0, typeId: 'coro', text: 'again' } })).rejects.toThrow()
   // A song with lyrics cannot be deleted by accident.
   await expect(db.song.delete({ where: { id: song.id } })).rejects.toThrow()
 })
@@ -160,7 +185,7 @@ async function sharedService() {
   const service = await db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', date: new Date('2026-11-13T00:00:00Z'), time: '19:30' } })
   const [open, closed, bare] = [await newSong('Canción pública', 'Autora Uno'), await newSong('Canción privada', 'Autor Dos'), await newSong('Canción sin letra', 'Autor Tres')]
   await db.setlistEntry.createMany({ data: [open, closed, bare].map((song, position) => ({ serviceId: service.id, position, songId: song.id, key: 'G', link: 'https://youtu.be/abc' })) })
-  await put('library', open.id, { version: 0, sections: [{ kind: 'VERSE', label: 'Estrofa', text: 'Verso público inventado' }, chorus('Coro público inventado', 2)], published: true })
+  await put('library', open.id, { version: 0, sections: [{ type: 'verso', label: '1', text: 'Verso público inventado' }, chorus('Coro público inventado', 2)], published: true })
   await put('library', closed.id, { version: 0, sections: [verse('Texto privado inventado')] })
   return { open, closed, bare }
 }
@@ -176,7 +201,7 @@ test('the congregation view shows the lyrics of published songs only, in order, 
   expect(response.status).toBe(200)
   const setlist = await setlistOf(response)
   expect(setlist).toEqual([
-    { kind: 'SONG', title: 'Canción pública', author: 'Autora Uno', lyrics: [{ kind: 'VERSE', label: 'Estrofa', text: 'Verso público inventado', repeat: 1 }, { kind: 'CHORUS', label: null, text: 'Coro público inventado', repeat: 2 }] },
+    { kind: 'SONG', title: 'Canción pública', author: 'Autora Uno', lyrics: [{ name: 'Verso 1', text: 'Verso público inventado', repeat: 1 }, { name: 'Coro', text: 'Coro público inventado', repeat: 2 }] },
     { kind: 'SONG', title: 'Canción privada', author: 'Autor Dos' },
     { kind: 'SONG', title: 'Canción sin letra', author: 'Autor Tres' },
   ])
@@ -235,7 +260,7 @@ test('the public songbook lists only published lyrics, without session and witho
   expect(response.headers.get('x-robots-tag')).toContain('noindex')
   const body = await json<Array<{ title: string; author: string; sections: unknown[] }>>(response)
   expect(body).toEqual([{ title: 'Bendito ficticio', author: 'Autora Uno', sections: [
-    { kind: 'VERSE', label: null, text: 'Línea pública', repeat: 1 }, { kind: 'CHORUS', label: null, text: 'Coro público', repeat: 2 },
+    { name: 'Verso', text: 'Línea pública', repeat: 1 }, { name: 'Coro', text: 'Coro público', repeat: 2 },
   ] }])
   expect(JSON.stringify(body)).not.toMatch(/chord|\[G\]|Texto interno|"id"|"key"/)
 })
@@ -270,7 +295,7 @@ test('the public songbook follows the order of the song', async () => {
 
 test('duplicating as a new arrangement copies sections and order into an independent, unpublished song', async () => {
   const song = await newSong()
-  await put('library', song.id, { version: 0, published: true, key: 'G', sections: [{ kind: 'VERSE', chordPro: '[G]Línea inventada' }, chorus()], order: [{ section: 1, times: 2 }, { section: 0 }] })
+  await put('library', song.id, { version: 0, published: true, key: 'G', sections: [{ type: 'verso', chordPro: '[G]Línea inventada' }, chorus()], order: [{ section: 1, times: 2 }, { section: 0 }] })
   const duplicate = (subject: string | undefined, id: string, body: unknown) => call(subject, 'POST', `/api/songs/${id}/duplicate`, body)
   expect((await duplicate(undefined, song.id, { title: 'Arreglo' })).status).toBe(401)
   expect((await duplicate('member', song.id, { title: 'Arreglo' })).status).toBe(403)

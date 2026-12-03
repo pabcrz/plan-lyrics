@@ -111,7 +111,7 @@ test('whoever may edit the library renames or deletes a song, a plain member can
 test('a song with lyrics is deleted together with its lyrics; one in a setlist keeps them', async () => {
   const [kept, gone] = [await newSong('Con letra en uso', 'Autora'), await newSong('Con letra sin uso', 'Autor')]
   for (const song of [kept, gone]) {
-    await db.songLyrics.create({ data: { songId: song.id, sections: { create: [{ position: 0, kind: 'VERSE', text: 'Texto inventado' }] } } })
+    await db.songLyrics.create({ data: { songId: song.id, sections: { create: [{ position: 0, typeId: 'verso', text: 'Texto inventado' }] } } })
   }
   await call('editor', 'POST', `/api/services/${(await newService()).id}/setlist/entries`, { songId: kept.id })
   expect((await call('combined', 'DELETE', `/api/songs/${kept.id}`)).status).toBe(409)
@@ -359,7 +359,7 @@ test('an administrator turns the rule on and off from the church settings', asyn
 
 async function songWithLyrics() {
   const song = await newSong('Canto con secciones inventado', 'Autora Uno')
-  const saved = await call('editor', 'PUT', `/api/songs/${song.id}/lyrics`, { version: 0, published: true, sections: [{ kind: 'VERSE', text: 'Estrofa inventada' }, { kind: 'CHORUS', text: 'Coro inventado' }] })
+  const saved = await call('editor', 'PUT', `/api/songs/${song.id}/lyrics`, { version: 0, published: true, sections: [{ type: 'verso', text: 'Estrofa inventada' }, { type: 'coro', text: 'Coro inventado' }] })
   const refs = ((await saved.json()) as { sections: Array<{ ref: string }> }).sections.map(section => section.ref)
   return { song, verse: refs[0]!, chorus: refs[1]! }
 }

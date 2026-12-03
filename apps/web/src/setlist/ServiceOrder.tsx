@@ -10,7 +10,7 @@ export function ServiceOrder({ songId, value, onChange }: { songId: string; valu
   const lyrics = useLyrics(songId).data
   const [draft, setDraft] = useState<DraftEntry[] | null>(null)
   const [said, setSaid] = useState('')
-  const sections = (lyrics?.sections ?? []).flatMap(({ ref, kind, label }) => (ref ? [{ key: ref, kind, label: label ?? '' }] : []))
+  const sections = (lyrics?.sections ?? []).flatMap(({ ref, typeName, label }) => (ref ? [{ key: ref, typeName, label: label ?? '' }] : []))
   if (!lyrics || sections.length === 0) return null
 
   const open = () => setDraft(orderOf(withOrder(lyrics, value)).flatMap(({ section, times }) => {

@@ -7,7 +7,11 @@ import { requireSession, type SessionConfig, type SessionEnvironment } from './s
 
 export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
 
-const lyricsSelect = { version: true, published: true, key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, kind: true, label: true, text: true, chordPro: true, repeat: true } } } as const
+const sectionSelect = { ref: true, typeId: true, type: { select: { name: true } }, label: true, text: true, chordPro: true, repeat: true } as const
+const lyricsSelect = { version: true, published: true, key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: sectionSelect } } as const
+
+/** A stored section as clients see it: its type's id and name instead of the relation. */
+const clientSection = <T extends { typeId: string; type: { name: string } }>({ typeId, type, ...section }: T) => ({ ...section, type: typeId, typeName: type.name })
 
 /**
  * What the caller may do with the shared library: the owner, the library editors and the administrators and editors of a
@@ -29,7 +33,8 @@ async function libraryAccess(db: PrismaClient, subject: string) {
 async function readLyrics(db: Pick<PrismaClient, 'song'>, songId: string, canEdit: boolean, transposition: { semitones?: number; toKey?: string } | null = null) {
   const song = await db.song.findUnique({ where: { id: songId }, select: { title: true, lyrics: { select: lyricsSelect } } })
   if (!song) return null
-  const stored = { title: song.title, version: song.lyrics?.version ?? 0, published: song.lyrics?.published ?? false, key: song.lyrics?.key ?? null, canEdit, sections: song.lyrics?.sections ?? [], order: orderOf(song.lyrics?.arrangement, song.lyrics?.sections ?? []) }
+  const sections = (song.lyrics?.sections ?? []).map(clientSection)
+  const stored = { title: song.title, version: song.lyrics?.version ?? 0, published: song.lyrics?.published ?? false, key: song.lyrics?.key ?? null, canEdit, sections, order: orderOf(song.lyrics?.arrangement, sections) }
   if (!transposition) return stored
   const moved = transposeLyrics(stored.key, stored.sections, transposition)
   return moved ? { ...stored, key: moved.key, semitones: moved.semitones, sections: moved.sections } : 'impossible' as const
@@ -43,23 +48,25 @@ export async function replace(tx: Tx, songId: string, body: LyricsBody) {
   if (!await tx.song.findUnique({ where: { id: songId }, select: { id: true } })) return { result: 'missing' as const }
   const [current] = await tx.$queryRaw<Array<{ id: string; version: number; arrangement: unknown }>>`SELECT id, version, arrangement FROM "SongLyrics" WHERE "songId" = ${songId} FOR UPDATE`
   if ((current?.version ?? 0) !== body.version) return { result: 'stale' as const, version: current?.version ?? 0 }
+  const types = [...new Set(body.sections.map(section => section.type))]
+  if (await tx.sectionType.count({ where: { id: { in: types } } }) !== types.length) return { result: 'invalid' as const }
   // A client that does not know about chords omits `chordPro`. Then a section keeps its chords only in the same
   // position and with the identical text; if any stored chorded section would change, move or vanish, nothing is
   // written and the client must resend it (with `chordPro: null` to remove the chords on purpose).
-  const previous = current ? await tx.lyricsSection.findMany({ where: { lyricsId: current.id }, orderBy: { position: 'asc' }, select: { ref: true, kind: true, label: true, text: true, chordPro: true } }) : []
+  const previous = current ? await tx.lyricsSection.findMany({ where: { lyricsId: current.id }, orderBy: { position: 'asc' }, select: sectionSelect }) : []
   if (body.sections.some(section => section.chordPro === undefined)) {
     const affected = previous.flatMap((old, position) => {
       const next = body.sections[position]
-      return old.chordPro === null || (next && (next.chordPro !== undefined || next.text === old.text)) ? [] : [{ position, kind: old.kind, label: old.label }]
+      return old.chordPro === null || (next && (next.chordPro !== undefined || next.text === old.text)) ? [] : [{ position, type: old.typeId, typeName: old.type.name, label: old.label }]
     })
     if (affected.length > 0) return { result: 'chords' as const, sections: affected }
   }
   // A section without `ref` keeps the one of the identical text in its position; otherwise it is a new one.
   const taken = new Set(body.sections.flatMap(section => section.ref ?? []))
-  const rows = body.sections.map(({ chordPro, ref, ...section }, position) => {
+  const rows = body.sections.map(({ chordPro, ref, type, ...section }, position) => {
     const same = previous[position]?.text === section.text ? previous[position] : undefined
     const kept = same && !taken.has(same.ref) ? same.ref : randomUUID()
-    return { ...section, ref: ref ?? kept, position, chordPro: chordPro === undefined ? (same ? same.chordPro : null) : chordPro }
+    return { ...section, typeId: type, ref: ref ?? kept, position, chordPro: chordPro === undefined ? (same ? same.chordPro : null) : chordPro }
   })
   // A client that does not know about orders omits it: the stored one survives only while no section was added or removed.
   const arrangement = body.order !== undefined ? body.order.map(({ section, times }) => ({ ref: rows[section]!.ref, times }))
@@ -115,6 +122,7 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
       return { result: 'stale' as const, version: undefined }
     })
     if (outcome.result === 'missing') return c.json({ error: 'Not found' }, 404)
+    if (outcome.result === 'invalid') return c.json({ error: 'Invalid request' }, 400)
     if (outcome.result === 'chords') return c.json({ error: 'chords_would_be_lost', sections: outcome.sections }, 409)
     if (outcome.result === 'stale') {
       const version = outcome.version ?? (await db.songLyrics.findUnique({ where: { songId }, select: { version: true } }))?.version ?? 0
@@ -140,6 +148,16 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     await db.acceptedChordSuffix.createMany({ data: [body.data], skipDuplicates: true })
     return c.json(body.data)
+  }))
+
+  // The section types of the whole library, in their order.
+  const sectionTypes = '/api/section-types'
+  routes.use(sectionTypes, requireSession(config))
+  routes.use(sectionTypes, async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
+
+  routes.get(sectionTypes, guard('section_types_read_failed', async (c, db, access) => {
+    if (!access.read) return c.json({ error: 'Forbidden' }, 403)
+    return c.json(await db.sectionType.findMany({ orderBy: { position: 'asc' }, select: { id: true, name: true, keywords: true, system: true, position: true } }))
   }))
   return routes
 }

@@ -165,14 +165,14 @@ test('the congregation view shows the published lyrics of a song, and a song wit
   serve(200, view({ version: 'CONGREGATION', services: [{
     date: '2026-12-04', slot: 'SINGLE',
     setlist: [
-      { kind: 'SONG', title: 'Canción de ejemplo', author: 'Autora Uno', lyrics: [{ kind: 'CHORUS', label: null, text: 'Línea uno\nLínea dos', repeat: 2 }] },
+      { kind: 'SONG', title: 'Canción de ejemplo', author: 'Autora Uno', lyrics: [{ name: 'Coro 2', text: 'Línea uno\nLínea dos', repeat: 2 }] },
       { kind: 'SONG', title: 'Himno sin autor', author: '' },
     ],
   }] }))
   open()
   expect(await screen.findByText('Ver letra')).toBeTruthy()
   expect(screen.getAllByText('Ver letra')).toHaveLength(1)
-  expect(screen.getByText('Coro')).toBeTruthy()
+  expect(screen.getByText('Coro 2')).toBeTruthy()
   expect(screen.getByText(/Línea uno/).textContent).toContain('Línea dos')
   expect(screen.queryByText('()')).toBeNull()
 })
