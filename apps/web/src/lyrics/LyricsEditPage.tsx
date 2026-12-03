@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Button, Field, Icon, Notice, Segmented, Sheet, Switch, TextField, Toast, inputClass } from '../ui'
 import { ApiError } from '../calendar/api'
@@ -71,6 +71,8 @@ export type SongPart = {
   save: () => Promise<string | undefined>
   /** Todo quedó guardado. */
   done: () => void
+  /** Avisa si hay cambios sin guardar, para que la lista pregunte antes de cambiar de canción. */
+  onDirty?: (dirty: boolean) => void
 }
 
 /** El editor de la letra: en su propia pantalla o, con `song`, en el panel de escritorio junto con título y autor y un solo «Guardar». */
@@ -99,6 +101,9 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
   const effective = published && sections.length > 0
   const lyricsDirty = changed(lyrics, sections, order, published) || baseKey !== lyrics.key
   const dirty = lyricsDirty || Boolean(song?.dirty)
+  const onDirty = song?.onDirty
+  useEffect(() => { onDirty?.(dirty) }, [onDirty, dirty])
+  useEffect(() => () => onDirty?.(false), [onDirty])
   const viewPath = `/canciones/${encodeURIComponent(songId)}/letra`
 
   const patch = (key: string, change: Partial<DraftSection>) => {
