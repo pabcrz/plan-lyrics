@@ -1,12 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useMatch, useNavigate, useParams } from 'react-router'
-import { Button, Icon, Notice, inputClass } from '../ui'
+import { Button, Icon, Notice, Sheet, inputClass } from '../ui'
 import { cx } from '../ui/cx'
 import { AppShell } from '../calendar/AppShell'
 import { ChurchGate } from '../calendar/ChurchGate'
 import type { Church } from '../calendar/model'
 import { lyricsPath, useLibrary, useLibraryAccess, type LibraryOrder } from './songs-api'
 import { SongRowBody } from './SongRow'
+
+/** Lo que el panel le dice a la lista: si tiene cambios sin guardar. */
+export type PanelContext = { setDirty: (dirty: boolean) => void }
 
 const ORDERS: ReadonlyArray<{ value: LibraryOrder; label: string }> = [{ value: 'title', label: 'A–Z' }, { value: 'most', label: 'Más usadas' }, { value: 'least', label: 'Menos usadas' }]
 const DESKTOP = '(min-width: 1024px)'
@@ -49,8 +52,15 @@ function Library({ church }: { church: Church }) {
   const access = useLibraryAccess()
   const canCreate = Boolean(access.data?.canCreate)
   const rows = songs.rows
-  const add = () => void navigate('/canciones/nueva', { state: { title: text.trim() } })
-  const edit = (song: { id: string }) => void navigate(`/canciones/${encodeURIComponent(song.id)}/editar`, { state: { song } })
+  // El panel avisa si tiene cambios sin guardar; antes de cambiar de canción o empezar una nueva se pregunta.
+  const dirty = useRef(false)
+  const setDirty = useCallback((value: boolean) => { dirty.current = value }, [])
+  const [pending, setPending] = useState<(() => void) | null>(null)
+  const guarded = (go: () => void) => (dirty.current ? setPending(() => go) : go())
+  const add = () => guarded(() => void navigate('/canciones/nueva', { state: { title: text.trim() } }))
+  const edit = (song: { id: string }) => {
+    if (editing !== song.id) guarded(() => void navigate(`/canciones/${encodeURIComponent(song.id)}/editar`, { state: { song } }))
+  }
 
   return (
     <AppShell church={church} current="songs" wide focus={panel} action={canCreate ? { label: 'Nueva canción', onAction: add } : undefined}>
@@ -118,7 +128,7 @@ function Library({ church }: { church: Church }) {
             )}
           </main>
           <section aria-label="Canción" className={cx('min-w-0 flex-1 overflow-y-auto', panel ? 'block' : 'hidden lg:grid lg:place-items-center')}>
-            {panel ? <Outlet /> : (
+            {panel ? <Outlet context={{ setDirty } satisfies PanelContext} /> : (
               <div className="grid justify-items-center gap-2 p-6 text-center text-text-2">
                 <span className="grid size-14 place-items-center rounded-full bg-accent-soft text-accent-soft-text"><Icon name="music" /></span>
                 <h2 className="m-0 font-display text-lg font-bold text-text">Elige una canción</h2>
@@ -127,6 +137,13 @@ function Library({ church }: { church: Church }) {
             )}
           </section>
         </div>
+        <Sheet open={pending !== null} onClose={() => setPending(null)} title="¿Cambiar sin guardar?">
+          <div className="grid gap-3">
+            <p className="m-0 text-[0.9375rem] text-text-2">Tienes cambios sin guardar en esta canción. Si cambias, se pierden.</p>
+            <Button variant="danger" block onClick={() => { const go = pending; setPending(null); dirty.current = false; go?.() }}>Descartar cambios</Button>
+            <Button variant="quiet" block onClick={() => setPending(null)}>Seguir editando</Button>
+          </div>
+        </Sheet>
     </AppShell>
   )
 }

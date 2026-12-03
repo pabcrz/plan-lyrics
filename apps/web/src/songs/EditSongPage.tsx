@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
 import { Button, Notice, Sheet, TextField } from '../ui'
 import { ApiError } from '../calendar/api'
 import { useSongs, type Song } from '../setlist/setlist-api'
@@ -7,7 +7,7 @@ import { Editor as LyricsEditor } from '../lyrics/LyricsEditPage'
 import { useLyrics } from '../lyrics/lyrics-api'
 import type { Lyrics } from '../lyrics/lyrics-model'
 import { SongForm, songFailureText } from './SongForm'
-import { useDesktop } from './SongsPage'
+import { useDesktop, type PanelContext } from './SongsPage'
 import { lyricsPath, useDeleteSong, useLibraryAccess, useUpdateSong } from './songs-api'
 
 /**
@@ -49,6 +49,7 @@ function SongOnly({ song }: { song: Song }) {
 function Unified({ song, lyrics, loadedAt }: { song: Song; lyrics: Lyrics; loadedAt: number }) {
   const navigate = useNavigate()
   const update = useUpdateSong()
+  const panel = useOutletContext<PanelContext | undefined>()
   const [saved, setSaved] = useState({ title: song.title, author: song.author })
   const [title, setTitle] = useState(song.title)
   const [author, setAuthor] = useState(song.author)
@@ -68,6 +69,7 @@ function Unified({ song, lyrics, loadedAt }: { song: Song; lyrics: Lyrics; loade
         }
       },
       done: () => void navigate('/canciones', { replace: true }),
+      onDirty: panel?.setDirty,
       fields: (
         <div className="grid gap-4 p-4 lg:pt-6">
           <h2 className="m-0 font-display text-xl font-bold">Editar canción</h2>

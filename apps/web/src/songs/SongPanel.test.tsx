@@ -12,7 +12,7 @@ vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 // Solo datos ficticios.
-const library = [{ id: 's1', title: 'Canción de ejemplo', author: 'Autora Uno' }]
+const library = [{ id: 's1', title: 'Canción de ejemplo', author: 'Autora Uno' }, { id: 's2', title: 'Otra canción inventada', author: '' }]
 const desktop = (matches: boolean) => vi.stubGlobal('matchMedia', (query: string) => ({ matches, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }))
 
 /** La letra la sirve `stubLyrics`; aquí se agregan la biblioteca y el guardado de título y autor. */
@@ -147,6 +147,32 @@ test('a published lyric asks before saving, and a version conflict is explained,
   expect(await screen.findByText('La letra cambió mientras la editabas')).toBeInTheDocument()
   expect(api.puts()).toHaveLength(1)
   expect(screen.getAllByLabelText('Texto')[0]).toHaveValue('Texto nuevo inventado')
+})
+
+test('switching songs or starting a new one with unsaved changes asks first, and keeps the edits until discarded', async () => {
+  desktop(true)
+  server()
+  await open()
+  fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Título cambiado' } })
+  fireEvent.click(screen.getByText('Otra canción inventada'))
+  const sheet = await screen.findByRole('dialog', { name: '¿Cambiar sin guardar?' })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Seguir editando' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '¿Cambiar sin guardar?' })).not.toBeInTheDocument())
+  expect(screen.getByLabelText('Título')).toHaveValue('Título cambiado')
+  fireEvent.click(screen.getAllByRole('button', { name: /Nueva/ })[0]!)
+  fireEvent.click(within(await screen.findByRole('dialog', { name: '¿Cambiar sin guardar?' })).getByRole('button', { name: 'Seguir editando' }))
+  fireEvent.click(screen.getByText('Otra canción inventada'))
+  fireEvent.click(within(await screen.findByRole('dialog', { name: '¿Cambiar sin guardar?' })).getByRole('button', { name: 'Descartar cambios' }))
+  await waitFor(() => expect(screen.getByLabelText('Título')).toHaveValue('Otra canción inventada'))
+})
+
+test('switching songs without changes opens the other song right away', async () => {
+  desktop(true)
+  server()
+  await open()
+  fireEvent.click(screen.getByText('Otra canción inventada'))
+  await waitFor(() => expect(screen.getByLabelText('Título')).toHaveValue('Otra canción inventada'))
+  expect(screen.queryByRole('dialog', { name: '¿Cambiar sin guardar?' })).not.toBeInTheDocument()
 })
 
 test('on mobile the edit screen keeps only title and author, and the lyrics editor stays apart', async () => {
