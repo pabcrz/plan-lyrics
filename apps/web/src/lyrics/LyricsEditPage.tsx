@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Button, Field, Icon, Notice, Segmented, Sheet, Switch, TextField, Toast, inputClass } from '../ui'
 import { ApiError } from '../calendar/api'
@@ -60,7 +60,21 @@ export function LyricsEditPage() {
 
 type Undo = { message: string; restore: () => void }
 
-function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder }: { songId: string; lyrics: Lyrics; title?: string; back?: string; serviceKey?: string; serviceOrder?: RefEntry[] }) {
+/** Título y autor editados junto con la letra (panel de escritorio); quien la pasa los guarda y los conserva si la letra se recarga. */
+export type SongPart = {
+  fields: ReactNode
+  footer: ReactNode
+  dirty: boolean
+  /** Revisa los campos y muestra sus errores; falso si falta algo. */
+  validate: () => boolean
+  /** Guarda título y autor; devuelve el texto del fallo, o nada si se guardó. */
+  save: () => Promise<string | undefined>
+  /** Todo quedó guardado. */
+  done: () => void
+}
+
+/** El editor de la letra: en su propia pantalla o, con `song`, en el panel de escritorio junto con título y autor y un solo «Guardar». */
+export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, song }: { songId: string; lyrics: Lyrics; title?: string; back?: string; serviceKey?: string; serviceOrder?: RefEntry[]; song?: SongPart }) {
   const navigate = useNavigate()
   const save = useSaveLyrics(songId)
   const reload = useReloadLyrics(songId)
@@ -83,7 +97,8 @@ function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder }: { son
   const [announcement, setAnnouncement] = useState('')
   const texts = useRef(new Map<string, HTMLTextAreaElement>())
   const effective = published && sections.length > 0
-  const dirty = changed(lyrics, sections, order, published) || baseKey !== lyrics.key
+  const lyricsDirty = changed(lyrics, sections, order, published) || baseKey !== lyrics.key
+  const dirty = lyricsDirty || Boolean(song?.dirty)
   const viewPath = `/canciones/${encodeURIComponent(songId)}/letra`
 
   const patch = (key: string, change: Partial<DraftSection>) => {
@@ -116,6 +131,8 @@ function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder }: { son
   }
 
   function requestSave() {
+    if (song && !song.validate()) return
+    if (!lyricsDirty) return void send()
     const empty = sections.filter((section) => !hasText(section))
     setInvalid(new Set(empty.map((section) => section.key)))
     if (empty.length > 0) {
@@ -131,12 +148,27 @@ function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder }: { son
     setConfirming(false)
     setSending(true)
     setFailure('')
+    // Primero la canción: si falla, la letra no se manda y todo sigue en pantalla.
+    const songSaved = Boolean(song?.dirty)
+    if (song?.dirty) {
+      const failed = await song.save()
+      if (failed) {
+        setFailure(lyricsDirty ? `${failed} No se guardó nada; tus cambios siguen aquí.` : failed)
+        setSending(false)
+        return
+      }
+    }
+    if (song && !lyricsDirty) return song.done()
     try {
       await save(toBody(lyrics.version, sections, order, published, accepted, baseKey === lyrics.key ? undefined : baseKey))
-      void navigate(viewPath, { replace: true, state: { title, back, key: serviceKey, order: serviceOrder, saved: true } })
+      if (song) song.done()
+      else void navigate(viewPath, { replace: true, state: { title, back, key: serviceKey, order: serviceOrder, saved: true } })
     } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 409) setConflict(true)
-      else setFailure(saveFailureText(caught))
+      const partial = songSaved ? 'Se guardaron el título y el autor, pero no la letra.' : ''
+      if (caught instanceof ApiError && caught.status === 409) {
+        setConflict(true)
+        setFailure(partial)
+      } else setFailure(`${partial} ${saveFailureText(caught)}`.trim())
       setSending(false)
     }
   }
@@ -144,8 +176,8 @@ function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder }: { son
   const leave = () => void navigate(viewPath, { state: { title, back, key: serviceKey, order: serviceOrder } })
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[480px] lg:max-w-[720px] flex-col">
-      <EditHeader title="Editar letra" onBack={() => (dirty ? setLeaving(true) : leave())} />
+    <div className={song ? 'mx-auto flex min-h-full max-w-[720px] flex-col' : 'mx-auto flex min-h-dvh max-w-[480px] lg:max-w-[720px] flex-col'}>
+      {song ? song.fields : <EditHeader title="Editar letra" onBack={() => (dirty ? setLeaving(true) : leave())} />}
       <main className="flex-1 pb-4">
         <LyricsHeader title={title} lyrics={lyrics} />
         <p role="status" className="sr-only">{announcement}</p>
@@ -222,6 +254,7 @@ function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder }: { son
             <Switch checked={effective} onCheckedChange={setPublished} disabled={sections.length === 0} label="Publicable"
               description={sections.length === 0 ? 'Agrega al menos una sección para poder publicarla.' : 'Si está activa, la congregación ve esta letra en los enlaces compartidos.'} />
           </div>
+          {song?.footer}
         </div>
       </main>
       {notice && (
@@ -231,7 +264,7 @@ function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder }: { son
       )}
       <div className="sticky bottom-0 grid gap-1 border-t border-line bg-surface px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
         <Button block loading={sending} disabled={!dirty || conflict} onClick={requestSave}>Guardar</Button>
-        {dirty && <Button variant="quiet" block onClick={() => { setSections(loaded.sections); setOrder(loaded.order); setBaseKey(lyrics.key); setMinor(parseKey(lyrics.key ?? '')?.minor ?? false); setPublished(lyrics.published); setInvalid(new Set()); setFailure(''); setConflict(false) }}>Descartar cambios</Button>}
+        {lyricsDirty && <Button variant="quiet" block onClick={() => { setSections(loaded.sections); setOrder(loaded.order); setBaseKey(lyrics.key); setMinor(parseKey(lyrics.key ?? '')?.minor ?? false); setPublished(lyrics.published); setInvalid(new Set()); setFailure(''); setConflict(false) }}>Descartar cambios</Button>}
       </div>
       {pasting && (
         <PasteSheet current={sections.length} onClose={() => setPasting(false)} onUse={(pasted, pastedOrder) => {

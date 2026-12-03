@@ -17,9 +17,11 @@ const library: Array<{ id: string; title: string; author: string; hasLyrics?: bo
 
 function stub(canCreate: boolean, post?: () => Response, write?: (method: string) => Response) {
   const calls: string[] = []
+  const bodies: unknown[] = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
     calls.push(`${init?.method ?? 'GET'} ${url}`)
+    if (init?.body) bodies.push(JSON.parse(String(init.body)))
     if (url === '/api/active-church') return reply(200, church)
     if (url === '/api/songs/access') return reply(200, { canCreate })
     if (url.startsWith('/api/songs/s') && (init?.method === 'PATCH' || init?.method === 'DELETE')) return write?.(init.method) ?? (init.method === 'DELETE' ? new Response(null, { status: 204 }) : reply(200, { id: 's1', ...JSON.parse(String(init.body)) }))
@@ -35,7 +37,7 @@ function stub(canCreate: boolean, post?: () => Response, write?: (method: string
     }
     return reply(404, {})
   }))
-  return calls
+  return Object.assign(calls, { bodies })
 }
 const app = (path: string) => mount(
   <Routes>
@@ -65,7 +67,7 @@ test('a library editor creates a song and lands on its lyrics', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Guardar y escribir la letra' }))
   expect(screen.getByText('Escribe el título.')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Título'), { target: { value: ' Tema inventado ' } })
-  fireEvent.change(screen.getByLabelText('Autor'), { target: { value: 'Autora Tres' } })
+  fireEvent.change(screen.getByLabelText('Autor (opcional)'), { target: { value: 'Autora Tres' } })
   fireEvent.click(screen.getByRole('button', { name: 'Guardar y escribir la letra' }))
   expect(await screen.findByText('Letra')).toBeTruthy()
   expect(calls).toContain('POST /api/songs')
@@ -75,7 +77,7 @@ test('a duplicate song is explained, and without access the form is read-only', 
   stub(true, () => new Response(JSON.stringify({ error: 'Song exists', existing: library[0] }), { status: 409 }))
   app('/canciones/nueva')
   fireEvent.change(await screen.findByLabelText('Título'), { target: { value: 'Canción de ejemplo' } })
-  fireEvent.change(screen.getByLabelText('Autor'), { target: { value: 'Autora Uno' } })
+  fireEvent.change(screen.getByLabelText('Autor (opcional)'), { target: { value: 'Autora Uno' } })
   fireEvent.click(screen.getByRole('button', { name: 'Guardar y escribir la letra' }))
   expect(await screen.findByText(/Ya existe una canción con ese título y autor/)).toBeTruthy()
   cleanup()
@@ -87,7 +89,7 @@ test('a duplicate song is explained, and without access the form is read-only', 
 test('an editor renames a song from its edit panel, and the list rows carry no edit button', async () => {
   const calls = stub(true)
   app('/canciones/s1/editar')
-  fireEvent.change(await screen.findByLabelText('Autor'), { target: { value: 'Autora Uno Bis' } })
+  fireEvent.change(await screen.findByLabelText('Autor (opcional)'), { target: { value: 'Autora Uno Bis' } })
   fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
   expect(await screen.findByText('Himno ficticio')).toBeTruthy()
   expect(calls).toContain('PATCH /api/songs/s1')
@@ -183,4 +185,37 @@ test('each song shows title, author and how long ago this church used it, and no
   expect(within(screen.getByText('Himno ficticio').closest('li')!).getByText('Sin usar')).toBeTruthy()
   expect(screen.queryByText(/Programada|Sin letra|Sin acordes/)).toBeNull()
   expect(screen.queryByRole('button', { name: 'Sin letra' })).toBeNull()
+})
+
+test('the author is optional when creating and editing; the title is still required', async () => {
+  const calls = stub(true)
+  app('/canciones/nueva')
+  expect(await screen.findByLabelText('Autor (opcional)')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar y escribir la letra' }))
+  expect(screen.getByText('Escribe el título.')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Tema sin autor' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar y escribir la letra' }))
+  expect(await screen.findByText('Letra')).toBeTruthy()
+  expect(screen.queryByText('Escribe el autor.')).toBeNull()
+  expect(calls.bodies).toContainEqual({ title: 'Tema sin autor', author: '' })
+  cleanup()
+  const edits = stub(true)
+  app('/canciones/s1/editar')
+  fireEvent.change(await screen.findByLabelText('Autor (opcional)'), { target: { value: '  ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  await waitFor(() => expect(edits).toContain('PATCH /api/songs/s1'))
+  expect(edits.bodies).toContainEqual({ title: 'Canción de ejemplo', author: '' })
+})
+
+test('a song without author shows only its title in the list', async () => {
+  const kept = library[1].author
+  library[1].author = ''
+  try {
+    stub(false)
+    app('/canciones')
+    const row = (await screen.findByText('Himno ficticio')).closest('li')!
+    expect(row.querySelectorAll('small')).toHaveLength(0)
+  } finally {
+    library[1].author = kept
+  }
 })
