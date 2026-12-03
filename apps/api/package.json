@@ -7,6 +7,7 @@
     "db:generate": "prisma generate",
     "db:bootstrap-owner": "tsx src/bootstrap-owner-cli.ts",
     "db:import-songs": "tsx src/import-songs-cli.ts",
+    "db:apply-song-plan": "tsx src/song-plan-cli.ts",
     "db:validate": "prisma validate",
     "db:seed": "tsx prisma/dev-seed.ts",
     "db:migrate": "prisma migrate deploy",
