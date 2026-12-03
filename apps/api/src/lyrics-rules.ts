@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { nameKey } from './people-rules.js'
 import { CHORD_LIMITS, SUFFIX_SHAPE, parseChordPro, parseKey, planTransposition, serializeChordPro, transposeChordPro } from './chord-rules.js'
 
 export const LYRICS_LIMITS = { maxSections: 60, maxText: 4000, maxLabel: 60, maxRepeat: 8, maxOrder: 120 } as const
@@ -113,6 +114,30 @@ export const lyricsBodySchema = (accepted: ReadonlySet<string>) => z.strictObjec
 export const lyricsBody = lyricsBodySchema(new Set())
 
 export const chordSuffixBody = z.strictObject({ suffix: z.string().regex(SUFFIX_SHAPE) })
+
+/**
+ * A section type of the library as an editor sends it. Keywords are matched by `nameKey` when pasting or importing, so
+ * two spellings with the same key are one keyword (the first one stays).
+ */
+const keyword = z.string().transform(value => value.trim().replace(/\s+/g, ' ').toLowerCase()).pipe(z.string().min(1).max(30))
+const keywords = z.array(keyword).max(20).transform(words => words.filter((word, index) => words.findIndex(other => nameKey(other) === nameKey(word)) === index))
+export const sectionTypeBody = z.strictObject({
+  name: z.string().transform(value => value.trim().replace(/\s+/g, ' ')).pipe(z.string().min(1).max(40)),
+  keywords: keywords.optional(),
+})
+export const sectionTypePatch = sectionTypeBody.partial()
+
+/**
+ * Whether a type with this name and keywords would make a pasted or imported heading ambiguous: its name or a keyword
+ * is already the name or a keyword of another type (`id` is the type being edited, if any).
+ */
+export function sectionTypeConflict(catalog: ReadonlyArray<{ id: string; name: string; keywords: readonly string[] }>, id: string | undefined, name: string, words: readonly string[]) {
+  const others = catalog.filter(type => type.id !== id)
+  const taken = new Set(others.flatMap(type => [type.name, ...type.keywords].map(nameKey)))
+  if (taken.has(nameKey(name))) return { error: 'Name taken' as const }
+  const keyword = words.find(word => taken.has(nameKey(word)))
+  return keyword === undefined ? null : { error: 'Keyword taken' as const, keyword }
+}
 
 export type LyricsBody = z.infer<typeof lyricsBody>
 const storedArrangement = z.array(z.object({ ref: z.string(), times: z.number().int().min(1) }))

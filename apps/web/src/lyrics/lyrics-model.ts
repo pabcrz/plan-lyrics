@@ -5,7 +5,9 @@ import { linesToPlain, plainToLines } from './plain-text'
  * Un tipo de sección del catálogo de la biblioteca (Verso, Coro, Final…). `keywords` son las palabras extra con que se
  * reconoce al pegar; `system` marca los dos que la aplicación necesita: el de una sección nueva y el que repite `{chorus}`.
  */
-export type SectionType = { id: string; name: string; keywords: string[]; system: 'VERSE' | 'CHORUS' | null; position: number }
+export type SectionType = { id: string; name: string; keywords: string[]; system: 'VERSE' | 'CHORUS' | null; position: number
+  /** Cuántas secciones de la biblioteca son de este tipo (la API siempre lo manda). */
+  uses?: number }
 
 /** El Verso del catálogo existe siempre (no se puede borrar) y su id no cambia: sirve mientras el catálogo carga. */
 export const fallbackVerse: Pick<SectionType, 'id' | 'name'> = { id: 'verso', name: 'Verso' }

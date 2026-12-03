@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import { Prisma, type PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
-import { chordSuffixBody, lyricsBodySchema, orderOf, transposeLyrics, transposeQuery, type LyricsBody } from './lyrics-rules.js'
+import { nameKey } from './people-rules.js'
+import { chordSuffixBody, lyricsBodySchema, sectionTypeBody, sectionTypeConflict, sectionTypePatch, orderOf, transposeLyrics, transposeQuery, type LyricsBody } from './lyrics-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
@@ -150,14 +151,73 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
     return c.json(body.data)
   }))
 
-  // The section types of the whole library, in their order.
+  // The section types of the whole library, in their order, with how many sections use each. `/*` covers the list too.
   const sectionTypes = '/api/section-types'
-  routes.use(sectionTypes, requireSession(config))
-  routes.use(sectionTypes, async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
+  routes.use(`${sectionTypes}/*`, requireSession(config))
+  routes.use(`${sectionTypes}/*`, async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
+  const typeSelect = { id: true, name: true, keywords: true, system: true, position: true, _count: { select: { sections: true } } } as const
+  const clientType = ({ _count, ...type }: { _count: { sections: number } } & Record<string, unknown>) => ({ ...type, uses: _count.sections })
+  // Every change of the catalog runs alone: the conflict checks read the whole catalog.
+  const lockCatalog = (tx: Tx) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('section_types'))`
+  const conflictResponse = (c: Context<SessionEnvironment>, conflict: NonNullable<ReturnType<typeof sectionTypeConflict>>) => c.json(conflict, 409)
 
   routes.get(sectionTypes, guard('section_types_read_failed', async (c, db, access) => {
     if (!access.read) return c.json({ error: 'Forbidden' }, 403)
-    return c.json(await db.sectionType.findMany({ orderBy: { position: 'asc' }, select: { id: true, name: true, keywords: true, system: true, position: true } }))
+    return c.json((await db.sectionType.findMany({ orderBy: { position: 'asc' }, select: typeSelect })).map(clientType))
+  }))
+
+  routes.post(sectionTypes, guard('section_type_create_failed', async (c, db, access) => {
+    if (!access.write) return c.json({ error: 'Forbidden' }, 403)
+    const body = sectionTypeBody.safeParse(await c.req.json().catch(() => undefined))
+    if (!body.success) return c.json({ error: 'Invalid request' }, 400)
+    const { name, keywords = [] } = body.data
+    const outcome = await db.$transaction(async tx => {
+      await lockCatalog(tx)
+      const catalog = await tx.sectionType.findMany({ select: { id: true, name: true, keywords: true, position: true } })
+      const conflict = sectionTypeConflict(catalog, undefined, name, keywords)
+      if (conflict) return conflict
+      const position = Math.max(-1, ...catalog.map(type => type.position)) + 1
+      return { created: await tx.sectionType.create({ data: { name, nameKey: nameKey(name), keywords, position }, select: typeSelect }) }
+    })
+    return 'created' in outcome ? c.json(clientType(outcome.created), 201) : conflictResponse(c, outcome)
+  }))
+
+
+  routes.patch(`${sectionTypes}/:id`, guard('section_type_update_failed', async (c, db, access) => {
+    if (!access.write) return c.json({ error: 'Forbidden' }, 403)
+    const body = sectionTypePatch.safeParse(await c.req.json().catch(() => undefined))
+    if (!body.success) return c.json({ error: 'Invalid request' }, 400)
+    const id = c.req.param('id')!
+    const outcome = await db.$transaction(async tx => {
+      await lockCatalog(tx)
+      const catalog = await tx.sectionType.findMany({ select: { id: true, name: true, keywords: true } })
+      const current = catalog.find(type => type.id === id)
+      if (!current) return { missing: true as const }
+      const { name = current.name, keywords = current.keywords } = body.data
+      const conflict = sectionTypeConflict(catalog, id, name, keywords)
+      if (conflict) return conflict
+      return { saved: await tx.sectionType.update({ where: { id }, data: { name, nameKey: nameKey(name), keywords }, select: typeSelect }) }
+    })
+    if ('missing' in outcome) return c.json({ error: 'Not found' }, 404)
+    return 'saved' in outcome ? c.json(clientType(outcome.saved)) : conflictResponse(c, outcome)
+  }))
+
+  // Only a type no section uses, and never Verso or Coro (the app relies on them).
+  routes.delete(`${sectionTypes}/:id`, guard('section_type_delete_failed', async (c, db, access) => {
+    if (!access.write) return c.json({ error: 'Forbidden' }, 403)
+    const where = { id: c.req.param('id')! }
+    const type = await db.sectionType.findUnique({ where, select: typeSelect })
+    if (!type) return c.json({ error: 'Not found' }, 404)
+    if (type.system) return c.json({ error: 'Protected type' }, 409)
+    if (type._count.sections > 0) return c.json({ error: 'Type in use', sections: type._count.sections }, 409)
+    try {
+      await db.sectionType.delete({ where, select: { id: true } })
+    } catch (error) {
+      // A section took the type in the meantime: the foreign key refuses.
+      if (safeErrorCode(error) !== 'P2003') throw error
+      return c.json({ error: 'Type in use', sections: await db.lyricsSection.count({ where: { typeId: where.id } }) }, 409)
+    }
+    return c.body(null, 204)
   }))
   return routes
 }

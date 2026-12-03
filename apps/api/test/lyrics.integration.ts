@@ -20,8 +20,15 @@ const reset = async () => {
   await db.service.deleteMany()
   await db.songLyrics.deleteMany()
   await db.song.deleteMany()
+  // The section type catalog goes back to the one the migration seeds.
+  await db.sectionType.deleteMany({ where: { id: { notIn: catalog.map(type => type.id) } } })
+  for (const { id, ...type } of catalog) await db.sectionType.update({ where: { id }, data: type })
 }
-beforeAll(() => seedFixtures(db))
+let catalog: Array<{ id: string; name: string; nameKey: string; keywords: string[]; position: number }> = []
+beforeAll(async () => {
+  await seedFixtures(db)
+  catalog = await db.sectionType.findMany({ select: { id: true, name: true, nameKey: true, keywords: true, position: true } })
+})
 beforeEach(reset)
 afterAll(async () => { await reset(); await db.$disconnect() })
 
@@ -145,7 +152,7 @@ test('the section types of the library are read in their order by any member, ne
   expect(response.headers.get('cache-control')).toBe('no-store')
   const types = await json<Array<{ id: string; name: string; keywords: string[]; system: string | null; position: number }>>(response)
   expect(types.map(type => type.name)).toEqual(['Intro', 'Verso', 'Precoro', 'Coro', 'Puente', 'Instrumental', 'Outro', 'Final'])
-  expect(types.find(type => type.id === 'verso')).toEqual({ id: 'verso', name: 'Verso', keywords: ['estrofa', 'estr', 'e', 'verse'], system: 'VERSE', position: 1 })
+  expect(types.find(type => type.id === 'verso')).toEqual({ id: 'verso', name: 'Verso', keywords: ['estrofa', 'estr', 'e', 'verse'], system: 'VERSE', position: 1, uses: 0 })
   expect(types.filter(type => type.system).map(type => [type.id, type.system])).toEqual([['verso', 'VERSE'], ['coro', 'CHORUS']])
 })
 
@@ -153,6 +160,79 @@ test('a section type in use cannot be deleted', async () => {
   const song = await newSong()
   await put('library', song.id, { version: 0, sections: [chorus()] })
   await expect(db.sectionType.delete({ where: { id: 'coro' } })).rejects.toThrow()
+})
+
+const types = '/api/section-types'
+type Type = { id: string; name: string; keywords: string[]; system: string | null; position: number; uses: number }
+const list = async () => json<Type[]>(await call('member', 'GET', types))
+
+test('an editor of the library creates a type at the end of the catalog, with its keywords cleaned', async () => {
+  const response = await call('library', 'POST', types, { name: '  Pre  final ', keywords: [' Despedida ', 'despedida', 'DESPEDÍDA', 'adiós'] })
+  expect(response.status).toBe(201)
+  expect(response.headers.get('cache-control')).toBe('no-store')
+  const created = await json<Type>(response)
+  expect(created).toEqual({ id: expect.any(String), name: 'Pre final', keywords: ['despedida', 'adiós'], system: null, position: 8, uses: 0 })
+  expect((await list()).at(-1)).toEqual(created)
+  expect(await db.sectionType.findUnique({ where: { id: created.id }, select: { nameKey: true } })).toEqual({ nameKey: 'pre final' })
+  for (const body of [{ name: ' ' }, { name: 'x'.repeat(41) }, { name: 'Otro', keywords: ['x'.repeat(31)] }, { name: 'Otro', extra: true }, {}])
+    expect((await call('library', 'POST', types, body)).status, JSON.stringify(body).slice(0, 40)).toBe(400)
+})
+
+test('a type is renamed and its keywords replaced, Verso included; a missing type is 404', async () => {
+  const response = await call('owner', 'PATCH', `${types}/verso`, { name: 'Estrofa', keywords: ['verse', 'e'] })
+  expect(response.status).toBe(200)
+  expect(response.headers.get('cache-control')).toBe('no-store')
+  expect(await json(response)).toEqual({ id: 'verso', name: 'Estrofa', keywords: ['verse', 'e'], system: 'VERSE', position: 1, uses: 0 })
+  expect(await json(await call('owner', 'PATCH', `${types}/puente`, { keywords: ['bridge', 'enlace'] }))).toMatchObject({ name: 'Puente', keywords: ['bridge', 'enlace'] })
+  expect((await call('owner', 'PATCH', `${types}/no-existe`, { name: 'Nada' })).status).toBe(404)
+  expect((await call('owner', 'PATCH', `${types}/puente`, { name: '' })).status).toBe(400)
+})
+
+test('a name or keyword another type already answers to is refused with 409 and changes nothing', async () => {
+  const name = await call('library', 'POST', types, { name: 'CORO' })
+  expect(name.status).toBe(409)
+  expect(await json(name)).toEqual({ error: 'Name taken' })
+  expect(await json(await call('library', 'PATCH', `${types}/puente`, { name: 'Estrofa' }))).toEqual({ error: 'Name taken' })
+  const keyword = await call('library', 'PATCH', `${types}/puente`, { keywords: ['bridge', 'Chorus'] })
+  expect(keyword.status).toBe(409)
+  expect(await json(keyword)).toEqual({ error: 'Keyword taken', keyword: 'chorus' })
+  expect(await json(await call('library', 'POST', types, { name: 'Nuevo', keywords: ['verso'] }))).toEqual({ error: 'Keyword taken', keyword: 'verso' })
+  expect((await list()).map(type => type.name)).toEqual(['Intro', 'Verso', 'Precoro', 'Coro', 'Puente', 'Instrumental', 'Outro', 'Final'])
+  expect((await list()).find(type => type.id === 'puente')?.keywords).toEqual(['bridge'])
+})
+
+test('only a type no section uses is deleted; one in use says how many, and Verso and Coro never go', async () => {
+  const created = await json<Type>(await call('library', 'POST', types, { name: 'Interludio' }))
+  const deleted = await call('library', 'DELETE', `${types}/${created.id}`)
+  expect(deleted.status).toBe(204)
+  expect(deleted.headers.get('cache-control')).toBe('no-store')
+  expect((await list()).some(type => type.id === created.id)).toBe(false)
+  expect((await call('library', 'DELETE', `${types}/${created.id}`)).status).toBe(404)
+  const song = await newSong()
+  await put('library', song.id, { version: 0, sections: [{ type: 'puente', text: 'Puente inventado' }, { type: 'puente', label: '2', text: 'Otro puente inventado' }] })
+  expect((await list()).find(type => type.id === 'puente')?.uses).toBe(2)
+  const used = await call('library', 'DELETE', `${types}/puente`)
+  expect(used.status).toBe(409)
+  expect(await json(used)).toEqual({ error: 'Type in use', sections: 2 })
+  for (const id of ['verso', 'coro']) {
+    const response = await call('library', 'DELETE', `${types}/${id}`)
+    expect(response.status, id).toBe(409)
+    expect(await json(response)).toEqual({ error: 'Protected type' })
+  }
+  expect(await db.sectionType.count()).toBe(8)
+})
+
+test('who only reads the library changes nothing in the catalog, and without a session nothing is answered', async () => {
+  for (const subject of ['member', 'accounts']) {
+    expect((await call(subject, 'POST', types, { name: 'Nuevo' })).status, subject).toBe(403)
+    expect((await call(subject, 'PATCH', `${types}/puente`, { name: 'Otro' })).status, subject).toBe(403)
+    expect((await call(subject, 'DELETE', `${types}/outro`)).status, subject).toBe(403)
+    // The refusal comes before validation and before looking for the type.
+    expect((await call(subject, 'PATCH', `${types}/no-existe`, { nonsense: true })).status, subject).toBe(403)
+  }
+  for (const [method, path] of [['POST', types], ['PATCH', `${types}/puente`], ['DELETE', `${types}/outro`]] as const)
+    expect((await call(undefined, method, path, {})).status, method).toBe(401)
+  expect((await list()).map(type => [type.id, type.name])).toEqual([...catalog].sort((a, b) => a.position - b.position).map(type => [type.id, type.name]))
 })
 
 test('the database itself refuses sections out of bounds and a second lyrics for the same song', async () => {

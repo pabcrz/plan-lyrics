@@ -80,3 +80,20 @@ export function useSectionTypes() {
   const api = useApiFetch()
   return useQuery({ queryKey: ['section-types'], queryFn: () => api<SectionType[]>('/api/section-types'), retry: false })
 }
+
+const sectionTypes = '/api/section-types'
+export type SectionTypeBody = { name: string; keywords: string[] }
+
+/** Cambios al catálogo de tipos (solo quien edita la biblioteca). Al terminar, bien o mal, se vuelve a pedir el catálogo. */
+export function useSectionTypeActions() {
+  const api = useApiFetch()
+  const client = useQueryClient()
+  return useMemo(() => {
+    const refresh = <T,>(request: Promise<T>) => request.finally(() => client.invalidateQueries({ queryKey: ['section-types'] }))
+    return {
+      create: (body: SectionTypeBody) => refresh(api<SectionType>(sectionTypes, { method: 'POST', body })),
+      update: (id: string, body: SectionTypeBody) => refresh(api<SectionType>(`${sectionTypes}/${encodeURIComponent(id)}`, { method: 'PATCH', body })),
+      remove: (id: string) => refresh(api<void>(`${sectionTypes}/${encodeURIComponent(id)}`, { method: 'DELETE' })),
+    }
+  }, [api, client])
+}
