@@ -21,6 +21,12 @@ describe('convertCho', () => {
     expect(ok('MI CANTO.cho', verse('Verso 1', 'Línea inventada')).author).toBe('')
   })
 
+  test('a {title} that ends in (AUTHOR) loses it; the author of the name wins, else the one of the title', () => {
+    expect(ok('A (ANA LOPEZ).cho', `{title: Mi Canto (ANA LOPEZ)}\n${verse('Verso 1', 'uno')}`)).toMatchObject({ title: 'Mi Canto', author: 'Ana Lopez' })
+    expect(ok('A.cho', `{title: Mi Canto (JUAN PEREZ)}\n${verse('Verso 1', 'uno')}`)).toMatchObject({ title: 'Mi Canto', author: 'Juan Perez' })
+    expect(ok('A (ANA LOPEZ).cho', `{title: Mi Canto (JUAN PEREZ)}\n${verse('Verso 1', 'uno')}`)).toMatchObject({ title: 'Mi Canto', author: 'Ana Lopez' })
+  })
+
   test.each([['E1', 'Verso 1'], ['Estrofa 2', 'Verso 2'], ['verso 3', 'Verso 3'], ['3', 'Verso 3'], ['verso', 'Verso'], ['estr', 'Verso'], ['e', 'Verso'], ['Verso 1.2', 'Verso 1.2']])('the verse label %s becomes %s', (raw, label) => {
     expect(ok('A.cho', verse(raw, 'Línea inventada')).sections).toEqual([{ kind: 'VERSE', label, text: 'Línea inventada' }])
   })
