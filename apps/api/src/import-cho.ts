@@ -12,8 +12,8 @@ const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
  * Reads a heading as a type of the catalog plus its numbering: «E1» and «Estrofa 1» are Verso «1», «Coro 2» is Coro «2»,
- * «Final» is Final without label and a bare number is a numbered verse. Any other heading keeps the type of its block
- * and is kept as written (`null`: the block had none).
+ * «Final» is Final without label and a bare number is a numbered verse. A heading that starts with a type word takes
+ * that type and keeps the rest as label («Coro final»); any other heading keeps the type of its block, without label.
  */
 export function headingReader(catalog: SectionCatalog) {
   const words = new Map<string, string>()
@@ -21,13 +21,19 @@ export function headingReader(catalog: SectionCatalog) {
   const verse = catalog.find(type => type.system === 'VERSE')!.id
   const chorus = catalog.find(type => type.system === 'CHORUS')!.id
   // Longest first, so «precoro» is never read as «pre» plus something else.
-  const pattern = new RegExp(`^(${[...words.keys()].sort((a, b) => b.length - a.length).map(escape).join('|')})?\\s*(\\d+(?:\\.\\d+)?)?$`)
+  const alternatives = [...words.keys()].sort((a, b) => b.length - a.length).map(escape).join('|')
+  const pattern = new RegExp(`^(${alternatives})?\\s*(\\d+(?:\\.\\d+)?)?$`)
+  // «Coro final»: a type word, then other words.
+  const prefix = new RegExp(`^(${alternatives}) `)
   const read = (raw: string | null, blockType: string): { type: string; label: string | null } => {
     const text = raw?.trim().replace(/\s+/g, ' ')
     if (!text) return { type: blockType, label: null }
-    const match = pattern.exec(nameKey(text))
-    if (!match || (!match[1] && !match[2])) return { type: blockType, label: text }
-    return { type: match[1] ? words.get(match[1])! : verse, label: match[2] ?? null }
+    const key = nameKey(text)
+    const match = pattern.exec(key)
+    if (match && (match[1] || match[2])) return { type: match[1] ? words.get(match[1])! : verse, label: match[2] ?? null }
+    const lead = prefix.exec(key)
+    // The rest keeps how it was written; a heading the catalog does not know leaves no label (the label is never a second type name).
+    return lead ? { type: words.get(lead[1]!)!, label: text.split(' ').slice(lead[1]!.split(' ').length).join(' ') } : { type: blockType, label: null }
   }
   return { read, verse, chorus }
 }

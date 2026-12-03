@@ -45,8 +45,8 @@ describe('convertCho', () => {
   })
 
   test('accents written as a letter plus a combining mark are stored composed (NFC)', () => {
-    const result = ok('CORAZO\u0301N.cho', verse('Cancio\u0301n', 'Jesu\u0301s'))
-    expect(result).toMatchObject({ title: 'Corazón', sections: [{ label: 'Canción', text: 'Jesús' }] })
+    const result = ok('CORAZO\u0301N.cho', verse('Verso 1', 'Jesu\u0301s'))
+    expect(result).toMatchObject({ title: 'Corazón', sections: [{ label: '1', text: 'Jesús' }] })
   })
 
   test.each([['E1', '1'], ['Estrofa 2', '2'], ['verso 3', '3'], ['3', '3'], ['verso', null], ['estr', null], ['e', null], ['Verso 1.2', '1.2']])('the verse heading %s becomes Verso with the label %s', (raw, label) => {
@@ -62,8 +62,13 @@ describe('convertCho', () => {
     expect(ok('A.cho', chorus(raw, 'uno')).sections).toEqual([{ type: 'precoro', label: null, text: 'uno' }])
   })
 
-  test('a block without label has no label and keeps its type; another label is kept as written', () => {
-    expect(ok('A.cho', `${verse(null, 'uno')}\n${chorus('Tema', 'dos')}`).sections).toEqual([{ type: 'verso', label: null, text: 'uno' }, { type: 'coro', label: 'Tema', text: 'dos' }])
+  test('a block without label, or with a heading the catalog does not know, keeps its type and has no label', () => {
+    expect(ok('A.cho', `${verse(null, 'uno')}\n${chorus('Tema', 'dos')}`).sections).toEqual([{ type: 'verso', label: null, text: 'uno' }, { type: 'coro', label: null, text: 'dos' }])
+  })
+
+  test('a heading that starts with a type takes that type and keeps the rest as its label, never the type twice', () => {
+    const result = ok('A.cho', `${verse('Coro final', 'uno')}\n${chorus('Pre coro B', 'dos')}`)
+    expect(result.sections.map(({ type, label }) => [type, label])).toEqual([['coro', 'final'], ['precoro', 'B']])
   })
 
   test('headings are read with the words of the catalog given', () => {

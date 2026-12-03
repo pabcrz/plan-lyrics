@@ -33,8 +33,10 @@ export function PasteSheet({ current, onClose, onUse }: { current: number; onClo
   const [source, setSource] = useState('')
   const [confirming, setConfirming] = useState(false)
   const accepted = useChordSuffixes()
-  const catalog = useSectionTypes().data ?? []
-  const { sections, order, unknown } = parsePasted(source, accepted, catalog)
+  // Los encabezados se leen con el catálogo: mientras llega no se convierte nada; si falla, todo entra como versos.
+  const types = useSectionTypes()
+  const waiting = !types.data && !types.isError
+  const { sections, order, unknown } = waiting ? { sections: [], order: [], unknown: [] } : parsePasted(source, accepted, types.data ?? [])
   const result = sections.map(({ type, typeName, label, lines }): DraftSection => ({ key: newKey(), type, typeName, label, text: linesToPlain(lines) }))
   const entries = order.map(({ index, times }) => entryFor(result[index]!, times))
   const names = sectionNames(result)
@@ -49,6 +51,8 @@ export function PasteSheet({ current, onClose, onUse }: { current: number; onClo
               className={`${inputClass} min-h-[200px]! resize-y overflow-x-auto py-3 font-mono text-sm leading-normal whitespace-pre`} />
           )}
         </Field>
+        {waiting && source.trim() && <p role="status" className="m-0 text-[0.9375rem] text-text-2">Cargando los tipos de sección…</p>}
+        {types.isError && !types.data && <Notice tone="warn" icon="alert">No se pudieron cargar los tipos de sección: los encabezados no se reconocen y todo entra como versos.</Notice>}
         <UnknownChords chords={unknown} />
         {result.length > 0 && (
           <>
