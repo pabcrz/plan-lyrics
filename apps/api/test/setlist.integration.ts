@@ -57,7 +57,7 @@ test('the owner, library editors and church administrators and editors create so
   for (const [subject, canCreate] of [['member', false], ['editor', true], ['admin', true], ['combined', true]] as const) expect(await (await call(subject, 'GET', '/api/songs/access')).json()).toEqual({ canCreate })
   const created = await call('combined', 'POST', '/api/songs', { title: '  Canción  de ejemplo ', author: 'Autora Uno' })
   expect(created.status).toBe(201)
-  expect(await created.json()).toEqual({ id: expect.any(String), title: 'Canción de ejemplo', author: 'Autora Uno' })
+  expect(await created.json()).toEqual({ id: expect.any(String), title: 'Canción de ejemplo', author: 'Autora Uno', bpm: null })
   // A library editor without a church has no active church, so the screen cannot reach the library either.
   expect((await call('library', 'POST', '/api/songs', { title: 'Otra', author: 'Autor' })).status).toBe(404)
 })
@@ -65,7 +65,7 @@ test('the owner, library editors and church administrators and editors create so
 test('the author is optional: a song without one is stored with an empty author and identified by its title alone', async () => {
   const created = await call('combined', 'POST', '/api/songs', { title: 'Sin autor' })
   expect(created.status).toBe(201)
-  expect(await created.json()).toEqual({ id: expect.any(String), title: 'Sin autor', author: '' })
+  expect(await created.json()).toEqual({ id: expect.any(String), title: 'Sin autor', author: '', bpm: null })
   expect((await call('combined', 'POST', '/api/songs', { title: 'sin  AUTOR', author: '   ' })).status).toBe(409)
   expect((await call('combined', 'POST', '/api/songs', { title: 'Sin autor', author: 'Alguien' })).status).toBe(201)
   expect(await db.song.count()).toBe(2)
@@ -85,6 +85,23 @@ test('identity is title + author: the same title with another author is a differ
   expect(await db.song.count()).toBe(2)
 })
 
+test('editing a song sets its tempo and the base key of its lyrics; the lyrics version moves so an open editor learns of it', async () => {
+  const song = await newSong('Canción con tempo', 'Autora')
+  const edited = await call('combined', 'PATCH', `/api/songs/${song.id}`, { title: 'Canción con tempo', author: 'Autora', bpm: 72, key: 'Em' })
+  expect(edited.status).toBe(200)
+  expect(await edited.json()).toEqual({ id: song.id, title: 'Canción con tempo', author: 'Autora', bpm: 72 })
+  const lyrics = await (await call('combined', 'GET', `/api/songs/${song.id}/lyrics`)).json()
+  expect(lyrics).toMatchObject({ title: 'Canción con tempo', author: 'Autora', bpm: 72, key: 'Em', version: 1, sections: [] })
+  await call('combined', 'PATCH', `/api/songs/${song.id}`, { title: 'Canción con tempo', author: 'Autora', key: null })
+  expect(await (await call('combined', 'GET', `/api/songs/${song.id}/lyrics`)).json()).toMatchObject({ bpm: 72, key: null, version: 2 })
+  // Sin `bpm` ni `key` en el cuerpo, ninguno cambia.
+  await call('combined', 'PATCH', `/api/songs/${song.id}`, { title: 'Canción con tempo', author: 'Autora' })
+  expect(await (await call('combined', 'GET', `/api/songs/${song.id}/lyrics`)).json()).toMatchObject({ bpm: 72, key: null, version: 2 })
+  for (const bad of [{ bpm: 0 }, { bpm: 301 }, { key: 'H' }]) {
+    expect((await call('combined', 'PATCH', `/api/songs/${song.id}`, { title: 'Canción con tempo', ...bad })).status).toBe(400)
+  }
+})
+
 test('whoever may edit the library renames or deletes a song, a plain member cannot; one in a setlist is never deleted', async () => {
   const [one, two] = [await newSong('Canción uno', 'Autora Uno'), await newSong('Canción dos', 'Autor Dos')]
   const service = await newService()
@@ -92,7 +109,7 @@ test('whoever may edit the library renames or deletes a song, a plain member can
   expect((await call('member', 'DELETE', `/api/songs/${one.id}`)).status).toBe(403)
   const renamed = await call('combined', 'PATCH', `/api/songs/${one.id}`, { title: ' Canción  UNO ', author: 'Autora Uno Bis' })
   expect(renamed.status).toBe(200)
-  expect(await renamed.json()).toEqual({ id: one.id, title: 'Canción UNO', author: 'Autora Uno Bis' })
+  expect(await renamed.json()).toEqual({ id: one.id, title: 'Canción UNO', author: 'Autora Uno Bis', bpm: null })
   expect((await call('combined', 'PATCH', `/api/songs/${one.id}`, { title: 'Canción uno', author: 'Autora Uno Bis' })).status).toBe(200)
   const clash = await call('combined', 'PATCH', `/api/songs/${one.id}`, { title: 'canción DOS', author: 'autor dos' })
   expect(clash.status).toBe(409)
