@@ -92,6 +92,19 @@ test('transposes by hand, on screen only, from the key being shown', async () =>
   expect(server.writes()).toEqual([])
 })
 
+test('transposes by whole tones when Tono is chosen', async () => {
+  const server = stubLyrics({ sections: chorded, key: 'G', transposed: { 'semitones=2': toA } })
+  page()
+  await screen.findAllByText('Em')
+  const step = within(screen.getByRole('group', { name: 'Paso' }))
+  expect(step.getByRole('button', { name: 'Semitono' })).toBeInTheDocument()
+  fireEvent.click(step.getByRole('button', { name: 'Tono' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Un tono arriba' }))
+  expect(await screen.findAllByText('F#m')).not.toHaveLength(0)
+  expect(screen.getByLabelText('Transposición manual')).toHaveTextContent('+2')
+  expect(server.calls.map((call) => call.url)).toContain('/api/songs/c1/lyrics?semitones=2')
+})
+
 test('transposes by hand a lyrics without a saved key, from the saved chords', async () => {
   const server = stubLyrics({ sections: chorded, key: null, transposed: { 'semitones=-1': moved('', -1, ['F#', 'C#', 'Em']) } })
   page({ key: 'A' })

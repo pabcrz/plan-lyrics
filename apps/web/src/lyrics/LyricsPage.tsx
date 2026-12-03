@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { Button, Icon, Notice, Toast } from '../ui'
+import { Button, Icon, Notice, Segmented, Toast } from '../ui'
 import { PageHeader } from '../calendar/ChurchGate'
 import { ApiError } from '../calendar/api'
 import { useShownLyrics } from './shown-lyrics'
@@ -41,6 +41,10 @@ export function LyricsLoadFailure({ error, onRetry }: { error: unknown; onRetry:
 function KeyBar({ base, now, serviceKey, offset, onOffset, note }: {
   base: string | null; now: string | null; serviceKey?: string; offset: number; onOffset: (value: number) => void; note?: string
 }) {
+  // Cada toque mueve un semitono o un tono (dos semitonos); el desplazamiento siempre se cuenta en semitonos.
+  const [step, setStep] = useState<'1' | '2'>('1')
+  const by = Number(step)
+  const unit = by === 1 ? 'Medio tono' : 'Un tono'
   return (
     <div role="group" aria-label="Tonalidad" className="mx-4 mb-3 grid gap-3 rounded-lg border border-line bg-surface px-4 py-3">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 text-sm text-text-2">
@@ -52,11 +56,12 @@ function KeyBar({ base, now, serviceKey, offset, onOffset, note }: {
       </p>
       <div role="group" aria-label="Transponer solo en pantalla" className="grid gap-1.5">
         <span className="text-sm font-semibold" aria-hidden="true">Transponer solo en pantalla</span>
+        <Segmented label="Paso" value={step} onChange={setStep} options={[{ value: '1', label: 'Semitono' }, { value: '2', label: 'Tono' }]} />
         <div className="grid min-h-touch-lg grid-cols-[44px_1fr_44px] items-center rounded-md border border-line-strong bg-surface">
-          <button type="button" aria-label="Medio tono abajo" disabled={offset <= -11} onClick={() => onOffset(offset - 1)}
+          <button type="button" aria-label={`${unit} abajo`} disabled={offset - by < -11} onClick={() => onOffset(offset - by)}
             className="grid min-h-touch-lg cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="minus" /></button>
           <output aria-label="Transposición manual" className="text-center font-mono text-[0.9375rem] font-semibold">{offset > 0 ? `+${offset}` : offset}</output>
-          <button type="button" aria-label="Medio tono arriba" disabled={offset >= 11} onClick={() => onOffset(offset + 1)}
+          <button type="button" aria-label={`${unit} arriba`} disabled={offset + by > 11} onClick={() => onOffset(offset + by)}
             className="grid min-h-touch-lg cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="plus" /></button>
         </div>
         {offset !== 0 && <Button variant="quiet" onClick={() => onOffset(0)}>{serviceKey ? 'Volver al tono del servicio' : 'Volver al tono base'}</Button>}

@@ -1,6 +1,16 @@
 @import 'tailwindcss';
 @import './ui/tokens.css';
 
+/* La flecha nativa del select ignora el padding y queda pegada al borde: se dibuja una propia (currentColor sigue el tema). */
+select {
+  appearance: none;
+  padding-right: 2.5rem;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 1.25rem) 55%, calc(100% - 0.9375rem) 55%;
+  background-size: 0.3125rem 0.3125rem;
+  background-repeat: no-repeat;
+}
+
 /* Impresión: solo la hoja del documento (`.print-area`); todo lo demás lleva `.no-print`. */
 @media print {
   @page { size: A4; margin: 16mm; }

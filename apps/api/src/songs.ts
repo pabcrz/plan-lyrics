@@ -139,12 +139,16 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     }
   }))
 
-  // A song with lyrics or in any setlist is never deleted (the database restricts both): only one created by mistake goes.
+  // A song that is no longer sung goes with its lyrics; one in any setlist is never deleted (the database restricts it),
+  // so service history keeps every song. Both deletes share a transaction: a refused song keeps its lyrics.
   routes.delete('/api/songs/:songId', guarded(db, 'song_deletion_failed', async (c, db) => {
     if (!await canEditLibrary(db, c.get('clerkSubject'))) return c.json({ error: 'Forbidden' }, 403)
     const id = c.req.param('songId')
     try {
-      await db.song.delete({ where: { id } })
+      await db.$transaction(async (tx) => {
+        await tx.songLyrics.deleteMany({ where: { songId: id } })
+        await tx.song.delete({ where: { id } })
+      })
       return c.body(null, 204)
     } catch (error) {
       const code = safeErrorCode(error)

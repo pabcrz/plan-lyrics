@@ -161,8 +161,13 @@ function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder }: { son
 
         <div className="grid gap-3 px-4">
           <Button variant="secondary" block onClick={() => setPasting(true)}>Pegar canto completo</Button>
-          <div role="group" aria-label="Tonalidad base de la canción" className="grid gap-2 rounded-lg border border-line bg-surface p-4">
-            <span className="text-sm font-semibold" aria-hidden="true">Tonalidad base de la canción</span>
+          <details className="group rounded-lg border border-line bg-surface">
+            <summary className="flex min-h-touch-lg cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              <span className="flex-1">Tonalidad base de la canción</span>
+              <b className="font-mono text-[0.9375rem] font-medium">{baseKey ?? 'sin definir'}</b>
+              <Icon name="down" className="text-text-3 transition-transform group-open:rotate-180" />
+            </summary>
+            <div role="group" aria-label="Tonalidad base de la canción" className="grid gap-2 px-4 pb-4">
             <Segmented label="Modo" value={minor ? 'minor' : 'major'} onChange={(value) => setMinor(value === 'minor')} options={[{ value: 'major', label: 'Mayor' }, { value: 'minor', label: 'Menor' }]} />
             <div className="grid grid-cols-4 gap-1.5">
               {keysOfMode(minor).map((name) => (
@@ -171,7 +176,8 @@ function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder }: { son
               ))}
             </div>
             <p className="m-0 text-[0.8125rem] text-text-3">Toca de nuevo la tonalidad elegida para quitarla. Es un dato interno: la congregación nunca la ve.</p>
-          </div>
+            </div>
+          </details>
           {sections.length > 0 && <SongOrder sections={sections} order={order} onChange={(next, said) => { setOrder(next); setAnnouncement(said); setFailure('') }} />}
           {sections.map((section, index) => {
             const number = index + 1
@@ -193,11 +199,13 @@ function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder }: { son
                 </Field>
                 <TextField label={<>Etiqueta <span className="font-normal text-text-3">(opcional)</span></>} value={section.label} maxLength={limits.maxLabel} autoComplete="off"
                   placeholder="Por ejemplo, Estrofa 1" onChange={(event) => patch(section.key, { label: event.target.value })} />
+                {/* Sin ajuste de línea (wrap="off") cada línea de la letra es una del cuadro: crece de 3 a 10 y después se desplaza. */}
                 <Field label="Texto" help={`Los acordes van en la línea de arriba de la letra. ${plainToLines(section.text, accepted).lines.map((line) => line.text).join('\n').length} de ${limits.maxText} caracteres de letra`} error={error ? 'Escribe el texto de la sección o quítala.' : undefined}>
                   {(control) => (
                     <textarea {...control} ref={(node) => { if (node) texts.current.set(section.key, node); else texts.current.delete(section.key) }} value={section.text}
+                      rows={Math.min(10, Math.max(3, section.text.split('\n').length + 1))}
                       onChange={(event) => { patch(section.key, { text: event.target.value }); if (invalid.has(section.key)) setInvalid(new Set([...invalid].filter((key) => key !== section.key))) }}
-                      wrap="off" spellCheck={false} autoCapitalize="off" className={`${inputClass} min-h-[160px] resize-y overflow-x-auto py-3 font-mono text-sm leading-normal whitespace-pre`} />
+                      wrap="off" spellCheck={false} autoCapitalize="off" className={`${inputClass} resize-y overflow-x-auto py-3 font-mono text-sm leading-normal whitespace-pre`} />
                   )}
                 </Field>
                 <UnknownChords chords={plainToLines(section.text, accepted).unknown} />

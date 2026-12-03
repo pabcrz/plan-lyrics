@@ -6,7 +6,7 @@ import { useSongs, type Song } from '../setlist/setlist-api'
 import { SongForm } from './SongForm'
 import { lyricsPath, useDeleteSong, useUpdateSong } from './songs-api'
 
-/** Panel «Editar canción»: cambia título y autor, o elimina una canción creada por error (no una con letra o en un setlist). La canción llega por el estado de la ruta o, al recargar, de la biblioteca. */
+/** Panel «Editar canción»: cambia título y autor, o elimina una canción que ya no se canta, con su letra (no una que está en un setlist). La canción llega por el estado de la ruta o, al recargar, de la biblioteca. */
 export function EditSongPage() {
   const { songId } = useParams()
   const fromState = (useLocation().state as { song?: Song } | null)?.song
@@ -32,7 +32,7 @@ function Editor({ song }: { song: Song }) {
       void navigate('/canciones', { replace: true })
     } catch (caught) {
       setFailure(caught instanceof ApiError && caught.code === 'Song in use'
-        ? 'No se puede eliminar: tiene letra o está en un setlist.'
+        ? 'No se puede eliminar: está en el setlist de algún servicio.'
         : 'No se pudo eliminar la canción. Inténtalo de nuevo.')
       setSending(false)
     }
@@ -48,7 +48,7 @@ function Editor({ song }: { song: Song }) {
       </SongForm>
       <Sheet open={confirming} onClose={() => setConfirming(false)} title={`¿Eliminar «${song.title}»?`}>
         <div className="grid gap-3">
-          <p className="m-0 text-[0.9375rem] text-text-2">Solo se puede eliminar una canción sin letra y que no esté en ningún setlist. No se puede deshacer.</p>
+          <p className="m-0 text-[0.9375rem] text-text-2">Se elimina la canción con su letra y sus acordes. Una canción que está en el setlist de algún servicio no se puede eliminar. No se puede deshacer.</p>
           {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
           <Button variant="danger" block loading={sending} onClick={() => void confirmRemoval()}>Eliminar canción</Button>
           <Button variant="quiet" block onClick={() => setConfirming(false)}>Cancelar</Button>
