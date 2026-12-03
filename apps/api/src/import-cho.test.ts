@@ -17,7 +17,7 @@ describe('convertCho', () => {
 
   test('without {title} the name loses its extension and the trailing author', () => {
     const result = ok('MI CANTO (JUAN PEREZ).cho', verse('Verso 1', 'Línea inventada'))
-    expect(result).toMatchObject({ title: 'MI CANTO', author: 'Juan Perez' })
+    expect(result).toMatchObject({ title: 'Mi Canto', author: 'Juan Perez' })
     expect(ok('MI CANTO.cho', verse('Verso 1', 'Línea inventada')).author).toBe('')
   })
 
@@ -25,6 +25,17 @@ describe('convertCho', () => {
     expect(ok('A (ANA LOPEZ).cho', `{title: Mi Canto (ANA LOPEZ)}\n${verse('Verso 1', 'uno')}`)).toMatchObject({ title: 'Mi Canto', author: 'Ana Lopez' })
     expect(ok('A.cho', `{title: Mi Canto (JUAN PEREZ)}\n${verse('Verso 1', 'uno')}`)).toMatchObject({ title: 'Mi Canto', author: 'Juan Perez' })
     expect(ok('A (ANA LOPEZ).cho', `{title: Mi Canto (JUAN PEREZ)}\n${verse('Verso 1', 'uno')}`)).toMatchObject({ title: 'Mi Canto', author: 'Ana Lopez' })
+  })
+
+  test('titles become Title Case, also after an opening ¡ or ¿', () => {
+    expect(ok('CRISTO VIVE EN MÍ.cho', verse('Verso 1', 'uno')).title).toBe('Cristo Vive En Mí')
+    expect(ok('A.cho', `{title: ¡ALELUYA, ÉL VIVE! ¿QUIÉN como tú?}\n${verse('Verso 1', 'uno')}`).title).toBe('¡Aleluya, Él Vive! ¿Quién Como Tú?')
+    expect(ok('EL  CANTO.cho', verse('Verso 1', 'uno')).title).toBe('El Canto')
+  })
+
+  test('accents written as a letter plus a combining mark are stored composed (NFC)', () => {
+    const result = ok('CORAZO\u0301N.cho', verse('Cancio\u0301n', 'Jesu\u0301s'))
+    expect(result).toMatchObject({ title: 'Corazón', sections: [{ label: 'Canción', text: 'Jesús' }] })
   })
 
   test.each([['E1', 'Verso 1'], ['Estrofa 2', 'Verso 2'], ['verso 3', 'Verso 3'], ['3', 'Verso 3'], ['verso', 'Verso'], ['estr', 'Verso'], ['e', 'Verso'], ['Verso 1.2', 'Verso 1.2']])('the verse label %s becomes %s', (raw, label) => {
