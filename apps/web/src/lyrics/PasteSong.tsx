@@ -45,7 +45,7 @@ export function PasteSheet({ current, onClose, onUse }: { current: number; onClo
         <Field label="Texto del canto" help="Con los acordes encima de la letra o solo la letra. Los encabezados como «Coro.» o «Verso:» separan las secciones.">
           {(control) => (
             <textarea {...control} value={source} onChange={(event) => { setSource(event.target.value); setConfirming(false) }} wrap="off" spellCheck={false} autoCapitalize="off"
-              className={`${inputClass} min-h-[200px] resize-y overflow-x-auto py-3 font-mono text-sm leading-normal whitespace-pre`} />
+              className={`${inputClass} min-h-[200px]! resize-y overflow-x-auto py-3 font-mono text-sm leading-normal whitespace-pre`} />
           )}
         </Field>
         <UnknownChords chords={unknown} />
