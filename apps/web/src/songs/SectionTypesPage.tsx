@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { PageHeader } from '../calendar/ChurchGate'
 import { ApiError } from '../calendar/api'
-import { useDragReorder, moveItem, type Rect } from '../setlist/reorder'
 import { useSectionTypeActions, useSectionTypes, type SectionTypeBody } from '../lyrics/lyrics-api'
 import type { SectionType } from '../lyrics/lyrics-model'
 import { Button, Icon, Notice, Sheet, TextField, fold } from '../ui'
@@ -89,30 +88,6 @@ function Catalog({ types }: { types: SectionType[] }) {
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState('')
   const [said, setSaid] = useState('')
-  const rows = useRef(new Map<string, HTMLLIElement>())
-  const grips = useRef(new Map<string, HTMLButtonElement>())
-  const focusAfter = useRef<string | null>(null)
-  const { drag, gripProps, rowStyle } = useDragReorder({
-    count: types.length,
-    rowRects: () => types.map((type): Rect => {
-      const box = rows.current.get(type.id)?.getBoundingClientRect()
-      return { top: (box?.top ?? 0) + window.scrollY, height: box?.height ?? 0 }
-    }),
-    onMove(from, to) {
-      focusAfter.current = types[from]!.id
-      setFailure('')
-      setSaid(`${types[from]!.name}, posición ${to + 1} de ${types.length}`)
-      actions.reorder(moveItem(types, from, to)).catch(() => setFailure('No se pudo guardar el orden. Inténtalo de nuevo.'))
-    },
-  })
-  // Tras mover un tipo, el foco vuelve a su asa (el elemento puede haberse recolocado en el DOM).
-  useEffect(() => {
-    const target = focusAfter.current
-    if (!target) return
-    focusAfter.current = null
-    grips.current.get(target)?.focus()
-  }, [types])
-
   async function remove(type: SectionType) {
     setSending(true)
     setFailure('')
@@ -133,13 +108,12 @@ function Catalog({ types }: { types: SectionType[] }) {
       <p aria-live="polite" className="sr-only">{said}</p>
       {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
       <ol aria-label="Tipos de sección" className="m-0 grid list-none gap-1 rounded-lg border border-line bg-surface p-2">
-        {types.map((type, index) => {
+        {types.map((type) => {
           const uses = type.uses ?? 0
           const blocked = type.system ? 'Verso y Coro no se pueden quitar' : uses > 0 ? `Está en ${sections(uses)}` : ''
           const reasonId = `type-${type.id}-reason`
           return (
-            <li key={type.id} ref={(node) => { if (node) rows.current.set(type.id, node); else rows.current.delete(type.id) }} style={rowStyle(index)}
-              className={`relative flex items-center gap-0.5 rounded-md border-t border-dashed border-line py-1 pl-2 transition-transform duration-(--t-fast) ease-out first:border-t-0 ${drag?.from === index ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface'}`}>
+            <li key={type.id} className="flex items-center gap-0.5 rounded-md border-t border-dashed border-line py-1 pl-2 first:border-t-0">
               <div className="grid min-w-0 flex-1 gap-0.5 py-1">
                 <span className="text-[0.9375rem] font-semibold [overflow-wrap:anywhere]">{type.name}</span>
                 {type.keywords.length > 0 && <span className="text-[0.8125rem] text-text-3 [overflow-wrap:anywhere]">{type.keywords.join(', ')}</span>}
@@ -149,13 +123,6 @@ function Catalog({ types }: { types: SectionType[] }) {
               <Button variant="quiet" icon aria-label={`Editar ${type.name}`} onClick={() => setEditing(type)}><Icon name="edit" /></Button>
               <Button variant="quiet" icon aria-label={`Quitar ${type.name}`} disabled={Boolean(blocked)} title={blocked || undefined}
                 aria-describedby={blocked ? reasonId : undefined} onClick={() => setRemoving(type)}><Icon name="x" /></Button>
-              {types.length > 1 && (
-                <button type="button" ref={(node) => { if (node) grips.current.set(type.id, node); else grips.current.delete(type.id) }} {...gripProps(index)}
-                  aria-label={`Mover ${type.name}. Posición ${index + 1} de ${types.length}. Usa las flechas arriba y abajo.`}
-                  className="grid size-touch cursor-grab touch-none place-items-center rounded-md border-0 bg-transparent text-text-3 hover:bg-surface-2 hover:text-text">
-                  <Icon name="grip" />
-                </button>
-              )}
             </li>
           )
         })}

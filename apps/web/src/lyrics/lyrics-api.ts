@@ -94,11 +94,6 @@ export function useSectionTypeActions() {
       create: (body: SectionTypeBody) => refresh(api<SectionType>(sectionTypes, { method: 'POST', body })),
       update: (id: string, body: SectionTypeBody) => refresh(api<SectionType>(`${sectionTypes}/${encodeURIComponent(id)}`, { method: 'PATCH', body })),
       remove: (id: string) => refresh(api<void>(`${sectionTypes}/${encodeURIComponent(id)}`, { method: 'DELETE' })),
-      /** El orden nuevo se ve en seguida; si el servidor lo rechaza, vuelve el que tenga guardado. */
-      reorder(types: SectionType[]) {
-        client.setQueryData(['section-types'], types)
-        return refresh(api<SectionType[]>(`${sectionTypes}/order`, { method: 'PUT', body: { ids: types.map((type) => type.id) } }))
-      },
     }
   }, [api, client])
 }

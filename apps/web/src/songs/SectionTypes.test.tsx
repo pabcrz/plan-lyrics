@@ -36,10 +36,6 @@ function stub(canCreate: boolean, reply?: (method: string, url: string, body: un
       types = [...types, created]
       return json(201, created)
     }
-    if (url === '/api/section-types/order') {
-      types = body.ids.map((id: string, position: number) => ({ ...types.find((type) => type.id === id)!, position }))
-      return json(200, types)
-    }
     const id = url.replace('/api/section-types/', '')
     if (method === 'PATCH') { types = types.map((type) => (type.id === id ? { ...type, ...body } : type)); return json(200, types.find((type) => type.id === id)) }
     if (method === 'DELETE') { types = types.filter((type) => type.id !== id); return new Response(null, { status: 204 }) }
@@ -106,16 +102,6 @@ test('a rename the server refuses shows the conflict on its field', async () => 
   fireEvent.change(within(sheet).getByLabelText('Palabras para reconocerlo'), { target: { value: 'bridge, Chorus' } })
   fireEvent.click(within(sheet).getByRole('button', { name: 'Guardar cambios' }))
   expect(await within(sheet).findByText('«Chorus» ya reconoce a otro tipo.')).toBeTruthy()
-})
-
-test('moving a type with the keyboard saves the new order and keeps the focus on its grip', async () => {
-  const calls = stub(true)
-  page()
-  await rows()
-  fireEvent.keyDown(screen.getByRole('button', { name: /^Mover Intro\. Posición 1 de 4/ }), { key: 'ArrowDown' })
-  await waitFor(() => expect(calls.find((call) => call.method === 'PUT')?.body).toEqual({ ids: ['verso', 'intro', 'coro', 'puente'] }))
-  const grip = await screen.findByRole('button', { name: 'Mover Intro. Posición 2 de 4. Usa las flechas arriba y abajo.' })
-  await waitFor(() => expect(document.activeElement).toBe(grip))
 })
 
 test('who cannot edit the library sees a notice and no controls', async () => {

@@ -126,7 +126,6 @@ export const sectionTypeBody = z.strictObject({
   keywords: keywords.optional(),
 })
 export const sectionTypePatch = sectionTypeBody.partial()
-export const sectionTypeOrder = z.strictObject({ ids: z.array(z.string().min(1).max(64)).max(200) })
 
 /**
  * Whether a type with this name and keywords would make a pasted or imported heading ambiguous: its name or a keyword

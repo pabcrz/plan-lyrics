@@ -3,7 +3,7 @@ import { Hono, type Context } from 'hono'
 import { Prisma, type PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
 import { nameKey } from './people-rules.js'
-import { chordSuffixBody, lyricsBodySchema, sectionTypeBody, sectionTypeConflict, sectionTypeOrder, sectionTypePatch, orderOf, transposeLyrics, transposeQuery, type LyricsBody } from './lyrics-rules.js'
+import { chordSuffixBody, lyricsBodySchema, sectionTypeBody, sectionTypeConflict, sectionTypePatch, orderOf, transposeLyrics, transposeQuery, type LyricsBody } from './lyrics-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
@@ -182,22 +182,6 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
     return 'created' in outcome ? c.json(clientType(outcome.created), 201) : conflictResponse(c, outcome)
   }))
 
-  // Exactly the ids of the catalog, in their new order.
-  routes.put(`${sectionTypes}/order`, guard('section_types_order_failed', async (c, db, access) => {
-    if (!access.write) return c.json({ error: 'Forbidden' }, 403)
-    const body = sectionTypeOrder.safeParse(await c.req.json().catch(() => undefined))
-    if (!body.success) return c.json({ error: 'Invalid request' }, 400)
-    const { ids } = body.data
-    const done = await db.$transaction(async tx => {
-      await lockCatalog(tx)
-      const current = new Set((await tx.sectionType.findMany({ select: { id: true } })).map(type => type.id))
-      if (new Set(ids).size !== ids.length || ids.length !== current.size || ids.some(id => !current.has(id))) return false
-      for (const [position, id] of ids.entries()) await tx.sectionType.update({ where: { id }, data: { position }, select: { id: true } })
-      return true
-    })
-    if (!done) return c.json({ error: 'Invalid request' }, 400)
-    return c.json((await db.sectionType.findMany({ orderBy: { position: 'asc' }, select: typeSelect })).map(clientType))
-  }))
 
   routes.patch(`${sectionTypes}/:id`, guard('section_type_update_failed', async (c, db, access) => {
     if (!access.write) return c.json({ error: 'Forbidden' }, 403)

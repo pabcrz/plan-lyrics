@@ -201,19 +201,6 @@ test('a name or keyword another type already answers to is refused with 409 and 
   expect((await list()).find(type => type.id === 'puente')?.keywords).toEqual(['bridge'])
 })
 
-test('the catalog is reordered only with exactly its ids', async () => {
-  const ids = (await list()).map(type => type.id)
-  const next = [...ids].reverse()
-  const response = await call('library', 'PUT', `${types}/order`, { ids: next })
-  expect(response.status).toBe(200)
-  expect(response.headers.get('cache-control')).toBe('no-store')
-  expect((await json<Type[]>(response)).map(type => type.id)).toEqual(next)
-  expect((await list()).map(type => type.id)).toEqual(next)
-  for (const bad of [next.slice(1), [...next, 'otro'], [...next.slice(1), next[1]], [...next.slice(1), 'otro']])
-    expect((await call('library', 'PUT', `${types}/order`, { ids: bad })).status).toBe(400)
-  expect((await list()).map(type => type.id)).toEqual(next)
-})
-
 test('only a type no section uses is deleted; one in use says how many, and Verso and Coro never go', async () => {
   const created = await json<Type>(await call('library', 'POST', types, { name: 'Interludio' }))
   const deleted = await call('library', 'DELETE', `${types}/${created.id}`)
@@ -236,16 +223,14 @@ test('only a type no section uses is deleted; one in use says how many, and Vers
 })
 
 test('who only reads the library changes nothing in the catalog, and without a session nothing is answered', async () => {
-  const ids = (await list()).map(type => type.id)
   for (const subject of ['member', 'accounts']) {
     expect((await call(subject, 'POST', types, { name: 'Nuevo' })).status, subject).toBe(403)
     expect((await call(subject, 'PATCH', `${types}/puente`, { name: 'Otro' })).status, subject).toBe(403)
-    expect((await call(subject, 'PUT', `${types}/order`, { ids })).status, subject).toBe(403)
     expect((await call(subject, 'DELETE', `${types}/outro`)).status, subject).toBe(403)
     // The refusal comes before validation and before looking for the type.
     expect((await call(subject, 'PATCH', `${types}/no-existe`, { nonsense: true })).status, subject).toBe(403)
   }
-  for (const [method, path] of [['POST', types], ['PATCH', `${types}/puente`], ['PUT', `${types}/order`], ['DELETE', `${types}/outro`]] as const)
+  for (const [method, path] of [['POST', types], ['PATCH', `${types}/puente`], ['DELETE', `${types}/outro`]] as const)
     expect((await call(undefined, method, path, {})).status, method).toBe(401)
   expect((await list()).map(type => [type.id, type.name])).toEqual([...catalog].sort((a, b) => a.position - b.position).map(type => [type.id, type.name]))
 })
