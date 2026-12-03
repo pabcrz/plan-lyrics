@@ -108,6 +108,20 @@ test('whoever may edit the library renames or deletes a song, a plain member can
   expect(await db.song.count()).toBe(1)
 })
 
+test('a song with lyrics is deleted together with its lyrics; one in a setlist keeps them', async () => {
+  const [kept, gone] = [await newSong('Con letra en uso', 'Autora'), await newSong('Con letra sin uso', 'Autor')]
+  for (const song of [kept, gone]) {
+    await db.songLyrics.create({ data: { songId: song.id, sections: { create: [{ position: 0, kind: 'VERSE', text: 'Texto inventado' }] } } })
+  }
+  await call('editor', 'POST', `/api/services/${(await newService()).id}/setlist/entries`, { songId: kept.id })
+  expect((await call('combined', 'DELETE', `/api/songs/${kept.id}`)).status).toBe(409)
+  expect(await db.songLyrics.count({ where: { songId: kept.id } })).toBe(1)
+  expect((await call('combined', 'DELETE', `/api/songs/${gone.id}`)).status).toBe(204)
+  expect(await db.song.findUnique({ where: { id: gone.id } })).toBeNull()
+  expect(await db.songLyrics.count({ where: { songId: gone.id } })).toBe(0)
+  expect(await db.lyricsSection.count()).toBe(1)
+})
+
 test('an editor prepares the setlist; the order is saved on the server and a member only reads', async () => {
   const service = await newService()
   const [one, two] = [await newSong('Canción uno', 'Autora Uno'), await newSong('Canción dos', 'Autor Dos')]

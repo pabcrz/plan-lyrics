@@ -104,7 +104,7 @@ test('deleting a song asks first and explains when it is in use', async () => {
   app('/canciones/s1/editar')
   fireEvent.click(await screen.findByRole('button', { name: 'Eliminar canción' }))
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Eliminar canción' }))
-  expect(await screen.findByText('No se puede eliminar: tiene letra o está en un setlist.')).toBeTruthy()
+  expect(await screen.findByText('No se puede eliminar: está en el setlist de algún servicio.')).toBeTruthy()
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Eliminar canción' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(await screen.findByText('Himno ficticio')).toBeTruthy()
