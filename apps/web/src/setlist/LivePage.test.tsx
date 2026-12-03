@@ -16,8 +16,8 @@ afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.un
 const song = (id: string, title: string, over: Partial<Entry> = {}): Entry => ({ id, kind: 'SONG', song: { id: `c-${id}`, title, author: '' }, moment: null, key: null, link: null, order: null, ...over })
 const offering: Entry = { id: 'm', kind: 'MOMENT', song: null, moment: 'Ofrenda', key: null, link: null, order: null }
 const lyricsOf = (word: string, chordPro: string | null = null) => ({ version: 1, published: false, key: chordPro ? 'G' : null, canEdit: false, sections: [
-  { ref: 'estrofa', kind: 'VERSE', label: null, text: `Estrofa ${word}`, chordPro, repeat: 1 },
-  { ref: 'coro', kind: 'CHORUS', label: null, text: `Coro ${word}`, chordPro: null, repeat: 1 },
+  { ref: 'estrofa', type: 'verso', typeName: 'Verso', label: null, text: `Estrofa ${word}`, chordPro, repeat: 1 },
+  { ref: 'coro', type: 'coro', typeName: 'Coro', label: '2', text: `Coro ${word}`, chordPro: null, repeat: 1 },
 ] })
 const initial = () => [song('a', 'Primer canto', { key: 'A', order: [{ ref: 'coro', times: 2 }] }), offering, song('b', 'Segundo canto'), song('c', 'Canto sin letra')]
 
@@ -52,6 +52,7 @@ test('shows every song of the service in a row, with its key, its own order, the
   expect(headings()).toEqual(['Primer canto', 'Ofrenda', 'Segundo canto', 'Canto sin letra'])
   const first = screen.getByRole('article', { name: 'Primer canto' })
   expect(await within(first).findByText('Coro inventado')).toBeInTheDocument()
+  expect(within(first).getByText('Coro 2')).toBeInTheDocument()
   expect(within(first).getByText('A')).toBeInTheDocument()
   expect(within(first).getByLabelText('Se canta 2 veces')).toBeInTheDocument()
   expect(within(first).queryByText(/Estrofa inventado/)).not.toBeInTheDocument()

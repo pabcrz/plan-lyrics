@@ -1,21 +1,23 @@
 import { describe, expect, test } from 'vitest'
 import { CHORD_LIMITS, parseChordPro } from './chord-rules.js'
-import { LYRICS_LIMITS, lyricsBody, orderOf, publicLyrics, transposeLyrics, transposeQuery } from './lyrics-rules.js'
+import { LYRICS_LIMITS, lyricsBody, orderOf, publicLyrics, sectionName, transposeLyrics, transposeQuery } from './lyrics-rules.js'
 
 // Every text below is invented for these tests.
-const section = (over: Record<string, unknown> = {}) => ({ kind: 'VERSE', text: 'Línea ficticia uno\nLínea ficticia dos', ...over })
+const section = (over: Record<string, unknown> = {}) => ({ type: 'verso', text: 'Línea ficticia uno\nLínea ficticia dos', ...over })
 const body = (over: Record<string, unknown> = {}) => ({ version: 0, sections: [section()], ...over })
 const parse = (value: unknown) => lyricsBody.safeParse(value)
 
 describe('cuerpo de la letra', () => {
-  test('accepts the six kinds of section, in the order given', () => {
-    const kinds = ['INTRO', 'VERSE', 'CHORUS', 'BRIDGE', 'OUTRO', 'CLOSING']
-    const result = parse(body({ sections: kinds.map(kind => section({ kind })) }))
-    expect(result.success && result.data.sections.map(item => item.kind)).toEqual(kinds)
+  test('takes the type of each section as an id, in the order given (that it exists is checked with the database)', () => {
+    const types = ['intro', 'verso', 'coro', 'final']
+    const result = parse(body({ sections: types.map(type => section({ type })) }))
+    expect(result.success && result.data.sections.map(item => item.type)).toEqual(types)
   })
 
-  test('refuses an unknown kind, an unknown field and a missing or invalid version', () => {
-    expect(parse(body({ sections: [section({ kind: 'SOLO' })] })).success).toBe(false)
+  test('refuses a missing or empty type, the old kind, an unknown field and a missing or invalid version', () => {
+    expect(parse(body({ sections: [{ text: 'x' }] })).success).toBe(false)
+    expect(parse(body({ sections: [section({ type: '' })] })).success).toBe(false)
+    expect(parse(body({ sections: [section({ kind: 'VERSE' })] })).success).toBe(false)
     expect(parse(body({ extra: true })).success).toBe(false)
     expect(parse(body({ sections: [section({ chords: 'G C' })] })).success).toBe(false)
     expect(parse({ sections: [section()] }).success).toBe(false)
@@ -24,8 +26,8 @@ describe('cuerpo de la letra', () => {
   })
 
   test('normalizes line breaks and trims text and label but keeps inner lines', () => {
-    const result = parse(body({ sections: [section({ label: '  Estrofa   1 ', text: '\r\n  Uno  \r\n\r\nDos \n\n' })] }))
-    expect(result.success && result.data.sections[0]).toEqual({ kind: 'VERSE', label: 'Estrofa 1', text: 'Uno\n\nDos', repeat: 1 })
+    const result = parse(body({ sections: [section({ label: '  Parte   1 ', text: '\r\n  Uno  \r\n\r\nDos \n\n' })] }))
+    expect(result.success && result.data.sections[0]).toEqual({ type: 'verso', label: 'Parte 1', text: 'Uno\n\nDos', repeat: 1 })
   })
 
   test('a section needs text, and an empty label means no label', () => {
@@ -72,15 +74,20 @@ describe('cuerpo de la letra', () => {
 })
 
 describe('letra pública', () => {
-  const stored = (published: boolean) => ({ published, sections: [{ kind: 'CHORUS' as const, label: null, text: 'Texto ficticio', repeat: 2, position: 0 }] })
+  const stored = (published: boolean) => ({ published, sections: [{ type: { name: 'Coro' }, label: '2', text: 'Texto ficticio', repeat: 2, position: 0 }] })
 
   test('an unpublished or missing lyrics is not shown, and both look the same', () => {
     expect(publicLyrics(stored(false))).toBeNull()
     expect(publicLyrics(undefined)).toBeNull()
   })
 
-  test('a published lyrics shows only kind, label, text and repeat', () => {
-    expect(publicLyrics(stored(true))).toEqual([{ kind: 'CHORUS', label: null, text: 'Texto ficticio', repeat: 2 }])
+  test('a published lyrics shows only the name (type and numbering), text and repeat', () => {
+    expect(publicLyrics(stored(true))).toEqual([{ name: 'Coro 2', text: 'Texto ficticio', repeat: 2 }])
+  })
+
+  test('a section is named by its type plus its optional numbering', () => {
+    expect(sectionName('Coro', '2')).toBe('Coro 2')
+    expect(sectionName('Final', null)).toBe('Final')
   })
 
   test('a published lyrics with no sections is not shown', () => {
@@ -93,7 +100,7 @@ describe('acordes en el cuerpo de la letra', () => {
   const first = (value: unknown) => { const result = parse(body({ sections: [value] })); return result.success ? result.data.sections[0] : undefined }
 
   test('the clean text is derived from the chords when it is omitted', () => {
-    expect(first(chorded())).toEqual({ kind: 'VERSE', label: null, text: 'Luz de la mañana\nCanto hoy', chordPro: '[G]Luz de la [Em]mañana\n[C]Canto [D]hoy', repeat: 1 })
+    expect(first(chorded())).toEqual({ type: 'verso', label: null, text: 'Luz de la mañana\nCanto hoy', chordPro: '[G]Luz de la [Em]mañana\n[C]Canto [D]hoy', repeat: 1 })
   })
 
   test('a text that is sent must be exactly the chorded one without its marks', () => {
@@ -103,7 +110,7 @@ describe('acordes en el cuerpo de la letra', () => {
   })
 
   test('omitting chordPro is not the same as sending null, and a chordPro without marks is plain text', () => {
-    expect(first(section())).toEqual({ kind: 'VERSE', label: null, text: 'Línea ficticia uno\nLínea ficticia dos', repeat: 1 })
+    expect(first(section())).toEqual({ type: 'verso', label: null, text: 'Línea ficticia uno\nLínea ficticia dos', repeat: 1 })
     expect(first(section())).not.toHaveProperty('chordPro', null)
     expect(first(section({ chordPro: null }))?.chordPro).toBeNull()
     // Marks that carry no chord at all are the same as no chords.
@@ -112,7 +119,7 @@ describe('acordes en el cuerpo de la letra', () => {
 
   test('refuses an invalid, empty or unknown mark and a section with neither text nor chords', () => {
     for (const chordPro of ['[Hm]x', '[Am', 'x]', '[]x', 'texto [libre]', '']) expect(first(chorded({ chordPro })), chordPro).toBeUndefined()
-    expect(first({ kind: 'VERSE' })).toBeUndefined()
+    expect(first({ type: 'verso' })).toBeUndefined()
     expect(first(section({ chordPro: 5 }))).toBeUndefined()
   })
 
@@ -169,7 +176,7 @@ describe('transposición de una letra', () => {
 })
 
 describe('acordes: normalización y compatibilidad', () => {
-  const only = (chordPro: string) => { const result = parse(body({ sections: [{ kind: 'VERSE', chordPro }] })); return result.success ? result.data.sections[0] : undefined }
+  const only = (chordPro: string) => { const result = parse(body({ sections: [{ type: 'verso', chordPro }] })); return result.success ? result.data.sections[0] : undefined }
 
   test('the derived text always matches what the stored chordPro parses to, even with spaces at a mark', () => {
     const shown = only('Uno [G]\nDos')
@@ -203,15 +210,15 @@ describe('transposición por cero', () => {
 
 describe('letra pública sin acordes', () => {
   test('never shows chords, key or any other stored field even if the stored rows carry them', () => {
-    const stored = { published: true, key: 'G', sections: [{ kind: 'VERSE' as const, label: null, text: 'Luz ficticia', chordPro: '[G]Luz ficticia', repeat: 1, position: 0 }] }
+    const stored = { published: true, key: 'G', sections: [{ type: { name: 'Verso' }, label: null, text: 'Luz ficticia', chordPro: '[G]Luz ficticia', repeat: 1, position: 0 }] }
     const shown = publicLyrics(stored)
-    expect(shown).toEqual([{ kind: 'VERSE', label: null, text: 'Luz ficticia', repeat: 1 }])
+    expect(shown).toEqual([{ name: 'Verso', text: 'Luz ficticia', repeat: 1 }])
     expect(JSON.stringify(shown)).not.toMatch(/chordPro|key|\[G\]/)
   })
 })
 
 describe('chord-only lines', () => {
-  const one = (chordPro: string) => lyricsBody.safeParse({ version: 0, sections: [{ kind: 'INTRO', chordPro }] })
+  const one = (chordPro: string) => lyricsBody.safeParse({ version: 0, sections: [{ type: 'intro', chordPro }] })
   const saved = (chordPro: string) => one(chordPro).data?.sections[0]
 
   test('keep their spacing and bars, also at the edges of a section', () => {
@@ -222,13 +229,13 @@ describe('chord-only lines', () => {
 
   test('a section with neither text nor chords is still refused', () => {
     expect(one('   ').success).toBe(false)
-    expect(lyricsBody.safeParse({ version: 0, sections: [{ kind: 'INTRO', text: '   ' }] }).success).toBe(false)
+    expect(lyricsBody.safeParse({ version: 0, sections: [{ type: 'intro', text: '   ' }] }).success).toBe(false)
   })
 
   test('never reach the public view', () => {
-    const section = (text: string, position: number) => ({ kind: 'INTRO' as const, label: null, text, repeat: 1, position })
+    const section = (text: string, position: number) => ({ type: { name: 'Intro' }, label: null, text, repeat: 1, position })
     expect(publicLyrics({ published: true, sections: [section('    ', 0), section('| - - - |\nletra inventada\n\notra', 1)] }))
-      .toEqual([{ kind: 'INTRO', label: null, text: 'letra inventada\n\notra', repeat: 1 }])
+      .toEqual([{ name: 'Intro', text: 'letra inventada\n\notra', repeat: 1 }])
     expect(publicLyrics({ published: true, sections: [section('| - |', 0)] })).toBeNull()
   })
 })
@@ -242,7 +249,7 @@ describe('the order of a song', () => {
   })
 
   test('is accepted only if it points at sections of the body, from 1 to 8 times, with unique refs', () => {
-    const body = (order: unknown, refs = ['a', 'b']) => lyricsBody.safeParse({ version: 0, order, sections: refs.map(ref => ({ kind: 'VERSE', ref, text: 'texto' })) }).success
+    const body = (order: unknown, refs = ['a', 'b']) => lyricsBody.safeParse({ version: 0, order, sections: refs.map(ref => ({ type: 'verso', ref, text: 'texto' })) }).success
     expect(body([{ section: 1, times: 2 }, { section: 0 }, { section: 1, times: 8 }])).toBe(true)
     for (const order of [[{ section: 2 }], [{ section: -1 }], [{ section: 0, times: 9 }], [{ section: 0, times: 0 }], Array.from({ length: 121 }, () => ({ section: 0 }))]) expect(body(order)).toBe(false)
     expect(body([], ['a', 'a'])).toBe(false)
@@ -250,9 +257,9 @@ describe('the order of a song', () => {
   })
 
   test('shapes the public view, joining consecutive entries of the same section', () => {
-    const section = (ref: string, position: number) => ({ ref, kind: 'CHORUS' as const, label: ref, text: `texto ${ref}`, repeat: 1, position })
+    const section = (ref: string, position: number) => ({ ref, type: { name: 'Coro' }, label: ref, text: `texto ${ref}`, repeat: 1, position })
     const shown = publicLyrics({ published: true, sections: [section('a', 0), section('b', 1)], arrangement: [{ ref: 'b', times: 2 }, { ref: 'b', times: 1 }, { ref: 'a', times: 1 }, { ref: 'b', times: 1 }] })
-    expect(shown?.map(item => `${item.label}x${item.repeat}`)).toEqual(['bx3', 'ax1', 'bx1'])
-    expect(Object.keys(shown![0]!)).toEqual(['kind', 'label', 'text', 'repeat'])
+    expect(shown?.map(item => `${item.name}x${item.repeat}`)).toEqual(['Coro bx3', 'Coro ax1', 'Coro bx1'])
+    expect(Object.keys(shown![0]!)).toEqual(['name', 'text', 'repeat'])
   })
 })

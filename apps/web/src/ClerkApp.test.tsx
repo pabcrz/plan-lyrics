@@ -86,7 +86,7 @@ test('SDK failure is visible without granting access', () => {
 test.each(['loading', 'failed'])('with saved data the product opens at once while Clerk is %s', async (state) => {
   clerk.state = state
   const { restoreCache, forgetCache } = await import('./offline-cache')
-  localStorage.setItem('plan-lyrics.cache', JSON.stringify({ v: 1, owner: 'user-ficticio', church: null, queries: [{ key: ['church'], data: { id: 'c1', name: 'Betel', canEdit: false, canConfigure: false, usesPreaching: false, days: [] } }] }))
+  localStorage.setItem('plan-lyrics.cache', JSON.stringify({ v: 2, owner: 'user-ficticio', church: null, queries: [{ key: ['church'], data: { id: 'c1', name: 'Betel', canEdit: false, canConfigure: false, usesPreaching: false, days: [] } }] }))
   const client = new QueryClient()
   restoreCache(client)
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'x' }), { status: 503 })))
@@ -116,7 +116,7 @@ test('signed-in view hands over to the product screens, with the Clerk account',
 test.each([true, false])('when Clerk answers after opening with saved data (signed in: %s) the product stays or closes', async (signedIn) => {
   clerk.state = 'loading'
   const { restoreCache, hasOfflineData } = await import('./offline-cache')
-  localStorage.setItem('plan-lyrics.cache', JSON.stringify({ v: 1, owner: 'user-ficticio', church: null, queries: [{ key: ['church'], data: { id: 'c1', name: 'Betel', canEdit: false, canConfigure: false, usesPreaching: false, days: [] } }] }))
+  localStorage.setItem('plan-lyrics.cache', JSON.stringify({ v: 2, owner: 'user-ficticio', church: null, queries: [{ key: ['church'], data: { id: 'c1', name: 'Betel', canEdit: false, canConfigure: false, usesPreaching: false, days: [] } }] }))
   const client = new QueryClient()
   restoreCache(client)
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'x' }), { status: 503 })))
@@ -137,7 +137,7 @@ test.each([true, false])('when Clerk answers after opening with saved data (sign
 test('opened without Clerk, it offers to reload and reloads by itself when the network returns', async () => {
   clerk.state = 'failed'
   const { restoreCache, forgetCache } = await import('./offline-cache')
-  localStorage.setItem('plan-lyrics.cache', JSON.stringify({ v: 1, owner: 'user-ficticio', church: null, queries: [{ key: ['church'], data: { id: 'c1', name: 'Betel', canEdit: false, canConfigure: false, usesPreaching: false, days: [] } }] }))
+  localStorage.setItem('plan-lyrics.cache', JSON.stringify({ v: 2, owner: 'user-ficticio', church: null, queries: [{ key: ['church'], data: { id: 'c1', name: 'Betel', canEdit: false, canConfigure: false, usesPreaching: false, days: [] } }] }))
   const client = new QueryClient()
   restoreCache(client)
   const reload = vi.fn()

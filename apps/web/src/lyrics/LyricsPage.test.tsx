@@ -16,14 +16,15 @@ const page = (entry: Parameters<typeof mountAt>[1] = '/canciones/c1/letra') => m
     <Route path="*" element={<p>Otra pantalla</p>} />
   </Routes>, entry)
 
-test('shows the sections in order with their kind, label, repetitions and line breaks', async () => {
+test('shows the sections in order with their name (type and numbering), repetitions and line breaks', async () => {
   stubLyrics({ published: true })
   page()
   const sections = await screen.findAllByRole('listitem')
   expect(sections).toHaveLength(3)
   expect(within(sections[0]).getByText('Intro')).toBeInTheDocument()
-  expect(within(sections[1]).getByText('Estrofa')).toBeInTheDocument()
-  expect(within(sections[1]).getByText('Estrofa 1')).toBeInTheDocument()
+  // Un solo rótulo: el tipo con su numeración, nunca el tipo y la etiqueta por separado.
+  expect(within(sections[1]).getByText('Verso 1')).toBeInTheDocument()
+  expect(within(sections[1]).queryByText('Verso')).not.toBeInTheDocument()
   expect(sections[1].querySelector('p')?.textContent).toBe('Primera línea de una estrofa ficticia\nSegunda línea de la misma estrofa')
   expect(within(sections[2]).getByText('Coro')).toBeInTheDocument()
   expect(within(sections[2]).getByLabelText('Se canta 2 veces')).toBeInTheDocument()
@@ -109,9 +110,9 @@ test('shows the song in its order, compressed or written out, and remembers the 
   stubLyrics(arranged)
   page()
   await screen.findByRole('list', { name: 'Secciones de la letra' })
-  expect(titles()).toEqual(['Coro×2', 'EstrofaEstrofa 1', 'Coro×2'])
+  expect(titles()).toEqual(['Coro×2', 'Verso 1', 'Coro×2'])
   fireEvent.click(screen.getByRole('button', { name: 'Extendida' }))
-  expect(titles()).toEqual(['Coro', 'Coro', 'EstrofaEstrofa 1', 'Coro', 'Coro'])
+  expect(titles()).toEqual(['Coro', 'Coro', 'Verso 1', 'Coro', 'Coro'])
   cleanup()
   stubLyrics(arranged)
   page()
@@ -140,7 +141,7 @@ test('opened from a service with its own order, shows the song that way; what no
   stubLyrics({ sections: referenced })
   page({ pathname: '/canciones/c1/letra', state: { order: [{ ref: 'coro', times: 3 }, { ref: 'borrada', times: 1 }, { ref: 'estrofa', times: 1 }] } })
   await screen.findByRole('list', { name: 'Secciones de la letra' })
-  expect(titles()).toEqual(['Coro×3', 'EstrofaEstrofa 1'])
+  expect(titles()).toEqual(['Coro×3', 'Verso 1'])
   expect(screen.getByText('Orden propio de este servicio.')).toBeInTheDocument()
   cleanup()
   stubLyrics({ sections: referenced })

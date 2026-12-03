@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
-import type { Lyrics, OrderEntry, Section } from './lyrics-model'
+import type { Lyrics, OrderEntry, Section, SectionType } from './lyrics-model'
 
 export const key = (songId: string) => ['lyrics', songId]
 export const path = (songId: string) => `/api/songs/${encodeURIComponent(songId)}/lyrics`
@@ -19,7 +19,7 @@ export function useLyrics(songId: string, stable = false) {
 }
 
 /** Una sección al guardar: con acordes basta `chordPro` (el texto sale de él); sin ellos va el `text` y `chordPro: null`. */
-export type SectionBody = Omit<Section, 'text'> & { text?: string }
+export type SectionBody = Omit<Section, 'text' | 'typeName'> & { text?: string }
 export type LyricsBody = { version: number; published: boolean; key?: string | null; sections: SectionBody[]; order?: OrderEntry[] }
 
 /** Cómo se pide la letra movida de tono: a una tonalidad (del mismo modo que la guardada) o por medios tonos. Solo se calcula, no se guarda. */
@@ -73,4 +73,10 @@ export function useAcceptChordSuffix() {
     await api(suffixes, { method: 'POST', body: { suffix } })
     await client.invalidateQueries({ queryKey: ['chord-suffixes'] })
   }, [api, client])
+}
+
+/** El catálogo de tipos de sección de la biblioteca, en su orden. */
+export function useSectionTypes() {
+  const api = useApiFetch()
+  return useQuery({ queryKey: ['section-types'], queryFn: () => api<SectionType[]>('/api/section-types'), retry: false })
 }

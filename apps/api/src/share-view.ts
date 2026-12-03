@@ -60,7 +60,7 @@ export async function buildView(db: PrismaClient, link: Link) {
   if (songIds.length > 0) {
     const published = await db.songLyrics.findMany({
       where: { songId: { in: songIds }, published: true },
-      select: { songId: true, published: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, kind: true, label: true, text: true, repeat: true, position: true } } },
+      select: { songId: true, published: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, type: { select: { name: true } }, label: true, text: true, repeat: true, position: true } } },
     })
     for (const lyrics of published) lyricsBySong.set(lyrics.songId, lyrics)
   }
@@ -123,7 +123,7 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
     try {
       const rows = await db.songLyrics.findMany({
         where: { published: true, sections: { some: {} } },
-        select: { published: true, arrangement: true, song: { select: { title: true, author: true } }, sections: { orderBy: { position: 'asc' }, select: { ref: true, kind: true, label: true, text: true, repeat: true, position: true } } },
+        select: { published: true, arrangement: true, song: { select: { title: true, author: true } }, sections: { orderBy: { position: 'asc' }, select: { ref: true, type: { select: { name: true } }, label: true, text: true, repeat: true, position: true } } },
       })
       const songs = rows.flatMap(row => { const sections = publicLyrics(row); return sections ? [{ title: row.song.title, author: row.song.author, sections }] : [] })
       return c.json(songs.sort((a, b) => a.title.localeCompare(b.title, 'es')))

@@ -22,7 +22,7 @@ afterAll(async () => { await reset(); await db.$disconnect() })
 const newSong = (title: string, author = '') => db.song.create({ data: { title, author, titleKey: nameKey(title), authorKey: nameKey(author) } })
 const withLyrics = async (title: string, author = '', texts = ['uno', 'dos']) => {
   const song = await newSong(title, author)
-  await db.songLyrics.create({ data: { songId: song.id, sections: { create: texts.map((text, position) => ({ position, kind: 'VERSE' as const, text })) } } })
+  await db.songLyrics.create({ data: { songId: song.id, sections: { create: texts.map((text, position) => ({ position, typeId: 'verso', text })) } } })
   return song
 }
 const lyricsOf = (songId: string) => db.songLyrics.findUnique({ where: { songId }, include: { sections: { orderBy: { position: 'asc' } } } })
@@ -32,7 +32,7 @@ test('a step without find creates the song with its title as lyrics, its key and
   const report = await applySongPlan(db, [{ op: 'song', title: 'Canto Nuevo', author: 'Ana Lopez', key: 'Bb' }], true)
   expect(report).toEqual({ applied: true, steps: [{ label: 'Canto Nuevo — Ana Lopez', outcome: 'created' }] })
   const [song] = await db.song.findMany({ include: { lyrics: { include: { sections: true } } } })
-  expect(song).toMatchObject({ title: 'Canto Nuevo', author: 'Ana Lopez', lyrics: { key: 'Bb', published: false, sections: [{ kind: 'VERSE', label: null, text: 'Canto Nuevo' }] } })
+  expect(song).toMatchObject({ title: 'Canto Nuevo', author: 'Ana Lopez', lyrics: { key: 'Bb', published: false, sections: [{ typeId: 'verso', label: null, text: 'Canto Nuevo' }] } })
 })
 
 test('a step without find on an existing song only sets the key, keeping its lyrics', async () => {

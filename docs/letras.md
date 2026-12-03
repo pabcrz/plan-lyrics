@@ -5,7 +5,8 @@ Primeras rebanadas de la [etapa 2 del producto](producto.md#etapa-2--letras): mo
 ## Qué hay
 
 - **Una letra por canción** de la biblioteca compartida (no por iglesia): `SongLyrics`, con sus secciones ordenadas en `LyricsSection`. La migración `20261121120000_song_lyrics` es aditiva (dos tablas y un enum nuevos; no toca datos ni columnas existentes).
-- **Secciones** con `kind` (`INTRO`, `VERSE`, `CHORUS`, `BRIDGE`, `OUTRO`, `CLOSING`: los tipos que nombra el producto), `label` opcional (por ejemplo «Estrofa 1»), `text` y `repeat` (cuántas veces se canta seguida; 1 a 8, por defecto 1). El orden del arreglo es el orden de la canción. Límites: 60 secciones, 4000 caracteres por sección, 60 por etiqueta; sin caracteres de control; saltos de línea normalizados. La base repite los límites con restricciones `CHECK`.
+- **Secciones** con `type` (el id de un tipo del catálogo, ver abajo), `label` opcional que es solo la numeración (por ejemplo «1»), `text` y `repeat` (cuántas veces se canta seguida; 1 a 8, por defecto 1). El orden del arreglo es el orden de la canción. Límites: 60 secciones, 4000 caracteres por sección, 60 por etiqueta; sin caracteres de control; saltos de línea normalizados. La base repite los límites con restricciones `CHECK`.
+- **Tipos de sección:** un catálogo para toda la biblioteca (`SectionType`, migración `20261203120000_section_types`): Intro, Verso, Precoro, Coro, Puente, Instrumental, Outro y Final, en ese orden. Cada tipo tiene nombre, orden y palabras extra con que se reconoce al pegar o importar (por ejemplo «Estrofa», «E» para Verso o «Cierre» para Final). Verso y Coro son tipos del sistema: Verso es el de una sección nueva o sin encabezado y Coro es el que repite `{chorus}`. Una sección se muestra con **un solo nombre**: el del tipo más su numeración («Verso 1», «Coro 2», «Final»). La migración convirtió las secciones existentes (Estrofa → Verso, Cierre → Final; una etiqueta «Precoro» o «Instrumental» pasó a su tipo) y dejó en las etiquetas solo la numeración. Un tipo en uso no se puede borrar (la base lo restringe).
 - **Versionado:** cada letra lleva `version` (1 al crearla, +1 por reemplazo). Es un control de concurrencia optimista, no un historial: quien edita envía la versión que leyó (0 si aún no hay letra) y, si cambió, recibe `409 {"error":"Lyrics changed","version":n}` sin pisar nada. Dos creaciones simultáneas terminan con una ganadora y un `409`.
 - **Publicable:** `published`, `false` al crear. Es explícito: omitirlo en un reemplazo conserva el valor guardado; no se puede publicar una letra sin secciones.
 
@@ -13,14 +14,16 @@ Primeras rebanadas de la [etapa 2 del producto](producto.md#etapa-2--letras): mo
 
 | Ruta | Quién | Resultado |
 | --- | --- | --- |
-| `GET /api/songs/:songId/lyrics` | Superadministrador, editores de biblioteca y quien pertenezca a al menos una iglesia (integrantes, editores de servicios, administradores) | `{version, published, canEdit, sections}`; una canción sin letra responde `version: 0`, `published: false`, `sections: []`. Sin ningún acceso: `403`; canción inexistente: `404`. |
-| `PUT /api/songs/:songId/lyrics` | Superadministrador, editores de biblioteca, y administradores y editores de servicios de una iglesia (no los integrantes) | Reemplaza la letra completa: `{version, sections:[{kind, label?, text, repeat?}], published?}`. `403` antes de validar o buscar la canción; `400` cuerpo inválido; `404` canción inexistente; `409` versión desactualizada. |
+| `GET /api/songs/:songId/lyrics` | Superadministrador, editores de biblioteca y quien pertenezca a al menos una iglesia (integrantes, editores de servicios, administradores) | `{version, published, canEdit, sections}`; cada sección trae `type` (id) y `typeName`. Una canción sin letra responde `version: 0`, `published: false`, `sections: []`. Sin ningún acceso: `403`; canción inexistente: `404`. |
+| `PUT /api/songs/:songId/lyrics` | Superadministrador, editores de biblioteca, y administradores y editores de servicios de una iglesia (no los integrantes) | Reemplaza la letra completa: `{version, sections:[{type, label?, text, repeat?}], published?}`. `403` antes de validar o buscar la canción; `400` cuerpo inválido o un tipo que no existe; `404` canción inexistente; `409` versión desactualizada. |
+
+| `GET /api/section-types` | Quien puede leer la biblioteca | `[{id, name, keywords, system, position}]` en su orden. |
 
 Todas llevan `Cache-Control: no-store`. Administrar una iglesia o editar servicios **no** da permiso de escritura, tal como fija el producto.
 
 ### Vista pública
 
-La versión `CONGREGATION` de un enlace ([compartir](compartir.md#vista-de-congregantes)) añade `lyrics: [{kind, label, text, repeat}]` a cada canción **solo si su letra está publicada**. Una letra sin publicar y una canción sin letra son indistinguibles (la clave `lyrics` no aparece). Las letras se leen en una consulta aparte filtrada por `published`, así que un texto privado nunca llega a la función que arma la respuesta. No se expone ningún id, versión ni la marca `published`. El `404` uniforme, la limitación de tasa y las cabeceras (`no-store`, `X-Robots-Tag`, `Referrer-Policy`) no cambian. Las versiones del ministerio (`PRAISE`, `FULL`, `PREACHING`) **no** llevan letras.
+La versión `CONGREGATION` de un enlace ([compartir](compartir.md#vista-de-congregantes)) añade `lyrics: [{name, text, repeat}]` a cada canción (`name` ya compuesto: «Coro 2») **solo si su letra está publicada**. Una letra sin publicar y una canción sin letra son indistinguibles (la clave `lyrics` no aparece). Las letras se leen en una consulta aparte filtrada por `published`, así que un texto privado nunca llega a la función que arma la respuesta. No se expone ningún id, versión ni la marca `published`. El `404` uniforme, la limitación de tasa y las cabeceras (`no-store`, `X-Robots-Tag`, `Referrer-Policy`) no cambian. Las versiones del ministerio (`PRAISE`, `FULL`, `PREACHING`) **no** llevan letras.
 
 ## Orden del canto y vistas
 
@@ -62,8 +65,8 @@ Mockup: [letras.html](design/pantallas/letras.html) (ver [diseño](design.md#let
 
 | Ruta | Quién | Qué hace |
 | --- | --- | --- |
-| `/canciones/:songId/letra` | Cualquier integrante de una iglesia | Letra por secciones (tipo, etiqueta, `×N` si se repite, texto con sus saltos). Estado «Publicada» o «Sin publicar», estado vacío si no hay letra. «Editar letra» o «Escribir letra» solo si `canEdit`. |
-| `/canciones/:songId/letra/editar` | Quien puede editar letras (`canEdit`) | «Pegar canto completo», tonalidad base, «Orden del canto» y una tarjeta por sección: tipo, etiqueta y texto plano con los acordes encima ([acordes](acordes.md#editar-como-texto-plano)); «Duplicar», quitar (con «Deshacer») y agregar (hasta 60); interruptor «Publicable». Quien no tiene permiso ve un aviso y no el formulario. |
+| `/canciones/:songId/letra` | Cualquier integrante de una iglesia | Letra por secciones (un solo nombre: tipo y numeración, `×N` si se repite, texto con sus saltos). Estado «Publicada» o «Sin publicar», estado vacío si no hay letra. «Editar letra» o «Escribir letra» solo si `canEdit`. |
+| `/canciones/:songId/letra/editar` | Quien puede editar letras (`canEdit`) | «Pegar canto completo», tonalidad base, «Orden del canto» y una tarjeta por sección: tipo (del catálogo, en su orden), «Número (opcional)» y texto plano con los acordes encima ([acordes](acordes.md#editar-como-texto-plano)); «Duplicar» (la copia toma el siguiente número libre de su tipo: Coro → Coro 2), quitar (con «Deshacer») y agregar (hasta 60); interruptor «Publicable». Quien no tiene permiso ve un aviso y no el formulario. |
 
 - **Entrada:** «Ver letra» en la edición de una canción del setlist (cualquier integrante). Pasa el título, la ruta de regreso y la tonalidad de la entrada (para los [acordes](acordes.md#pantallas)) por el estado de navegación; solo se acepta una ruta interna como regreso.
 - **Guardar:** reemplazo completo con la versión leída (`PUT`), con `published` siempre explícito; sin secciones se guarda sin publicar. Las tabulaciones y otros caracteres de control que la API rechaza se convierten en espacios antes de enviar. «Guardar» se habilita al cambiar algo; «Descartar cambios» vuelve a lo cargado; salir con cambios pide confirmación.
@@ -109,8 +112,8 @@ Es un comando local para una carga inicial desde una carpeta de archivos `.cho`.
 - Todo se importa **sin publicar**. Un canto que ya tiene letra no se toca; uno que existe sin letra la recibe; los demás se crean. Por eso repetir la corrida es inocuo.
 - Coincidencia: mismo título y autor; si no hay, el único canto sin letra con ese título (un archivo sin autor encaja con cualquier autor, uno con autor solo con un canto sin autor). Si hay varios, queda como ambiguo y no se escribe.
 - El autor sale del paréntesis final del nombre del archivo («MI CANTO (JUAN PEREZ).cho»). `{title}` manda sobre el nombre. Título y autor se guardan con mayúscula inicial en cada palabra («Mi Canto», «Juan Perez»); no se agregan acentos que el archivo no trae.
-- Los bloques de verso y coro pasan a secciones. «E1» y «Estrofa 1» se importan como «Verso 1». `{chorus}` repite el último coro en el orden del canto.
-- Un archivo sin bloques entra como una sola sección «Sin estructurar», para ordenarla después en el editor. El texto suelto fuera de los bloques también.
+- Los encabezados de los bloques se leen con los nombres y palabras del catálogo de tipos: el tipo y, como etiqueta, solo el número. «E1» y «Estrofa 1» se importan como Verso con etiqueta «1» (se ve «Verso 1»), «Coro 2» como Coro «2», «Final» como Final sin etiqueta, «Precoro» e «Instrumental» como su tipo. Un encabezado que no se reconoce se conserva como etiqueta de la sección. `{chorus}` repite el último Coro en el orden del canto.
+- Un archivo sin bloques entra como una sola sección Verso sin etiqueta, para ordenarla después en el editor. El texto suelto fuera de los bloques también.
 - Se reportan como problema los archivos sin letra, con más de 60 secciones o con una sección de más de 4000 caracteres.
 
 ## Aplicar un plan de cambios a la biblioteca

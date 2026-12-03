@@ -8,7 +8,7 @@ import { apiUrl } from '../api-url'
 import { blockSwitch } from '../pwa'
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code = '', readonly issues: string[] = [], readonly existing?: { id: string; name: string }, readonly services?: number, readonly affected: Array<{ position: number; kind: string; label: string | null }> = []) {
+  constructor(readonly status: number, readonly code = '', readonly issues: string[] = [], readonly existing?: { id: string; name: string }, readonly services?: number, readonly affected: Array<{ position: number; type: string; typeName: string; label: string | null }> = []) {
     super(`API ${status}`)
   }
 }
@@ -16,8 +16,8 @@ export class ApiError extends Error {
 /** Secciones que la API nombra al rechazar un guardado que perdería acordes (`chords_would_be_lost`). */
 function affectedSections(value: unknown) {
   if (!Array.isArray(value)) return []
-  return value.flatMap((item: { position?: unknown; kind?: unknown; label?: unknown }) =>
-    typeof item?.position === 'number' && typeof item.kind === 'string' ? [{ position: item.position, kind: item.kind, label: typeof item.label === 'string' ? item.label : null }] : [])
+  return value.flatMap((item: { position?: unknown; type?: unknown; typeName?: unknown; label?: unknown }) =>
+    typeof item?.position === 'number' && typeof item.type === 'string' && typeof item.typeName === 'string' ? [{ position: item.position, type: item.type, typeName: item.typeName, label: typeof item.label === 'string' ? item.label : null }] : [])
 }
 
 /** Petición con el Bearer de Clerk; sin cookies ni caché. La API decide siempre los permisos. */

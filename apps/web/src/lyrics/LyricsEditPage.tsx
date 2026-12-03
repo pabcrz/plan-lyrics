@@ -7,10 +7,10 @@ import { SongOrder } from './SongOrder'
 import { keysOfMode, parseKey } from './chords'
 import { plainToLines } from './plain-text'
 import { LyricsHeader, LyricsLoadFailure } from './LyricsPage'
-import { useChordSuffixes, useLyrics, useReloadLyrics, useSaveLyrics } from './lyrics-api'
+import { useChordSuffixes, useLyrics, useReloadLyrics, useSaveLyrics, useSectionTypes } from './lyrics-api'
 import {
-  blankSection, changed, copyLabel, entryFor, hasText, kinds, limits, navState, toBody, toDraft, toDraftOrder,
-  type DraftEntry, type DraftSection, type RefEntry, type Lyrics, type SectionKind,
+  blankSection, changed, copyLabel, entryFor, hasText, limits, navState, newKey, sectionName, toBody, toDraft, toDraftOrder, verseOf,
+  type DraftEntry, type DraftSection, type RefEntry, type Lyrics,
 } from './lyrics-model'
 
 /** Texto de un fallo al guardar; el servidor decide siempre permisos, versión y validez. */
@@ -72,6 +72,7 @@ function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder }: { son
   const [minor, setMinor] = useState(parseKey(lyrics.key ?? '')?.minor ?? false)
   const [pasting, setPasting] = useState(false)
   const accepted = useChordSuffixes()
+  const catalog = useSectionTypes().data
   const [invalid, setInvalid] = useState<ReadonlySet<string>>(new Set())
   const [confirming, setConfirming] = useState(false)
   const [leaving, setLeaving] = useState(false)
@@ -99,7 +100,7 @@ function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder }: { son
   }
 
   function add() {
-    const added = blankSection()
+    const added = blankSection(verseOf(catalog))
     setSections([...sections, added])
     setOrder([...order, entryFor(added)])
     setAnnouncement(`Sección ${sections.length + 1} agregada`)
@@ -108,10 +109,10 @@ function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder }: { son
   /** Una copia independiente, justo después, para cambiar un acorde o la letra sin tocar la original. */
   function duplicate(index: number) {
     const source = sections[index]!
-    const copy: DraftSection = { ...source, key: blankSection().key, ref: undefined, label: copyLabel(source, sections.map((item) => item.label.trim())) }
+    const copy: DraftSection = { ...source, key: newKey(), ref: undefined, label: copyLabel(source, sections) }
     setSections([...sections.slice(0, index + 1), copy, ...sections.slice(index + 1)])
     setOrder([...order, entryFor(copy)])
-    setAnnouncement(`${copy.label} agregada al final del orden`)
+    setAnnouncement(`${sectionName(copy)} agregada al final del orden`)
   }
 
   function requestSave() {
@@ -192,13 +193,15 @@ function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder }: { son
                 </div>
                 <Field label="Tipo">
                   {(control) => (
-                    <select {...control} value={section.kind} onChange={(event) => patch(section.key, { kind: event.target.value as SectionKind })} className={`${inputClass} bg-surface`}>
-                      {kinds.map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}
+                    <select {...control} value={section.type} className={`${inputClass} bg-surface`}
+                      onChange={(event) => { const type = catalog?.find((item) => item.id === event.target.value); if (type) patch(section.key, { type: type.id, typeName: type.name }) }}>
+                      {/* Mientras el catálogo carga, el tipo actual es la única opción. */}
+                      {(catalog ?? [{ id: section.type, name: section.typeName }]).map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
                     </select>
                   )}
                 </Field>
-                <TextField label={<>Etiqueta <span className="font-normal text-text-3">(opcional)</span></>} value={section.label} maxLength={limits.maxLabel} autoComplete="off"
-                  placeholder="Por ejemplo, Estrofa 1" onChange={(event) => patch(section.key, { label: event.target.value })} />
+                <TextField label={<>Número <span className="font-normal text-text-3">(opcional)</span></>} value={section.label} maxLength={limits.maxLabel} autoComplete="off"
+                  placeholder="Por ejemplo, 2" onChange={(event) => patch(section.key, { label: event.target.value })} />
                 {/* Sin ajuste de línea (wrap="off") cada línea de la letra es una del cuadro: crece de 3 a 10 y después se desplaza. */}
                 <Field label="Texto" help={`Los acordes van en la línea de arriba de la letra. ${plainToLines(section.text, accepted).lines.map((line) => line.text).join('\n').length} de ${limits.maxText} caracteres de letra`} error={error ? 'Escribe el texto de la sección o quítala.' : undefined}>
                   {(control) => (

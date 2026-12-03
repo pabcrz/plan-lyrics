@@ -23,6 +23,23 @@ test('what a person saw is stored and comes back as readable data in a new sessi
   expect(hasOfflineData()).toBe(true)
 })
 
+test('a cache saved before section types (version 1, sections with kind) is dropped, and the catalog is kept', () => {
+  localStorage.setItem('plan-lyrics.cache', JSON.stringify({ v: 1, owner: null, church: null, queries: [{ key: ['church'], data: { id: 'c1' } }, { key: ['lyrics', 's1'], data: { sections: [{ kind: 'VERSE' }] } }] }))
+  const old = new QueryClient()
+  restoreCache(old)
+  expect(old.getQueryData(['lyrics', 's1'])).toBeUndefined()
+  expect(hasOfflineData()).toBe(false)
+
+  const first = new QueryClient()
+  save(first)
+  first.setQueryData(['church'], { id: 'c1' })
+  first.setQueryData(['section-types'], [{ id: 'verso', name: 'Verso' }])
+  vi.advanceTimersByTime(2000)
+  const second = new QueryClient()
+  restoreCache(second)
+  expect(second.getQueryData(['section-types'])).toEqual([{ id: 'verso', name: 'Verso' }])
+})
+
 test('data of another church is not restored', () => {
   setActiveChurch('c1')
   const first = new QueryClient()

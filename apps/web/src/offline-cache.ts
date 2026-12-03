@@ -14,16 +14,17 @@ import { forgetMyOrders } from './setlist/my-order'
  */
 const KEY = 'plan-lyrics.cache'
 const LIMIT = 2_500_000 // caracteres: localStorage ronda los 5 MB; pasado esto se conserva lo guardado antes
-type Snapshot = { v: 1; owner: string | null; church: string | null; queries: Array<{ key: readonly unknown[]; data: unknown; at?: number }> }
+// v2: las secciones llevan tipo del catálogo (`type`, `typeName`); lo guardado con `kind` se descarta.
+type Snapshot = { v: 2; owner: string | null; church: string | null; queries: Array<{ key: readonly unknown[]; data: unknown; at?: number }> }
 
 const read = (): Snapshot | null => {
   try {
     const parsed = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Snapshot | null
-    return parsed?.v === 1 && Array.isArray(parsed.queries) ? parsed : null
+    return parsed?.v === 2 && Array.isArray(parsed.queries) ? parsed : null
   } catch { return null }
 }
 /** Sin esto la aplicación no abre sin conexión: nunca se recorta. */
-const ESSENTIAL: ReadonlyArray<unknown> = ['church', 'my-churches', 'agenda']
+const ESSENTIAL: ReadonlyArray<unknown> = ['church', 'my-churches', 'agenda', 'section-types']
 let restored = false
 let owner: string | null = null
 
@@ -62,7 +63,7 @@ export function persistCache(client: QueryClient) {
           return true
         })
       if (queries.length === 0) return
-      const text = JSON.stringify({ v: 1, owner, church: getActiveChurch() ?? null, queries } satisfies Snapshot)
+      const text = JSON.stringify({ v: 2, owner, church: getActiveChurch() ?? null, queries } satisfies Snapshot)
       try { localStorage.setItem(KEY, text) } catch { /* sin espacio: queda lo guardado antes */ }
     }, 1500)
   })

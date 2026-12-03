@@ -3,20 +3,33 @@ import { render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { vi } from 'vitest'
-import type { Lyrics, Section } from './lyrics-model'
+import type { Lyrics, Section, SectionType } from './lyrics-model'
 
 // Solo textos inventados: ninguna letra real entra al repositorio.
+/** El catálogo inicial de la biblioteca, como lo deja la migración. */
+export const sectionTypes: SectionType[] = [
+  { id: 'intro', name: 'Intro', keywords: [], system: null, position: 0 },
+  { id: 'verso', name: 'Verso', keywords: ['estrofa', 'estr', 'e', 'verse'], system: 'VERSE', position: 1 },
+  { id: 'precoro', name: 'Precoro', keywords: ['pre-coro', 'pre coro', 'pre'], system: null, position: 2 },
+  { id: 'coro', name: 'Coro', keywords: ['chorus', 'c'], system: 'CHORUS', position: 3 },
+  { id: 'puente', name: 'Puente', keywords: ['bridge'], system: null, position: 4 },
+  { id: 'instrumental', name: 'Instrumental', keywords: [], system: null, position: 5 },
+  { id: 'outro', name: 'Outro', keywords: [], system: null, position: 6 },
+  { id: 'final', name: 'Final', keywords: ['cierre'], system: null, position: 7 },
+]
+const typeName = (id: string) => sectionTypes.find((type) => type.id === id)?.name ?? id
+
 export const sample: Section[] = [
-  { kind: 'INTRO', label: null, text: 'Línea inventada de la introducción', repeat: 1 },
-  { kind: 'VERSE', label: 'Estrofa 1', text: 'Primera línea de una estrofa ficticia\nSegunda línea de la misma estrofa', repeat: 1 },
-  { kind: 'CHORUS', label: null, text: 'Texto inventado del coro', repeat: 2 },
+  { type: 'intro', typeName: 'Intro', label: null, text: 'Línea inventada de la introducción', repeat: 1 },
+  { type: 'verso', typeName: 'Verso', label: '1', text: 'Primera línea de una estrofa ficticia\nSegunda línea de la misma estrofa', repeat: 1 },
+  { type: 'coro', typeName: 'Coro', label: null, text: 'Texto inventado del coro', repeat: 2 },
 ]
 
 // Con acordes: las marcas van en línea, ChordPro. Todo inventado.
 export const chorded: Section[] = [
-  { kind: 'INTRO', label: null, text: 'Línea inventada de la introducción', chordPro: '[G]Línea inventada [D]de la introducción', repeat: 1 },
-  { kind: 'VERSE', label: 'Estrofa 1', text: 'Primera línea de una estrofa ficticia\nSegunda línea de la misma estrofa', chordPro: '[G]Primera línea [Em]de una estrofa ficticia\nSegunda línea de la misma estrofa', repeat: 1 },
-  { kind: 'CHORUS', label: null, text: 'Texto inventado del coro', chordPro: null, repeat: 2 },
+  { type: 'intro', typeName: 'Intro', label: null, text: 'Línea inventada de la introducción', chordPro: '[G]Línea inventada [D]de la introducción', repeat: 1 },
+  { type: 'verso', typeName: 'Verso', label: '1', text: 'Primera línea de una estrofa ficticia\nSegunda línea de la misma estrofa', chordPro: '[G]Primera línea [Em]de una estrofa ficticia\nSegunda línea de la misma estrofa', repeat: 1 },
+  { type: 'coro', typeName: 'Coro', label: null, text: 'Texto inventado del coro', chordPro: null, repeat: 2 },
 ]
 
 type Moved = { key: string; semitones: number; sections: Section[] }
@@ -56,6 +69,7 @@ export function stubLyrics(options: LyricsOptions = {}) {
     const [route, query = ''] = url.split('?')
     if (route === '/api/people' && options.myRoles) return reply(200, [{ id: 'yo', isYou: true, roleIds: options.myRoles }])
     if (route === '/api/roles' && options.myRoles) return reply(200, options.myRoles.map((name) => ({ id: name, name })))
+    if (route === '/api/section-types') return reply(200, sectionTypes)
     if (route === '/api/chord-suffixes') {
       if (body) suffixes.push((body as unknown as { suffix: string }).suffix)
       return reply(200, body ?? { suffixes })
@@ -75,7 +89,7 @@ export function stubLyrics(options: LyricsOptions = {}) {
     if (options.writeStatus === 409) {
       // Otra persona guardó mientras tanto.
       state.version += 1
-      state.sections = [{ kind: 'VERSE', label: null, text: 'Texto que guardó otra persona', repeat: 1 }]
+      state.sections = [{ type: 'verso', typeName: 'Verso', label: null, text: 'Texto que guardó otra persona', repeat: 1 }]
       options.writeStatus = undefined
       return reply(409, { error: 'Lyrics changed', version: state.version })
     }
@@ -86,7 +100,7 @@ export function stubLyrics(options: LyricsOptions = {}) {
     // Como la API: el texto sale de las marcas y una sección sin marcas queda sin `chordPro`.
     state.sections = body.sections.map((section) => {
       const chordPro = section.chordPro && /\[/.test(section.chordPro) ? section.chordPro : null
-      return { ...section, chordPro, text: chordPro ? chordPro.replace(/\[[^\]]*\]/g, '') : section.text, label: section.label?.trim() || null }
+      return { ...section, typeName: typeName(section.type), chordPro, text: chordPro ? chordPro.replace(/\[[^\]]*\]/g, '') : section.text, label: section.label?.trim() || null }
     })
     if (body.published !== undefined) state.published = body.published
     return reply(200, snapshot())

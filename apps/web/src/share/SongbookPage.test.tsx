@@ -8,8 +8,8 @@ vi.mock('@clerk/react', () => ({}))
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear() })
 
 const songs = [
-  { title: 'Bendito ficticio', author: 'Autora Uno', sections: [{ kind: 'VERSE', label: null, text: 'Línea pública', repeat: 1 }, { kind: 'CHORUS', label: null, text: 'Coro público', repeat: 2 }] },
-  { title: 'Himno inventado', author: 'Autor Dos', sections: [{ kind: 'VERSE', label: null, text: 'Otra letra', repeat: 1 }] },
+  { title: 'Bendito ficticio', author: 'Autora Uno', sections: [{ name: 'Verso 1', text: 'Línea pública', repeat: 1 }, { name: 'Coro', text: 'Coro público', repeat: 2 }] },
+  { title: 'Himno inventado', author: 'Autor Dos', sections: [{ name: 'Verso', text: 'Otra letra', repeat: 1 }] },
 ]
 const open = () => render(<QueryClientProvider client={new QueryClient()}><SongbookPage /></QueryClientProvider>)
 
@@ -21,6 +21,7 @@ test('lists the published songs without a session and filters them ignoring acce
   expect(fetcher.mock.calls[0]![0]).toBe('/api/public/songbook')
   expect(fetcher.mock.calls[0]![1]).toMatchObject({ credentials: 'omit', cache: 'no-store' })
   expect(screen.getByText('Coro público')).toBeTruthy()
+  expect(screen.getByText('Verso 1')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Buscar por título o autor'), { target: { value: 'himno' } })
   expect(screen.queryByRole('heading', { name: 'Bendito ficticio' })).toBeNull()
   expect(screen.getByRole('heading', { name: 'Himno inventado' })).toBeTruthy()

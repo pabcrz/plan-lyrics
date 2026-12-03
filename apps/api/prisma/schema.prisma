@@ -323,13 +323,20 @@ model Song {
   @@unique([titleKey, authorKey])
 }
 
-enum LyricsSectionKind {
-  INTRO
-  VERSE
-  CHORUS
-  BRIDGE
-  OUTRO
-  CLOSING
+// A kind of section (Verso, Coro, Final…), one catalog for the whole library. A section is shown as its type's name plus
+// its optional numbering label («Coro 2»). `system` marks the two types the app relies on (VERSE: the default of a new
+// or unheaded section; CHORUS: what `{chorus}` repeats); they can be renamed but never removed.
+model SectionType {
+  id String @id @default(cuid())
+  name String
+  nameKey String @unique
+  position Int
+  // Extra lowercase words recognized as a heading of this type when pasting or importing, besides its name.
+  keywords String[] @default([])
+  system String? @unique
+  sections LyricsSection[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 // The single lyrics of a library song (ordered sections; chords travel inline in each section's chordPro). `version` guards concurrent
@@ -358,14 +365,17 @@ model LyricsSection {
   position Int
   // Stable name inside the song, kept when the lyrics are replaced: what an order points at.
   ref String @default(dbgenerated("(gen_random_uuid())::text"))
-  kind LyricsSectionKind
+  typeId String
+  // Numbering only («2»), optional: the shown name is the type's name plus this label.
   label String?
   text String
   // The same section with its chords as ChordPro marks ([Am]); null when it has none. Internal: never public.
   chordPro String?
   repeat Int @default(1)
   lyrics SongLyrics @relation(fields: [lyricsId], references: [id], onDelete: Cascade)
+  type SectionType @relation(fields: [typeId], references: [id], onDelete: Restrict)
   @@unique([lyricsId, position])
+  @@index([typeId])
 }
 
 // One line of a service setlist: a library song or a free-form moment (exactly one of songId / moment).

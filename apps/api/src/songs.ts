@@ -125,7 +125,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const source = await db.song.findUnique({
       where: { id: c.req.param('songId') },
-      select: { lyrics: { select: { key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, position: true, kind: true, label: true, text: true, chordPro: true, repeat: true } } } } },
+      select: { lyrics: { select: { key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, position: true, typeId: true, label: true, text: true, chordPro: true, repeat: true } } } } },
     })
     if (!source) return c.json({ error: 'Not found' }, 404)
     const keys = { titleKey: nameKey(body.data.title), authorKey: nameKey(body.data.author) }

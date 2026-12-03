@@ -26,7 +26,7 @@ test('creates a song and its unpublished lyrics from a structured file', async (
   expect(report).toMatchObject({ created: 1, filled: 0, skipped: [], ambiguous: [], problems: [] })
   const [row] = await stored()
   expect(row).toMatchObject({ published: false, song: { title: 'Canto Uno', author: 'Ana Lopez' } })
-  expect(row!.sections.map(({ kind, label, text }) => [kind, label, text])).toEqual([['VERSE', 'Verso 1', 'uno'], ['CHORUS', 'Coro', 'dos']])
+  expect(row!.sections.map(({ typeId, label, text }) => [typeId, label, text])).toEqual([['verso', '1', 'uno'], ['coro', null, 'dos']])
 })
 
 test('fills an existing song that has no lyrics and keeps its id', async () => {
@@ -38,7 +38,7 @@ test('fills an existing song that has no lyrics and keeps its id', async () => {
 
 test('never touches a song that already has lyrics, and a second run does nothing', async () => {
   const song = await newSong('Canto Tres')
-  await db.songLyrics.create({ data: { songId: song.id, sections: { create: [{ position: 0, kind: 'VERSE', text: 'texto propio' }] } } })
+  await db.songLyrics.create({ data: { songId: song.id, sections: { create: [{ position: 0, typeId: 'verso', text: 'texto propio' }] } } })
   const first = await importSongs(db, [file('CANTO TRES'), file('CANTO CUATRO')], true)
   expect(first).toMatchObject({ created: 1, skipped: [{ file: 'CANTO TRES.cho' }] })
   const second = await importSongs(db, [file('CANTO TRES'), file('CANTO CUATRO')], true)

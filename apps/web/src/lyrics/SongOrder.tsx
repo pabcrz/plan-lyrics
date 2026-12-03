@@ -5,7 +5,7 @@ import { limits, moveItem, newKey, sectionNames, type DraftEntry, type DraftSect
 
 /** El orden en que se canta: se arma tocando las etiquetas; cada sección se escribe una sola vez. */
 export function SongOrder({ sections, order, onChange, empty = 'Sin orden, se muestra cada sección una vez.' }: {
-  sections: Array<Pick<DraftSection, 'key' | 'kind' | 'label'>>; order: DraftEntry[]; onChange: (next: DraftEntry[], said: string) => void
+  sections: Array<Pick<DraftSection, 'key' | 'typeName' | 'label'>>; order: DraftEntry[]; onChange: (next: DraftEntry[], said: string) => void
   /** Qué pasa si el orden queda vacío. */
   empty?: string
 }) {

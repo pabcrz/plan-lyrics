@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiUrl } from '../api-url'
 import { Button, Icon, Notice, TextField, fold } from '../ui'
-import { kindLabel } from '../lyrics/lyrics-model'
 import type { PublicSection } from './share-api'
 
 type Song = { title: string; author: string; sections: PublicSection[] }
@@ -70,7 +69,7 @@ export function SongbookPage() {
             {song.sections.map((section, index) => (
               <div key={index}>
                 <p className="m-0 text-[0.8125rem] font-semibold text-text-2">
-                  {section.label || kindLabel(section.kind)}{section.repeat > 1 && <span className="ml-1.5 font-mono font-medium">×{section.repeat}</span>}
+                  {section.name}{section.repeat > 1 && <span className="ml-1.5 font-mono font-medium">×{section.repeat}</span>}
                 </p>
                 <p className="m-0 text-base leading-[1.65] whitespace-pre-line [overflow-wrap:anywhere]">{section.text}</p>
               </div>

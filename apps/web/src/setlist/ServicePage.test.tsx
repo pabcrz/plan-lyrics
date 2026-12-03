@@ -27,7 +27,7 @@ const initial = () => [
   song('e3', lib[2], { key: 'Bbm' }),
 ]
 
-type Lyr = { key: string | null; sections: Array<{ kind: string; label: string | null; text: string; chordPro: string | null; repeat: number }> }
+type Lyr = { key: string | null; sections: Array<{ type: string; typeName: string; label: string | null; text: string; chordPro: string | null; repeat: number }> }
 type Options = { blocked?: Record<string, string>; blockedWrite?: boolean; services?: unknown[]; lyrics?: Record<string, Lyr>; moved?: Record<string, Lyr & { semitones: number }>; canEdit?: boolean; canCreateSongs?: boolean; entries?: Entry[]; status?: number; staleOnce?: boolean; createSong?: { status: number; body?: unknown } }
 
 /** Servidor ficticio en memoria con las mismas reglas que la API: versión, orden y respuestas completas. */
@@ -381,8 +381,8 @@ test('a moment has no lyrics to open', async () => {
 })
 
 // Letra ficticia con acordes: base en G, y lo que devolvería el servidor al pedirla en A.
-const based = (key: string | null): Lyr => ({ key, sections: [{ kind: 'VERSE', label: null, text: 'Primera línea de ejemplo', chordPro: '[G]Primera línea [Em]de ejemplo', repeat: 1 }] })
-const inA: Lyr & { semitones: number } = { key: 'A', semitones: 2, sections: [{ kind: 'VERSE', label: null, text: 'Primera línea de ejemplo', chordPro: '[A]Primera línea [F#m]de ejemplo', repeat: 1 }] }
+const based = (key: string | null): Lyr => ({ key, sections: [{ type: 'verso', typeName: 'Verso', label: null, text: 'Primera línea de ejemplo', chordPro: '[G]Primera línea [Em]de ejemplo', repeat: 1 }] })
+const inA: Lyr & { semitones: number } = { key: 'A', semitones: 2, sections: [{ type: 'verso', typeName: 'Verso', label: null, text: 'Primera línea de ejemplo', chordPro: '[A]Primera línea [F#m]de ejemplo', repeat: 1 }] }
 
 test('the key of a service offers only keys of the same mode as the song, with a short preview in the chosen one', async () => {
   const server = stubSetlist({ lyrics: { l1: based('G') }, moved: { 'toKey=A': inA } })
@@ -521,8 +521,8 @@ test('a saved service of another church shows its director and says whose it is'
 })
 
 const ordered = { key: null, sections: [
-  { ref: 'estrofa', kind: 'VERSE', label: 'Estrofa 1', text: 'Estrofa inventada', chordPro: null, repeat: 1 },
-  { ref: 'coro', kind: 'CHORUS', label: null, text: 'Coro inventado', chordPro: null, repeat: 1 },
+  { ref: 'estrofa', type: 'verso', typeName: 'Verso', label: '1', text: 'Estrofa inventada', chordPro: null, repeat: 1 },
+  { ref: 'coro', type: 'coro', typeName: 'Coro', label: null, text: 'Coro inventado', chordPro: null, repeat: 1 },
 ] }
 
 test('an editor gives a song its own order for this service and goes back to the original', async () => {
@@ -531,6 +531,8 @@ test('an editor gives a song its own order for this service and goes back to the
   fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
   const sheet = await screen.findByRole('dialog')
   fireEvent.click(await within(sheet).findByRole('button', { name: 'Cambiar el orden para este servicio' }))
+  // Cada sección se nombra con su tipo y su numeración.
+  expect(within(sheet).getByRole('button', { name: 'Agregar Verso 1 al orden' })).toBeTruthy()
   fireEvent.click(within(sheet).getByRole('button', { name: 'Quitar entrada 1' }))
   fireEvent.click(within(sheet).getByRole('button', { name: 'Más veces: entrada 1' }))
   fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))

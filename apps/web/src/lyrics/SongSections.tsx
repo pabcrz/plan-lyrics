@@ -1,6 +1,6 @@
 import { Segmented, Switch } from '../ui'
 import { ChordLine, linesOf } from './ChordParts'
-import { kindLabel, type Lyrics } from './lyrics-model'
+import { sectionName, type Lyrics } from './lyrics-model'
 import { arrange, wordsOnly, type ViewPrefs } from './view-prefs'
 
 /** «Comprimida / Extendida» y «Ver acordes». */
@@ -20,8 +20,7 @@ export function SongSections({ lyrics, prefs, label }: { lyrics: Pick<Lyrics, 's
       {arrange(lyrics, prefs.full).map(({ section, times }, index) => (
         <li key={index} className="grid gap-2 rounded-lg border border-line bg-surface p-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-sm bg-accent-soft px-2 py-0.5 text-xs font-semibold tracking-wide text-accent-soft-text uppercase">{kindLabel(section.kind)}</span>
-            {section.label && <span className="text-[0.9375rem] font-semibold">{section.label}</span>}
+            <span className="rounded-sm bg-accent-soft px-2 py-0.5 text-xs font-semibold tracking-wide text-accent-soft-text uppercase">{sectionName(section)}</span>
             {times > 1 && <span aria-label={`Se canta ${times} veces`} className="ml-auto font-mono text-[0.8125rem] font-medium text-text-2">×{times}</span>}
           </div>
           {section.chordPro && prefs.chords
