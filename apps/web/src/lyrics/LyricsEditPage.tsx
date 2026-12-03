@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { Button, Field, Icon, Notice, Segmented, Sheet, Switch, TextField, Toast, inputClass } from '../ui'
+import { Link, useLocation, useParams } from 'react-router'
+import { Button, Field, Icon, Notice, Sheet, showToast, Switch, TextField, Toast, inputClass } from '../ui'
 import { useLeaveGuard } from '../calendar/leave-guard'
+import { useGoBack } from '../calendar/go-back'
 import { ApiError } from '../calendar/api'
 import { PasteSheet, UnknownChords } from './PasteSong'
 import { SongOrder } from './SongOrder'
-import { keysOfMode, parseKey } from './chords'
+import { KeyPicker } from './KeyPicker'
 import { plainToLines } from './plain-text'
 import { LyricsHeader, LyricsLoadFailure } from './LyricsPage'
 import { useChordSuffixes, useLyrics, useReloadLyrics, useSaveLyrics, useSectionTypes } from './lyrics-api'
@@ -26,7 +27,7 @@ export function saveFailureText(error: unknown) {
 export function EditHeader({ title, onBack }: { title: string; onBack: () => void }) {
   return (
     <div className="flex min-h-14 items-center gap-1 border-b border-line px-2">
-      <Button variant="quiet" icon aria-label="Volver a la letra" onClick={onBack}><Icon name="right" className="-scale-x-100" /></Button>
+      <Button variant="quiet" icon aria-label="Volver" onClick={onBack}><Icon name="right" className="-scale-x-100" /></Button>
       <h1 className="m-0 font-display text-lg font-bold">{title}</h1>
     </div>
   )
@@ -35,7 +36,7 @@ export function EditHeader({ title, onBack }: { title: string; onBack: () => voi
 /** Edición de la letra de una canción; solo para quien edita la biblioteca (la API lo exige además). */
 export function LyricsEditPage() {
   const { songId = '' } = useParams()
-  const navigate = useNavigate()
+  const goBack = useGoBack()
   const nav = navState(useLocation().state)
   const query = useLyrics(songId, true)
   const viewPath = `/canciones/${encodeURIComponent(songId)}/letra`
@@ -44,7 +45,7 @@ export function LyricsEditPage() {
   if (lyrics?.canEdit) return <Editor key={query.dataUpdatedAt} songId={songId} lyrics={lyrics} title={nav.title ?? lyrics.title} back={nav.back} serviceKey={nav.key} serviceOrder={nav.order} />
   return (
     <div className="mx-auto min-h-dvh max-w-[480px] lg:max-w-[720px]">
-      <EditHeader title="Editar letra" onBack={() => void navigate(viewPath, { state: { title: nav.title, back: nav.back, key: nav.key, order: nav.order } })} />
+      <EditHeader title="Editar letra" onBack={() => goBack(viewPath, { title: nav.title, back: nav.back, key: nav.key, order: nav.order })} />
       <main className="grid gap-4 p-4">
         {query.isPending && <p role="status" className="m-0 text-text-2">Cargando la letra…</p>}
         {query.isError && <LyricsLoadFailure error={query.error} onRetry={() => void query.refetch()} />}
@@ -78,7 +79,7 @@ export type SongPart = {
 
 /** El editor de la letra: en su propia pantalla o, con `song`, en el panel de escritorio junto con título y autor y un solo «Guardar». */
 export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, song }: { songId: string; lyrics: Lyrics; title?: string; back?: string; serviceKey?: string; serviceOrder?: RefEntry[]; song?: SongPart }) {
-  const navigate = useNavigate()
+  const goBack = useGoBack()
   const save = useSaveLyrics(songId)
   const reload = useReloadLyrics(songId)
   const [loaded] = useState(() => { const drafts = toDraft(lyrics.sections); return { sections: drafts, order: toDraftOrder(lyrics, drafts) } })
@@ -86,7 +87,6 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
   const [order, setOrder] = useState<DraftEntry[]>(loaded.order)
   const [published, setPublished] = useState(lyrics.published)
   const [baseKey, setBaseKey] = useState(lyrics.key)
-  const [minor, setMinor] = useState(parseKey(lyrics.key ?? '')?.minor ?? false)
   const [pasting, setPasting] = useState(false)
   const accepted = useChordSuffixes()
   const catalog = useSectionTypes().data
@@ -169,7 +169,10 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
     try {
       await save(toBody(lyrics.version, sections, order, published, accepted, baseKey === lyrics.key ? undefined : baseKey))
       if (song) song.done()
-      else void navigate(viewPath, { replace: true, state: { title, back, key: serviceKey, order: serviceOrder, saved: true } })
+      else {
+        showToast('Letra guardada')
+        goBack(viewPath, { title, back, key: serviceKey, order: serviceOrder })
+      }
     } catch (caught) {
       const partial = songSaved ? 'Se guardaron el título y el autor, pero no la letra.' : ''
       if (caught instanceof ApiError && caught.status === 409) {
@@ -180,7 +183,8 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
     }
   }
 
-  const leave = () => void navigate(viewPath, { state: { title, back, key: serviceKey, order: serviceOrder } })
+  // Vuelve a donde se abrió (normalmente «Editar canción»), sin apilar la letra otra vez.
+  const leave = () => goBack(viewPath, { title, back, key: serviceKey, order: serviceOrder })
   // En su propia pantalla, la navegación principal y cerrar la pestaña también preguntan; en el panel lo hace la biblioteca.
   const ask = useCallback((go: () => void) => setLeaving(() => go), [])
   useLeaveGuard(dirty && !song ? ask : null)
@@ -204,23 +208,8 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
 
         <div className="grid gap-3 px-4">
           <Button variant="secondary" block onClick={() => setPasting(true)}>Pegar canto completo</Button>
-          <details className="group rounded-lg border border-line bg-surface">
-            <summary className="flex min-h-touch-lg cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-              <span className="flex-1">Tonalidad base de la canción</span>
-              <b className="font-mono text-[0.9375rem] font-medium">{baseKey ?? 'sin definir'}</b>
-              <Icon name="down" className="text-text-3 transition-transform group-open:rotate-180" />
-            </summary>
-            <div role="group" aria-label="Tonalidad base de la canción" className="grid gap-2 px-4 pb-4">
-            <Segmented label="Modo" value={minor ? 'minor' : 'major'} onChange={(value) => setMinor(value === 'minor')} options={[{ value: 'major', label: 'Mayor' }, { value: 'minor', label: 'Menor' }]} />
-            <div className="grid grid-cols-4 gap-1.5">
-              {keysOfMode(minor).map((name) => (
-                <button key={name} type="button" aria-pressed={baseKey === name} onClick={() => setBaseKey(baseKey === name ? null : name)}
-                  className={`min-h-touch cursor-pointer rounded-md border font-mono text-[0.9375rem] font-semibold ${baseKey === name ? 'border-accent bg-accent text-on-accent' : 'border-line-strong bg-surface'}`}>{name}</button>
-              ))}
-            </div>
-            <p className="m-0 text-[0.8125rem] text-text-3">Toca de nuevo la tonalidad elegida para quitarla. Es un dato interno: la congregación nunca la ve.</p>
-            </div>
-          </details>
+          {/* En su propia pantalla la tonalidad se edita en «Editar canción»; en el panel de escritorio, aquí. */}
+          {song && <KeyPicker key={lyrics.version} value={baseKey} onChange={setBaseKey} />}
           {sections.length > 0 && <SongOrder sections={sections} order={order} onChange={(next, said) => { setOrder(next); setAnnouncement(said); setFailure('') }} />}
           {sections.map((section, index) => {
             const number = index + 1
@@ -275,7 +264,7 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
           </div>
         )}
         <Button block loading={sending} disabled={!dirty || conflict} onClick={requestSave}>Guardar</Button>
-        {lyricsDirty && <Button variant="quiet" block onClick={() => { setSections(loaded.sections); setOrder(loaded.order); setBaseKey(lyrics.key); setMinor(parseKey(lyrics.key ?? '')?.minor ?? false); setPublished(lyrics.published); setInvalid(new Set()); setFailure(''); setConflict(false) }}>Descartar cambios</Button>}
+        {lyricsDirty && <Button variant="quiet" block onClick={() => { setSections(loaded.sections); setOrder(loaded.order); setBaseKey(lyrics.key); setPublished(lyrics.published); setInvalid(new Set()); setFailure(''); setConflict(false) }}>Descartar cambios</Button>}
       </div>
       {pasting && (
         <PasteSheet current={sections.length} onClose={() => setPasting(false)} onUse={(pasted, pastedOrder) => {

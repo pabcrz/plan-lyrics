@@ -26,7 +26,7 @@ export type Section = { ref?: string; type: string; typeName: string; label: str
 export type OrderEntry = { section: number; times: number }
 /** El orden propio de un canto en un servicio: apunta a las secciones por su referencia estable. */
 export type RefEntry = { ref: string; times: number }
-export type Lyrics = { order?: OrderEntry[]; title?: string; version: number; published: boolean; key: string | null; canEdit: boolean; sections: Section[]; semitones?: number }
+export type Lyrics = { order?: OrderEntry[]; title?: string; author?: string; bpm?: number | null; version: number; published: boolean; key: string | null; canEdit: boolean; sections: Section[]; semitones?: number }
 
 /**
  * Sección en edición: `key` identifica la tarjeta aunque cambie de lugar y `text` es texto plano, con los acordes en la
@@ -120,7 +120,7 @@ export function moveItem<T>(items: T[], from: number, to: number) {
 
 /** Estado de navegación que deja el setlist: título de la canción y a dónde volver (solo rutas internas). */
 /** `key` es la tonalidad de la entrada del setlist: con ella se muestran los acordes. */
-export type LyricsNav = { title?: string; back?: string; saved?: boolean; key?: string; order?: RefEntry[] }
+export type LyricsNav = { title?: string; back?: string; key?: string; order?: RefEntry[] }
 
 const isRefEntry = (value: unknown): value is RefEntry => {
   const entry = value as Partial<RefEntry> | null
@@ -129,12 +129,11 @@ const isRefEntry = (value: unknown): value is RefEntry => {
 
 export function navState(state: unknown): LyricsNav {
   if (typeof state !== 'object' || state === null) return {}
-  const { title, back, saved, key, order } = state as Record<string, unknown>
+  const { title, back, key, order } = state as Record<string, unknown>
   return {
     order: Array.isArray(order) && order.length <= limits.maxOrder && order.every(isRefEntry) ? order : undefined,
     title: typeof title === 'string' && title.trim() ? title.slice(0, 200) : undefined,
     back: typeof back === 'string' && /^\/(?![/\\])/.test(back) ? back : undefined,
-    saved: saved === true,
     key: typeof key === 'string' && /^[A-G][#b]?m?$/.test(key) ? key : undefined,
   }
 }

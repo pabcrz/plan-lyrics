@@ -40,7 +40,7 @@ La migración `20261122120000_lyrics_chords` es **aditiva**: dos columnas nulas 
 
 ## Vista pública
 
-Sin cambios de contrato: la vista pública y la consulta de letras publicadas **seleccionan campo por campo** y nunca leen `chordPro` ni `key`; aunque la letra esté publicada, solo sale el texto limpio. Las pruebas de integración comprueban, en las versiones `CONGREGATION`, `PRAISE` y `FULL` de un enlace sobre una letra publicada con acordes y tonalidad, que no aparece ninguna marca, nombre de acorde, tonalidad ni BPM, y que los parámetros de transposición no afectan la ruta pública. El BPM no existe en la biblioteca.
+Sin cambios de contrato: la vista pública y la consulta de letras publicadas **seleccionan campo por campo** y nunca leen `chordPro` ni `key`; aunque la letra esté publicada, solo sale el texto limpio. Las pruebas de integración comprueban, en las versiones `CONGREGATION`, `PRAISE` y `FULL` de un enlace sobre una letra publicada con acordes y tonalidad, que no aparece ninguna marca, nombre de acorde, tonalidad ni BPM, y que los parámetros de transposición no afectan la ruta pública. El BPM de la biblioteca tampoco sale: la vista pública no lo selecciona.
 
 ## Decisiones tomadas con criterio restrictivo
 
@@ -61,7 +61,7 @@ Sin cambios de contrato: la vista pública y la consulta de letras publicadas **
 - **Lista cerrada de calidades de acorde:** ¿se amplía (`C6/9`, `m(maj7)`, `sus`, `6add9`) o se acepta cualquier sufijo sin validarlo? Hoy lo no listado se rechaza. También queda por decidir cómo guardar acordes sin texto asociado (pasajes instrumentales).
 - **Matiz de notación:** alteraciones enarmónicas raras (`E#`, `Cb`) se aceptan como acorde y se reescriben al transponer; como tonalidad se rechazan.
 - **Límites definitivos** de tamaño y número de acordes.
-- **BPM:** no existe en la biblioteca; cuando exista deberá seguir fuera de la vista pública.
+- **BPM:** se guarda en la canción (`Song.bpm`) y se edita en «Editar canción»; sigue fuera de la vista pública.
 
 ## Pantallas
 
@@ -69,7 +69,7 @@ Mockup: [acordes.html](design/pantallas/acordes.html) (ver [diseño](design.md#a
 
 | Ruta | Quién | Qué hace |
 | --- | --- | --- |
-| `/canciones/:songId/letra` | Cualquier integrante de una iglesia | La letra de siempre, con cada acorde sobre la sílaba donde cae. Si la letra tiene acordes, una tarjeta muestra la tonalidad **base** y la **actual** y un control para transponer solo en pantalla. «Editar letra y acordes» solo si `canEdit`. |
+| `/canciones/:songId/letra` | Cualquier integrante de una iglesia | La letra de siempre, con cada acorde sobre la sílaba donde cae. Si la letra tiene acordes, una tarjeta muestra la tonalidad **base** y la **actual** y un control para transponer solo en pantalla. «Editar canción» solo si `canEdit`; desde ahí se abre «Editar letra y acordes» ([letras](letras.md)). |
 | `/canciones/:songId/letra/editar` | Quien puede editar letras (`canEdit`) | Una sola pantalla para letra y acordes en [texto plano](#editar-como-texto-plano). La dirección anterior `/letra/acordes` redirige aquí. |
 
 - **Tono contextual.** Desde un setlist, «Ver letra» lleva la tonalidad de esa entrada (`SetlistEntry.key`). La pantalla lee la letra guardada y, si tiene tonalidad base **del mismo modo** que el tono de la entrada y es distinto, vuelve a pedirla con `GET /api/songs/:id/lyrics?toKey=…` (un `#` va codificado). Sin tono contextual, o de otro modo, o sin tonalidad base guardada, muestra los acordes guardados y una línea lo explica. **Nunca se guarda una copia por servicio**: el tono es solo un parámetro de lectura.

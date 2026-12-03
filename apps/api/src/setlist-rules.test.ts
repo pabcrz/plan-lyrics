@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { addEntryBody, entryPatch, isReferenceLink, newSongBody, orderBody, placeAt, sameIds } from './setlist-rules.js'
+import { addEntryBody, entryPatch, isReferenceLink, newSongBody, orderBody, placeAt, sameIds, songPatchBody } from './setlist-rules.js'
 
 describe('song body', () => {
   test('trims and collapses spaces; the author is optional and defaults to empty', () => {
@@ -8,6 +8,19 @@ describe('song body', () => {
     expect(newSongBody.parse({ title: 'Título', author: '   ' })).toEqual({ title: 'Título', author: '' })
     expect(newSongBody.safeParse({ author: 'Sin título' }).success).toBe(false)
     expect(newSongBody.safeParse({ title: 'x'.repeat(121), author: 'Autor' }).success).toBe(false)
+  })
+
+  test('the tempo is optional: whole BPM from 20 to 300, or null to clear it', () => {
+    expect(newSongBody.parse({ title: 'Título', bpm: 72 })).toEqual({ title: 'Título', author: '', bpm: 72 })
+    expect(newSongBody.parse({ title: 'Título', bpm: null })).toEqual({ title: 'Título', author: '', bpm: null })
+    for (const bpm of [0, 19, 301, 72.5, '72']) expect(newSongBody.safeParse({ title: 'Título', bpm }).success).toBe(false)
+  })
+
+  test('editing a song may also set or clear the base key of its lyrics', () => {
+    expect(songPatchBody.parse({ title: 'Título', key: 'Em' })).toEqual({ title: 'Título', author: '', key: 'Em' })
+    expect(songPatchBody.parse({ title: 'Título', key: null })).toEqual({ title: 'Título', author: '', key: null })
+    expect(songPatchBody.safeParse({ title: 'Título', key: 'H' }).success).toBe(false)
+    expect(newSongBody.safeParse({ title: 'Título', key: 'G' }).success).toBe(false)
   })
 
   test('rejects lyrics, chords and a church', () => {

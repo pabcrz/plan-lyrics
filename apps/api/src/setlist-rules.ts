@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { parseKey } from './chord-rules.js'
 import { ownOrderSchema } from './lyrics-rules.js'
 
 export const MAX_ENTRIES = 100
@@ -8,8 +9,13 @@ export const POSITION_OFFSET = 1000
 const text = (max: number) => z.string().transform(value => value.trim().replace(/\s+/g, ' ')).pipe(z.string().min(1).max(max))
 
 // Identity of a song is title + author. Neither the church nor lyrics or chords are part of the body.
-// The author may be unknown: it is then stored as an empty string (and compared as such).
-export const newSongBody = z.strictObject({ title: text(120), author: z.string().transform(value => value.trim().replace(/\s+/g, ' ')).pipe(z.string().max(120)).default('') })
+// The author may be unknown: it is then stored as an empty string (and compared as such). The tempo is optional; null clears it.
+export const newSongBody = z.strictObject({
+  title: text(120), author: z.string().transform(value => value.trim().replace(/\s+/g, ' ')).pipe(z.string().max(120)).default(''),
+  bpm: z.number().int().min(20).max(300).nullable().optional(),
+})
+/** Editing a song may also set (or, with null, clear) the base key of its lyrics; leaving `key` out keeps it. */
+export const songPatchBody = newSongBody.extend({ key: z.string().refine(value => parseKey(value) !== null).nullable().optional() })
 export const songSearch = z.string().max(120)
 /** The library list: a search, the order (title or how much the church used it, either way), the service being planned and an offset (pages of 50). */
 export const songListQuery = z.object({

@@ -3,6 +3,7 @@ import { render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { vi } from 'vitest'
+import { Toaster } from '../ui'
 import type { Lyrics, Section, SectionType } from './lyrics-model'
 
 // Solo textos inventados: ninguna letra real entra al repositorio.
@@ -54,6 +55,8 @@ export type LyricsOptions = {
   writeStatus?: number
   /** El catálogo de tipos tarda (`pending`, nunca llega) o falla (`error`). */
   sectionTypes?: 'pending' | 'error'
+  /** Datos de la canción que la lectura trae junto con la letra. */
+  song?: { title: string; author: string; bpm: number | null }
 }
 
 /** Servidor ficticio de una letra, con las mismas reglas que la API: versión, permiso de escritura y 409 si la versión no coincide. */
@@ -62,7 +65,7 @@ export function stubLyrics(options: LyricsOptions = {}) {
   type Write = { version: number; published?: boolean; key?: string | null; sections: Section[]; order?: Array<{ section: number; times: number }> }
   const suffixes: string[] = []
   const calls: Array<{ method: string; url: string; body?: Write }> = []
-  const snapshot = (): Lyrics => ({ version: state.version, published: state.published, key: state.key, canEdit: options.canEdit ?? true, sections: structuredClone(state.sections), ...(options.order ? { order: options.order } : {}) })
+  const snapshot = (): Lyrics => ({ ...options.song, version: state.version, published: state.published, key: state.key, canEdit: options.canEdit ?? true, sections: structuredClone(state.sections), ...(options.order ? { order: options.order } : {}) })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const body = init?.body ? (JSON.parse(String(init.body)) as Write) : undefined
@@ -115,7 +118,7 @@ export type Entry = string | { pathname: string; state: unknown }
 export function mountAt(ui: ReactNode, entry: Entry) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[entry]}>{ui}</MemoryRouter>
+      <MemoryRouter initialEntries={[entry]}>{ui}<Toaster /></MemoryRouter>
     </QueryClientProvider>,
   )
 }

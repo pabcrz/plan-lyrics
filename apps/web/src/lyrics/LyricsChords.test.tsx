@@ -14,6 +14,7 @@ const page = (state?: unknown) => mountAt(
   <Routes>
     <Route path="/canciones/:songId/letra" element={<LyricsPage />} />
     <Route path="/canciones/:songId/letra/editar" element={<p>Pantalla de edición</p>} />
+    <Route path="/canciones/:songId/editar" element={<p>Pantalla de edición</p>} />
   </Routes>, state === undefined ? '/canciones/c1/letra' : { pathname: '/canciones/c1/letra', state })
 
 /** La misma letra con los acordes ya movidos, como los devolvería el servidor. */
@@ -133,13 +134,13 @@ test('a failed transposition says so and keeps the saved chords on screen', asyn
 test('offers editing only to whoever can edit the library, and keeps the way back', async () => {
   stubLyrics({ sections: chorded, key: 'G', canEdit: true })
   page({ title: 'Canción de ejemplo', back: '/servicios/s1/setlist', key: 'G' })
-  fireEvent.click(await screen.findByRole('button', { name: 'Editar letra y acordes' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar canción' }))
   expect(await screen.findByText('Pantalla de edición')).toBeInTheDocument()
   cleanup()
   stubLyrics({ sections: chorded, key: 'G', canEdit: false })
   page()
   await screen.findAllByRole('listitem')
-  expect(screen.queryByRole('button', { name: 'Editar letra y acordes' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Editar canción' })).not.toBeInTheDocument()
 })
 
 test('an intro made only of chords shows them with their bars', async () => {

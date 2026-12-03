@@ -12,6 +12,15 @@ export function songFailureText(caught: unknown) {
         : 'No se pudo guardar la canción. Inténtalo de nuevo.'
 }
 
+/** El BPM escrito: vacío es «sin BPM» (null); `undefined` si no es un número entero de 20 a 300. */
+export function readBpm(text: string): number | null | undefined {
+  const value = text.trim()
+  if (!value) return null
+  const bpm = Number(value)
+  return /^\d+$/.test(value) && bpm >= 20 && bpm <= 300 ? bpm : undefined
+}
+export const BPM_ERROR = 'Escribe un número entero de 20 a 300, o déjalo vacío.'
+
 /** Panel de título y autor (juntos identifican la canción), con la puerta de «solo editores de biblioteca». En móvil es una pantalla con regreso; en escritorio, el panel derecho. */
 export function SongForm({ heading, intro, initial, submit, onSave, children }: {
   heading: string; intro: string; initial: { title: string; author: string }; submit: string

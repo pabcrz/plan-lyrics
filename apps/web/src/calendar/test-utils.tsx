@@ -3,6 +3,7 @@ import { render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { vi } from 'vitest'
+import { Toaster } from '../ui'
 import type { Church, ClosedDate, PersonDetail, Service } from './model'
 import type { Assignment, RoleParticipation, Turn } from './participations-api'
 import type { Preaching, PreachingTurn } from './preaching-api'
@@ -233,7 +234,7 @@ export function stubApi(routes: {
 export function mount(ui: ReactNode, path = '/') {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>{ui}<Toaster /></MemoryRouter>
     </QueryClientProvider>,
   )
 }

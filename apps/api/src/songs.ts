@@ -5,10 +5,10 @@ import { nameKey } from './people-rules.js'
 import { guarded } from './active-guard.js'
 import { todayInZone } from './service-rules.js'
 import { blockedSongs } from './song-rules.js'
-import { newSongBody, songListQuery } from './setlist-rules.js'
+import { newSongBody, songListQuery, songPatchBody } from './setlist-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
-const songSelect = { id: true, title: true, author: true } as const
+const songSelect = { id: true, title: true, author: true, bpm: true } as const
 /** Songs per page of the library list; a full page means there may be more (`offset`). */
 const PAGE_SIZE = 50
 
@@ -98,10 +98,11 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     }
   }))
 
-  // Same permission as creating. Changing title/author keeps the id, so setlists and lyrics follow the song.
+  // Same permission as creating. Changing title/author keeps the id, so setlists and lyrics follow the song. A `key`
+  // goes to the lyrics and moves their version, so an editor open on the old one is told instead of overwriting it.
   routes.patch('/api/songs/:songId', guarded(db, 'song_update_failed', async (c, db) => {
     if (!await canEditLibrary(db, c.get('clerkSubject'))) return c.json({ error: 'Forbidden' }, 403)
-    const body = newSongBody.safeParse(await c.req.json().catch(() => undefined))
+    const body = songPatchBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const id = c.req.param('songId')
     const keys = { titleKey: nameKey(body.data.title), authorKey: nameKey(body.data.author) }
@@ -109,7 +110,9 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     const other = await clash()
     if (other && other.id !== id) return c.json({ error: 'Song exists', existing: other }, 409)
     try {
-      return c.json(await db.song.update({ where: { id }, data: { ...body.data, ...keys }, select: songSelect }))
+      const { key, ...song } = body.data
+      const lyrics = key === undefined ? {} : { lyrics: { upsert: { create: { key }, update: { key, version: { increment: 1 } } } } }
+      return c.json(await db.song.update({ where: { id }, data: { ...song, ...keys, ...lyrics }, select: songSelect }))
     } catch (error) {
       const code = safeErrorCode(error)
       if (code === 'P2025') return c.json({ error: 'Not found' }, 404)
