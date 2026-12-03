@@ -34,7 +34,7 @@ Errores al crear: `400 Invalid request` (cuerpo con campos de más, rango invert
 
 ### Vista pública
 
-`GET /api/public/links/:token` no necesita sesión y devuelve solo lo que la versión y los bloques incluyen: fechas, franja y, según el caso, horario (solo `FULL`), director, setlist (canciones con título y autor, momentos y, con `keys`, tonalidad), predicador, tema, citas y notas. **Nunca** devuelve ids internos, enlaces de referencia de las canciones, datos de otra iglesia ni, sin el bloque, las notas. Las fechas «No hay culto» del rango salen con su motivo. La respuesta sigue lo que la iglesia tenga hoy: con la predicación apagada no se muestra nada de ella aunque esté guardada.
+`GET /api/public/links/:token` no necesita sesión y devuelve solo lo que la versión y los bloques incluyen: fechas, franja y, según el caso, horario (solo `FULL`), director, setlist (canciones con título y autor, momentos y, con `keys`, tonalidad; una canción que pertenece al momento que la precede trae `inMoment: true`, y si no, el campo no viene), predicador, tema, citas y notas. **Nunca** devuelve ids internos, enlaces de referencia de las canciones, datos de otra iglesia ni, sin el bloque, las notas. Las fechas «No hay culto» del rango salen con su motivo. La respuesta sigue lo que la iglesia tenga hoy: con la predicación apagada no se muestra nada de ella aunque esté guardada.
 
 - Token inexistente, mal formado, vencido o revocado: el mismo `404 {"error":"Not found"}`; no se dice cuál.
 - Todas las respuestas llevan `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow, noarchive` y `Referrer-Policy: no-referrer`.

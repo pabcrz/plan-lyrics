@@ -401,13 +401,18 @@ model SetlistEntry {
   link String?
   // The order this service sings the song in: [{ref, times}]. Null: the order of the library; never edits it.
   arrangement Json?
+  // A song inside a moment: a MOMENT entry of the same service. Its songs sit right after it; deleting it leaves them loose.
+  momentId String?
   service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   song Song? @relation(fields: [songId], references: [id], onDelete: Restrict)
+  parent SetlistEntry? @relation("MomentSongs", fields: [momentId], references: [id], onDelete: SetNull)
+  momentSongs SetlistEntry[] @relation("MomentSongs")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   // A song appears once per setlist (null songId, i.e. moments, never collide).
   @@unique([serviceId, songId])
   @@unique([serviceId, position])
+  @@index([momentId])
 }
 
 // Habitual people and rotation of one role of one church; never a property of the person. Person ids are

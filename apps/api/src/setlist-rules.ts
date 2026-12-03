@@ -43,12 +43,14 @@ export function isReferenceLink(value: string) {
 const link = z.string().trim().transform(value => value || null).pipe(z.string().refine(isReferenceLink).nullable())
 
 const place = z.number().int().min(0).max(MAX_ENTRIES - 1)
+// The moment a song belongs to; only a song names one, and it goes to the end of that moment's block.
+const momentId = z.string().min(1).max(64)
 export const addEntryBody = z.union([
-  z.strictObject({ songId: z.string().trim().min(1).max(64), key: contextualKey.nullish(), link: link.nullish(), order: ownOrderSchema.nullish(), position: place.optional() }),
+  z.strictObject({ songId: z.string().trim().min(1).max(64), key: contextualKey.nullish(), link: link.nullish(), order: ownOrderSchema.nullish(), momentId: momentId.optional(), position: place.optional() }),
   z.strictObject({ moment: text(60), position: place.optional() }),
 ])
-export const entryPatch = z.strictObject({ key: contextualKey.nullable().optional(), link: link.optional(), order: ownOrderSchema.nullable().optional(), moment: text(60).optional() })
-  .refine(body => body.key !== undefined || body.link !== undefined || body.order !== undefined || body.moment !== undefined)
+export const entryPatch = z.strictObject({ key: contextualKey.nullable().optional(), link: link.optional(), order: ownOrderSchema.nullable().optional(), moment: text(60).optional(), momentId: momentId.nullable().optional() })
+  .refine(body => body.key !== undefined || body.link !== undefined || body.order !== undefined || body.moment !== undefined || body.momentId !== undefined)
 export const orderBody = z.strictObject({
   version: z.number().int().min(0),
   entryIds: z.array(z.string().min(1).max(64)).min(1).max(MAX_ENTRIES).refine(ids => new Set(ids).size === ids.length),
@@ -64,4 +66,33 @@ export function placeAt<T>(list: readonly T[], item: T, position?: number): T[] 
 /** True when both lists hold exactly the same ids, in any order. */
 export function sameIds(current: readonly string[], proposed: readonly string[]) {
   return current.length === proposed.length && new Set(proposed).size === proposed.length && proposed.every(id => current.includes(id))
+}
+
+/** An entry as the order sees it: a moment has no song; a song may belong to a moment. */
+type Placed = { id: string; songId: string | null; momentId: string | null }
+
+/** True when every moment's songs sit right after it, contiguous, and no loose song or other moment splits a block. */
+export function intactBlocks(entries: readonly Placed[]) {
+  let open: string | null = null
+  return entries.every(entry => {
+    if (entry.songId === null) open = entry.id
+    else if (entry.momentId === null) open = null
+    else return entry.momentId === open
+    return true
+  })
+}
+
+/** The index right after the moment `momentId` and its songs; -1 when it is not a moment of the list. */
+export function blockEnd(entries: readonly Placed[], momentId: string) {
+  let index = entries.findIndex(entry => entry.id === momentId && entry.songId === null)
+  if (index < 0) return -1
+  do index++; while (entries[index]?.momentId === momentId)
+  return index
+}
+
+/** Where a loose entry asked at `position` goes: never inside a block, so a position there moves right after it. */
+export function looseSpot(entries: readonly Placed[], position: number) {
+  let index = Math.min(position, entries.length)
+  while (entries[index]?.momentId) index++
+  return index
 }

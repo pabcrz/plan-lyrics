@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { Prisma, type PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
 import { guarded } from './active-guard.js'
-import { MAX_ENTRIES, POSITION_OFFSET, addEntryBody, entryPatch, orderBody, placeAt, sameIds } from './setlist-rules.js'
+import { MAX_ENTRIES, POSITION_OFFSET, addEntryBody, blockEnd, entryPatch, intactBlocks, looseSpot, orderBody, placeAt, sameIds } from './setlist-rules.js'
 import { keptOrder } from './lyrics-rules.js'
 import { canEditLibrary } from './songs.js'
 import { blockedSongs } from './song-rules.js'
@@ -11,7 +11,7 @@ import { requireSession, type SessionConfig, type SessionEnvironment } from './s
 
 type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
 
-const entrySelect = { id: true, moment: true, key: true, link: true, arrangement: true, song: { select: { id: true, title: true, author: true, bpm: true } } } as const
+const entrySelect = { id: true, moment: true, momentId: true, key: true, link: true, arrangement: true, song: { select: { id: true, title: true, author: true, bpm: true } } } as const
 
 /** The setlist as the client sees it: the array order is the order, and the version guards reordering. */
 async function readSetlist(db: Pick<PrismaClient, 'service'>, church: Active, serviceId: string, canCreateSongs: boolean) {
@@ -23,7 +23,7 @@ async function readSetlist(db: Pick<PrismaClient, 'service'>, church: Active, se
   return {
     service: { id: service.id, title: service.title, date: service.date.toISOString().slice(0, 10), slot: service.slot, time: service.time, status: service.status },
     version: service.setlistVersion, canEdit: church.canEdit, canCreateSongs,
-    entries: service.setlist.map(entry => ({ id: entry.id, kind: entry.song ? 'SONG' : 'MOMENT', song: entry.song, moment: entry.moment, key: entry.key, link: entry.link, order: entry.arrangement })),
+    entries: service.setlist.map(entry => ({ id: entry.id, kind: entry.song ? 'SONG' : 'MOMENT', song: entry.song, moment: entry.moment, momentId: entry.momentId, key: entry.key, link: entry.link, order: entry.arrangement })),
   }
 }
 
@@ -43,8 +43,10 @@ async function renumber(tx: Tx, serviceId: string, ids: string[]) {
   await tx.$executeRaw`UPDATE "SetlistEntry" e SET "position" = v.pos FROM unnest(${ids}::text[], ${positions}::int[]) AS v(id, pos) WHERE e.id = v.id AND e."serviceId" = ${serviceId}`
 }
 
-const currentIds = async (tx: Tx, serviceId: string) =>
-  (await tx.setlistEntry.findMany({ where: { serviceId }, orderBy: { position: 'asc' }, select: { id: true } })).map(entry => entry.id)
+/** The current order with what the moment blocks need: whether each entry is a song and the moment it belongs to. */
+const currentEntries = (tx: Tx, serviceId: string) =>
+  tx.setlistEntry.findMany({ where: { serviceId }, orderBy: { position: 'asc' }, select: { id: true, songId: true, momentId: true } })
+const currentIds = async (tx: Tx, serviceId: string) => (await currentEntries(tx, serviceId)).map(entry => entry.id)
 const bump = (tx: Tx, serviceId: string) => tx.service.update({ where: { id: serviceId }, data: { setlistVersion: { increment: 1 } }, select: { id: true } })
 
 /** What is stored of an own order: only the sections the song has now; nothing left is the order of the library. */
@@ -77,19 +79,23 @@ export function setlistRoutes(config: SessionConfig, db?: PrismaClient) {
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const result = await db.$transaction(async tx => {
       if (!await lockService(tx, church.churchId, serviceId)) return 'missing' as const
-      const ids = await currentIds(tx, serviceId)
+      const entries = await currentEntries(tx, serviceId)
+      const ids = entries.map(entry => entry.id)
       if (ids.length >= MAX_ENTRIES) return 'full' as const
-      const { position, ...fields } = body.data
-      let data: { moment: string } | { songId: string; key: string | null; link: string | null; arrangement: Awaited<ReturnType<typeof storedOrder>> }
+      const { position, momentId, ...fields } = { momentId: undefined, ...body.data }
+      // A song of a moment goes to the end of its block; anything else never lands inside a block.
+      const spot = momentId === undefined ? looseSpot(entries, position ?? ids.length) : blockEnd(entries, momentId)
+      if (spot < 0) return 'song' as const
+      let data: { moment: string } | { songId: string; key: string | null; link: string | null; arrangement: Awaited<ReturnType<typeof storedOrder>>; momentId: string | null }
       if ('songId' in fields) {
         if (!await tx.song.findUnique({ where: { id: fields.songId }, select: { id: true } })) return 'song' as const
         if (await tx.setlistEntry.findFirst({ where: { serviceId, songId: fields.songId }, select: { id: true } })) return 'duplicate' as const
         // Strict: the church's repetition rule is not a suggestion, so the API refuses what the picker already shows as unavailable.
         if ((await blockedSongs(tx, church, serviceId, [fields.songId])).size > 0) return 'rule' as const
-        data = { songId: fields.songId, key: fields.key ?? null, link: fields.link ?? null, arrangement: await storedOrder(tx, fields.songId, fields.order) }
+        data = { songId: fields.songId, key: fields.key ?? null, link: fields.link ?? null, arrangement: await storedOrder(tx, fields.songId, fields.order), momentId: momentId ?? null }
       } else data = { moment: fields.moment }
       const created = await tx.setlistEntry.create({ data: { serviceId, position: ids.length, ...data }, select: { id: true } })
-      if (position !== undefined && position < ids.length) await renumber(tx, serviceId, placeAt(ids, created.id, position))
+      if (spot < ids.length) await renumber(tx, serviceId, placeAt(ids, created.id, spot))
       await bump(tx, serviceId)
       return 'ok' as const
     }).catch(error => { if (safeErrorCode(error) === 'P2002') return 'duplicate' as const; throw error })
@@ -101,7 +107,7 @@ export function setlistRoutes(config: SessionConfig, db?: PrismaClient) {
     return respond(c, db, church, serviceId, 201)
   }))
 
-  // A song entry changes its contextual key, link and own order (never the library); a moment only its name.
+  // A song entry changes its contextual key, link, own order (never the library) and moment; a moment only its name.
   routes.patch('/api/services/:serviceId/setlist/entries/:entryId', guarded(db, 'setlist_edit_failed', async (c, db, church) => {
     if (!church.canEdit) return c.json({ error: 'Forbidden' }, 403)
     const serviceId = c.req.param('serviceId')!
@@ -109,12 +115,22 @@ export function setlistRoutes(config: SessionConfig, db?: PrismaClient) {
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const result = await db.$transaction(async tx => {
       if (!await lockService(tx, church.churchId, serviceId)) return 'missing' as const
-      const entry = await tx.setlistEntry.findFirst({ where: { id: c.req.param('entryId'), serviceId }, select: { songId: true } })
+      const entryId = c.req.param('entryId')!
+      const entry = await tx.setlistEntry.findFirst({ where: { id: entryId, serviceId }, select: { songId: true, momentId: true } })
       if (!entry) return 'missing' as const
-      const { moment, order, ...contextual } = body.data
-      if (entry.songId ? moment !== undefined : contextual.key !== undefined || contextual.link !== undefined || order !== undefined) return 'invalid' as const
-      const data = entry.songId ? { ...contextual, ...(order === undefined ? {} : { arrangement: await storedOrder(tx, entry.songId, order) }) } : { moment }
-      await tx.setlistEntry.update({ where: { id: c.req.param('entryId') }, data, select: { id: true } })
+      const { moment, order, momentId, ...contextual } = body.data
+      if (entry.songId ? moment !== undefined : contextual.key !== undefined || contextual.link !== undefined || order !== undefined || momentId !== undefined) return 'invalid' as const
+      // Entering a moment goes to the end of its block; leaving one stays loose right after the block it left.
+      const moves = momentId !== undefined && momentId !== entry.momentId
+      const others = moves ? (await currentEntries(tx, serviceId)).filter(other => other.id !== entryId) : []
+      const spot = moves ? blockEnd(others, (momentId ?? entry.momentId)!) : 0
+      if (spot < 0) return 'invalid' as const
+      const data = entry.songId ? { ...contextual, ...(order === undefined ? {} : { arrangement: await storedOrder(tx, entry.songId, order) }), ...(moves ? { momentId } : {}) } : { moment }
+      await tx.setlistEntry.update({ where: { id: entryId }, data, select: { id: true } })
+      if (moves) {
+        await renumber(tx, serviceId, placeAt(others.map(other => other.id), entryId, spot))
+        await bump(tx, serviceId)
+      }
       return 'ok' as const
     })
     if (result === 'missing') return c.json({ error: 'Not found' }, 404)
@@ -146,8 +162,12 @@ export function setlistRoutes(config: SessionConfig, db?: PrismaClient) {
     const result = await db.$transaction(async tx => {
       const locked = await lockService(tx, church.churchId, serviceId)
       if (!locked) return 'missing' as const
-      const ids = await currentIds(tx, serviceId)
+      const entries = await currentEntries(tx, serviceId)
+      const ids = entries.map(entry => entry.id)
       if (locked.setlistVersion !== body.data.version || !sameIds(ids, body.data.entryIds)) return { stale: locked.setlistVersion }
+      // Reordering never changes which moment a song belongs to: the blocks must stay whole.
+      const byId = new Map(entries.map(entry => [entry.id, entry]))
+      if (!intactBlocks(body.data.entryIds.map(id => byId.get(id)!))) return 'invalid' as const
       if (ids.some((id, index) => id !== body.data.entryIds[index])) {
         await renumber(tx, serviceId, body.data.entryIds)
         await bump(tx, serviceId)
@@ -155,6 +175,7 @@ export function setlistRoutes(config: SessionConfig, db?: PrismaClient) {
       return 'ok' as const
     })
     if (result === 'missing') return c.json({ error: 'Not found' }, 404)
+    if (result === 'invalid') return c.json({ error: 'Invalid request' }, 400)
     if (result !== 'ok') return stale(c, result.stale)
     return respond(c, db, church, serviceId)
   }))
