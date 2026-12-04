@@ -112,6 +112,20 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
     return lyrics ? c.json(lyrics) : c.json({ error: 'Not found' }, 404)
   }))
 
+  // The whole library with its lyrics in one answer, to read it without network. Same access and shape as a single read.
+  const library = '/api/songs/library'
+  routes.use(library, requireSession(config))
+  routes.use(library, async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
+  routes.get(library, guard('library_read_failed', async (c, db, access) => {
+    if (!access.read) return c.json({ error: 'Forbidden' }, 403)
+    const songs = await db.song.findMany({ orderBy: [{ titleKey: 'asc' }, { authorKey: 'asc' }], select: { id: true, title: true, author: true, lyrics: { select: lyricsSelect } } })
+    return c.json(songs.map(({ lyrics, ...song }) => {
+      if (!lyrics) return { ...song, lyrics: null }
+      const sections = lyrics.sections.map(clientSection)
+      return { ...song, lyrics: { key: lyrics.key, order: orderOf(lyrics.arrangement, sections), sections } }
+    }))
+  }))
+
   // Refused before anything else is looked at: a caller who may not edit learns nothing about the song or the body.
   routes.put(path, guard('lyrics_write_failed', async (c, db, access) => {
     if (!access.write) return c.json({ error: 'Forbidden' }, 403)

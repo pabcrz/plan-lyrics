@@ -400,3 +400,23 @@ test('a song without lyrics can be duplicated too', async () => {
   expect(created.status).toBe(201)
   expect((await read('editor', (await json<{ id: string }>(created)).id)).sections).toEqual([])
 })
+
+test('the whole library comes in one answer, with the same lyrics a single read gives', async () => {
+  const withLyrics = await newSong('Canción ficticia uno', 'Autora Uno')
+  const empty = await newSong('Alabanza inventada', 'Autor Dos')
+  await put('library', withLyrics.id, { version: 0, key: 'G', sections: [{ ...verse(), chordPro: '[G]Primera línea inventada\nSegunda línea inventada' }, chorus()] })
+  const response = await call('member', 'GET', '/api/songs/library')
+  expect(response.status).toBe(200)
+  expect(response.headers.get('cache-control')).toBe('no-store')
+  const single = await read('member', withLyrics.id) as Lyrics & { order: unknown }
+  expect(await json(response)).toEqual([
+    { id: empty.id, title: 'Alabanza inventada', author: 'Autor Dos', lyrics: null },
+    { id: withLyrics.id, title: 'Canción ficticia uno', author: 'Autora Uno', lyrics: { key: 'G', order: single.order, sections: single.sections } },
+  ])
+})
+
+test('without session or library access the library is not given', async () => {
+  await newSong()
+  expect((await call(undefined, 'GET', '/api/songs/library')).status).toBe(401)
+  expect((await call('accounts', 'GET', '/api/songs/library')).status).toBe(403)
+})
