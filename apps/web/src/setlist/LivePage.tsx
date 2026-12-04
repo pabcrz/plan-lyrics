@@ -11,7 +11,7 @@ import { useOnline } from '../pwa'
 import { useKeptPosition, useWakeLock } from './live-screen'
 import { useMyOrder } from './my-order'
 import { moveItem } from './reorder'
-import { entryLabel, useSetlist, type Entry, type Setlist } from './setlist-api'
+import { entryBlocks, entryLabel, songCount, useSetlist, type Entry, type Setlist } from './setlist-api'
 
 export function LivePage() {
   return <ChurchGate>{() => <Screen />}</ChurchGate>
@@ -93,9 +93,19 @@ function Songs({ setlist }: { setlist: Setlist }) {
         </div>
       )}
       <div ref={list} className="grid gap-6">
-        {entries.map((entry) => entry.song
-          ? <LiveSong key={entry.id} entry={entry} prefs={prefs} />
-          : <div key={entry.id} data-entry={entry.id} className="border-y border-line-strong py-3 text-center"><h2 className="m-0 text-base font-semibold text-text-2">{entry.moment}</h2></div>)}
+        {entryBlocks(entries).map(({ head, songs }) => {
+          if (head.song) return <LiveSong key={head.id} entry={head} prefs={prefs} />
+          // Un momento con cantos encabeza su bloque: «Ofrenda · 2 cantos».
+          const title = songs.length ? `${head.moment} · ${songCount(songs.length)}` : head.moment
+          const heading = <div key={head.id} data-entry={head.id} className="border-y border-line-strong py-3 text-center"><h2 className="m-0 text-base font-semibold text-text-2">{title}</h2></div>
+          if (!songs.length) return heading
+          return (
+            <section key={head.id} aria-label={title ?? undefined} className="grid gap-6">
+              {heading}
+              {songs.map((entry) => <LiveSong key={entry.id} entry={entry} prefs={prefs} />)}
+            </section>
+          )
+        })}
       </div>
     </>
   )

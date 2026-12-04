@@ -414,3 +414,19 @@ test('the congregation view follows the own order of each service, and the libra
   await db.songLyrics.deleteMany()
   await db.song.deleteMany()
 })
+
+test('every version that shows the setlist marks the songs of a moment with inMoment, and only them', async () => {
+  const created = await fullService()
+  const [moment, loose] = await db.setlistEntry.findMany({ where: { serviceId: created.id, position: { in: [1, 2] } }, orderBy: { position: 'asc' } })
+  const child = await song('Canto inventado del momento', 'Autora Uno')
+  await db.setlistEntry.update({ where: { id: loose!.id }, data: { position: 3 } })
+  await db.setlistEntry.create({ data: { serviceId: created.id, position: 2, songId: child.id, momentId: moment!.id } })
+  for (const version of ['PRAISE', 'FULL', 'CONGREGATION']) {
+    const view = await json(await open((await json(await create('editor', { version }))).path))
+    expect(view.services[0].setlist.map((entry: { title?: string; name?: string; inMoment?: boolean }) => [entry.title ?? entry.name, entry.inMoment]), version).toEqual([
+      ['Canción ficticia uno', undefined], ['Ofrenda', undefined], ['Canto inventado del momento', true], ['Canción ficticia dos', undefined],
+    ])
+    expect(view.services[0].setlist[3], version).not.toHaveProperty('inMoment')
+    expect(JSON.stringify(view), version).not.toContain(moment!.id)
+  }
+})

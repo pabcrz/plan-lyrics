@@ -1,6 +1,6 @@
 import { formatDay, monthTitle } from '../calendar/dates'
 import type { ClosedDate, Service } from '../calendar/model'
-import type { Entry } from '../setlist/setlist-api'
+import { entryBlocks, songCount, type Entry } from '../setlist/setlist-api'
 
 /**
  * Compartible documents without a library. Their content is plain data (`PaperDoc`); the screen shows it as HTML
@@ -13,10 +13,17 @@ export type PaperDoc = { title: string; meta: string; rows: PaperRow[]; foot?: s
 const SLOT_TEXT = { SINGLE: '', MORNING: ' · mañana', AFTERNOON: ' · tarde' } as const
 const SLOT_ORDER = { SINGLE: 0, MORNING: 1, AFTERNOON: 2 } as const
 
-/** La fecha y las canciones numeradas, cada una con su autor entre paréntesis; los momentos no son canciones. */
+/**
+ * La fecha y las canciones numeradas de corrido, cada una con su autor entre paréntesis. Un momento con cantos los
+ * encabeza («Ofrenda · 2 cantos», sin número); un momento sin cantos no aparece.
+ */
 export function setlistDoc({ church, date, entries, director }: { church: string; date: string; entries: ReadonlyArray<Entry>; director?: string }): PaperDoc {
-  const songs = entries.flatMap((entry) => (entry.song ? [entry.song] : []))
-  return { title: `Setlist · ${formatDay(date)}`, meta: director ? `${church} · Dirige: ${director}` : church, rows: songs.map((song, index) => ({ lead: String(index + 1), text: song.author ? `${song.title} (${song.author})` : song.title })) }
+  let number = 0
+  const songRow = (entry: Entry): PaperRow[] => (entry.song ? [{ lead: String(++number), text: entry.song.author ? `${entry.song.title} (${entry.song.author})` : entry.song.title }] : [])
+  const rows = entryBlocks(entries).flatMap(({ head, songs }) => (songs.length
+    ? [{ lead: '', text: `${head.moment} · ${songCount(songs.length)}`, muted: true }, ...songs.flatMap(songRow)]
+    : songRow(head)))
+  return { title: `Setlist · ${formatDay(date)}`, meta: director ? `${church} · Dirige: ${director}` : church, rows }
 }
 
 /** Un mes se nombra por el mes; un rango que cruza meses, por sus dos fechas. */

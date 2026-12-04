@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Avatar, Button, Icon, Notice, StatusChip, Toast, format12h, from24h } from '../ui'
@@ -12,7 +12,7 @@ import { ServiceParticipations } from '../calendar/ServiceParticipations'
 import { AddSheet, EditSheet } from './SetlistSheets'
 import { EditServiceSheet } from './EditServiceSheet'
 import { moveItem, useDragReorder, type Rect } from './reorder'
-import { entryLabel, referenceOrigin, useSetlist, useSetlistActions, type Entry, type NewEntry, type Setlist } from './setlist-api'
+import { entryBlocks, entryLabel, referenceOrigin, songCount, useSetlist, useSetlistActions, type Block, type Entry, type NewEntry, type Setlist } from './setlist-api'
 
 const slotText = { SINGLE: '', MORNING: ' · Mañana', AFTERNOON: ' · Tarde' } as const
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
@@ -112,7 +112,7 @@ function Screen({ church }: { church: Church }) {
   )
 }
 
-type Sheet = { kind: 'add' } | { kind: 'edit'; id: string } | null
+type Sheet = { kind: 'add'; moment?: Entry } | { kind: 'edit'; id: string } | null
 type Undo = { message: string; restore?: () => void }
 
 function SetlistSection({ setlist }: { setlist: Setlist }) {
@@ -141,19 +141,57 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
     }
   }
 
+  const blocks = entryBlocks(entries)
+  // Los cantos se numeran de corrido en todo el setlist; los momentos no llevan número.
+  const numbers = new Map(entries.filter((entry) => entry.kind === 'SONG').map((entry, index) => [entry.id, index + 1]))
+  const rectOf = (id: string): Rect => {
+    const box = rows.current.get(id)?.getBoundingClientRect()
+    return { top: (box?.top ?? 0) + window.scrollY, height: box?.height ?? 0 }
+  }
+
+  /** Envía el nuevo orden plano; cada bloque va entero, así que mover nunca cambia a qué momento pertenece un canto. */
+  function reorder(next: Block<Entry>[], moved: Entry, to: number, count: number) {
+    setAnnouncement(`${entryLabel(moved)}, posición ${to + 1} de ${count}`)
+    focusAfterMove.current = moved.id
+    void perform(() => actions.reorder(next.flatMap((item) => [item.head, ...item.songs]).map((entry) => entry.id)))
+  }
+
   const { drag, gripProps, rowStyle } = useDragReorder({
-    count: entries.length,
-    rowRects: () => entries.map((entry): Rect => {
-      const box = rows.current.get(entry.id)?.getBoundingClientRect()
-      return { top: (box?.top ?? 0) + window.scrollY, height: box?.height ?? 0 }
-    }),
-    onMove(from, to) {
-      const moved = entries[from]
-      setAnnouncement(`${entryLabel(moved)}, posición ${to + 1} de ${entries.length}`)
-      focusAfterMove.current = moved.id
-      void perform(() => actions.reorder(moveItem(entries.map((entry) => entry.id), from, to)))
-    },
+    count: blocks.length,
+    rowRects: () => blocks.map((item) => rectOf(item.head.id)),
+    onMove: (from, to) => reorder(moveItem(blocks, from, to), blocks[from].head, to, blocks.length),
   })
+  const moveInside = (item: Block<Entry>) => (from: number, to: number) =>
+    reorder(blocks.map((other) => (other === item ? { head: item.head, songs: moveItem(item.songs, from, to) } : other)), item.songs[from], to, item.songs.length)
+
+  const rowRef = (id: string) => (node: HTMLElement | null) => { if (node) rows.current.set(id, node); else rows.current.delete(id) }
+  const gripRef = (id: string) => (node: HTMLElement | null) => { if (node) grips.current.set(id, node); else grips.current.delete(id) }
+
+  /** Una fila de canto: arriba el título y el tono; abajo el autor, el BPM y lo demás. */
+  const songRow = (entry: Entry, position: SongRowPosition) => {
+    const origin = entry.link ? referenceOrigin(entry.link) : null
+    const label = entryLabel(entry)
+    return (
+      <li key={entry.id} ref={rowRef(entry.id)} style={position.style}
+        className={`relative grid min-h-[68px] items-center gap-1 border-b border-line py-0 pl-3 transition-transform duration-(--t-fast) ease-out last:border-b-0 ${canEdit ? 'grid-cols-[28px_1fr_44px] pr-1' : 'grid-cols-[28px_1fr] pr-3'} ${position.dragging ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface'}`}>
+        <span className="text-center font-mono text-[0.8125rem] text-text-3 tabular-nums">{numbers.get(entry.id)}</span>
+        <button type="button" onClick={() => setSheet({ kind: 'edit', id: entry.id })} aria-label={`${canEdit ? 'Editar' : 'Ver'} ${label}`}
+          className="block min-h-14 w-full min-w-0 cursor-pointer rounded-md border-0 bg-transparent px-2 py-2 text-left hover:bg-surface-2">
+          <span className="flex items-start gap-2">
+            <b className="min-w-0 flex-1 text-[0.9375rem] leading-tight font-semibold [overflow-wrap:anywhere]">{label}</b>
+            {entry.key ? <span className="w-10 flex-none rounded-sm bg-accent-soft py-0.5 text-center font-mono text-[0.8125rem] font-medium text-accent-soft-text">{entry.key}</span> : <span className="flex-none text-[0.8125rem] text-text-3">Sin tonalidad</span>}
+          </span>
+          <small className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-text-2">
+            {entry.song?.author && <span>{entry.song.author}</span>}
+            {entry.song?.bpm != null && <span className="font-mono tabular-nums">{entry.song.bpm} BPM</span>}
+            {entry.order && <span className="font-medium text-accent">Orden propio</span>}
+            {origin && <span className="inline-flex items-center gap-1"><Icon name="link" width={13} height={13} />{origin}</span>}
+          </small>
+        </button>
+        {canEdit && <Grip label={label} index={position.index} count={position.count} gripRef={gripRef(entry.id)} props={position.grip} />}
+      </li>
+    )
+  }
 
   // Tras mover una fila, el foco vuelve a su asa (el elemento puede haberse recolocado en el DOM).
   useEffect(() => {
@@ -174,7 +212,8 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
     setSheet(null)
     const saved = await perform(() => actions.remove(entry.id))
     if (!saved) return
-    const restore: NewEntry = entry.song ? { songId: entry.song.id, key: entry.key, link: entry.link, ...(entry.order ? { order: entry.order } : {}), position: index } : { moment: entry.moment ?? '', position: index }
+    // Un canto de un momento vuelve al final de su bloque (el servidor ignora la posición con `momentId`).
+    const restore: NewEntry = entry.song ? { songId: entry.song.id, key: entry.key, link: entry.link, ...(entry.order ? { order: entry.order } : {}), position: index, ...(entry.momentId ? { momentId: entry.momentId } : {}) } : { moment: entry.moment ?? '', position: index }
     setNotice({ message: `«${entryLabel(entry)}» quitado`, restore: () => void perform(() => actions.add(restore)) })
   }
 
@@ -204,45 +243,14 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
         ) : (
           <>
             <ul aria-label="Setlist" className="m-0 list-none overflow-hidden rounded-md border border-line p-0">
-              {entries.map((entry, index) => {
-                const moment = entry.kind === 'MOMENT'
-                const origin = entry.link ? referenceOrigin(entry.link) : null
-                const label = entryLabel(entry)
-                const dragging = drag?.from === index
-                return (
-                  <li key={entry.id} ref={(node) => { if (node) rows.current.set(entry.id, node); else rows.current.delete(entry.id) }} style={rowStyle(index)}
-                    className={`relative grid min-h-[68px] items-center gap-1 border-b border-line py-0 pl-3 transition-transform duration-(--t-fast) ease-out last:border-b-0 ${canEdit ? 'grid-cols-[28px_1fr_44px] pr-1' : 'grid-cols-[28px_1fr] pr-3'} ${dragging ? '' : moment ? 'bg-surface-2' : 'bg-surface'} ${dragging ? 'z-10 bg-accent-soft shadow-2' : ''}`}>
-                    <span className="text-center font-mono text-[0.8125rem] text-text-3 tabular-nums">{index + 1}</span>
-                    <button type="button" onClick={() => setSheet({ kind: 'edit', id: entry.id })} aria-label={`${canEdit ? 'Editar' : 'Ver'} ${label}`}
-                      className="block min-h-14 w-full min-w-0 cursor-pointer rounded-md border-0 bg-transparent px-2 py-2 text-left hover:bg-surface-2">
-                      {/* Arriba el título y el tono; abajo el autor, el BPM y lo demás. */}
-                      <span className="flex items-start gap-2">
-                        <b className={`min-w-0 flex-1 text-[0.9375rem] leading-tight [overflow-wrap:anywhere] ${moment ? 'font-medium text-text-2' : 'font-semibold'}`}>{label}</b>
-                        {!moment && (entry.key ? <span className="w-10 flex-none rounded-sm bg-accent-soft py-0.5 text-center font-mono text-[0.8125rem] font-medium text-accent-soft-text">{entry.key}</span> : <span className="flex-none text-[0.8125rem] text-text-3">Sin tonalidad</span>)}
-                      </span>
-                      <small className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-text-2">
-                        {moment ? (
-                          <span className="inline-flex items-center gap-1"><Icon name="clock" width={13} height={13} />Momento</span>
-                        ) : (
-                          <>
-                            {entry.song?.author && <span>{entry.song.author}</span>}
-                            {entry.song?.bpm != null && <span className="font-mono tabular-nums">{entry.song.bpm} BPM</span>}
-                            {entry.order && <span className="font-medium text-accent">Orden propio</span>}
-                            {origin && <span className="inline-flex items-center gap-1"><Icon name="link" width={13} height={13} />{origin}</span>}
-                          </>
-                        )}
-                      </small>
-                    </button>
-                    {canEdit && (
-                      <button type="button" ref={(node) => { if (node) grips.current.set(entry.id, node); else grips.current.delete(entry.id) }} {...gripProps(index)}
-                        aria-label={`Mover ${label}. Posición ${index + 1} de ${entries.length}. Usa las flechas arriba y abajo.`}
-                        className="grid min-h-14 w-11 cursor-grab touch-none place-items-center rounded-md border-0 bg-transparent text-text-3 hover:bg-surface-2 hover:text-text">
-                        <Icon name="grip" />
-                      </button>
-                    )}
-                  </li>
-                )
-              })}
+              {blocks.map((item, index) => item.head.kind === 'SONG'
+                ? songRow(item.head, { index, count: blocks.length, dragging: drag?.from === index, style: rowStyle(index), grip: gripProps(index) })
+                : (
+                  <MomentBlock key={item.head.id} block={item} canEdit={canEdit} dragging={drag?.from === index} style={rowStyle(index)} rowRef={rowRef(item.head.id)}
+                    grip={canEdit && <Grip label={entryLabel(item.head)} index={index} count={blocks.length} gripRef={gripRef(item.head.id)} props={gripProps(index)} />}
+                    rectOf={rectOf} onOpen={() => setSheet({ kind: 'edit', id: item.head.id })} onAdd={() => setSheet({ kind: 'add', moment: item.head })}
+                    onMove={moveInside(item)} songRow={songRow} />
+                ))}
             </ul>
             {canEdit && <p className="m-0 text-[0.8125rem] text-text-3">Arrastra el asa para reordenar. Con teclado, usa las flechas arriba y abajo sobre el asa.</p>}
           </>
@@ -254,14 +262,63 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
         </div>
       )}
       {sheet?.kind === 'add' && (
-        <AddSheet serviceId={service.id} entries={entries} canCreateSongs={canCreateSongs} onClose={() => setSheet(null)} createSong={actions.createSong}
-          onAddSong={(song) => addEntry({ songId: song.id }, song.title, true)} onAddMoment={(name) => addEntry({ moment: name }, name, false)} />
+        <AddSheet serviceId={service.id} entries={entries} canCreateSongs={canCreateSongs} onClose={() => setSheet(null)} createSong={actions.createSong} moment={sheet.moment?.moment ?? undefined}
+          onAddSong={(song) => addEntry({ songId: song.id, ...(sheet.moment ? { momentId: sheet.moment.id } : {}) }, song.title, true)} onAddMoment={(name) => addEntry({ moment: name }, name, false)} />
       )}
       {editing && (
-        <EditSheet entry={editing} canEdit={canEdit} canEditSong={canCreateSongs} onClose={() => setSheet(null)} onRemove={() => void removeEntry(editing, entries.indexOf(editing))}
+        <EditSheet entry={editing} canEdit={canEdit} canEditSong={canCreateSongs} moments={entries.filter((entry) => entry.kind === 'MOMENT')}
+          songsInMoment={entries.filter((entry) => entry.momentId === editing.id).length} onClose={() => setSheet(null)} onRemove={() => void removeEntry(editing, entries.indexOf(editing))}
           onSave={async (patch) => { if (await perform(() => actions.edit(editing.id, patch))) setSheet(null) }} />
       )}
     </section>
+  )
+}
+
+type GripProps = ReturnType<ReturnType<typeof useDragReorder>['gripProps']>
+
+/** Asa para arrastrar o mover con flechas; se mueve dentro de su nivel (suelto o dentro de su momento). */
+function Grip({ label, index, count, gripRef, props }: { label: string; index: number; count: number; gripRef: (node: HTMLElement | null) => void; props: GripProps }) {
+  return (
+    <button type="button" ref={gripRef} {...props} aria-label={`Mover ${label}. Posición ${index + 1} de ${count}. Usa las flechas arriba y abajo.`}
+      className="grid min-h-14 w-11 cursor-grab touch-none place-items-center rounded-md border-0 bg-transparent text-text-3 hover:bg-surface-2 hover:text-text">
+      <Icon name="grip" />
+    </button>
+  )
+}
+
+type SongRowPosition = { index: number; count: number; dragging: boolean; style?: CSSProperties; grip: GripProps }
+
+/** Un momento con sus cantos: se arrastra entero, y sus cantos se reordenan solo dentro de él. */
+function MomentBlock({ block, canEdit, dragging, style, rowRef, grip, rectOf, onOpen, onAdd, onMove, songRow }: {
+  block: Block<Entry>; canEdit: boolean; dragging: boolean; style?: CSSProperties; rowRef: (node: HTMLElement | null) => void; grip: ReactNode
+  rectOf: (id: string) => Rect; onOpen: () => void; onAdd: () => void; onMove: (from: number, to: number) => void
+  songRow: (entry: Entry, position: SongRowPosition) => ReactNode
+}) {
+  const name = entryLabel(block.head)
+  const inner = useDragReorder({
+    count: block.songs.length,
+    rowRects: () => block.songs.map((entry) => rectOf(entry.id)),
+    onMove,
+  })
+  return (
+    <li ref={rowRef} style={style} className={`relative border-b border-line transition-transform duration-(--t-fast) ease-out last:border-b-0 ${dragging ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface-2'}`}>
+      <div className={`grid min-h-[56px] items-center gap-1 pl-3 ${canEdit ? 'grid-cols-[28px_1fr_44px] pr-1' : 'grid-cols-[28px_1fr] pr-3'}`}>
+        <span aria-hidden="true" className="grid place-items-center text-text-3"><Icon name="clock" width={15} height={15} /></span>
+        <button type="button" onClick={onOpen} aria-label={`${canEdit ? 'Editar' : 'Ver'} ${name}`}
+          className="block min-h-12 w-full min-w-0 cursor-pointer rounded-md border-0 bg-transparent px-2 py-2 text-left text-[0.9375rem] leading-tight hover:bg-surface hover:text-text [overflow-wrap:anywhere]">
+          <b className="font-semibold">{name}</b><span className="text-text-2">{` · ${songCount(block.songs.length)}`}</span>
+        </button>
+        {grip}
+      </div>
+      <ul aria-label={`Cantos de ${name}`} className="mx-2 mb-2 list-none overflow-hidden rounded-md border border-line p-0 empty:hidden">
+        {block.songs.map((entry, index) => songRow(entry, { index, count: block.songs.length, dragging: inner.drag?.from === index, style: inner.rowStyle(index), grip: inner.gripProps(index) }))}
+      </ul>
+      {canEdit && (
+        <div className="px-2 pb-2">
+          <Button variant="quiet" onClick={onAdd} aria-label={`Agregar canto a ${name}`}><Icon name="plus" width={16} height={16} />Agregar canto</Button>
+        </div>
+      )}
+    </li>
   )
 }
 

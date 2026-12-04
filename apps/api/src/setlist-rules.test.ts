@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { addEntryBody, entryPatch, isReferenceLink, newSongBody, orderBody, placeAt, sameIds, songPatchBody } from './setlist-rules.js'
+import { addEntryBody, blockEnd, entryPatch, intactBlocks, isReferenceLink, looseSpot, newSongBody, orderBody, placeAt, sameIds, songPatchBody } from './setlist-rules.js'
 
 describe('song body', () => {
   test('trims and collapses spaces; the author is optional and defaults to empty', () => {
@@ -80,5 +80,48 @@ describe('ordering helpers', () => {
     expect(sameIds(['a', 'b'], ['a'])).toBe(false)
     expect(sameIds(['a', 'b'], ['a', 'z'])).toBe(false)
     expect(sameIds(['a', 'b'], ['a', 'a'])).toBe(false)
+  })
+})
+
+describe('moment blocks', () => {
+  // [song a, moment M, child c1, child c2, song b, moment N]
+  const entries = [
+    { id: 'a', songId: 's-a', momentId: null }, { id: 'M', songId: null, momentId: null }, { id: 'c1', songId: 's-1', momentId: 'M' },
+    { id: 'c2', songId: 's-2', momentId: 'M' }, { id: 'b', songId: 's-b', momentId: null }, { id: 'N', songId: null, momentId: null },
+  ]
+  const order = (ids: string[]) => ids.map(id => entries.find(entry => entry.id === id)!)
+
+  test('a song may name a moment in the bodies; a moment never does', () => {
+    expect(addEntryBody.safeParse({ songId: 's1', momentId: 'm1' }).data).toEqual({ songId: 's1', momentId: 'm1' })
+    expect(addEntryBody.safeParse({ moment: 'Ofrenda', momentId: 'm1' }).success).toBe(false)
+    expect(entryPatch.parse({ momentId: null })).toEqual({ momentId: null })
+    expect(entryPatch.parse({ momentId: 'm1' })).toEqual({ momentId: 'm1' })
+    expect(entryPatch.safeParse({ momentId: '' }).success).toBe(false)
+  })
+
+  test('intact blocks: songs of a moment right after it, contiguous, and no loose song inside', () => {
+    expect(intactBlocks(entries)).toBe(true)
+    expect(intactBlocks(order(['M', 'c1', 'c2', 'N', 'a', 'b']))).toBe(true)
+    expect(intactBlocks(order(['a', 'M', 'c1', 'b', 'c2', 'N']))).toBe(false)
+    expect(intactBlocks(order(['c1', 'M', 'c2', 'a', 'b', 'N']))).toBe(false)
+    expect(intactBlocks(order(['a', 'N', 'c1', 'M', 'c2', 'b']))).toBe(false)
+    expect(intactBlocks(order(['M', 'c2', 'c1', 'a', 'b', 'N']))).toBe(true)
+    // Another moment between a moment and its song splits the block.
+    expect(intactBlocks(order(['a', 'M', 'N', 'c1', 'c2', 'b']))).toBe(false)
+  })
+
+  test('blockEnd is the index right after a moment and its songs; -1 when it is not a moment', () => {
+    expect(blockEnd(entries, 'M')).toBe(4)
+    expect(blockEnd(entries, 'N')).toBe(6)
+    expect(blockEnd(entries, 'a')).toBe(-1)
+    expect(blockEnd(entries, 'nada')).toBe(-1)
+  })
+
+  test('looseSpot moves a position inside a block to right after it', () => {
+    expect(looseSpot(entries, 0)).toBe(0)
+    expect(looseSpot(entries, 1)).toBe(1)
+    expect(looseSpot(entries, 2)).toBe(4)
+    expect(looseSpot(entries, 3)).toBe(4)
+    expect(looseSpot(entries, 99)).toBe(6)
   })
 })

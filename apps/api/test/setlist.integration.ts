@@ -32,7 +32,7 @@ const newService = (churchId = 'church-a', directorId = 'person-a', date = '2026
   db.service.create({ data: { churchId, directorId, title: 'Servicio de ejemplo', date: new Date(`${date}T00:00:00Z`) } })
 const newSong = (title: string, author: string) => db.song.create({ data: { title, author, titleKey: nameKey(title), authorKey: nameKey(author) } })
 const base = (serviceId: string) => `/api/services/${serviceId}/setlist`
-type Entry = { id: string; kind: string; song: { id: string; title: string; author: string; bpm: number | null } | null; moment: string | null; key: string | null; link: string | null }
+type Entry = { id: string; kind: string; song: { id: string; title: string; author: string; bpm: number | null } | null; moment: string | null; momentId: string | null; key: string | null; link: string | null }
 type Setlist = { version: number; canEdit: boolean; canCreateSongs: boolean; entries: Entry[]; service: { id: string; title: string; date: string } }
 const read = async (subject: string, serviceId: string) => (await (await call(subject, 'GET', base(serviceId))).json()) as Setlist
 const labels = (setlist: Setlist) => setlist.entries.map(entry => entry.song?.title ?? entry.moment)
@@ -422,4 +422,140 @@ test('adding an entry can restore its own order (undo of a removal)', async () =
   const service = await newService()
   const added = await call('editor', 'POST', `${base(service.id)}/entries`, { songId: song.id, order: [{ ref: chorus, times: 2 }] })
   expect(((await added.json()) as Ordered).entries[0]!.order).toEqual([{ ref: chorus, times: 2 }])
+})
+
+// Moments group songs: a moment's songs sit right after it, contiguous; the order stays flat and gapless.
+async function momentSetlist() {
+  const service = await newService()
+  const [one, two, three] = [await newSong('Canto inventado uno', 'A'), await newSong('Canto inventado dos', 'B'), await newSong('Canto inventado tres', 'C')]
+  const post = async (body: unknown) => (await (await call('editor', 'POST', `${base(service.id)}/entries`, body)).json()) as Setlist
+  await post({ songId: one.id })
+  const withMoment = await post({ moment: 'Ofrenda' })
+  const moment = withMoment.entries[1]!.id
+  await post({ songId: two.id })
+  return { service, moment, songs: [one, two, three] }
+}
+const stored = (serviceId: string) => db.setlistEntry.findMany({ where: { serviceId }, orderBy: { position: 'asc' }, select: { position: true, momentId: true, moment: true, song: { select: { title: true } } } })
+  .then(rows => rows.map(row => [row.position, row.song?.title ?? row.moment, row.momentId]))
+
+test('every entry carries its moment: null when loose or when it is a moment', async () => {
+  const { service } = await momentSetlist()
+  expect((await read('member', service.id)).entries.map(entry => entry.momentId)).toEqual([null, null, null])
+})
+
+test('a song added to a moment goes to the end of its block, ignoring the position', async () => {
+  const { service, moment, songs } = await momentSetlist()
+  const first = await call('editor', 'POST', `${base(service.id)}/entries`, { songId: songs[2].id, momentId: moment, position: 0 })
+  expect(first.status).toBe(201)
+  const body = await first.json() as Setlist
+  expect(labels(body)).toEqual(['Canto inventado uno', 'Ofrenda', 'Canto inventado tres', 'Canto inventado dos'])
+  expect(body.entries[2]).toMatchObject({ kind: 'SONG', momentId: moment })
+  const extra = await newSong('Canto inventado cuatro', 'D')
+  await call('editor', 'POST', `${base(service.id)}/entries`, { songId: extra.id, momentId: moment })
+  expect(await stored(service.id)).toEqual([
+    [0, 'Canto inventado uno', null], [1, 'Ofrenda', null], [2, 'Canto inventado tres', moment], [3, 'Canto inventado cuatro', moment], [4, 'Canto inventado dos', null],
+  ])
+  expect((await read('editor', service.id)).version).toBe(5)
+})
+
+test('adding into an unknown moment, a song as moment, another service moment, or a moment into a moment is refused', async () => {
+  const { service, moment, songs } = await momentSetlist()
+  const other = await newService('church-a', 'person-a', '2026-11-22')
+  const foreign = (await db.setlistEntry.create({ data: { serviceId: other.id, position: 0, moment: 'Ajena' } })).id
+  const songEntry = (await read('editor', service.id)).entries[0]!.id
+  for (const body of [{ songId: songs[2].id, momentId: 'no-existe' }, { songId: songs[2].id, momentId: songEntry }, { songId: songs[2].id, momentId: foreign }, { moment: 'Bautizos', momentId: moment }]) {
+    const refused = await call('editor', 'POST', `${base(service.id)}/entries`, body)
+    expect(refused.status, JSON.stringify(body)).toBe(400)
+    expect(await refused.json()).toEqual({ error: 'Invalid request' })
+  }
+  expect(await db.setlistEntry.count({ where: { serviceId: service.id } })).toBe(3)
+  expect((await read('editor', service.id)).version).toBe(3)
+})
+
+test('a loose entry added at a position inside a block lands right after the block', async () => {
+  const { service, moment, songs } = await momentSetlist()
+  await call('editor', 'POST', `${base(service.id)}/entries`, { songId: songs[2].id, momentId: moment })
+  const added = await call('editor', 'POST', `${base(service.id)}/entries`, { moment: 'Bautizos', position: 2 })
+  expect(added.status).toBe(201)
+  expect(await stored(service.id)).toEqual([
+    [0, 'Canto inventado uno', null], [1, 'Ofrenda', null], [2, 'Canto inventado tres', moment], [3, 'Bautizos', null], [4, 'Canto inventado dos', null],
+  ])
+})
+
+test('editing a song moves it into a moment (end of the block) and out of it (right after the block), with a new version', async () => {
+  const { service, moment, songs } = await momentSetlist()
+  await call('editor', 'POST', `${base(service.id)}/entries`, { songId: songs[2].id, momentId: moment })
+  const [loose] = (await read('editor', service.id)).entries
+  const before = (await read('editor', service.id)).version
+  const patch = (id: string, body: unknown) => call('editor', 'PATCH', `${base(service.id)}/entries/${id}`, body)
+  const entered = await patch(loose!.id, { momentId: moment })
+  expect(entered.status).toBe(200)
+  const enteredBody = await entered.json() as Setlist
+  expect(labels(enteredBody)).toEqual(['Ofrenda', 'Canto inventado tres', 'Canto inventado uno', 'Canto inventado dos'])
+  expect(enteredBody.version).toBe(before + 1)
+  expect(await stored(service.id)).toEqual([[0, 'Ofrenda', null], [1, 'Canto inventado tres', moment], [2, 'Canto inventado uno', moment], [3, 'Canto inventado dos', null]])
+  const child = enteredBody.entries[1]!.id
+  const left = await patch(child, { momentId: null })
+  expect(left.status).toBe(200)
+  expect((await left.json() as Setlist).version).toBe(before + 2)
+  expect(await stored(service.id)).toEqual([[0, 'Ofrenda', null], [1, 'Canto inventado uno', moment], [2, 'Canto inventado tres', null], [3, 'Canto inventado dos', null]])
+})
+
+test('editing a song from one moment straight into another puts it at the end of the new block', async () => {
+  const { service, moment, songs } = await momentSetlist()
+  await call('editor', 'POST', `${base(service.id)}/entries`, { songId: songs[2].id, momentId: moment })
+  const second = ((await (await call('editor', 'POST', `${base(service.id)}/entries`, { moment: 'Bautizos' })).json()) as Setlist).entries.at(-1)!.id
+  const child = (await read('editor', service.id)).entries[2]!.id
+  const before = (await read('editor', service.id)).version
+  const moved = await call('editor', 'PATCH', `${base(service.id)}/entries/${child}`, { momentId: second })
+  expect(moved.status).toBe(200)
+  expect((await moved.json() as Setlist).version).toBe(before + 1)
+  expect(await stored(service.id)).toEqual([
+    [0, 'Canto inventado uno', null], [1, 'Ofrenda', null], [2, 'Canto inventado dos', null], [3, 'Bautizos', null], [4, 'Canto inventado tres', second],
+  ])
+})
+
+test('editing into an unknown moment, or a moment into a moment, is refused and changes nothing', async () => {
+  const { service, moment } = await momentSetlist()
+  const [song] = (await read('editor', service.id)).entries
+  const patch = (id: string, body: unknown) => call('editor', 'PATCH', `${base(service.id)}/entries/${id}`, body)
+  for (const [id, body] of [[song!.id, { momentId: 'no-existe' }], [song!.id, { momentId: song!.id }], [moment, { momentId: moment }], [moment, { moment: 'Otro', momentId: null }]] as const) {
+    const refused = await patch(id, body)
+    expect(refused.status, JSON.stringify(body)).toBe(400)
+    expect(await refused.json()).toEqual({ error: 'Invalid request' })
+  }
+  expect(await stored(service.id)).toEqual([[0, 'Canto inventado uno', null], [1, 'Ofrenda', null], [2, 'Canto inventado dos', null]])
+  expect((await read('editor', service.id)).version).toBe(3)
+})
+
+test('deleting a moment leaves its songs loose in the same place', async () => {
+  const { service, moment, songs } = await momentSetlist()
+  await call('editor', 'POST', `${base(service.id)}/entries`, { songId: songs[2].id, momentId: moment })
+  const removed = await call('editor', 'DELETE', `${base(service.id)}/entries/${moment}`)
+  expect(removed.status).toBe(200)
+  expect(labels(await removed.json() as Setlist)).toEqual(['Canto inventado uno', 'Canto inventado tres', 'Canto inventado dos'])
+  expect(await stored(service.id)).toEqual([[0, 'Canto inventado uno', null], [1, 'Canto inventado tres', null], [2, 'Canto inventado dos', null]])
+})
+
+test('a reorder moves a moment with its songs, but never takes a song out of its block or puts a loose one inside', async () => {
+  const { service, moment, songs } = await momentSetlist()
+  await call('editor', 'POST', `${base(service.id)}/entries`, { songId: songs[2].id, momentId: moment })
+  const before = await read('editor', service.id)
+  const [one, , three, two] = before.entries.map(entry => entry.id)
+  const reorder = (entryIds: string[]) => call('editor', 'PUT', `${base(service.id)}/order`, { version: before.version, entryIds })
+  for (const ids of [[one!, moment, two!, three!], [three!, one!, moment, two!], [moment, one!, three!, two!]]) {
+    const refused = await reorder(ids)
+    expect(refused.status, ids.join()).toBe(400)
+    expect(await refused.json()).toEqual({ error: 'Invalid request' })
+  }
+  expect(await stored(service.id)).toEqual([[0, 'Canto inventado uno', null], [1, 'Ofrenda', null], [2, 'Canto inventado tres', moment], [3, 'Canto inventado dos', null]])
+  const moved = await reorder([moment, three!, two!, one!])
+  expect(moved.status).toBe(200)
+  expect((await moved.json() as Setlist).version).toBe(before.version + 1)
+  expect(await stored(service.id)).toEqual([[0, 'Ofrenda', null], [1, 'Canto inventado tres', moment], [2, 'Canto inventado dos', null], [3, 'Canto inventado uno', null]])
+})
+
+test('the database refuses a moment inside a moment', async () => {
+  const { service, moment } = await momentSetlist()
+  await expect(db.setlistEntry.create({ data: { serviceId: service.id, position: 3, moment: 'Dentro', momentId: moment } })).rejects.toThrow()
 })

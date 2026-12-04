@@ -10,16 +10,16 @@ export function clampDelta(rows: Rect[], from: number, dy: number) {
 }
 
 /**
- * Índice que toma la fila arrastrada: cuántas otras filas tienen su centro por encima del centro de la arrastrada.
- * Las filas de abajo cuentan también al empatar: al tope de la lista los centros coinciden y la última posición
- * sería inalcanzable.
+ * Índice que toma la fila arrastrada. Al bajar, pasa una fila cuando su borde inferior alcanza el de esa fila; al subir,
+ * cuando su borde superior queda por encima del de esa fila. Con filas iguales es lo mismo que comparar centros; con
+ * alturas distintas (un momento con sus cantos) el bloque alto llega a los extremos aunque no pueda salir de la lista.
  */
 export function targetIndex(rows: Rect[], from: number, dy: number) {
-  const center = rows[from].top + clampDelta(rows, from, dy) + rows[from].height / 2
+  const top = rows[from].top + clampDelta(rows, from, dy)
+  const bottom = top + rows[from].height
   return rows.reduce((count, row, index) => {
     if (index === from) return count
-    const middle = row.top + row.height / 2
-    return (index < from ? middle < center : middle <= center) ? count + 1 : count
+    return (index < from ? row.top < top : row.top + row.height <= bottom) ? count + 1 : count
   }, 0)
 }
 

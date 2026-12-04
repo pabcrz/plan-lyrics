@@ -19,8 +19,17 @@ type Link = {
 type Row = {
   date: Date; slot: string; time?: string | null
   director?: { person: { name: string } }
-  setlist?: Array<{ moment: string | null; key?: string | null; arrangement?: unknown; song: { id?: string; title: string; author: string; bpm?: number | null } | null }>
+  setlist?: Array<{ id: string; momentId: string | null; moment: string | null; key?: string | null; arrangement?: unknown; song: { id?: string; title: string; author: string; bpm?: number | null } | null }>
   preaching?: { topic: string; passages: string[]; notes?: string; preacher?: { person: { name: string } } | null } | null
+}
+
+/** True when the song at `index` belongs to the moment that precedes it (past its sibling songs). Ids never leave this function. */
+function inMoment(setlist: NonNullable<Row['setlist']>, index: number) {
+  const { momentId } = setlist[index]!
+  if (momentId === null) return false
+  let before = index - 1
+  while (setlist[before]?.momentId === momentId) before--
+  return setlist[before]?.id === momentId
 }
 
 /**
@@ -43,7 +52,7 @@ export async function buildView(db: PrismaClient, link: Link) {
       date: true, slot: true,
       ...(full ? { time: true } : {}),
       ...(praise && link.showPeople ? { director: { select: { person: { select: { name: true } } } } } : {}),
-      ...(praise ? { setlist: { orderBy: { position: 'asc' }, select: { moment: true, ...(link.showKeys ? { key: true } : {}), ...(congregation ? { arrangement: true } : {}), song: { select: { ...(congregation ? { id: true } : {}), title: true, author: true, ...(link.showKeys ? { bpm: true } : {}) } } } } } : {}),
+      ...(praise ? { setlist: { orderBy: { position: 'asc' }, select: { id: true, momentId: true, moment: true, ...(link.showKeys ? { key: true } : {}), ...(congregation ? { arrangement: true } : {}), song: { select: { ...(congregation ? { id: true } : {}), title: true, author: true, ...(link.showKeys ? { bpm: true } : {}) } } } } } : {}),
       ...(preaching ? { preaching: { select: {
         topic: true, passages: true,
         ...(link.showNotes ? { notes: true } : {}),
@@ -80,8 +89,8 @@ export async function buildView(db: PrismaClient, link: Link) {
       date: day(row.date), slot: row.slot,
       ...(full ? { time: row.time ?? null } : {}),
       ...(row.director ? { director: row.director.person.name } : {}),
-      ...(row.setlist ? { setlist: row.setlist.map(entry => entry.song
-        ? { kind: 'SONG', title: entry.song.title, author: entry.song.author, ...(link.showKeys ? { key: entry.key ?? null, ...(entry.song.bpm == null ? {} : { bpm: entry.song.bpm }) } : {}), ...shownLyrics(entry) }
+      ...(row.setlist ? { setlist: row.setlist.map((entry, index) => entry.song
+        ? { kind: 'SONG', title: entry.song.title, author: entry.song.author, ...(link.showKeys ? { key: entry.key ?? null, ...(entry.song.bpm == null ? {} : { bpm: entry.song.bpm }) } : {}), ...shownLyrics(entry), ...(inMoment(row.setlist!, index) ? { inMoment: true } : {}) }
         : { kind: 'MOMENT', name: entry.moment }) } : {}),
       ...(preacherAndTopic ? { preaching: row.preaching ? {
         ...(row.preaching.preacher ? { preacher: row.preaching.preacher.person.name } : {}),

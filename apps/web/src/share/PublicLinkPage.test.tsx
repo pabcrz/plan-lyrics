@@ -47,7 +47,7 @@ test('shows the date, time, director, numbered setlist with authors, and the pre
   expect(card.textContent).toContain('7:30 p.m.')
   expect(card.textContent).toContain('Dirige: Ana Ramírez')
   const items = within(within(card).getByRole('list', { name: 'Setlist' })).getAllByRole('listitem').map((item) => item.textContent)
-  expect(items).toEqual(['1Canción de ejemploAutora Uno', '2Ofrenda', '3Himno ficticioAutor Dos'])
+  expect(items).toEqual(['1Canción de ejemploAutora Uno', 'Ofrenda', '2Himno ficticioAutor Dos'])
   const preaching = within(card).getByRole('region', { name: 'Predicación' })
   expect(preaching.textContent).toContain('Predica: Luis Herrera')
   expect(preaching.textContent).toContain('La fe')
@@ -202,4 +202,24 @@ test('without a saved copy an unreachable link still looks unavailable', async (
   vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
   open()
   expect(await screen.findByText('Este enlace no está disponible')).toBeTruthy()
+})
+
+test('a moment and the songs that belong to it read as one block, «Ofrenda · 2 cantos», in every version', async () => {
+  for (const version of ['FULL', 'CONGREGATION'] as const) {
+    serve(200, view({ version, blocks: { keys: true, notes: false, people: true }, services: [{
+      date: '2026-12-04', slot: 'SINGLE', setlist: [
+        { kind: 'SONG', title: 'Canción de ejemplo', author: 'Autora Uno', key: 'G' }, { kind: 'MOMENT', name: 'Ofrenda' },
+        { kind: 'SONG', title: 'Himno ficticio', author: 'Autor Dos', key: 'D', inMoment: true }, { kind: 'SONG', title: 'Tema inventado', author: '', inMoment: true },
+        { kind: 'SONG', title: 'Otro canto', author: '' },
+      ],
+    }] }))
+    open()
+    const card = (await screen.findByRole('heading', { name: /viernes,? 4 de diciembre/ })).closest('li')!
+    const block = within(card).getByRole('list', { name: 'Cantos de Ofrenda' })
+    expect(within(card).getByText('Ofrenda · 2 cantos')).toBeTruthy()
+    expect(within(block).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['2Himno ficticioDAutor Dos', '3Tema inventado'])
+    const setlist = within(card).getByRole('list', { name: 'Setlist' })
+    expect([...setlist.children].map((item) => item.firstElementChild?.textContent)).toEqual(['1', 'Ofrenda · 2 cantos', '4'])
+    cleanup()
+  }
 })

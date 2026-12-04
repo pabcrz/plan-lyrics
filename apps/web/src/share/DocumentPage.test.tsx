@@ -49,6 +49,20 @@ test('the setlist image previews the date and the numbered songs with their auth
   expect(canvas.drawn).toEqual(['Setlist · vie 20 nov', 'Betel · Dirige: Ana Torres', '1', 'Canción de ejemplo (Autora Uno)', '2', 'Himno ficticio (Autor Dos)'])
 })
 
+test('in the setlist image a moment with songs heads them, «Ofrenda · 2 cantos», and the numbers run straight through', async () => {
+  const offering = { id: 'm', kind: 'MOMENT', song: null, moment: 'Ofrenda', key: null, link: null, momentId: null }
+  const empty = { id: 'n', kind: 'MOMENT', song: null, moment: 'Anuncios', key: null, link: null, momentId: null }
+  stubShare({ services, extra: (url) => (url === '/api/services/s1/setlist' ? { body: setlist([
+    song('a', 'Canción de ejemplo', 'Autora Uno'), offering, { ...song('b', 'Himno ficticio', 'Autor Dos'), momentId: 'm' }, { ...song('c', 'Tema inventado', ''), momentId: 'm' }, empty, song('d', 'Otro canto', ''),
+  ]) } : undefined) })
+  open('imagen')
+  const paper = await screen.findByRole('region', { name: 'Vista previa del documento' })
+  await waitFor(() => expect(paper.textContent).toContain('Ofrenda · 2 cantos'))
+  expect([...paper.querySelectorAll('dt, dd')].map((cell) => cell.textContent)).toEqual([
+    '1', 'Canción de ejemplo (Autora Uno)', '', 'Ofrenda · 2 cantos', '2', 'Himno ficticio (Autor Dos)', '3', 'Tema inventado', '4', 'Otro canto',
+  ])
+})
+
 test('a service without songs says so and cannot be turned into an image', async () => {
   stubShare({ services, extra: (url) => (url === '/api/services/s1/setlist' ? { body: setlist([{ id: 'm', kind: 'MOMENT', song: null, moment: 'Ofrenda', key: null, link: null }]) } : undefined) })
   open('imagen')
