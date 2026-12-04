@@ -7,6 +7,7 @@ import { key as setlistKey } from './setlist/setlist-api'
 import type { Setlist } from './setlist/setlist-api'
 import { forgetMyOrders } from './setlist/my-order'
 import { forgetPendingPreferences } from './lyrics/song-preferences'
+import { forgetLibrary, LIBRARY_QUERY } from './songs/offline-library'
 
 /**
  * Lo último que la persona vio, guardado en el dispositivo para leerlo sin conexión (solo lectura).
@@ -25,6 +26,8 @@ const read = (): Snapshot | null => {
 }
 /** Sin esto la aplicación no abre sin conexión: nunca se recorta. */
 const ESSENTIAL: ReadonlyArray<unknown> = ['church', 'my-churches', 'agenda', 'section-types']
+/** Ya vive en otro almacenamiento del dispositivo (Cache Storage): copiarlo aquí reventaría el límite. */
+const NOT_PERSISTED: ReadonlyArray<unknown> = [LIBRARY_QUERY[0]]
 let restored = false
 let owner: string | null = null
 
@@ -53,7 +56,7 @@ export function persistCache(client: QueryClient) {
     timer = setTimeout(() => {
       let size = 0
       // Cuenta lo que tiene datos aunque el último intento fallara (sin red). Si no cabe todo, se descarta lo más viejo.
-      const queries = client.getQueryCache().getAll().filter((query) => query.state.data !== undefined)
+      const queries = client.getQueryCache().getAll().filter((query) => query.state.data !== undefined && !NOT_PERSISTED.includes(query.queryKey[0]))
         .map((query) => ({ key: query.queryKey, data: query.state.data, at: query.state.dataUpdatedAt }))
         .sort((a, b) => Number(ESSENTIAL.includes(b.key[0])) - Number(ESSENTIAL.includes(a.key[0])) || b.at - a.at)
         .filter((query) => {
@@ -80,6 +83,7 @@ export function claimCache(client: QueryClient, userId: string) {
 export function forgetCache() {
   forgetMyOrders()
   forgetPendingPreferences()
+  void forgetLibrary()
   try { localStorage.removeItem(KEY) } catch { /* ídem */ }
   restored = false
   owner = null

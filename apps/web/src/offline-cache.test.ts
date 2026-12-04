@@ -168,3 +168,14 @@ test('saving says whether everything arrived', async () => {
   fail = true
   expect(await saveService(client, api, { id: 's1' })).toBe(false)
 })
+
+test('the downloaded library is never copied into the saved cache: it lives in Cache Storage', () => {
+  const client = new QueryClient()
+  save(client)
+  client.setQueryData(['church'], { id: 'c1' })
+  client.setQueryData(['offline-library'], { songs: [{ id: 's1', title: 'Canción de ejemplo' }], savedAt: 1 })
+  vi.advanceTimersByTime(2000)
+  const saved = localStorage.getItem('plan-lyrics.cache')!
+  expect(saved).toContain('"church"')
+  expect(saved).not.toContain('offline-library')
+})

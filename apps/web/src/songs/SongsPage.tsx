@@ -6,6 +6,9 @@ import { AppShell } from '../calendar/AppShell'
 import { ChurchGate } from '../calendar/ChurchGate'
 import { useLeaveGuard } from '../calendar/leave-guard'
 import type { Church } from '../calendar/model'
+import { formatSavedAt } from '../calendar/dates'
+import { useOnline } from '../pwa'
+import { LibraryStorageUnavailable, useDownloadLibrary, useOfflineLibrary } from './offline-library'
 import { lyricsPath, useLibrary, useLibraryAccess, type LibraryOrder } from './songs-api'
 import { SongRowBody } from './SongRow'
 
@@ -26,6 +29,27 @@ export function useDesktop() {
     return () => query.removeEventListener('change', update)
   }, [])
   return desktop
+}
+
+/** Copia de toda la biblioteca en el dispositivo, para abrir un canto sorpresa sin red. Solo se descarga a petición. */
+function LibraryCopy() {
+  const online = useOnline()
+  const saved = useOfflineLibrary().data
+  const download = useDownloadLibrary()
+  const { error } = download
+  const count = saved?.songs.length ?? 0
+  const status = download.isPending ? 'Descargando…'
+    : error instanceof LibraryStorageUnavailable ? 'Este navegador no puede guardar la biblioteca.'
+    : error ? 'No se pudo guardar la biblioteca; se conserva la copia anterior.'
+    : saved ? `Biblioteca guardada · ${formatSavedAt(saved.savedAt)} · ${count} ${count === 1 ? 'canto' : 'cantos'}` : ''
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <Button variant="secondary" disabled={!online} loading={download.isPending} onClick={() => download.mutate()}>
+        <Icon name="download" width={16} height={16} />{saved ? 'Actualizar biblioteca' : 'Descargar biblioteca'}
+      </Button>
+      <p role="status" className="m-0 text-[0.8125rem] text-text-2">{status}</p>
+    </div>
+  )
 }
 
 export function SongsPage() {
@@ -101,6 +125,7 @@ function Library({ church }: { church: Church }) {
                 <Icon name="down" width={18} height={18} className={cx('transition-transform duration-(--t-base) motion-reduce:transition-none', inverted && 'rotate-180')} />
               </button>
             </div>
+            {access.isSuccess && <LibraryCopy />}
             {songs.isPending && <p role="status">Cargando canciones…</p>}
             {songs.isError && !songs.data && (
               <>

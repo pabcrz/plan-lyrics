@@ -64,3 +64,7 @@ export function agoText(lastUsed: string | null | undefined, today: string = tod
   if (days < 60) return `hace ${Math.round(days / 7)} semanas`
   return `hace ${Math.round(days / 30)} meses`
 }
+
+const pad = (value: number) => String(value).padStart(2, '0')
+/** Cuándo se guardó una copia en el dispositivo, en la hora local del teléfono. */
+export const formatSavedAt = (at: number) => { const date = new Date(at); return `${formatDay(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`)} ${pad(date.getHours())}:${pad(date.getMinutes())}` }

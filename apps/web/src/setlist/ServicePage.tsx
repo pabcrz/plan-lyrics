@@ -5,7 +5,7 @@ import { Avatar, Button, Icon, Notice, StatusChip, Toast, format12h, from24h } f
 import { AppShell } from '../calendar/AppShell'
 import { ChurchGate } from '../calendar/ChurchGate'
 import { ApiError, useApiFetch, useServices, type AgendaService } from '../calendar/api'
-import { formatDay, formatLongDay, monthOf, todayIn } from '../calendar/dates'
+import { formatLongDay, formatSavedAt, monthOf, todayIn } from '../calendar/dates'
 import type { Church } from '../calendar/model'
 import { saveService } from '../offline-cache'
 import { useOnline } from '../pwa'
@@ -36,8 +36,6 @@ export function ServicePage() {
   return <ChurchGate>{(church) => <Screen church={church} />}</ChurchGate>
 }
 
-const pad = (value: number) => String(value).padStart(2, '0')
-const savedAt = (at: number) => { const date = new Date(at); return `${formatDay(`${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`)} ${pad(date.getHours())}:${pad(date.getMinutes())}` }
 
 /** Descarga este servicio para usarlo sin conexión, solo cuando la persona lo pide: nada se descarga solo. */
 function OfflineCopy({ serviceId, church, preaching }: { serviceId: string; church?: string; preaching: boolean }) {
@@ -56,7 +54,7 @@ function OfflineCopy({ serviceId, church, preaching }: { serviceId: string; chur
         <Icon name="download" width={16} height={16} />{state === 'saved' ? 'Actualizar copia' : 'Disponible sin conexión'}
       </Button>
       <p role="status" className="m-0 text-[0.8125rem] text-text-2">
-        {state === 'saving' ? 'Descargando…' : state === 'failed' ? 'No se pudo descargar todo. Revisa tu conexión e inténtalo de nuevo.' : state === 'saved' && at ? `Guardado · ${savedAt(at)}` : ''}
+        {state === 'saving' ? 'Descargando…' : state === 'failed' ? 'No se pudo descargar todo. Revisa tu conexión e inténtalo de nuevo.' : state === 'saved' && at ? `Guardado · ${formatSavedAt(at)}` : ''}
       </p>
     </div>
   )
