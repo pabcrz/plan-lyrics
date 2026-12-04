@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { Route, Routes } from 'react-router'
+import { Route, Routes, useNavigate } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { church, mount } from '../calendar/test-utils'
 import { NewSongPage } from './NewSongPage'
@@ -10,8 +10,8 @@ vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 // Solo datos ficticios.
-const library: Array<{ id: string; title: string; author: string; hasLyrics?: boolean; hasChords?: boolean; lastUsed?: string | null; uses?: number }> = [
-  { id: 's1', title: 'Canción de ejemplo', author: 'Autora Uno', hasLyrics: true, hasChords: true, lastUsed: '2026-01-04', uses: 3 },
+const library: Array<{ id: string; title: string; author: string; key?: string | null; hasLyrics?: boolean; hasChords?: boolean; lastUsed?: string | null; uses?: number }> = [
+  { id: 's1', title: 'Canción de ejemplo', author: 'Autora Uno', key: 'G', hasLyrics: true, hasChords: true, lastUsed: '2026-01-04', uses: 3 },
   { id: 's2', title: 'Himno ficticio', author: 'Autor Dos', hasLyrics: true, hasChords: false, lastUsed: null, uses: 0 },
 ]
 
@@ -49,6 +49,47 @@ const app = (path: string) => mount(
     </Route>
     <Route path="/canciones/:songId/letra" element={<p>Letra</p>} />
   </Routes>, path)
+
+/** El botón «atrás» del teléfono o del navegador. */
+function Back() {
+  const navigate = useNavigate()
+  return <button type="button" onClick={() => void navigate(-1)}>Atrás del sistema</button>
+}
+
+test('the search survives opening a song and coming back; one more back clears it', async () => {
+  stub(false)
+  mount(
+    <>
+      <Routes>
+        <Route path="/" element={<p>Inicio</p>} />
+        <Route path="/canciones" element={<SongsPage />} />
+        <Route path="/canciones/:songId/letra" element={<p>Letra</p>} />
+      </Routes>
+      <Back />
+    </>, '/canciones')
+  expect(await screen.findByText('Canción de ejemplo')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Buscar canciones'), { target: { value: 'himno' } })
+  await waitFor(() => expect(screen.queryByText('Canción de ejemplo')).toBeNull())
+  fireEvent.click(screen.getByText('Himno ficticio'))
+  expect(await screen.findByText('Letra')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Atrás del sistema' }))
+  // De regreso, la búsqueda sigue escrita y la lista sigue filtrada.
+  expect(((await screen.findByLabelText('Buscar canciones')) as HTMLInputElement).value).toBe('himno')
+  expect(await screen.findByText('Himno ficticio')).toBeTruthy()
+  expect(screen.queryByText('Canción de ejemplo')).toBeNull()
+  // Otro atrás limpia la búsqueda y deja la lista completa, sin salir de Canciones.
+  fireEvent.click(screen.getByRole('button', { name: 'Atrás del sistema' }))
+  await waitFor(() => expect((screen.getByLabelText('Buscar canciones') as HTMLInputElement).value).toBe(''))
+  expect(await screen.findByText('Canción de ejemplo')).toBeTruthy()
+})
+
+test('each song in the list shows its base key, and nothing when it has none', async () => {
+  stub(false)
+  app('/canciones')
+  const keyed = (await screen.findByText('Canción de ejemplo')).closest('li')!
+  expect(within(keyed).getByText('G')).toBeTruthy()
+  expect(within(screen.getByText('Himno ficticio').closest('li')!).queryByText(/^[A-G](#|b)?m?$/)).toBeNull()
+})
 
 test('lists and searches the library, and opening a song goes to its lyrics', async () => {
   stub(false)
@@ -128,7 +169,7 @@ test('on desktop an editor picks a song and edits it beside the list, keeping th
   fireEvent.click(await screen.findByText('Canción de ejemplo'))
   expect((await screen.findByLabelText('Título') as HTMLInputElement).value).toBe('Canción de ejemplo')
   expect((screen.getByLabelText('Buscar canciones') as HTMLInputElement).value).toBe('ejemplo')
-  expect(screen.getByRole('button', { name: /^Canción de ejemplo\s*Autora Uno/ }).getAttribute('aria-current')).toBe('true')
+  expect(screen.getByRole('button', { name: /^Canción de ejemplo\s*G\s*Autora Uno/ }).getAttribute('aria-current')).toBe('true')
   fireEvent.change(screen.getByLabelText('BPM (opcional)'), { target: { value: '72' } })
   fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
   await waitFor(() => expect(calls).toContain('PATCH /api/songs/s1'))

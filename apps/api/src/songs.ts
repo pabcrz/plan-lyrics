@@ -54,7 +54,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
       }
       return usage
     }
-    const select = { ...songSelect, lyrics: { select: { _count: { select: { sections: true } }, sections: { where: { chordPro: { not: null } }, select: { id: true }, take: 1 } } } } as const
+    const select = { ...songSelect, lyrics: { select: { key: true, _count: { select: { sections: true } }, sections: { where: { chordPro: { not: null } }, select: { id: true }, take: 1 } } } } as const
     let rows
     let usage: Map<string, { lastUsed: string | null; uses: number }>
     if (query.data.sort === 'uses') {
@@ -72,7 +72,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     // With the service being planned, the strict repetition rule of the church marks the songs that cannot go in it.
     const blocked = query.data.serviceId ? await blockedSongs(db, church, query.data.serviceId, rows.map(row => row.id)) : new Map<string, string>()
     return c.json(rows.map(({ lyrics, ...song }) => ({
-      ...song, hasLyrics: (lyrics?._count.sections ?? 0) > 0, hasChords: (lyrics?.sections.length ?? 0) > 0,
+      ...song, key: lyrics?.key ?? null, hasLyrics: (lyrics?._count.sections ?? 0) > 0, hasChords: (lyrics?.sections.length ?? 0) > 0,
       lastUsed: usage.get(song.id)?.lastUsed ?? null, uses: usage.get(song.id)?.uses ?? 0,
       ...(query.data.serviceId ? { blockedBy: blocked.get(song.id) ?? null } : {}),
     })))

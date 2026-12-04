@@ -8,7 +8,11 @@ export function SongRowBody({ song, count = false, blocked = false }: { song: So
   return (
     <>
       <span className="min-w-0 flex-1">
-        <b className="block text-[0.9375rem] leading-tight [overflow-wrap:anywhere]">{song.title}</b>
+        {/* Arriba el título y el tono base (el mismo chip que en el setlist); abajo el autor. */}
+        <span className="flex items-start gap-2">
+          <b className="min-w-0 flex-1 text-[0.9375rem] leading-tight [overflow-wrap:anywhere]">{song.title}</b>
+          {song.key && <span className="w-10 flex-none rounded-sm bg-accent-soft py-0.5 text-center font-mono text-[0.8125rem] font-medium text-accent-soft-text">{song.key}</span>}
+        </span>
         {song.author && <small className="block text-[0.8125rem] text-text-2">{song.author}</small>}
         {blocked && song.blockedBy && (
           <small className="mt-1 flex items-center gap-1 text-[0.8125rem] font-medium text-text-2"><Icon name="lock" width={14} height={14} />No disponible: usada el {formatDay(song.blockedBy)}</small>

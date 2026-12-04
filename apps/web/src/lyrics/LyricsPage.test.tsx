@@ -33,6 +33,23 @@ test('shows the sections in order with their name (type and numbering), repetiti
   expect(screen.getByText('Publicada')).toBeInTheDocument()
 })
 
+test('under the title it shows the author, the base key and the BPM, even without chords', async () => {
+  stubLyrics({ key: 'Bbm', song: { title: 'Canción de ejemplo', author: 'Autora Uno', bpm: 72 } })
+  page()
+  const header = (await screen.findByRole('heading', { name: 'Canción de ejemplo' })).parentElement!
+  expect(within(header).getByText('Autora Uno')).toBeInTheDocument()
+  expect(within(header).getByText('Bbm')).toBeInTheDocument()
+  expect(within(header).getByText('72 BPM')).toBeInTheDocument()
+})
+
+test('without author, key or BPM the header shows only the title', async () => {
+  stubLyrics({ song: { title: 'Canción de ejemplo', author: '', bpm: null } })
+  page()
+  const header = (await screen.findByRole('heading', { name: 'Canción de ejemplo' })).parentElement!
+  expect(header.textContent).not.toMatch(/BPM/)
+  expect(within(header).queryByTestId('song-meta')).toBeNull()
+})
+
 test('says in words when the lyrics are not published', async () => {
   stubLyrics({ published: false })
   page()
