@@ -61,7 +61,7 @@ Sin cambios de contrato: la vista pública y la consulta de letras publicadas **
 - **Lista cerrada de calidades de acorde:** ¿se amplía (`C6/9`, `m(maj7)`, `sus`, `6add9`) o se acepta cualquier sufijo sin validarlo? Hoy lo no listado se rechaza. También queda por decidir cómo guardar acordes sin texto asociado (pasajes instrumentales).
 - **Matiz de notación:** alteraciones enarmónicas raras (`E#`, `Cb`) se aceptan como acorde y se reescriben al transponer; como tonalidad se rechazan.
 - **Límites definitivos** de tamaño y número de acordes.
-- **BPM:** se guarda en la canción (`Song.bpm`) y se edita en «Editar canción»; sigue fuera de la vista pública.
+- **BPM:** se guarda en la canción (`Song.bpm`), se puede escribir al registrarla y se edita en «Editar canción». Se ve en el setlist del servicio y en el bloque de tonos de los enlaces del ministerio; nunca en la vista de la congregación.
 
 ## Pantallas
 

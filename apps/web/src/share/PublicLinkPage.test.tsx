@@ -47,7 +47,7 @@ test('shows the date, time, director, numbered setlist with authors, and the pre
   expect(card.textContent).toContain('7:30 p.m.')
   expect(card.textContent).toContain('Dirige: Ana Ramírez')
   const items = within(within(card).getByRole('list', { name: 'Setlist' })).getAllByRole('listitem').map((item) => item.textContent)
-  expect(items).toEqual(['1Canción de ejemplo (Autora Uno)', '2Ofrenda', '3Himno ficticio (Autor Dos)'])
+  expect(items).toEqual(['1Canción de ejemploAutora Uno', '2Ofrenda', '3Himno ficticioAutor Dos'])
   const preaching = within(card).getByRole('region', { name: 'Predicación' })
   expect(preaching.textContent).toContain('Predica: Luis Herrera')
   expect(preaching.textContent).toContain('La fe')
@@ -56,11 +56,17 @@ test('shows the date, time, director, numbered setlist with authors, and the pre
 
 test('tones appear only when the link carries them, and notes only when it includes them, as text', async () => {
   serve(200, view({ blocks: { keys: true, notes: true, people: true }, services: [{
-    date: '2026-12-04', slot: 'SINGLE', setlist: [{ kind: 'SONG', title: 'Canción de ejemplo', author: 'Autora Uno', key: 'G' }],
+    date: '2026-12-04', slot: 'SINGLE', setlist: [{ kind: 'SONG', title: 'Canción de ejemplo', author: 'Autora Uno', key: 'G', bpm: 72 }, { kind: 'SONG', title: 'Himno ficticio', author: '', key: 'D' }],
     preaching: { topic: 'La fe', passages: [], notes: '- Punto **uno** <b>x</b>' },
   }] }))
   open()
-  expect((await screen.findByRole('list', { name: 'Setlist' })).textContent).toContain('G')
+  const setlist = await screen.findByRole('list', { name: 'Setlist' })
+  expect(setlist.textContent).toContain('G')
+  // El BPM va junto al tono, solo en la canción que lo tiene.
+  const [first, second] = within(setlist).getAllByRole('listitem')
+  // Arriba el título y el tono; abajo el autor y el BPM.
+  expect(first.textContent).toBe('1Canción de ejemploGAutora Uno72 BPM')
+  expect(second.textContent).toBe('2Himno ficticioD')
   expect(screen.getByText('Puntos a considerar')).toBeTruthy()
   expect(screen.getByText('uno').tagName).toBe('STRONG')
   // Notes are drawn as text: the tag in them is not markup.
@@ -154,7 +160,7 @@ test('the congregation view is headed «Setlist» and shows only the setlist and
   expect(await screen.findByRole('heading', { name: 'Setlist' })).toBeTruthy()
   expect(document.title).toBe('Setlist · Betel')
   const first = screen.getByRole('heading', { name: /viernes,? 4 de diciembre/ }).closest('li')!
-  expect(first.textContent).toContain('Canción de ejemplo (Autora Uno)')
+  expect(first.textContent).toContain('Canción de ejemploAutora Uno')
   expect(first.textContent).toContain('Predica: Luis Herrera')
   expect(first.textContent).toContain('La fe')
   expect(first.textContent).not.toMatch(/Dirige|Citas|Puntos a considerar/)

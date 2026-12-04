@@ -12,7 +12,7 @@ export function useLibraryAccess() {
 export function useCreateSong() {
   const api = useApiFetch()
   const client = useQueryClient()
-  return useCallback(async (song: { title: string; author: string }) => {
+  return useCallback(async (song: { title: string; author: string; bpm?: number }) => {
     const created = await api<Song>('/api/songs', { method: 'POST', body: song })
     await client.invalidateQueries({ queryKey: ['songs'] })
     return created

@@ -70,9 +70,14 @@ test('a library editor creates a song and lands on its lyrics', async () => {
   expect(screen.getByText('Escribe el título.')).toBeTruthy()
   fireEvent.change(screen.getByLabelText('Título'), { target: { value: ' Tema inventado ' } })
   fireEvent.change(screen.getByLabelText('Autor (opcional)'), { target: { value: 'Autora Tres' } })
+  fireEvent.change(screen.getByLabelText('BPM (opcional)'), { target: { value: '7' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar y escribir la letra' }))
+  expect(await screen.findByText('Escribe un número entero de 20 a 300, o déjalo vacío.')).toBeTruthy()
+  expect(calls).not.toContain('POST /api/songs')
+  fireEvent.change(screen.getByLabelText('BPM (opcional)'), { target: { value: '72' } })
   fireEvent.click(screen.getByRole('button', { name: 'Guardar y escribir la letra' }))
   expect(await screen.findByText('Letra')).toBeTruthy()
-  expect(calls).toContain('POST /api/songs')
+  expect(calls.bodies).toContainEqual({ title: 'Tema inventado', author: 'Autora Tres', bpm: 72 })
 })
 
 test('a duplicate song is explained, and without access the form is read-only', async () => {

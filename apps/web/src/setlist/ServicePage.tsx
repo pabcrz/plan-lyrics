@@ -215,14 +215,18 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
                     <span className="text-center font-mono text-[0.8125rem] text-text-3 tabular-nums">{index + 1}</span>
                     <button type="button" onClick={() => setSheet({ kind: 'edit', id: entry.id })} aria-label={`${canEdit ? 'Editar' : 'Ver'} ${label}`}
                       className="block min-h-14 w-full min-w-0 cursor-pointer rounded-md border-0 bg-transparent px-2 py-2 text-left hover:bg-surface-2">
-                      <b className={`block text-[0.9375rem] leading-tight [overflow-wrap:anywhere] ${moment ? 'font-medium text-text-2' : 'font-semibold'}`}>{label}</b>
+                      {/* Arriba el título y el tono; abajo el autor, el BPM y lo demás. */}
+                      <span className="flex items-start gap-2">
+                        <b className={`min-w-0 flex-1 text-[0.9375rem] leading-tight [overflow-wrap:anywhere] ${moment ? 'font-medium text-text-2' : 'font-semibold'}`}>{label}</b>
+                        {!moment && (entry.key ? <span className="w-10 flex-none rounded-sm bg-accent-soft py-0.5 text-center font-mono text-[0.8125rem] font-medium text-accent-soft-text">{entry.key}</span> : <span className="flex-none text-[0.8125rem] text-text-3">Sin tonalidad</span>)}
+                      </span>
                       <small className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-text-2">
                         {moment ? (
                           <span className="inline-flex items-center gap-1"><Icon name="clock" width={13} height={13} />Momento</span>
                         ) : (
                           <>
                             {entry.song?.author && <span>{entry.song.author}</span>}
-                            {entry.key ? <span className="rounded-sm bg-accent-soft px-2 py-0.5 font-mono font-medium text-accent-soft-text">{entry.key}</span> : <span className="text-text-3">Sin tonalidad</span>}
+                            {entry.song?.bpm != null && <span className="font-mono tabular-nums">{entry.song.bpm} BPM</span>}
                             {entry.order && <span className="font-medium text-accent">Orden propio</span>}
                             {origin && <span className="inline-flex items-center gap-1"><Icon name="link" width={13} height={13} />{origin}</span>}
                           </>

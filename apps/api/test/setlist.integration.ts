@@ -32,7 +32,7 @@ const newService = (churchId = 'church-a', directorId = 'person-a', date = '2026
   db.service.create({ data: { churchId, directorId, title: 'Servicio de ejemplo', date: new Date(`${date}T00:00:00Z`) } })
 const newSong = (title: string, author: string) => db.song.create({ data: { title, author, titleKey: nameKey(title), authorKey: nameKey(author) } })
 const base = (serviceId: string) => `/api/services/${serviceId}/setlist`
-type Entry = { id: string; kind: string; song: { id: string; title: string; author: string } | null; moment: string | null; key: string | null; link: string | null }
+type Entry = { id: string; kind: string; song: { id: string; title: string; author: string; bpm: number | null } | null; moment: string | null; key: string | null; link: string | null }
 type Setlist = { version: number; canEdit: boolean; canCreateSongs: boolean; entries: Entry[]; service: { id: string; title: string; date: string } }
 const read = async (subject: string, serviceId: string) => (await (await call(subject, 'GET', base(serviceId))).json()) as Setlist
 const labels = (setlist: Setlist) => setlist.entries.map(entry => entry.song?.title ?? entry.moment)
@@ -152,6 +152,9 @@ test('an editor prepares the setlist; the order is saved on the server and a mem
   const asMember = await read('member', service.id)
   expect(labels(asMember)).toEqual(['Canción uno', 'Ofrenda', 'Canción dos'])
   expect(asMember).toMatchObject({ version: 3, canEdit: false })
+  // Cada canción trae su BPM de la biblioteca (null si no lo tiene).
+  await db.song.update({ where: { id: one.id }, data: { bpm: 72 } })
+  expect((await read('member', service.id)).entries.map(entry => entry.song?.bpm ?? null)).toEqual([72, null, null])
   expect((await read('editor', service.id)).canEdit).toBe(true)
   // The same order comes back for another reader: it lives in the database, not in the client.
   expect(await db.setlistEntry.findMany({ where: { serviceId: service.id }, orderBy: { position: 'asc' }, select: { position: true } })).toEqual([{ position: 0 }, { position: 1 }, { position: 2 }])

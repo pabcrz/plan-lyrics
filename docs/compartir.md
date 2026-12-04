@@ -30,7 +30,7 @@ Errores al crear: `400 Invalid request` (cuerpo con campos de más, rango invert
 
 ### Bloques
 
-`keys` (tonos y BPM) y `notes` (notas de predicación) están **apagados por defecto**; `people` (quién dirige y predica) está encendido. Pedir un bloque que la versión no puede mostrar (`notes` en alabanza, `keys` en predicación) es `400`, nunca se ignora en silencio. El BPM ya se guarda en la biblioteca, pero el bloque de tonos todavía no lo muestra: hoy enseña solo la tonalidad contextual del servicio.
+`keys` (tonos y BPM) y `notes` (notas de predicación) están **apagados por defecto**; `people` (quién dirige y predica) está encendido. Pedir un bloque que la versión no puede mostrar (`notes` en alabanza, `keys` en predicación) es `400`, nunca se ignora en silencio. El bloque de tonos muestra la tonalidad contextual del servicio y, junto a ella, el BPM de la biblioteca solo en las canciones que lo tienen (`bpm` no viene si la canción no lo tiene). Cada canción va en dos renglones: arriba el título y el tono, abajo el autor y el BPM. La versión de la congregación nunca lo muestra.
 
 ### Vista pública
 
