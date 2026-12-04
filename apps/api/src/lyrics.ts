@@ -19,11 +19,12 @@ const clientSection = <T extends { typeId: string; type: { name: string } }>({ t
  * church write; whoever belongs to at least one church reads (lyrics are internal data of the ministry). An account with
  * neither sees no library.
  */
-async function libraryAccess(db: PrismaClient, subject: string) {
-  const user = await db.user.findUnique({ where: { clerkSubject: subject }, select: { libraryEditor: true, ownership: { select: { id: true } }, memberships: { select: { role: true } } } })
-  if (!user) return { read: false, write: false }
+/** Who may read and write the shared library; `userId` is the caller's account, `null` without one. */
+export async function libraryAccess(db: PrismaClient, subject: string) {
+  const user = await db.user.findUnique({ where: { clerkSubject: subject }, select: { id: true, libraryEditor: true, ownership: { select: { id: true } }, memberships: { select: { role: true } } } })
+  if (!user) return { read: false, write: false, userId: null }
   const write = user.libraryEditor || Boolean(user.ownership) || user.memberships.some(({ role }) => role === 'ADMIN' || role === 'EDITOR')
-  return { read: write || user.memberships.length > 0, write }
+  return { read: write || user.memberships.length > 0, write, userId: user.id }
 }
 
 /**
