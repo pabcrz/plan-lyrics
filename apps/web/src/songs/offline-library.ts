@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
+import { key as lyricsKey } from '../lyrics/lyrics-api'
 import type { Lyrics } from '../lyrics/lyrics-model'
 
 export type LibrarySong = { id: string; title: string; author: string; lyrics: Pick<Lyrics, 'key' | 'order' | 'sections'> | null }
@@ -60,4 +61,14 @@ export function useDownloadLibrary() {
     },
     onSuccess: () => client.invalidateQueries({ queryKey: LIBRARY_QUERY }),
   })
+}
+
+/**
+ * Pone la letra de un canto de la biblioteca descargada en la caché de letras, si todavía no está: así se lee sin red.
+ * Con red se vuelve a pedir (la fecha es la de la descarga), y lo del servidor reemplaza la copia.
+ */
+export function seedLyrics(client: QueryClient, library: { songs: LibrarySong[]; savedAt: number } | null | undefined, songId: string) {
+  const song = library?.songs.find((item) => item.id === songId)
+  if (!song?.lyrics || client.getQueryData(lyricsKey(songId))) return
+  client.setQueryData<Lyrics>(lyricsKey(songId), { version: 0, published: false, canEdit: false, title: song.title, author: song.author, ...song.lyrics }, { updatedAt: library!.savedAt })
 }

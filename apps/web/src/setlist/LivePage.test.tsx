@@ -1,17 +1,20 @@
 import '@testing-library/jest-dom/vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { church } from '../calendar/test-utils'
 import { forgetCache, persistCache, restoreCache, saveService } from '../offline-cache'
 import { usePreferenceSync } from '../lyrics/song-preferences'
+import { downloadLibrary } from '../songs/offline-library'
+import { fakeCaches } from '../songs/offline-library-test-utils'
 import { LivePage } from './LivePage'
 import type { Entry } from './setlist-api'
 
 vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-ficticio' }), UserButton: () => <button>Cuenta</button> }))
 
-afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+// TanStack Query recuerda el último evento `offline`: la red vuelve después de cada prueba.
+afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); onlineManager.setOnline(true) })
 
 // Solo textos inventados.
 const song = (id: string, title: string, over: Partial<Entry> = {}): Entry => ({ id, kind: 'SONG', song: { id: `c-${id}`, title, author: '' }, moment: null, key: null, link: null, order: null, momentId: null, ...over })
@@ -35,7 +38,7 @@ function stub(entries: Entry[] = initial(), extra: Record<string, unknown> = {})
       saved = [...saved.filter(({ songId }) => songId !== row.songId), row]
       return reply(row)
     }
-    if (url in extra) return reply(extra[url])
+    if (url in extra) return typeof extra[url] === 'function' ? (extra[url] as () => Response)() : reply(extra[url])
     if (url === '/api/active-church') return reply(church)
     if (url === '/api/services/s1/setlist') return reply({ service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED' }, version: 1, canEdit: false, canCreateSongs: false, entries })
     if (url === '/api/songs/c-a/lyrics') return reply(lyricsOf('inventado', '[G]Estrofa inventado'))
@@ -239,4 +242,82 @@ test('a song without a base key offers only the note', async () => {
   fireEvent.click(within(first).getByRole('button', { name: 'Guardar nota' }))
   expect(await within(first).findByText('Nota: capo 2')).toBeInTheDocument()
   await waitFor(() => expect(server.calls.filter(({ method }) => method === 'PUT')).toEqual([{ method: 'PUT', url: '/api/me/song-preferences/c-a', body: { key: null, note: 'capo 2' } }]))
+})
+
+const surprise = { id: 'c-x', title: 'Canto sorpresa', author: 'Autora Tres', lyrics: { key: 'D', sections: [{ ref: 'v', type: 'verso', typeName: 'Verso', label: null, text: 'Estrofa sorpresa', repeat: 1, chordPro: '[D]Estrofa sorpresa' }] } }
+async function libraryOnDevice() {
+  fakeCaches()
+  await downloadLibrary(async () => [surprise] as never)
+}
+const goOffline = () => { vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false); fireEvent(window, new Event('offline')) }
+async function addSurprise() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto' }))
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en la biblioteca' }), { target: { value: 'sorpresa' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar Canto sorpresa' }))
+}
+
+test('without network, a song from the downloaded library is added to my setlist with its lyrics and chords, and nothing is sent', async () => {
+  await libraryOnDevice()
+  const server = stub([song('a', 'Primer canto')])
+  page()
+  await screen.findByRole('article', { name: 'Primer canto' })
+  goOffline()
+  const before = server.calls.length
+  await addSurprise()
+  const added = await screen.findByRole('article', { name: 'Canto sorpresa' })
+  expect(within(added).getByText('Agregado por ti')).toBeInTheDocument()
+  expect(await within(added).findByText('Estrofa sorpresa')).toBeInTheDocument()
+  expect(within(added).getAllByText('D')).toHaveLength(2)
+  expect(headings()).toEqual(['Primer canto', 'Canto sorpresa'])
+  expect(server.calls.slice(before)).toEqual([])
+})
+
+test('added songs stay on this device and can be moved and removed', async () => {
+  await libraryOnDevice()
+  const server = stub([song('a', 'Primer canto')])
+  page()
+  await addSurprise()
+  await screen.findByRole('article', { name: 'Canto sorpresa' })
+  cleanup()
+  stub([song('a', 'Primer canto')])
+  page()
+  expect(await screen.findByRole('article', { name: 'Canto sorpresa' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Cambiar mi orden' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Subir Canto sorpresa' }))
+  expect(headings()).toEqual(['Canto sorpresa', 'Primer canto'])
+  fireEvent.click(screen.getByRole('button', { name: 'Quitar Canto sorpresa' }))
+  expect(headings()).toEqual(['Primer canto'])
+  expect(server.calls.filter(({ method }) => method !== 'GET')).toEqual([])
+})
+
+test('a personal song is hidden once the official setlist has it', async () => {
+  await libraryOnDevice()
+  stub([song('a', 'Primer canto')])
+  page()
+  await addSurprise()
+  await screen.findByRole('article', { name: 'Canto sorpresa' })
+  cleanup()
+  stub([song('a', 'Primer canto'), { ...song('x', 'Canto sorpresa'), song: { id: 'c-x', title: 'Canto sorpresa', author: 'Autora Tres' } }])
+  page()
+  await screen.findByRole('article', { name: 'Canto sorpresa' })
+  expect(headings()).toEqual(['Primer canto', 'Canto sorpresa'])
+  expect(screen.queryByText('Agregado por ti')).not.toBeInTheDocument()
+})
+
+test('with no downloaded library and no network, the sheet says how to add songs', async () => {
+  vi.stubGlobal('caches', undefined)
+  stub([song('a', 'Primer canto')])
+  page()
+  await screen.findByRole('article', { name: 'Primer canto' })
+  goOffline()
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar canto' }))
+  expect(await screen.findByText('Descarga la biblioteca en Canciones para agregar cantos sin conexión.')).toBeInTheDocument()
+})
+
+test('without access to the library, the sheet says so', async () => {
+  vi.stubGlobal('caches', undefined)
+  stub([song('a', 'Primer canto')], { '/api/songs?q=': () => new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 }) })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto' }))
+  expect(await screen.findByText('Necesitas acceso a la biblioteca para agregar cantos.')).toBeInTheDocument()
 })
