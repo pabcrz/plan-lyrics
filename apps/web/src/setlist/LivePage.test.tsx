@@ -249,6 +249,7 @@ async function libraryOnDevice() {
   fakeCaches()
   await downloadLibrary(async () => [surprise] as never)
 }
+const found = { '/api/songs?q=sorpresa': [{ id: 'c-x', title: 'Canto sorpresa', author: 'Autora Tres' }] }
 const goOffline = () => { vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false); fireEvent(window, new Event('offline')) }
 async function addSurprise() {
   fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto' }))
@@ -274,7 +275,7 @@ test('without network, a song from the downloaded library is added to my setlist
 
 test('added songs stay on this device and can be moved and removed', async () => {
   await libraryOnDevice()
-  const server = stub([song('a', 'Primer canto')])
+  const server = stub([song('a', 'Primer canto')], found)
   page()
   await addSurprise()
   await screen.findByRole('article', { name: 'Canto sorpresa' })
@@ -292,7 +293,7 @@ test('added songs stay on this device and can be moved and removed', async () =>
 
 test('a personal song is hidden once the official setlist has it', async () => {
   await libraryOnDevice()
-  stub([song('a', 'Primer canto')])
+  stub([song('a', 'Primer canto')], found)
   page()
   await addSurprise()
   await screen.findByRole('article', { name: 'Canto sorpresa' })
@@ -320,4 +321,15 @@ test('without access to the library, the sheet says so', async () => {
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto' }))
   expect(await screen.findByText('Necesitas acceso a la biblioteca para agregar cantos.')).toBeInTheDocument()
+})
+
+test('with network, the search uses the library on the server even if an older copy is downloaded', async () => {
+  await libraryOnDevice()
+  const server = stub([song('a', 'Primer canto')], { '/api/songs?q=nuevo': [{ id: 'c-n', title: 'Canto nuevo', author: 'Autor Cuatro' }] })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto' }))
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en la biblioteca' }), { target: { value: 'nuevo' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar Canto nuevo' }))
+  expect(await screen.findByRole('article', { name: 'Canto nuevo' })).toBeInTheDocument()
+  expect(server.calls.some(({ url }) => url === '/api/songs?q=nuevo')).toBe(true)
 })

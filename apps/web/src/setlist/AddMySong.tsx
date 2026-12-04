@@ -9,16 +9,16 @@ type Found = { songId: string; title: string; author: string }
 const SHOWN = 20
 
 /**
- * Buscar un canto para agregarlo a mi setlist. Sin red busca en la biblioteca descargada; con red y sin descarga, en la
- * biblioteca del servidor.
+ * Buscar un canto para agregarlo a mi setlist. Con red busca en la biblioteca del servidor (la descargada puede estar
+ * vieja); sin red, en la descargada.
  */
 export function AddMySong({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (song: Found) => void }) {
   const [text, setText] = useState('')
   const online = useOnline()
   const library = useOfflineLibrary().data
-  const remote = useSongs(text.trim(), open && !library && online)
+  const remote = useSongs(text.trim(), open && online)
   const term = fold(text.trim())
-  const found: Found[] = library
+  const found: Found[] = !online && library
     ? library.songs.filter((song) => fold(`${song.title} ${song.author}`).includes(term)).slice(0, SHOWN).map(({ id, title, author }) => ({ songId: id, title, author }))
     : (remote.data ?? []).slice(0, SHOWN).map(({ id, title, author }) => ({ songId: id, title, author }))
   const denied = remote.error instanceof ApiError && remote.error.status === 403
