@@ -114,7 +114,7 @@ function Songs({ setlist }: { setlist: Setlist }) {
 /** Un canto del servicio: título, tono y sus secciones en el orden de este servicio. */
 function LiveSong({ entry, prefs }: { entry: Entry; prefs: ViewPrefs }) {
   const song = entry.song!
-  const { query, stored, lyrics, online, unavailable, failed, unusable, hasChords } = useShownLyrics(song.id, entry.key ?? undefined)
+  const { query, stored, lyrics, online, unusable, hasChords } = useShownLyrics(song.id, entry.key ?? undefined)
   const key = entry.key ?? stored?.key
   return (
     <article aria-label={song.title} data-entry={entry.id} className="grid scroll-mt-2 gap-3">
@@ -125,9 +125,7 @@ function LiveSong({ entry, prefs }: { entry: Entry; prefs: ViewPrefs }) {
       {!stored && (query.isError
         ? <Notice tone="warn" icon="alert" role="alert">No se pudo cargar la letra.</Notice>
         : <p role="status" className="m-0 text-sm text-text-2">{online ? 'Cargando la letra…' : 'Sin conexión: esta letra no está guardada en el dispositivo.'}</p>)}
-      {prefs.chords && hasChords && (unavailable || failed || unusable) && (
-        <p className="m-0 text-[0.8125rem] text-text-3">{unavailable ? 'Sin conexión no se pueden mover los acordes; se muestran como están guardados.' : failed ? 'No se pudo transponer; los acordes se muestran como están guardados.' : unusable}</p>
-      )}
+      {prefs.chords && hasChords && unusable && <p className="m-0 text-[0.8125rem] text-text-3">{unusable}</p>}
       {lyrics && (lyrics.sections.length === 0
         ? <p className="m-0 text-sm text-text-2">Este canto todavía no tiene letra.</p>
         : <SongSections lyrics={withOrder(lyrics, entry.order)} prefs={prefs} label={`Secciones de ${song.title}`} />)}

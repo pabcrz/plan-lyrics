@@ -42,6 +42,26 @@ function transposeChord(token: string, semitones: number, spelling: Spelling) {
 const transposeChordPro = (source: string, semitones: number, spelling: Spelling) =>
   serializeLines(parseLines(source).map((line) => ({ ...line, chords: line.chords.map((mark) => ({ ...mark, chord: transposeChord(mark.chord, semitones, spelling) })) })))
 
+const moveSections = <T extends Pick<Lyrics, 'sections'>>(lyrics: T, semitones: number, spelling: Spelling) =>
+  lyrics.sections.map((section) => (section.chordPro && semitones !== 0 ? { ...section, chordPro: transposeChordPro(section.chordPro, semitones, spelling) } : section))
+
+/**
+ * La letra movida `semitones` (−11 a 11). Con tono guardado, la grafía la decide el tono nuevo; sin él, si los acordes solo
+ * usan bemoles se conservan bemoles, y si no, sostenidos.
+ */
+export function transposeBy<T extends Pick<Lyrics, 'key' | 'sections'>>(lyrics: T, semitones: number): T & { semitones: number } {
+  if (lyrics.key !== null) {
+    const key = semitones === 0 ? lyrics.key : transposeKeyName(lyrics.key, semitones)
+    if (key) return { ...lyrics, key, semitones, sections: moveSections(lyrics, semitones, keySpelling(key)) }
+  }
+  const notes = lyrics.sections.flatMap((section) => parseLines(section.chordPro ?? '').flatMap((line) => line.chords.flatMap(({ chord }) => {
+    const match = NOTE.exec(chord)
+    return match ? [match[1]!, ...(match[3] ? [match[3]] : [])] : []
+  })))
+  const flat = notes.some((note) => note[1] === 'b') && !notes.some((note) => note[1] === '#')
+  return { ...lyrics, key: null, semitones, sections: moveSections(lyrics, semitones, flat ? 'flat' : 'sharp') }
+}
+
 /**
  * La letra en otra tonalidad del mismo modo, calculada aquí; `null` si no tiene tono guardado o `toKey` es de otro modo.
  * Las palabras no cambian; con cero medios tonos los acordes quedan como están guardados.
@@ -49,9 +69,5 @@ const transposeChordPro = (source: string, semitones: number, spelling: Spelling
 export function transposeLyrics<T extends Pick<Lyrics, 'key' | 'sections'>>(lyrics: T, toKey: string): (T & { semitones: number }) | null {
   const semitones = lyrics.key === null ? null : semitonesBetween(lyrics.key, toKey)
   if (semitones === null) return null
-  const spelling = keySpelling(toKey)
-  return {
-    ...lyrics, key: transposeKeyName(toKey, 0), semitones,
-    sections: lyrics.sections.map((section) => (section.chordPro && semitones !== 0 ? { ...section, chordPro: transposeChordPro(section.chordPro, semitones, spelling) } : section)),
-  }
+  return { ...lyrics, key: transposeKeyName(toKey, 0), semitones, sections: moveSections(lyrics, semitones, keySpelling(toKey)) }
 }

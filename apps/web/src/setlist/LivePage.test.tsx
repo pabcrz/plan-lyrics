@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { church } from '../calendar/test-utils'
-import { forgetCache } from '../offline-cache'
+import { forgetCache, persistCache, restoreCache, saveUpcoming } from '../offline-cache'
 import { LivePage } from './LivePage'
 import type { Entry } from './setlist-api'
 
@@ -58,6 +58,14 @@ test('shows every song of the service in a row, with its key, its own order, the
   expect(within(first).queryByText(/Estrofa inventado/)).not.toBeInTheDocument()
   expect(await within(screen.getByRole('article', { name: 'Canto sin letra' })).findByText('Este canto todavía no tiene letra.')).toBeInTheDocument()
   expect(screen.queryByText('Tu orden')).not.toBeInTheDocument()
+})
+
+test('the service key is shown without asking the server', async () => {
+  const server = stub([song('a', 'Primer canto', { key: 'A' })])
+  page()
+  const first = await screen.findByRole('article', { name: 'Primer canto' })
+  await waitFor(() => expect(within(first).getAllByText('A')).toHaveLength(2))
+  expect(server.calls.some(({ url }) => url.includes('toKey') || url.includes('semitones'))).toBe(false)
 })
 
 test('anyone reorders only for themself: it stays on the device and nothing is sent', async () => {
@@ -123,4 +131,45 @@ test('a moment with songs is the heading of its block, «Ofrenda · 2 cantos», 
   expect(within(block).getByRole('heading', { level: 2, name: 'Ofrenda · 2 cantos' })).toBeInTheDocument()
   expect(within(block).getAllByRole('article').map((item) => item.getAttribute('aria-label'))).toEqual(['Segundo canto', 'Canto sin letra'])
   expect(within(block).queryByRole('article', { name: 'Primer canto' })).not.toBeInTheDocument()
+})
+
+test('the Thursday, Friday and Sunday setlists saved while online open in live mode in a new session without network', async () => {
+  const dates = { jue: '2026-11-19', vie: '2026-11-20', dom: '2026-11-22' } as const
+  const ids = Object.keys(dates) as Array<keyof typeof dates>
+  const api = async <T,>(path: string) => {
+    const [, id] = /^\/api\/services\/(\w+)\/setlist$/.exec(path) ?? []
+    if (id) return { service: { id, title: `Culto ${id}`, date: dates[id as keyof typeof dates], slot: 'SINGLE', time: '19:00', status: 'PUBLISHED' }, version: 1, canEdit: false, canCreateSongs: false, entries: [song(`${id}1`, `Canto del ${id}`, { key: 'A' }), offering] } as T
+    const [, songId, transposed] = /^\/api\/songs\/c-(\w+)\/lyrics(\?toKey=A)?$/.exec(path) ?? []
+    if (songId) return (transposed ? { ...lyricsOf(songId, `[A]Estrofa ${songId}`), key: 'A', semitones: 2 } : lyricsOf(songId, `[G]Estrofa ${songId}`)) as T
+    return [] as T
+  }
+  // Con red: lo que guarda el inicio, y la copia en el dispositivo.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const online = new QueryClient()
+  persistCache(online)
+  // El inicio ya cargó la iglesia (se guarda siempre: sin ella la app no abre sin conexión).
+  online.setQueryData(['church'], church)
+  expect(await saveUpcoming(online, api, ids.map((id) => ({ id })))).toBe(true)
+  vi.advanceTimersByTime(2000)
+  vi.useRealTimers()
+  // Sesión nueva sin red: nada responde.
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  for (const id of ids) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    restoreCache(client)
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[`/servicios/${id}/en-vivo`]}><Routes><Route path="/servicios/:serviceId/en-vivo" element={<LivePage />} /></Routes></MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const article = await screen.findByRole('article', { name: `Canto del ${id}` })
+    expect(await within(article).findByText(`Coro ${id}1`)).toBeInTheDocument()
+    expect(screen.getByText('Ofrenda')).toBeInTheDocument()
+    // Los acordes en el tono del servicio también quedaron guardados.
+    expect(within(article).getAllByText('A')).toHaveLength(2)
+    expect(screen.queryByText(/no se pueden mover los acordes/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/no está guardada/)).not.toBeInTheDocument()
+    cleanup()
+  }
 })
