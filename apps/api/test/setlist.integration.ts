@@ -332,6 +332,13 @@ test('the library says when and how often this church sang each song, by service
   expect(((await (await asMember('/api/songs?q=cantico&dir=desc')).json()) as Array<{ title: string }>).map(row => row.title)).toEqual(['Cántico uno ficticio', 'Cántico tres ficticio', 'Cántico dos ficticio'])
 })
 
+test('the library carries the base key of each song, null when its lyrics have none', async () => {
+  const [keyed, plain] = await Promise.all([song('Tonada con tono ficticia'), song('Tonada sin tono ficticia')])
+  await db.songLyrics.create({ data: { songId: keyed.id, key: 'Bbm' } })
+  const rows = (await (await asMember('/api/songs?q=tonada')).json()) as Array<{ id: string; key: string | null }>
+  expect(Object.fromEntries(rows.map(row => [row.id, row.key]))).toEqual({ [keyed.id]: 'Bbm', [plain.id]: null })
+})
+
 test('with the strict rule on, the picker marks what the service cannot take and the API refuses it', async () => {
   const [a, b] = await Promise.all([song('Cántico uno ficticio'), song('Cántico dos ficticio')])
   // Fridays 6, 13 and 20 Nov and Sundays 8 and 15 Nov, one service each; the song A was sung on Friday 6.

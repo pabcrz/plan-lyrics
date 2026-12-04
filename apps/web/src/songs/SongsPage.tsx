@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, Outlet, useMatch, useNavigate, useParams } from 'react-router'
+import { Link, Outlet, useLocation, useMatch, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Button, Icon, Notice, Sheet, inputClass } from '../ui'
 import { cx } from '../ui/cx'
 import { AppShell } from '../calendar/AppShell'
@@ -41,8 +41,20 @@ function Library({ church }: { church: Church }) {
   const desktop = useDesktop()
   const editing = useParams().songId
   const panel = !useMatch({ path: '/canciones', end: true })
-  const [text, setText] = useState('')
-  const [term, setTerm] = useState('')
+  // La búsqueda vive en la dirección (?q=): al regresar de una canción sigue escrita, y otro «atrás» la limpia
+  // porque empezar a buscar agrega una entrada al historial (las letras siguientes la reemplazan).
+  const [params, setParams] = useSearchParams()
+  const query = params.get('q') ?? ''
+  const { search } = useLocation()
+  const [text, setText] = useState(query)
+  const [term, setTerm] = useState(query.trim())
+  // Si la dirección cambia por «atrás», el campo la sigue (ajuste durante el render, sin efecto).
+  const [seen, setSeen] = useState(query)
+  if (seen !== query) { setSeen(query); setText(query) }
+  const type = (value: string) => {
+    setText(value)
+    setParams(value ? { q: value } : {}, { replace: query !== '' || value === '' })
+  }
   useEffect(() => {
     const timer = setTimeout(() => setTerm(text.trim()), 200)
     return () => clearTimeout(timer)
@@ -59,9 +71,9 @@ function Library({ church }: { church: Church }) {
   const ask = useCallback((go: () => void) => setPending(() => go), [])
   useLeaveGuard(dirty ? ask : null)
   const guarded = (go: () => void) => (dirty ? ask(go) : go())
-  const add = () => guarded(() => void navigate('/canciones/nueva', { state: { title: text.trim() } }))
+  const add = () => guarded(() => void navigate({ pathname: '/canciones/nueva', search }, { state: { title: text.trim() } }))
   const edit = (song: { id: string }) => {
-    if (editing !== song.id) guarded(() => void navigate(`/canciones/${encodeURIComponent(song.id)}/editar`, { state: { song } }))
+    if (editing !== song.id) guarded(() => void navigate({ pathname: `/canciones/${encodeURIComponent(song.id)}/editar`, search }, { state: { song } }))
   }
 
   return (
@@ -75,7 +87,7 @@ function Library({ church }: { church: Church }) {
             <div className="relative">
               <Icon name="search" className="pointer-events-none absolute top-3.5 left-3 text-text-3" />
               <input type="search" autoComplete="off" placeholder="Buscar por título o autor" aria-label="Buscar canciones"
-                value={text} onChange={(event) => setText(event.target.value)} className={`${inputClass} pl-10`} />
+                value={text} onChange={(event) => type(event.target.value)} className={`${inputClass} pl-10`} />
             </div>
             <div role="group" aria-label="Ordenar canciones" className="flex items-center gap-1.5">
               {ORDERS.map((item) => (

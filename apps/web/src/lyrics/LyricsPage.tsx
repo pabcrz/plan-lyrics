@@ -10,7 +10,8 @@ import { SongSections, ViewControls } from './SongSections'
 import { useViewPrefs, withOrder } from './view-prefs'
 
 /** Cabecera común de la vista y la edición: estado de publicación y título de la canción. */
-export function LyricsHeader({ title, lyrics }: { title?: string; lyrics?: Pick<Lyrics, 'published'> }) {
+export function LyricsHeader({ title, lyrics, meta }: { title?: string; lyrics?: Pick<Lyrics, 'published'>; meta?: { author?: string; baseKey?: string | null; bpm?: number | null } }) {
+  const shown = meta && (meta.author || meta.baseKey || meta.bpm != null)
   return (
     <div className="relative px-4 pt-2 pb-4">
       <div aria-hidden="true" className="pointer-events-none absolute top-2 right-0 h-[25px] w-[100px] bg-[repeating-linear-gradient(to_bottom,var(--line-strong)_0_1px,transparent_1px_6px)] mask-[linear-gradient(to_right,transparent,#000)]" />
@@ -20,6 +21,14 @@ export function LyricsHeader({ title, lyrics }: { title?: string; lyrics?: Pick<
           : <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-dashed border-line-strong bg-draft-bg py-0 pr-3 pl-2 text-[0.8125rem] font-medium text-draft-fg"><Icon name="dash" width={14} height={14} />Sin publicar</span>
       )}
       <h1 className="mt-3 mb-1.5 font-display text-[1.625rem] leading-[1.1] font-bold tracking-tight [overflow-wrap:anywhere]">{title ?? 'Letra de la canción'}</h1>
+      {/* Autor, tono base y BPM, solo lo que la canción tiene; el tono base se ve aunque no haya acordes. */}
+      {shown && (
+        <p data-testid="song-meta" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.9375rem] text-text-2">
+          {meta.author && <span>{meta.author}</span>}
+          {meta.baseKey && <span className="w-10 rounded-sm bg-accent-soft py-0.5 text-center font-mono text-[0.8125rem] font-medium text-accent-soft-text">{meta.baseKey}</span>}
+          {meta.bpm != null && <span className="font-mono text-[0.8125rem] tabular-nums">{meta.bpm} BPM</span>}
+        </p>
+      )}
     </div>
   )
 }
@@ -90,7 +99,7 @@ export function LyricsPage() {
         {query.isError && !stored && <div className="grid gap-4 p-4"><LyricsLoadFailure error={query.error} onRetry={() => void query.refetch()} /></div>}
         {lyrics && stored && (
           <>
-            <LyricsHeader title={title ?? lyrics.title} lyrics={lyrics} />
+            <LyricsHeader title={title ?? lyrics.title} lyrics={lyrics} meta={{ author: lyrics.author, baseKey: stored.key, bpm: lyrics.bpm }} />
             {hasChords && prefs.chords && <KeyBar base={stored.key} now={lyrics.key} serviceKey={service ? serviceKey : undefined} offset={offset} onOffset={setOffset} note={unusable} />}
             {failed && <div className="px-4 pb-3"><Notice tone="warn" icon="alert" role="alert" title="No se pudo transponer">Se muestran los acordes como están guardados. Inténtalo de nuevo.</Notice></div>}
             {unavailable && <div className="px-4 pb-3"><Notice icon="info">Sin conexión no se pueden mover los acordes; se muestran como están guardados.</Notice></div>}
