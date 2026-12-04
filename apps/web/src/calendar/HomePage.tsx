@@ -1,7 +1,4 @@
-import { useEffect, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { saveUpcoming } from '../offline-cache'
-import { useOnline } from '../pwa'
+import { useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Button, Icon, Notice, Sheet, StatusChip, Toast } from '../ui'
 import { cx } from '../ui/cx'
@@ -9,7 +6,7 @@ import { AppShell, NewSheet } from './AppShell'
 import { ChurchGate } from './ChurchGate'
 import { DaySheet } from './DaySheet'
 import { MonthGrid, closedOn } from './MonthGrid'
-import { useAgenda, useApiFetch, useClosedDates, useMyChurches, useServices, useSwitchChurch, type AgendaService } from './api'
+import { useAgenda, useClosedDates, useMyChurches, useServices, useSwitchChurch, type AgendaService } from './api'
 import { formatDay, formatLongDay, monthOf, monthTitle, shiftMonth, todayIn } from './dates'
 import { serviceSummary, type Profile } from './service-summary'
 import { ChurchFilter, SwitchNotice, useSwitchNotice } from './ChurchFilter'
@@ -21,7 +18,6 @@ import { useViewProfile } from './profile'
 import type { Church, ClosedDate, Service } from './model'
 
 const DESKTOP = '(min-width: 1024px)'
-type OfflineList = Array<{ id: string; church: string; preaching: boolean }>
 
 type Item = { kind: 'service'; date: string; service: Service } | { kind: 'closed'; date: string; closed: ClosedDate }
 
@@ -83,24 +79,6 @@ function Home({ church }: { church: Church }) {
   }
   const weekEnd = allWindowEnd(today)
   const agendaShown = (agenda.data ?? []).filter((item) => item.date <= weekEnd)
-  // Con conexión, deja leíbles sin red los próximos cultos (de todas las iglesias). Espera a saber cuáles son para no pedir de más.
-  const api = useApiFetch()
-  const queryClient = useQueryClient()
-  const ready = Boolean(myChurches) && (several ? Boolean(agenda.data) : current)
-  const next = several
-    ? agendaShown.map((item) => ({ service: item, church: item.churchId }))
-    : upcoming.flatMap((item) => (item.kind === 'service' ? [{ service: item.service, church: church.id }] : []))
-  const offlineList = JSON.stringify(ready ? next.filter(({ service }) => service.status !== 'CANCELLED').map(({ service, church }) => ({ id: service.id, church, preaching: Boolean(service.preaching) })) : [])
-  useEffect(() => {
-    if (navigator.onLine) void saveUpcoming(queryClient, api, JSON.parse(offlineList) as OfflineList)
-  }, [offlineList, api, queryClient])
-  const online = useOnline()
-  const [copy, setCopy] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
-  const refreshCopy = async () => {
-    setCopy('saving')
-    setCopy(await saveUpcoming(queryClient, api, JSON.parse(offlineList) as OfflineList, { force: true }) ? 'saved' : 'failed')
-  }
-
   const calendar = (
     <section aria-label="Calendario" className="rounded-lg border border-line bg-surface lg:sticky lg:top-4">
       <div className="flex items-center gap-1 py-1 pr-2 pl-1">
@@ -147,12 +125,6 @@ function Home({ church }: { church: Church }) {
           <h2 className="m-0 flex-1 text-base font-semibold text-text-2">{united ? 'Esta semana y la siguiente' : current ? 'Próximos servicios' : `Servicios de ${monthTitle(month).split(' ')[0].toLowerCase()}`}</h2>
           {!united && past.length > 0 && <Button variant="quiet" onClick={() => setShowPast(!showPast)}>{showPast ? 'Ocultar anteriores' : `Ver anteriores (${past.length})`}</Button>}
         </div>
-        {online && offlineList !== '[]' && (
-          <div className="flex flex-wrap items-center gap-x-3 lg:col-start-1">
-            <Button variant="quiet" loading={copy === 'saving'} onClick={() => void refreshCopy()}>Actualizar copia sin conexión</Button>
-            <p role="status" className="m-0 text-[0.8125rem] text-text-2">{copy === 'saved' ? 'Copia actualizada.' : copy === 'failed' ? 'No se pudo actualizar la copia. Inténtalo de nuevo.' : ''}</p>
-          </div>
-        )}
         <div className="lg:col-start-1">
           {united ? (
             agenda.isError && !agenda.data ? <Notice tone="warn" icon="alert" role="alert" title="No se pudieron cargar los servicios">Revisa tu conexión e inténtalo de nuevo.</Notice>

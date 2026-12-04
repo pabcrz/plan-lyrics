@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { church } from '../calendar/test-utils'
-import { forgetCache, persistCache, restoreCache, saveUpcoming } from '../offline-cache'
+import { forgetCache, persistCache, restoreCache, saveService } from '../offline-cache'
 import { LivePage } from './LivePage'
 import type { Entry } from './setlist-api'
 
@@ -133,7 +133,7 @@ test('a moment with songs is the heading of its block, «Ofrenda · 2 cantos», 
   expect(within(block).queryByRole('article', { name: 'Primer canto' })).not.toBeInTheDocument()
 })
 
-test('the Thursday, Friday and Sunday setlists saved while online open in live mode in a new session without network', async () => {
+test('the Thursday, Friday and Sunday setlists downloaded while online open in live mode in a new session without network', async () => {
   const dates = { jue: '2026-11-19', vie: '2026-11-20', dom: '2026-11-22' } as const
   const ids = Object.keys(dates) as Array<keyof typeof dates>
   const api = async <T,>(path: string) => {
@@ -149,7 +149,8 @@ test('the Thursday, Friday and Sunday setlists saved while online open in live m
   persistCache(online)
   // El inicio ya cargó la iglesia (se guarda siempre: sin ella la app no abre sin conexión).
   online.setQueryData(['church'], church)
-  expect(await saveUpcoming(online, api, ids.map((id) => ({ id })))).toBe(true)
+  // La persona descarga cada servicio a mano.
+  for (const id of ids) expect(await saveService(online, api, { id })).toBe(true)
   vi.advanceTimersByTime(2000)
   vi.useRealTimers()
   // Sesión nueva sin red: nada responde.
@@ -166,7 +167,7 @@ test('the Thursday, Friday and Sunday setlists saved while online open in live m
     const article = await screen.findByRole('article', { name: `Canto del ${id}` })
     expect(await within(article).findByText(`Coro ${id}1`)).toBeInTheDocument()
     expect(screen.getByText('Ofrenda')).toBeInTheDocument()
-    // Los acordes en el tono del servicio también quedaron guardados.
+    // Los acordes se ven en el tono del servicio: se calculan en el teléfono.
     expect(within(article).getAllByText('A')).toHaveLength(2)
     expect(screen.queryByText(/no se pueden mover los acordes/)).not.toBeInTheDocument()
     expect(screen.queryByText(/no está guardada/)).not.toBeInTheDocument()

@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { clearActiveChurch, setActiveChurch } from './calendar/active-church'
 import { ApiError } from './calendar/api'
-import { claimCache, forgetCache, hasOfflineData, persistCache, restoreCache, saveUpcoming } from './offline-cache'
+import { claimCache, forgetCache, hasOfflineData, persistCache, restoreCache, saveService } from './offline-cache'
 
 beforeEach(() => { vi.useFakeTimers(); localStorage.clear(); forgetCache() })
 afterEach(() => { vi.useRealTimers(); clearActiveChurch() })
@@ -106,17 +106,15 @@ test('when the storage budget is exceeded the oldest data is dropped, not the ne
   expect(second.getQueryData(['lyrics', 'old'])).toBeUndefined()
 })
 
-test('upcoming services of every church are saved, each asked with its own church', async () => {
+test('a service of another church is asked with its own church', async () => {
   const asked: Array<[string, string | undefined]> = []
   const api = async <T,>(path: string, init?: { church?: string }) => {
     asked.push([path, init?.church])
     return (path.endsWith('/setlist') ? { entries: [{ song: { id: 'song' } }] } : {}) as T
   }
-  const upcoming = Array.from({ length: 8 }, (_, at) => ({ id: `s${at}`, church: at % 2 ? 'c2' : 'c1' }))
-  await saveUpcoming(new QueryClient(), api, upcoming)
-  // Como máximo tres cultos: cada petición cuenta en el consumo del servidor.
-  expect(asked.filter(([path]) => path.endsWith('/setlist')).map(([path]) => path)).toEqual(['/api/services/s0/setlist', '/api/services/s1/setlist', '/api/services/s2/setlist'])
-  expect(asked).toContainEqual(['/api/services/s1/setlist', 'c2'])
+  await saveService(new QueryClient(), api, { id: 's1', church: 'c2' })
+  expect(asked.length).toBeGreaterThan(0)
+  expect(asked.every(([, church]) => church === 'c2')).toBe(true)
 })
 
 test('over the budget, what is needed to open without network is never dropped', () => {
@@ -141,50 +139,32 @@ test.each([403, 404])('what the server refuses with %i is removed from the devic
   expect(client.getQueryData(['setlist', 's1'])).toBeUndefined()
 })
 
-test('participations, preaching and the service key transposition are saved too', async () => {
+test('a service is saved with its participations, preaching, every lyrics and your keys, and never asks for transpositions', async () => {
   const asked: string[] = []
   const api = async <T,>(path: string) => {
     asked.push(path)
-    if (path.endsWith('/setlist')) return { entries: [{ key: 'A', song: { id: 'song' } }] } as T
+    if (path.endsWith('/setlist')) return { entries: [{ key: 'A', song: { id: 'song' } }, { key: null, song: null, moment: 'Ofrenda' }] } as T
     return { key: 'G', sections: [{ chordPro: '[G]x' }] } as T
   }
   const client = new QueryClient()
-  await saveUpcoming(client, api, [{ id: 's1', church: 'c1', preaching: true }])
-  expect(asked).toEqual(expect.arrayContaining(['/api/services/s1/assignments', '/api/services/s1/preaching', '/api/songs/song/lyrics?toKey=A']))
-  expect(client.getQueryData(['lyrics', 'song', 'view', 'toKey=A'])).toBeDefined()
-})
-
-test('what was saved less than six hours ago is not asked again, and preaching only where there is one', async () => {
-  const asked: string[] = []
-  const api = async <T,>(path: string) => {
-    asked.push(path)
-    return (path.endsWith('/setlist') ? { entries: [{ song: { id: 'song' } }] } : { sections: [] }) as T
-  }
-  const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } })
-  await saveUpcoming(client, api, [{ id: 's1' }])
-  expect(asked).toEqual(['/api/services/s1/setlist', '/api/services/s1/assignments', '/api/songs/song/lyrics'])
+  expect(await saveService(client, api, { id: 's1', preaching: true })).toBe(true)
+  expect(asked).toEqual(['/api/services/s1/setlist', '/api/services/s1/assignments', '/api/services/s1/preaching', '/api/me/song-preferences', '/api/songs/song/lyrics'])
+  expect(client.getQueryData(['lyrics', 'song'])).toBeDefined()
+  // Siempre vuelve a pedirlo, y sin predicación no la pide.
   asked.length = 0
-  vi.advanceTimersByTime(5 * 3_600_000)
-  await saveUpcoming(client, api, [{ id: 's1' }])
-  expect(asked).toEqual([])
-  vi.advanceTimersByTime(2 * 3_600_000)
-  await saveUpcoming(client, api, [{ id: 's1' }])
-  expect(asked).toHaveLength(3)
+  await saveService(client, api, { id: 's1' })
+  expect(asked).not.toContain('/api/services/s1/preaching')
+  expect(asked).toHaveLength(4)
 })
 
-test('on request the copy is downloaded again at once, and says whether it worked', async () => {
-  const asked: string[] = []
+test('saving says whether everything arrived', async () => {
   let fail = false
   const api = async <T,>(path: string) => {
-    asked.push(path)
     if (fail && path.endsWith('/lyrics')) throw new Error('offline')
     return (path.endsWith('/setlist') ? { entries: [{ song: { id: 'song' } }] } : { sections: [] }) as T
   }
-  const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } })
-  expect(await saveUpcoming(client, api, [{ id: 's1' }])).toBe(true)
-  asked.length = 0
-  expect(await saveUpcoming(client, api, [{ id: 's1' }], { force: true })).toBe(true)
-  expect(asked).toEqual(['/api/services/s1/setlist', '/api/services/s1/assignments', '/api/songs/song/lyrics'])
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  expect(await saveService(client, api, { id: 's1' })).toBe(true)
   fail = true
-  expect(await saveUpcoming(client, api, [{ id: 's1' }], { force: true })).toBe(false)
+  expect(await saveService(client, api, { id: 's1' })).toBe(false)
 })

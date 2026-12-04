@@ -66,6 +66,8 @@ function stubSetlist(options: Options = {}) {
       return moved ? reply(200, { version: 1, published: false, canEdit: true, ...moved }) : reply(400, { error: 'Invalid request' })
     }
     if (url === '/api/active-church') return reply(200, church)
+    if (url === '/api/me/song-preferences') return reply(200, [])
+    if (url === '/api/services/s1/assignments') return reply(200, { service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', director: null }, assignments: [] })
     if (url.startsWith('/api/services?month=')) return reply(200, options.services ?? [])
     if (url.startsWith('/api/songs')) {
       if (method === 'POST') {
@@ -737,4 +739,27 @@ test('dragging a moment carries its whole block', async () => {
   fireEvent.pointerUp(handle, { pointerId: 1, pointerType: 'touch' })
   await waitFor(() => expect(server.writes()).toEqual([{ method: 'PUT', url: '/api/services/s1/setlist/order', body: { version: 4, entryIds: ['e1', 'e5', 'm1', 'e3', 'e4'] } }]))
   expect(blockTitles('Ofrenda')).toEqual(['Himno ficticio', 'Tema inventado'])
+})
+
+test('a service is downloaded for offline use only when asked, and says when', async () => {
+  const lyr: Lyr = { key: 'G', sections: [{ type: 'verso', typeName: 'Verso', label: null, text: 'Línea inventada', chordPro: '[G]Línea inventada', repeat: 1 }] }
+  const server = stubSetlist({ lyrics: { [lib[0]!.id]: lyr, [lib[2]!.id]: { ...lyr, key: 'Bbm' } } })
+  page()
+  const button = await screen.findByRole('button', { name: 'Disponible sin conexión' })
+  const asked = () => server.calls.filter(({ url }) => url.includes('/lyrics') || url === '/api/me/song-preferences').map(({ url }) => url)
+  expect(asked()).toEqual([])
+  fireEvent.click(button)
+  expect(await screen.findByText(/^Guardado · /)).toBeTruthy()
+  expect(asked().sort()).toEqual([`/api/songs/${lib[0]!.id}/lyrics`, `/api/songs/${lib[2]!.id}/lyrics`, '/api/me/song-preferences'].sort())
+  expect(server.calls.some(({ url }) => /toKey|semitones/.test(url))).toBe(false)
+  expect(screen.getByRole('button', { name: 'Actualizar copia' })).toBeTruthy()
+})
+
+test('a download that misses something says so', async () => {
+  stubSetlist()
+  const server = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => (url.includes('/lyrics') ? Promise.reject(new TypeError('Failed to fetch')) : server(url, init))))
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Disponible sin conexión' }))
+  expect(await screen.findByText('No se pudo descargar todo. Revisa tu conexión e inténtalo de nuevo.')).toBeTruthy()
 })
