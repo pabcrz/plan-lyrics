@@ -692,6 +692,31 @@ test('removing a moment says its songs stay, and they stay in place as loose son
   expect(server.writes()).toEqual([{ method: 'DELETE', url: '/api/services/s1/setlist/entries/m1', body: undefined }])
 })
 
+test('undoing the removal of a moment brings it back with its songs inside', async () => {
+  const server = stubSetlist({ entries: withMoments() })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Ofrenda' }))
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Ofrenda' })).getByRole('button', { name: 'Quitar del setlist' }))
+  await waitFor(() => expect(screen.queryByRole('list', { name: 'Cantos de Ofrenda' })).toBeNull())
+  fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }))
+  await waitFor(() => expect(blockTitles('Ofrenda')).toEqual(['Himno ficticio', 'Tema inventado']))
+  expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio', 'Tema inventado', 'Oración', 'Canción de ejemplo', 'Anuncios'])
+  expect(server.writes().slice(1).map((call) => [call.method, call.body])).toEqual([
+    ['POST', { moment: 'Ofrenda', position: 1 }], ['PATCH', { momentId: 'e100' }], ['PATCH', { momentId: 'e100' }],
+  ])
+})
+
+test('undoing the removal of a song in a moment puts it back in its exact place', async () => {
+  const server = stubSetlist({ entries: withMoments() })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Himno ficticio' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Quitar del setlist' }))
+  await waitFor(() => expect(blockTitles('Ofrenda')).toEqual(['Tema inventado']))
+  fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }))
+  await waitFor(() => expect(blockTitles('Ofrenda')).toEqual(['Himno ficticio', 'Tema inventado']))
+  expect(server.writes().at(-1)?.body).toEqual({ version: 6, entryIds: ['e1', 'm1', 'e100', 'e4', 'm2', 'e5', 'm3'] })
+})
+
 test('with the keyboard a moment moves with all its songs, and a song moves only within its level', async () => {
   const server = stubSetlist({ entries: [song('e1', lib[0]), moment('m1', 'Ofrenda'), song('e3', lib[2], { momentId: 'm1' }), song('e4', lib[3], { momentId: 'm1' }), song('e5', lib[1])] })
   page()

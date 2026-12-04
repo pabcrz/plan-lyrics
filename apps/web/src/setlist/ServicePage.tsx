@@ -212,9 +212,19 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
     setSheet(null)
     const saved = await perform(() => actions.remove(entry.id))
     if (!saved) return
-    // Un canto de un momento vuelve al final de su bloque (el servidor ignora la posición con `momentId`).
+    const children = entries.filter((child) => child.momentId === entry.id).map((child) => child.id)
     const restore: NewEntry = entry.song ? { songId: entry.song.id, key: entry.key, link: entry.link, ...(entry.order ? { order: entry.order } : {}), position: index, ...(entry.momentId ? { momentId: entry.momentId } : {}) } : { moment: entry.moment ?? '', position: index }
-    setNotice({ message: `«${entryLabel(entry)}» quitado`, restore: () => void perform(() => actions.add(restore)) })
+    // Deshacer deja todo como estaba: el canto de un momento entra al final de su bloque y luego vuelve a su lugar;
+    // el momento vuelve a adoptar los cantos que tenía (en su orden, así quedan contiguos tras él).
+    const undo = async () => {
+      const added = await actions.add(restore)
+      const id = added.entries.find((item) => !saved.entries.some((old) => old.id === item.id))?.id
+      if (!id) return
+      for (const child of children) await actions.edit(child, { momentId: id })
+      const ids = added.entries.map((item) => item.id)
+      if (entry.song && ids.indexOf(id) !== index) await actions.reorder(moveItem(ids, ids.indexOf(id), index))
+    }
+    setNotice({ message: `«${entryLabel(entry)}» quitado`, restore: () => void perform(undo) })
   }
 
   const editing = sheet?.kind === 'edit' ? entries.find((entry) => entry.id === sheet.id) : undefined
