@@ -4,9 +4,11 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Avatar, Button, Icon, Notice, StatusChip, Toast, format12h, from24h } from '../ui'
 import { AppShell } from '../calendar/AppShell'
 import { ChurchGate } from '../calendar/ChurchGate'
-import { ApiError, useServices, type AgendaService } from '../calendar/api'
-import { formatLongDay, monthOf, todayIn } from '../calendar/dates'
+import { ApiError, useApiFetch, useServices, type AgendaService } from '../calendar/api'
+import { formatLongDay, formatSavedAt, monthOf, todayIn } from '../calendar/dates'
 import type { Church } from '../calendar/model'
+import { saveService } from '../offline-cache'
+import { useOnline } from '../pwa'
 import { PreachingSection } from '../calendar/PreachingSection'
 import { ServiceParticipations } from '../calendar/ServiceParticipations'
 import { AddSheet, EditSheet } from './SetlistSheets'
@@ -32,6 +34,30 @@ export function failureText(error: unknown) {
 
 export function ServicePage() {
   return <ChurchGate>{(church) => <Screen church={church} />}</ChurchGate>
+}
+
+
+/** Descarga este servicio para usarlo sin conexión, solo cuando la persona lo pide: nada se descarga solo. */
+function OfflineCopy({ serviceId, church, preaching }: { serviceId: string; church?: string; preaching: boolean }) {
+  const client = useQueryClient()
+  const api = useApiFetch()
+  const online = useOnline()
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
+  const at = client.getQueryState(['setlist', serviceId])?.dataUpdatedAt
+  const download = async () => {
+    setState('saving')
+    setState(await saveService(client, api, { id: serviceId, church, preaching }) ? 'saved' : 'failed')
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <Button variant="secondary" disabled={!online} loading={state === 'saving'} onClick={() => void download()}>
+        <Icon name="download" width={16} height={16} />{state === 'saved' ? 'Actualizar copia' : 'Disponible sin conexión'}
+      </Button>
+      <p role="status" className="m-0 text-[0.8125rem] text-text-2">
+        {state === 'saving' ? 'Descargando…' : state === 'failed' ? 'No se pudo descargar todo. Revisa tu conexión e inténtalo de nuevo.' : state === 'saved' && at ? `Guardado · ${formatSavedAt(at)}` : ''}
+      </p>
+    </div>
+  )
 }
 
 /** Pantalla del servicio: datos, setlist, participaciones y predicación juntos; qué se puede cambiar lo decide el servidor. */
@@ -74,6 +100,7 @@ function Screen({ church }: { church: Church }) {
               </div>
               {other && <p className="m-0 text-sm font-semibold text-accent">Servicio de {other.churchName}</p>}
               {saved && <p role="status" className="m-0 text-[0.8125rem] font-medium text-pub-fg">Servicio actualizado</p>}
+              <OfflineCopy serviceId={serviceId} church={other?.churchId} preaching={other ? Boolean(other.preaching) : church.usesPreaching} />
               <h1 className="m-0 font-display text-[1.75rem] leading-[1.1] font-bold tracking-tight">{setlist.service.title}</h1>
               <p className="m-0 flex flex-wrap gap-x-3 text-[0.9375rem] text-text-2">
                 <span>{capitalize(formatLongDay(setlist.service.date).replace(',', ''))}</span>

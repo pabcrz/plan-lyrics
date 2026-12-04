@@ -4,6 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { church, mount } from '../calendar/test-utils'
 import { NewSongPage } from './NewSongPage'
 import { EditSongPage } from './EditSongPage'
+import { fakeCaches } from './offline-library-test-utils'
 import { SongsPage } from './SongsPage'
 
 vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-ficticio' }), UserButton: () => <button>Cuenta</button> }))
@@ -24,6 +25,8 @@ function stub(canCreate: boolean, post?: () => Response, write?: (method: string
     if (init?.body) bodies.push(JSON.parse(String(init.body)))
     if (url === '/api/active-church') return reply(200, church)
     if (url === '/api/songs/access') return reply(200, { canCreate })
+    if (url === '/api/songs/library') return reply(200, library.map(({ id, title, author }) => ({ id, title, author, lyrics: null })))
+    if (url === '/api/me/song-preferences') return reply(200, [])
     const lyrics = library.find((song) => url === `/api/songs/${song.id}/lyrics`)
     if (lyrics) return reply(200, { title: lyrics.title, author: lyrics.author, bpm: null, version: 1, published: false, key: null, canEdit: canCreate, sections: [] })
     if (url.startsWith('/api/songs/s') && (init?.method === 'PATCH' || init?.method === 'DELETE')) return write?.(init.method) ?? (init.method === 'DELETE' ? new Response(null, { status: 204 }) : reply(200, { id: 's1', ...JSON.parse(String(init.body)) }))
@@ -268,4 +271,28 @@ test('a song without author shows only its title in the list', async () => {
   } finally {
     library[1].author = kept
   }
+})
+
+test('downloading the library saves every song in one request and says when and how many', async () => {
+  const calls = stub(false)
+  fakeCaches()
+  app('/canciones')
+  fireEvent.click(await screen.findByRole('button', { name: 'Descargar biblioteca' }))
+  expect(await screen.findByText(/^Biblioteca guardada · .+ · 2 cantos$/)).toBeTruthy()
+  expect(calls.filter((call) => call === 'GET /api/songs/library')).toHaveLength(1)
+  expect(screen.getByRole('button', { name: 'Actualizar biblioteca' })).toBeTruthy()
+})
+
+test('when the browser cannot keep the library, or saving fails, the screen says so', async () => {
+  stub(false)
+  vi.stubGlobal('caches', undefined)
+  app('/canciones')
+  fireEvent.click(await screen.findByRole('button', { name: 'Descargar biblioteca' }))
+  expect(await screen.findByText('Este navegador no puede guardar la biblioteca.')).toBeTruthy()
+  cleanup()
+  stub(false)
+  fakeCaches().failPut = true
+  app('/canciones')
+  fireEvent.click(await screen.findByRole('button', { name: 'Descargar biblioteca' }))
+  expect(await screen.findByText('No se pudo guardar la biblioteca; se conserva la copia anterior.')).toBeTruthy()
 })

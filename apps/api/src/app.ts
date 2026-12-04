@@ -17,6 +17,7 @@ import { setlistRoutes } from './setlist.js'
 import { shareLinkRoutes } from './share-links.js'
 import { publicShareRoutes } from './share-view.js'
 import { lyricsRoutes } from './lyrics.js'
+import { songPreferenceRoutes } from './song-preferences.js'
 import { songRoutes } from './songs.js'
 import { accountManagerBody, createUser, newUserBody, setAccountManager, userCapability } from './users.js'
 
@@ -118,6 +119,7 @@ export function createApp(config: SessionConfig = {}, database?: PrismaClient, n
   app.route('/', preachingRoutes(config, database, now))
   app.route('/', songRoutes(config, database, now))
   app.route('/', lyricsRoutes(config, database))
+  app.route('/', songPreferenceRoutes(config, database))
   app.route('/', setlistRoutes(config, database))
   app.route('/', shareLinkRoutes(config, database, now, options.shareSecret))
   app.route('/', publicShareRoutes(database, now, options.publicLimiter, options.trustClientIpHeaders))

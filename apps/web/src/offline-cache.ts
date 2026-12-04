@@ -1,12 +1,13 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { getActiveChurch } from './calendar/active-church'
 import { ApiError } from './calendar/api'
-import { semitonesBetween } from './lyrics/chords'
-import { key as lyricsKey, path as lyricsPath, transpositionQuery } from './lyrics/lyrics-api'
+import { key as lyricsKey, path as lyricsPath } from './lyrics/lyrics-api'
 import type { Lyrics } from './lyrics/lyrics-model'
 import { key as setlistKey } from './setlist/setlist-api'
 import type { Setlist } from './setlist/setlist-api'
 import { forgetMyOrders } from './setlist/my-order'
+import { forgetPendingPreferences } from './lyrics/song-preferences'
+import { forgetLibrary, LIBRARY_QUERY } from './songs/offline-library'
 
 /**
  * Lo último que la persona vio, guardado en el dispositivo para leerlo sin conexión (solo lectura).
@@ -25,6 +26,8 @@ const read = (): Snapshot | null => {
 }
 /** Sin esto la aplicación no abre sin conexión: nunca se recorta. */
 const ESSENTIAL: ReadonlyArray<unknown> = ['church', 'my-churches', 'agenda', 'section-types']
+/** Ya vive en otro almacenamiento del dispositivo (Cache Storage): copiarlo aquí reventaría el límite. */
+const NOT_PERSISTED: ReadonlyArray<unknown> = [LIBRARY_QUERY[0]]
 let restored = false
 let owner: string | null = null
 
@@ -53,7 +56,7 @@ export function persistCache(client: QueryClient) {
     timer = setTimeout(() => {
       let size = 0
       // Cuenta lo que tiene datos aunque el último intento fallara (sin red). Si no cabe todo, se descarta lo más viejo.
-      const queries = client.getQueryCache().getAll().filter((query) => query.state.data !== undefined)
+      const queries = client.getQueryCache().getAll().filter((query) => query.state.data !== undefined && !NOT_PERSISTED.includes(query.queryKey[0]))
         .map((query) => ({ key: query.queryKey, data: query.state.data, at: query.state.dataUpdatedAt }))
         .sort((a, b) => Number(ESSENTIAL.includes(b.key[0])) - Number(ESSENTIAL.includes(a.key[0])) || b.at - a.at)
         .filter((query) => {
@@ -79,38 +82,27 @@ export function claimCache(client: QueryClient, userId: string) {
 /** Al cerrar sesión: nada de la cuenta se queda en el dispositivo. */
 export function forgetCache() {
   forgetMyOrders()
+  forgetPendingPreferences()
+  void forgetLibrary()
   try { localStorage.removeItem(KEY) } catch { /* ídem */ }
   restored = false
   owner = null
 }
 
-/** Cada petición cuenta en el consumo del servidor: pocos cultos y sin repetir lo guardado hace poco. */
-const MAX_SAVED = 3
-const FRESH = 6 * 3_600_000
-
 /**
- * Deja listos para leer sin conexión los próximos cultos: setlist, letras (también en el tono del servicio), participaciones y predicación.
- * Con `force` (a petición de la persona) se vuelve a pedir aunque sea reciente. Devuelve `false` si faltó algún setlist o alguna letra.
+ * Deja un servicio listo para leerlo sin conexión, a petición de la persona: setlist, participaciones, predicación (si la
+ * hay), la letra de cada canto y tus tonos preferidos. Siempre vuelve a pedirlo. Los acordes en el tono del servicio se
+ * calculan en el teléfono, así que no se piden. Devuelve `false` si faltó algo.
  */
-export async function saveUpcoming(client: QueryClient, api: <T>(path: string, init?: { church?: string }) => Promise<T>, services: ReadonlyArray<{ id: string; church?: string; preaching?: boolean }>, { force = false } = {}) {
-  const staleTime = force ? 0 : FRESH
+export async function saveService(client: QueryClient, api: <T>(path: string, init?: { church?: string }) => Promise<T>, { id, church, preaching }: { id: string; church?: string; preaching?: boolean }) {
   let complete = true
   const missed = () => { complete = false; return null }
-  for (const { id, church, preaching } of services.slice(0, MAX_SAVED)) {
-    const setlist = await client.fetchQuery({ queryKey: setlistKey(id), queryFn: () => api<Setlist>(`/api/services/${encodeURIComponent(id)}/setlist`, { church }), staleTime }).catch(missed)
-    const base = `/api/services/${encodeURIComponent(id)}`
-    await client.prefetchQuery({ queryKey: ['assignments', id], queryFn: () => api(`${base}/assignments`, { church }), staleTime })
-    if (preaching) await client.prefetchQuery({ queryKey: ['preaching', id], queryFn: () => api(`${base}/preaching`, { church }), staleTime })
-    for (const entry of setlist?.entries ?? []) {
-      const song = entry.song?.id
-      if (!song) continue
-      await client.fetchQuery({ queryKey: lyricsKey(song), queryFn: () => api<Lyrics>(lyricsPath(song), { church }), staleTime }).catch(missed)
-      const lyrics = client.getQueryData<Lyrics>(lyricsKey(song))
-      if (entry.key && lyrics?.key && semitonesBetween(lyrics.key, entry.key) && lyrics.sections.some((section) => section.chordPro)) {
-        const query = transpositionQuery({ toKey: entry.key })
-        await client.fetchQuery({ queryKey: [...lyricsKey(song), 'view', query], queryFn: () => api<Lyrics>(`${lyricsPath(song)}?${query}`, { church }), staleTime }).catch(missed)
-      }
-    }
-  }
-  return complete
+  const save = <T,>(queryKey: readonly unknown[], path: string) => client.fetchQuery({ queryKey, queryFn: () => api<T>(path, { church }), staleTime: 0 }).catch(missed)
+  const base = `/api/services/${encodeURIComponent(id)}`
+  const setlist = await save<Setlist>(setlistKey(id), `${base}/setlist`)
+  await save(['assignments', id], `${base}/assignments`)
+  if (preaching) await save(['preaching', id], `${base}/preaching`)
+  await save(['song-preferences'], '/api/me/song-preferences')
+  for (const entry of setlist?.entries ?? []) if (entry.song) await save<Lyrics>(lyricsKey(entry.song.id), lyricsPath(entry.song.id))
+  return complete && setlist !== null
 }

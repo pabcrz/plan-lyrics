@@ -8,6 +8,7 @@ import { useEffect } from 'react'
 import { claimCache, forgetCache, hasOfflineData } from './offline-cache'
 import { App } from './App'
 import { ProductRoutes } from './calendar/ProductRoutes'
+import { usePreferenceSync } from './lyrics/song-preferences'
 
 const signInClass = 'min-h-touch-lg cursor-pointer rounded-md border-0 bg-accent px-6 text-base font-semibold text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55'
 
@@ -24,6 +25,11 @@ function CacheOwner() {
   useEffect(() => { if (user) claimCache(client, user.id) }, [client, user])
   // Lo que falló mientras Clerk cargaba (la aplicación ya estaba abierta con lo guardado) se vuelve a pedir.
   useEffect(() => { void client.refetchQueries({ predicate: (query) => query.state.status === 'error' }) }, [client])
+  return null
+}
+/** Al iniciar sesión y al volver la red se envían los cambios de tono y nota hechos sin conexión. */
+function PreferenceSync() {
+  usePreferenceSync()
   return null
 }
 function ForgetCache() {
@@ -57,7 +63,7 @@ function Entry() {
     <>
       {saved && <ClerkFailed><Reconnect /></ClerkFailed>}
       {(isSignedIn || (!isLoaded && saved)) && <ProductRoutes />}
-      <Show when="signed-in"><CacheOwner /></Show>
+      <Show when="signed-in"><CacheOwner /><PreferenceSync /></Show>
       {!saved && <>
         <ClerkLoading><App authentication={<>
           <button type="button" disabled aria-busy="true" className={signInClass}>Iniciar sesión</button>

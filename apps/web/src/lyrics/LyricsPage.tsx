@@ -5,6 +5,8 @@ import { useGoBack } from '../calendar/go-back'
 import { EditHeader } from './LyricsEditPage'
 import { ApiError } from '../calendar/api'
 import { useShownLyrics } from './shown-lyrics'
+import { KeyControl } from './KeyControl'
+import { useSongPreferences } from './song-preferences'
 import { navState, type Lyrics } from './lyrics-model'
 import { SongSections, ViewControls } from './SongSections'
 import { useViewPrefs, withOrder } from './view-prefs'
@@ -87,7 +89,8 @@ export function LyricsPage() {
   const { title, back = '/canciones', key: serviceKey, order } = navState(useLocation().state)
   const [offset, setOffset] = useState(0)
   const [prefs, setPrefs] = useViewPrefs()
-  const { query, stored, lyrics, service, hasChords, unavailable, failed, waiting, unusable } = useShownLyrics(songId, serviceKey, offset)
+  const mine = useSongPreferences().get(songId)
+  const { query, stored, lyrics, service, hasChords, unusable } = useShownLyrics(songId, serviceKey, offset, mine?.key ?? undefined)
   const ordered = lyrics && withOrder(lyrics, order)
 
   return (
@@ -100,10 +103,8 @@ export function LyricsPage() {
         {lyrics && stored && (
           <>
             <LyricsHeader title={title ?? lyrics.title} lyrics={lyrics} meta={{ author: lyrics.author, baseKey: stored.key, bpm: lyrics.bpm }} />
+            <div className="mx-4 mb-3"><KeyControl songId={songId} baseKey={stored.key} serviceKey={serviceKey} /></div>
             {hasChords && prefs.chords && <KeyBar base={stored.key} now={lyrics.key} serviceKey={service ? serviceKey : undefined} offset={offset} onOffset={setOffset} note={unusable} />}
-            {failed && <div className="px-4 pb-3"><Notice tone="warn" icon="alert" role="alert" title="No se pudo transponer">Se muestran los acordes como están guardados. Inténtalo de nuevo.</Notice></div>}
-            {unavailable && <div className="px-4 pb-3"><Notice icon="info">Sin conexión no se pueden mover los acordes; se muestran como están guardados.</Notice></div>}
-            {waiting && <p role="status" className="m-0 px-4 pb-3 text-sm text-text-2">Calculando los acordes…</p>}
             {lyrics.sections.length === 0 ? (
               <div className="mx-4 mb-4 grid justify-items-center gap-2 rounded-lg border border-line bg-surface px-4 py-8 text-center">
                 <span className="mb-1 grid size-14 place-items-center rounded-full bg-accent-soft text-accent-soft-text"><Icon name="music" width={26} height={26} /></span>

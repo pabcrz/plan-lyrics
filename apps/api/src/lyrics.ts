@@ -19,11 +19,12 @@ const clientSection = <T extends { typeId: string; type: { name: string } }>({ t
  * church write; whoever belongs to at least one church reads (lyrics are internal data of the ministry). An account with
  * neither sees no library.
  */
-async function libraryAccess(db: PrismaClient, subject: string) {
-  const user = await db.user.findUnique({ where: { clerkSubject: subject }, select: { libraryEditor: true, ownership: { select: { id: true } }, memberships: { select: { role: true } } } })
-  if (!user) return { read: false, write: false }
+/** Who may read and write the shared library; `userId` is the caller's account, `null` without one. */
+export async function libraryAccess(db: PrismaClient, subject: string) {
+  const user = await db.user.findUnique({ where: { clerkSubject: subject }, select: { id: true, libraryEditor: true, ownership: { select: { id: true } }, memberships: { select: { role: true } } } })
+  if (!user) return { read: false, write: false, userId: null }
   const write = user.libraryEditor || Boolean(user.ownership) || user.memberships.some(({ role }) => role === 'ADMIN' || role === 'EDITOR')
-  return { read: write || user.memberships.length > 0, write }
+  return { read: write || user.memberships.length > 0, write, userId: user.id }
 }
 
 /**
@@ -109,6 +110,20 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
     const lyrics = await readLyrics(db, c.req.param('songId')!, access.write, query.request)
     if (lyrics === 'impossible') return c.json({ error: 'Invalid request' }, 400)
     return lyrics ? c.json(lyrics) : c.json({ error: 'Not found' }, 404)
+  }))
+
+  // The whole library with its lyrics in one answer, to read it without network. Same access and shape as a single read.
+  const library = '/api/songs/library'
+  routes.use(library, requireSession(config))
+  routes.use(library, async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
+  routes.get(library, guard('library_read_failed', async (c, db, access) => {
+    if (!access.read) return c.json({ error: 'Forbidden' }, 403)
+    const songs = await db.song.findMany({ orderBy: [{ titleKey: 'asc' }, { authorKey: 'asc' }], select: { id: true, title: true, author: true, lyrics: { select: lyricsSelect } } })
+    return c.json(songs.map(({ lyrics, ...song }) => {
+      if (!lyrics) return { ...song, lyrics: null }
+      const sections = lyrics.sections.map(clientSection)
+      return { ...song, lyrics: { key: lyrics.key, order: orderOf(lyrics.arrangement, sections), sections } }
+    }))
   }))
 
   // Refused before anything else is looked at: a caller who may not edit learns nothing about the song or the body.

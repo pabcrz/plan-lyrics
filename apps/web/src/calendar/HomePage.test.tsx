@@ -378,12 +378,11 @@ test('without network, picking another church changes nothing and does not claim
   vi.restoreAllMocks()
 })
 
-test('the offline copy can be refreshed on demand, and the result is said', async () => {
+test('opening home downloads nothing for offline use', async () => {
   const calls = stubApi({ services })
   mount(<HomePage />)
-  const button = await screen.findByRole('button', { name: 'Actualizar copia sin conexión' })
-  const before = calls.filter((call) => call.url.endsWith('/setlist')).length
-  fireEvent.click(button)
-  expect(await screen.findByText(/No se pudo actualizar la copia|Copia actualizada/)).toBeTruthy()
-  expect(calls.filter((call) => call.url.endsWith('/setlist')).length).toBeGreaterThan(before)
+  await screen.findAllByRole('link')
+  await new Promise((done) => setTimeout(done, 50))
+  expect(calls.filter((call) => /\/(setlist|assignments|preaching|lyrics)$/.test(call.url))).toEqual([])
+  expect(screen.queryByRole('button', { name: 'Actualizar copia sin conexión' })).toBeNull()
 })

@@ -1,16 +1,20 @@
 import '@testing-library/jest-dom/vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { church } from '../calendar/test-utils'
-import { forgetCache } from '../offline-cache'
+import { forgetCache, persistCache, restoreCache, saveService } from '../offline-cache'
+import { usePreferenceSync } from '../lyrics/song-preferences'
+import { downloadLibrary } from '../songs/offline-library'
+import { fakeCaches } from '../songs/offline-library-test-utils'
 import { LivePage } from './LivePage'
 import type { Entry } from './setlist-api'
 
 vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-ficticio' }), UserButton: () => <button>Cuenta</button> }))
 
-afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+// TanStack Query recuerda el último evento `offline`: la red vuelve después de cada prueba.
+afterEach(() => { cleanup(); localStorage.clear(); sessionStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); onlineManager.setOnline(true) })
 
 // Solo textos inventados.
 const song = (id: string, title: string, over: Partial<Entry> = {}): Entry => ({ id, kind: 'SONG', song: { id: `c-${id}`, title, author: '' }, moment: null, key: null, link: null, order: null, momentId: null, ...over })
@@ -21,11 +25,20 @@ const lyricsOf = (word: string, chordPro: string | null = null) => ({ version: 1
 ] })
 const initial = () => [song('a', 'Primer canto', { key: 'A', order: [{ ref: 'coro', times: 2 }] }), offering, song('b', 'Segundo canto'), song('c', 'Canto sin letra')]
 
-function stub(entries: Entry[] = initial()) {
-  const calls: Array<{ method: string; url: string }> = []
+function stub(entries: Entry[] = initial(), extra: Record<string, unknown> = {}) {
+  const calls: Array<{ method: string; url: string; body?: unknown }> = []
+  // Como el servidor: lo que se guarda se devuelve en la siguiente lectura.
+  let saved = (extra['/api/me/song-preferences'] ?? []) as Array<{ songId: string }>
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-    calls.push({ method: init?.method ?? 'GET', url })
+    calls.push({ method: init?.method ?? 'GET', url, ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}) })
     const reply = (payload: unknown, status = 200) => new Response(JSON.stringify(payload), { status })
+    if (url === '/api/me/song-preferences') return reply(saved)
+    if (init?.method === 'PUT' && url.startsWith('/api/me/song-preferences/')) {
+      const row = { songId: url.split('/').pop()!, ...(JSON.parse(String(init.body)) as { key: string | null; note: string | null }), updatedAt: '2026-12-03T10:00:00Z' }
+      saved = [...saved.filter(({ songId }) => songId !== row.songId), row]
+      return reply(row)
+    }
+    if (url in extra) return typeof extra[url] === 'function' ? (extra[url] as () => Response)() : reply(extra[url])
     if (url === '/api/active-church') return reply(church)
     if (url === '/api/services/s1/setlist') return reply({ service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED' }, version: 1, canEdit: false, canCreateSongs: false, entries })
     if (url === '/api/songs/c-a/lyrics') return reply(lyricsOf('inventado', '[G]Estrofa inventado'))
@@ -36,8 +49,10 @@ function stub(entries: Entry[] = initial()) {
   }))
   return { calls }
 }
+function Sync() { usePreferenceSync(); return null }
 const page = () => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <Sync />
     <MemoryRouter initialEntries={['/servicios/s1/en-vivo']}>
       <Routes><Route path="/servicios/:serviceId/en-vivo" element={<LivePage />} /><Route path="*" element={<p>Setlist del servicio</p>} /></Routes>
     </MemoryRouter>
@@ -58,6 +73,14 @@ test('shows every song of the service in a row, with its key, its own order, the
   expect(within(first).queryByText(/Estrofa inventado/)).not.toBeInTheDocument()
   expect(await within(screen.getByRole('article', { name: 'Canto sin letra' })).findByText('Este canto todavía no tiene letra.')).toBeInTheDocument()
   expect(screen.queryByText('Tu orden')).not.toBeInTheDocument()
+})
+
+test('the service key is shown without asking the server', async () => {
+  const server = stub([song('a', 'Primer canto', { key: 'A' })])
+  page()
+  const first = await screen.findByRole('article', { name: 'Primer canto' })
+  await waitFor(() => expect(within(first).getAllByText('A')).toHaveLength(2))
+  expect(server.calls.some(({ url }) => url.includes('toKey') || url.includes('semitones'))).toBe(false)
 })
 
 test('anyone reorders only for themself: it stays on the device and nothing is sent', async () => {
@@ -123,4 +146,190 @@ test('a moment with songs is the heading of its block, «Ofrenda · 2 cantos», 
   expect(within(block).getByRole('heading', { level: 2, name: 'Ofrenda · 2 cantos' })).toBeInTheDocument()
   expect(within(block).getAllByRole('article').map((item) => item.getAttribute('aria-label'))).toEqual(['Segundo canto', 'Canto sin letra'])
   expect(within(block).queryByRole('article', { name: 'Primer canto' })).not.toBeInTheDocument()
+})
+
+test('the Thursday, Friday and Sunday setlists downloaded while online open in live mode in a new session without network', async () => {
+  const dates = { jue: '2026-11-19', vie: '2026-11-20', dom: '2026-11-22' } as const
+  const ids = Object.keys(dates) as Array<keyof typeof dates>
+  const api = async <T,>(path: string) => {
+    const [, id] = /^\/api\/services\/(\w+)\/setlist$/.exec(path) ?? []
+    if (id) return { service: { id, title: `Culto ${id}`, date: dates[id as keyof typeof dates], slot: 'SINGLE', time: '19:00', status: 'PUBLISHED' }, version: 1, canEdit: false, canCreateSongs: false, entries: [song(`${id}1`, `Canto del ${id}`, { key: 'A' }), offering] } as T
+    const [, songId, transposed] = /^\/api\/songs\/c-(\w+)\/lyrics(\?toKey=A)?$/.exec(path) ?? []
+    if (songId) return (transposed ? { ...lyricsOf(songId, `[A]Estrofa ${songId}`), key: 'A', semitones: 2 } : lyricsOf(songId, `[G]Estrofa ${songId}`)) as T
+    return [] as T
+  }
+  // Con red: lo que guarda el inicio, y la copia en el dispositivo.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const online = new QueryClient()
+  persistCache(online)
+  // El inicio ya cargó la iglesia (se guarda siempre: sin ella la app no abre sin conexión).
+  online.setQueryData(['church'], church)
+  // La persona descarga cada servicio a mano.
+  for (const id of ids) expect(await saveService(online, api, { id })).toBe(true)
+  vi.advanceTimersByTime(2000)
+  vi.useRealTimers()
+  // Sesión nueva sin red: nada responde.
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch') }))
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  for (const id of ids) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    restoreCache(client)
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[`/servicios/${id}/en-vivo`]}><Routes><Route path="/servicios/:serviceId/en-vivo" element={<LivePage />} /></Routes></MemoryRouter>
+      </QueryClientProvider>,
+    )
+    const article = await screen.findByRole('article', { name: `Canto del ${id}` })
+    expect(await within(article).findByText(`Coro ${id}1`)).toBeInTheDocument()
+    expect(screen.getByText('Ofrenda')).toBeInTheDocument()
+    // Los acordes se ven en el tono del servicio: se calculan en el teléfono.
+    expect(within(article).getAllByText('A')).toHaveLength(2)
+    expect(screen.queryByText(/no se pueden mover los acordes/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/no está guardada/)).not.toBeInTheDocument()
+    cleanup()
+  }
+})
+
+const preference = (key: string | null, note: string | null = null) => ({ '/api/me/song-preferences': [{ songId: 'c-a', key, note, updatedAt: '2026-12-01T10:00:00Z' }] })
+
+test('your key is remembered per song and shown in every service', async () => {
+  stub([song('a', 'Primer canto', { key: 'B' })], preference('A', 'capo 1'))
+  page()
+  const first = await screen.findByRole('article', { name: 'Primer canto' })
+  expect(await within(first).findByText('Tono base G · Servicio B · Tu tono A')).toBeInTheDocument()
+  expect(within(first).getByText('Nota: capo 1')).toBeInTheDocument()
+  // Tu tono manda sobre el del servicio: el título y el acorde van en A.
+  await waitFor(() => expect(within(first).getAllByText('A')).toHaveLength(2))
+  expect(within(first).queryByText('B')).not.toBeInTheDocument()
+})
+
+test('changing your key without network applies at once and is sent when the network returns', async () => {
+  const server = stub([song('a', 'Primer canto')])
+  page()
+  const first = await screen.findByRole('article', { name: 'Primer canto' })
+  await within(first).findByText('Tono base G')
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  fireEvent(window, new Event('offline'))
+  fireEvent.click(within(first).getByRole('button', { name: 'Tu tono y nota' }))
+  fireEvent.click(within(first).getByRole('button', { name: 'Subir medio tono' }))
+  expect(await within(first).findByText('Tono base G · Tu tono Ab')).toBeInTheDocument()
+  expect(within(first).getAllByText('Ab')).toHaveLength(2)
+  expect(server.calls.filter(({ method }) => method === 'PUT')).toEqual([])
+  expect(localStorage.getItem('plan-lyrics.pending-preferences')).toContain('Ab')
+  online.mockReturnValue(true)
+  fireEvent(window, new Event('online'))
+  await waitFor(() => expect(localStorage.getItem('plan-lyrics.pending-preferences')).toBeNull())
+  expect(server.calls.filter(({ method }) => method === 'PUT')).toEqual([{ method: 'PUT', url: '/api/me/song-preferences/c-a', body: { key: 'Ab', note: null } }])
+  expect(within(first).getByText('Tono base G · Tu tono Ab')).toBeInTheDocument()
+})
+
+test('a saved key of another mode is not applied and the screen says why', async () => {
+  stub([song('a', 'Primer canto', { key: 'A' })], preference('Em'))
+  page()
+  const first = await screen.findByRole('article', { name: 'Primer canto' })
+  expect(await within(first).findByText('Tu tono (Em) no es del mismo modo que el tono base (G); se muestra el tono del servicio.')).toBeInTheDocument()
+  await waitFor(() => expect(within(first).getAllByText('A')).toHaveLength(2))
+  expect(within(first).queryByText('Em')).not.toBeInTheDocument()
+})
+
+test('a song without a base key offers only the note', async () => {
+  const server = stub([song('a', 'Primer canto')], { '/api/songs/c-a/lyrics': { ...lyricsOf('inventado', '[G]Estrofa inventado'), key: null } })
+  page()
+  const first = await screen.findByRole('article', { name: 'Primer canto' })
+  fireEvent.click(await within(first).findByRole('button', { name: 'Tu nota' }))
+  expect(within(first).queryByRole('button', { name: 'Subir medio tono' })).not.toBeInTheDocument()
+  fireEvent.change(within(first).getByRole('textbox', { name: 'Nota personal' }), { target: { value: '  capo 2 ' } })
+  fireEvent.click(within(first).getByRole('button', { name: 'Guardar nota' }))
+  expect(await within(first).findByText('Nota: capo 2')).toBeInTheDocument()
+  await waitFor(() => expect(server.calls.filter(({ method }) => method === 'PUT')).toEqual([{ method: 'PUT', url: '/api/me/song-preferences/c-a', body: { key: null, note: 'capo 2' } }]))
+})
+
+const surprise = { id: 'c-x', title: 'Canto sorpresa', author: 'Autora Tres', lyrics: { key: 'D', sections: [{ ref: 'v', type: 'verso', typeName: 'Verso', label: null, text: 'Estrofa sorpresa', repeat: 1, chordPro: '[D]Estrofa sorpresa' }] } }
+async function libraryOnDevice() {
+  fakeCaches()
+  await downloadLibrary(async () => [surprise] as never)
+}
+const found = { '/api/songs?q=sorpresa': [{ id: 'c-x', title: 'Canto sorpresa', author: 'Autora Tres' }] }
+const goOffline = () => { vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false); fireEvent(window, new Event('offline')) }
+async function addSurprise() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto' }))
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en la biblioteca' }), { target: { value: 'sorpresa' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar Canto sorpresa' }))
+}
+
+test('without network, a song from the downloaded library is added to my setlist with its lyrics and chords, and nothing is sent', async () => {
+  await libraryOnDevice()
+  const server = stub([song('a', 'Primer canto')])
+  page()
+  await screen.findByRole('article', { name: 'Primer canto' })
+  goOffline()
+  const before = server.calls.length
+  await addSurprise()
+  const added = await screen.findByRole('article', { name: 'Canto sorpresa' })
+  expect(within(added).getByText('Agregado por ti')).toBeInTheDocument()
+  expect(await within(added).findByText('Estrofa sorpresa')).toBeInTheDocument()
+  expect(within(added).getAllByText('D')).toHaveLength(2)
+  expect(headings()).toEqual(['Primer canto', 'Canto sorpresa'])
+  expect(server.calls.slice(before)).toEqual([])
+})
+
+test('added songs stay on this device and can be moved and removed', async () => {
+  await libraryOnDevice()
+  const server = stub([song('a', 'Primer canto')], found)
+  page()
+  await addSurprise()
+  await screen.findByRole('article', { name: 'Canto sorpresa' })
+  cleanup()
+  stub([song('a', 'Primer canto')])
+  page()
+  expect(await screen.findByRole('article', { name: 'Canto sorpresa' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Cambiar mi orden' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Subir Canto sorpresa' }))
+  expect(headings()).toEqual(['Canto sorpresa', 'Primer canto'])
+  fireEvent.click(screen.getByRole('button', { name: 'Quitar Canto sorpresa' }))
+  expect(headings()).toEqual(['Primer canto'])
+  expect(server.calls.filter(({ method }) => method !== 'GET')).toEqual([])
+})
+
+test('a personal song is hidden once the official setlist has it', async () => {
+  await libraryOnDevice()
+  stub([song('a', 'Primer canto')], found)
+  page()
+  await addSurprise()
+  await screen.findByRole('article', { name: 'Canto sorpresa' })
+  cleanup()
+  stub([song('a', 'Primer canto'), { ...song('x', 'Canto sorpresa'), song: { id: 'c-x', title: 'Canto sorpresa', author: 'Autora Tres' } }])
+  page()
+  await screen.findByRole('article', { name: 'Canto sorpresa' })
+  expect(headings()).toEqual(['Primer canto', 'Canto sorpresa'])
+  expect(screen.queryByText('Agregado por ti')).not.toBeInTheDocument()
+})
+
+test('with no downloaded library and no network, the sheet says how to add songs', async () => {
+  vi.stubGlobal('caches', undefined)
+  stub([song('a', 'Primer canto')])
+  page()
+  await screen.findByRole('article', { name: 'Primer canto' })
+  goOffline()
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar canto' }))
+  expect(await screen.findByText('Descarga la biblioteca en Canciones para agregar cantos sin conexión.')).toBeInTheDocument()
+})
+
+test('without access to the library, the sheet says so', async () => {
+  vi.stubGlobal('caches', undefined)
+  stub([song('a', 'Primer canto')], { '/api/songs?q=': () => new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 }) })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto' }))
+  expect(await screen.findByText('Necesitas acceso a la biblioteca para agregar cantos.')).toBeInTheDocument()
+})
+
+test('with network, the search uses the library on the server even if an older copy is downloaded', async () => {
+  await libraryOnDevice()
+  const server = stub([song('a', 'Primer canto')], { '/api/songs?q=nuevo': [{ id: 'c-n', title: 'Canto nuevo', author: 'Autor Cuatro' }] })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto' }))
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en la biblioteca' }), { target: { value: 'nuevo' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar Canto nuevo' }))
+  expect(await screen.findByRole('article', { name: 'Canto nuevo' })).toBeInTheDocument()
+  expect(server.calls.some(({ url }) => url === '/api/songs?q=nuevo')).toBe(true)
 })

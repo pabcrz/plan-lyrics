@@ -73,6 +73,7 @@ model User {
   // Global capability granted only by the platform owner; never grants church access.
   accountManager Boolean @default(false)
   memberships Membership[]
+  songPreferences SongPreference[]
   person Person?
   ownership PlatformOwner?
   createdAt DateTime @default(now())
@@ -320,6 +321,7 @@ model Song {
   bpm Int?
   entries SetlistEntry[]
   lyrics SongLyrics?
+  preferences SongPreference[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@unique([titleKey, authorKey])
@@ -344,6 +346,21 @@ model SectionType {
 // The single lyrics of a library song (ordered sections; chords travel inline in each section's chordPro). `version` guards concurrent
 // edits and is bumped by every replacement. Only editors of the library write it; `published` is the only thing
 // the public share view may reveal, and it is false until an editor says otherwise.
+// The key a person plays a song in, and a free note («capo 1»). Personal: only its account reads or writes it.
+model SongPreference {
+  id String @id @default(cuid())
+  userId String
+  songId String
+  key String?
+  note String?
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  song Song @relation(fields: [songId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([userId, songId])
+  @@index([songId])
+}
+
 model SongLyrics {
   id String @id @default(cuid())
   songId String @unique
