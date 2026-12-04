@@ -3,7 +3,7 @@ import { useOnline } from '../pwa'
 import { semitonesBetween } from './chords'
 import { useLyrics } from './lyrics-api'
 import type { Lyrics } from './lyrics-model'
-import { transposeBy, transposeLyrics } from './transpose'
+import { sameMode, transposeBy, transposeLyrics } from './transpose'
 
 const mod12 = (value: number) => ((value % 12) + 12) % 12
 
@@ -21,13 +21,18 @@ function shown(lyrics: Lyrics, serviceKey: string | undefined, offset: number): 
   return { lyrics: total === 0 ? lyrics : transposeBy(lyrics, total), service }
 }
 
-/** La letra de un canto tal como se muestra: en el tono del servicio y con lo que la persona mueva a mano. */
-export function useShownLyrics(songId: string, serviceKey?: string, offset = 0) {
+/**
+ * La letra de un canto tal como se muestra: en tu tono (si es del mismo modo que el base), si no en el del servicio, y con
+ * lo que la persona mueva a mano encima.
+ */
+export function useShownLyrics(songId: string, serviceKey?: string, offset = 0, preferredKey?: string) {
   const query = useLyrics(songId)
   const stored = query.data
   const online = useOnline()
-  const result = useMemo(() => (stored ? shown(stored, serviceKey, offset) : { lyrics: undefined, service: false }), [stored, serviceKey, offset])
+  const preferred = Boolean(preferredKey && stored?.key && sameMode(stored.key, preferredKey))
+  const target = preferred ? preferredKey : serviceKey
+  const result = useMemo(() => (stored ? shown(stored, target, offset) : { lyrics: undefined, service: false }), [stored, target, offset])
   const hasChords = Boolean(stored?.sections.some((section) => section.chordPro))
-  const unusable = hasChords && serviceKey && stored ? (stored.key === null ? 'La canción no tiene tonalidad guardada, así que los acordes se ven como están guardados.' : semitonesBetween(stored.key, serviceKey) === null ? `El tono de este servicio (${serviceKey}) no es del mismo modo que el de la canción; se muestra el tono base.` : undefined) : undefined
-  return { query, stored, lyrics: result.lyrics, service: result.service, hasChords, online, unusable }
+  const unusable = hasChords && serviceKey && stored && !preferred ? (stored.key === null ? 'La canción no tiene tonalidad guardada, así que los acordes se ven como están guardados.' : semitonesBetween(stored.key, serviceKey) === null ? `El tono de este servicio (${serviceKey}) no es del mismo modo que el de la canción; se muestra el tono base.` : undefined) : undefined
+  return { query, stored, lyrics: result.lyrics, service: result.service && !preferred, preferred, hasChords, online, unusable }
 }

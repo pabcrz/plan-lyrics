@@ -5,6 +5,8 @@ import { Button, Icon, Notice } from '../ui'
 import { ChurchGate, PageHeader } from '../calendar/ChurchGate'
 import { key as lyricsKey } from '../lyrics/lyrics-api'
 import { useShownLyrics } from '../lyrics/shown-lyrics'
+import { KeyControl } from '../lyrics/KeyControl'
+import { useSongPreferences } from '../lyrics/song-preferences'
 import { SongSections, ViewControls } from '../lyrics/SongSections'
 import { useViewPrefs, withOrder, type ViewPrefs } from '../lyrics/view-prefs'
 import { useOnline } from '../pwa'
@@ -114,14 +116,16 @@ function Songs({ setlist }: { setlist: Setlist }) {
 /** Un canto del servicio: título, tono y sus secciones en el orden de este servicio. */
 function LiveSong({ entry, prefs }: { entry: Entry; prefs: ViewPrefs }) {
   const song = entry.song!
-  const { query, stored, lyrics, online, unusable, hasChords } = useShownLyrics(song.id, entry.key ?? undefined)
-  const key = entry.key ?? stored?.key
+  const mine = useSongPreferences().get(song.id)
+  const { query, stored, lyrics, online, unusable, hasChords, preferred } = useShownLyrics(song.id, entry.key ?? undefined, 0, mine?.key ?? undefined)
+  const key = (preferred ? mine?.key : entry.key) ?? stored?.key
   return (
     <article aria-label={song.title} data-entry={entry.id} className="grid scroll-mt-2 gap-3">
       <div className="flex flex-wrap items-baseline gap-x-3">
         <h2 className="m-0 font-display text-xl font-bold [overflow-wrap:anywhere]">{song.title}</h2>
         {key && <span className="text-sm text-text-2">Tono <b className="rounded-sm bg-accent-soft px-2 py-0.5 font-mono font-medium text-accent-soft-text">{key}</b></span>}
       </div>
+      {stored && <KeyControl songId={song.id} baseKey={stored.key} serviceKey={entry.key} />}
       {!stored && (query.isError
         ? <Notice tone="warn" icon="alert" role="alert">No se pudo cargar la letra.</Notice>
         : <p role="status" className="m-0 text-sm text-text-2">{online ? 'Cargando la letra…' : 'Sin conexión: esta letra no está guardada en el dispositivo.'}</p>)}

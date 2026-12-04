@@ -6,6 +6,7 @@ import type { Lyrics } from './lyrics/lyrics-model'
 import { key as setlistKey } from './setlist/setlist-api'
 import type { Setlist } from './setlist/setlist-api'
 import { forgetMyOrders } from './setlist/my-order'
+import { forgetPendingPreferences } from './lyrics/song-preferences'
 
 /**
  * Lo último que la persona vio, guardado en el dispositivo para leerlo sin conexión (solo lectura).
@@ -78,6 +79,7 @@ export function claimCache(client: QueryClient, userId: string) {
 /** Al cerrar sesión: nada de la cuenta se queda en el dispositivo. */
 export function forgetCache() {
   forgetMyOrders()
+  forgetPendingPreferences()
   try { localStorage.removeItem(KEY) } catch { /* ídem */ }
   restored = false
   owner = null

@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom/vitest'
+import { onlineManager } from '@tanstack/react-query'
 import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -8,7 +9,8 @@ import type { Section } from './lyrics-model'
 
 vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-ficticio' }), UserButton: () => <button>Cuenta</button> }))
 
-afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+// La red vuelve después de cada prueba: TanStack Query recuerda el último evento `offline`.
+afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); onlineManager.setOnline(true) })
 
 const page = (state?: unknown) => mountAt(
   <Routes>
@@ -155,4 +157,14 @@ test('without network, the chords still move by hand', async () => {
   expect(await screen.findAllByText('Fm')).not.toHaveLength(0)
   expect(screen.getByRole('group', { name: 'Tonalidad' })).toHaveTextContent('Ahora Ab')
   expect(screen.queryByText(/Sin conexión/)).not.toBeInTheDocument()
+})
+
+test('opened from the library, the chords come in your key and the screen says so', async () => {
+  const server = stubLyrics({ sections: chorded, key: 'G', preferences: [{ songId: 'c1', key: 'A', note: 'capo 1' }] })
+  page()
+  expect(await screen.findByText('Tono base G · Tu tono A')).toBeInTheDocument()
+  expect(screen.getByText('Nota: capo 1')).toBeInTheDocument()
+  expect(screen.getByRole('group', { name: 'Tonalidad' })).toHaveTextContent('Ahora A')
+  expect(screen.queryByText('Em')).not.toBeInTheDocument()
+  expect(asksToTranspose(server)).toBe(false)
 })

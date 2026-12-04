@@ -36,6 +36,9 @@ export const chorded: Section[] = [
 type Moved = { key: string; semitones: number; sections: Section[] }
 
 export type LyricsOptions = {
+  /** Tu tono y tu nota por canto, como los guarda la cuenta. */
+  preferences?: Array<{ songId: string; key: string | null; note: string | null }>
+
   canEdit?: boolean
   /** Tonalidad guardada de la letra. */
   key?: string | null
@@ -74,6 +77,7 @@ export function stubLyrics(options: LyricsOptions = {}) {
     const [route, query = ''] = url.split('?')
     if (route === '/api/people' && options.myRoles) return reply(200, [{ id: 'yo', isYou: true, roleIds: options.myRoles }])
     if (route === '/api/roles' && options.myRoles) return reply(200, options.myRoles.map((name) => ({ id: name, name })))
+    if (route === '/api/me/song-preferences') return reply(200, (options.preferences ?? []).map((row) => ({ ...row, updatedAt: '2026-12-01T10:00:00Z' })))
     if (route === '/api/section-types') return options.sectionTypes === 'pending' ? new Promise<Response>(() => undefined) : options.sectionTypes === 'error' ? reply(500, {}) : reply(200, sectionTypes)
     if (route === '/api/chord-suffixes') {
       if (body) suffixes.push((body as unknown as { suffix: string }).suffix)
