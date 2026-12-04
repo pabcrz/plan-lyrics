@@ -208,7 +208,7 @@ test('the library is ordered by use, either way, and each song says how long ago
   await waitFor(() => expect(calls.at(-1)).toContain('dir=desc'))
   expect(screen.getByRole('button', { name: 'Invertir orden' }).getAttribute('aria-pressed')).toBe('true')
   // Sorted by use the row also says how many times.
-  expect(screen.getAllByText(/^\d+ veces?$/).length).toBeGreaterThan(0)
+  expect(screen.getAllByText(/^\d+ veces?, la última /).length).toBeGreaterThan(0)
 })
 
 test('a library with more than a page offers «Cargar más» until it runs out', async () => {
@@ -231,7 +231,8 @@ test('each song shows title, author and how long ago this church used it, and no
   app('/canciones')
   const used = (await screen.findByText('Canción de ejemplo')).closest('li')!
   expect(within(used).getByText('Autora Uno')).toBeTruthy()
-  expect(within(used).getByText(/^hace \d+ meses$/)).toBeTruthy()
+  expect(within(used).getByText(/^Usada hace \d+ meses$/)).toBeTruthy()
+  expect(within(used).getByText(/^\d+ meses$/)).toBeTruthy()
   expect(within(screen.getByText('Himno ficticio').closest('li')!).getByText('Sin usar')).toBeTruthy()
   expect(screen.queryByText(/Programada|Sin letra|Sin acordes/)).toBeNull()
   expect(screen.queryByRole('button', { name: 'Sin letra' })).toBeNull()
