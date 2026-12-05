@@ -99,6 +99,7 @@ function Home({ church }: { church: Church }) {
           <h2 id="crear" className="m-0 text-sm font-semibold">Crear</h2>
           <CreateRow icon="link" title="Enlace para el ministerio" hint="Alabanza, predicación o servicio completo. Solo lectura." to="/compartir/enlace" />
           <CreateRow icon="image" title="Setlist en imagen" hint="La fecha, quién dirige y las canciones numeradas, con su autor." to="/compartir/documento/imagen" />
+          <CreateRow icon="doc" title="Setlist en PDF" hint="Las letras del servicio, solo letra o con acordes. Para imprimir." to="/compartir/documento/letras" />
           <CreateRow icon="mic" title="Lista mensual de dirección" hint="«Rol alabanza» del mes, en imagen o PDF." to="/compartir/documento/rol" />
           {church.usesPreaching && <CreateRow icon="doc" title="PDF de predicaciones" hint="Fechas, quién predica, tema, citas y puntos. Para imprimir." to="/compartir/documento/predicaciones" />}
         </section>

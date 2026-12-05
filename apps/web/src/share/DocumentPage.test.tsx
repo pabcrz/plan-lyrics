@@ -90,6 +90,38 @@ test('sharing the image needs a browser that can share files, and says so when i
   Reflect.deleteProperty(navigator, 'share')
 })
 
+test('the setlist PDF prints the lyrics in the service order, with words only or with chords', async () => {
+  const print = vi.fn()
+  vi.stubGlobal('print', print)
+  const lyrics = {
+    version: 1, published: true, key: 'G', canEdit: true,
+    sections: [
+      { ref: 'v', type: 'verse', typeName: 'Estrofa', label: null, text: 'Primera línea\nSegunda línea', repeat: 1, chordPro: '[G]Primera línea\n[D]Segunda línea' },
+      { ref: 'c', type: 'chorus', typeName: 'Coro', label: null, text: 'Coro de ejemplo', repeat: 1, chordPro: '[C]Coro de ejemplo' },
+    ],
+  }
+  stubShare({ services, extra: (url) => (url === '/api/services/s1/setlist'
+    ? { body: setlist([{ ...song('a', 'Canción de ejemplo', 'Autora Uno'), order: [{ ref: 'c', times: 2 }, { ref: 'v', times: 1 }] }, { id: 'm', kind: 'MOMENT', song: null, moment: 'Ofrenda', key: null, link: null }]) }
+    : url === '/api/songs/a/lyrics' ? { body: lyrics } : undefined) })
+  open('letras')
+  const paper = await screen.findByRole('region', { name: 'Vista previa del documento' })
+  await waitFor(() => expect(paper.textContent).toContain('Coro de ejemplo'))
+  expect(paper.textContent).toContain('Setlist · vie 20 nov')
+  expect(paper.textContent).toContain('Dirige: Ana Torres')
+  expect(paper.textContent).toContain('Ofrenda')
+  // The service's own order: the chorus twice first, then the verse; no chords in «Solo letra».
+  const article = within(paper).getByRole('article', { name: 'Canción de ejemplo' })
+  expect(article.textContent).toMatch(/Coro×2Coro de ejemplo.*Estrofa/)
+  expect(article.textContent).not.toMatch(/\bD\b/)
+  fireEvent.click(screen.getByRole('button', { name: 'Con acordes' }))
+  await waitFor(() => expect(within(article).getByText('D')).toBeTruthy())
+  const button = screen.getByRole('button', { name: 'Descargar PDF' }) as HTMLButtonElement
+  await waitFor(() => expect(button.disabled).toBe(false))
+  print.mockImplementation(() => { expect(document.title).toBe('Setlist · vie 20 nov (acordes)') })
+  fireEvent.click(button)
+  expect(print).toHaveBeenCalledTimes(1)
+})
+
 test('the monthly rota shows «Rol alabanza», the month, a line per date, «No hay culto» and the message', async () => {
   const canvas = fakeCanvas()
   stubShare({ services, closed: [{ date: '2026-11-25', reason: 'Feriado' }] })
