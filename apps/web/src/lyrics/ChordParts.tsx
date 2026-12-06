@@ -13,13 +13,13 @@ export function ChordLine({ line, chordClass = 'text-accent' }: { line: Line; ch
   const parts = segments(line)
   return (
     <p className="m-0 min-h-[1.5em] leading-none [overflow-wrap:anywhere]">
-      {parts.length === 0 && <span className="text-[1.0625rem] leading-normal">&nbsp;</span>}
+      {parts.length === 0 && <span className="font-lyrics text-[1.0625rem] leading-normal">&nbsp;</span>}
       {parts.map((part, index) => (
         <span key={index} className="inline-flex flex-col align-bottom whitespace-pre-wrap">
           {part.chord === null
             ? <span aria-hidden="true" className="min-h-[1.5em]" />
-            : <span className={`min-h-[1.5em] self-start pr-[0.6em] font-mono text-sm leading-normal font-medium ${chordClass}`}>{part.chord}</span>}
-          <span className="text-[1.0625rem] leading-normal">{part.text}</span>
+            : <span className={`min-h-[1.5em] self-start pr-[0.6em] font-lyrics text-sm leading-normal font-semibold ${chordClass}`}>{part.chord}</span>}
+          <span className="font-lyrics text-[1.0625rem] leading-normal">{part.text}</span>
         </span>
       ))}
     </p>

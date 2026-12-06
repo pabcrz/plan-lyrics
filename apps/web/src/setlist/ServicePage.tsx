@@ -101,7 +101,7 @@ function Screen({ church }: { church: Church }) {
               {other && <p className="m-0 text-sm font-semibold text-accent">Servicio de {other.churchName}</p>}
               {saved && <p role="status" className="m-0 text-[0.8125rem] font-medium text-pub-fg">Servicio actualizado</p>}
               <OfflineCopy serviceId={serviceId} church={other?.churchId} preaching={other ? Boolean(other.preaching) : church.usesPreaching} />
-              <h1 className="m-0 font-display text-[1.75rem] leading-[1.1] font-bold tracking-tight">{setlist.service.title}</h1>
+              <h1 className="m-0 text-[1.75rem] leading-[1.1] font-bold tracking-tight">{setlist.service.title}</h1>
               <p className="m-0 flex flex-wrap gap-x-3 text-[0.9375rem] text-text-2">
                 <span>{capitalize(formatLongDay(setlist.service.date).replace(',', ''))}</span>
                 <span>{setlist.service.time ? format12h(from24h(setlist.service.time)) : 'Sin hora fija'}{slotText[setlist.service.slot]}</span>
@@ -201,16 +201,16 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
     return (
       <li key={entry.id} ref={rowRef(entry.id)} style={position.style}
         className={`relative grid min-h-[68px] items-center gap-1 border-b border-line py-0 pl-3 transition-transform duration-(--t-fast) ease-out last:border-b-0 ${canEdit ? 'grid-cols-[28px_1fr_44px] pr-1' : 'grid-cols-[28px_1fr] pr-3'} ${position.dragging ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface'}`}>
-        <span className="text-center font-mono text-[0.8125rem] text-text-3 tabular-nums">{numbers.get(entry.id)}</span>
+        <span className="text-center text-[0.8125rem] text-text-3 tabular-nums">{numbers.get(entry.id)}</span>
         <button type="button" onClick={() => setSheet({ kind: 'edit', id: entry.id })} aria-label={`${canEdit ? 'Editar' : 'Ver'} ${label}`}
           className="block min-h-14 w-full min-w-0 cursor-pointer rounded-md border-0 bg-transparent px-2 py-2 text-left hover:bg-surface-2">
           <span className="flex items-start gap-2">
             <b className="min-w-0 flex-1 text-[0.9375rem] leading-tight font-semibold [overflow-wrap:anywhere]">{label}</b>
-            {entry.key ? <span className="w-10 flex-none rounded-sm bg-accent-soft py-0.5 text-center font-mono text-[0.8125rem] font-medium text-accent-soft-text">{entry.key}</span> : <span className="flex-none text-[0.8125rem] text-text-3">Sin tonalidad</span>}
+            {entry.key ? <span className="w-10 flex-none rounded-sm bg-accent-soft py-0.5 text-center text-[0.8125rem] font-medium text-accent-soft-text">{entry.key}</span> : <span className="flex-none text-[0.8125rem] text-text-3">Sin tonalidad</span>}
           </span>
           <small className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-text-2">
             {entry.song?.author && <span>{entry.song.author}</span>}
-            {entry.song?.bpm != null && <span className="font-mono tabular-nums">{entry.song.bpm} BPM</span>}
+            {entry.song?.bpm != null && <span className="tabular-nums">{entry.song.bpm} BPM</span>}
             {entry.order && <span className="font-medium text-accent">Orden propio</span>}
             {origin && <span className="inline-flex items-center gap-1"><Icon name="link" width={13} height={13} />{origin}</span>}
           </small>
@@ -259,7 +259,7 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
   return (
     <section aria-labelledby="setlist-title" className="grid content-start gap-3 rounded-lg border border-line bg-surface p-4">
       <div className="flex items-center gap-3">
-        <h2 id="setlist-title" className="m-0 flex-1 font-display text-[1.0625rem] font-bold">
+        <h2 id="setlist-title" className="m-0 flex-1 text-[1.0625rem] font-bold">
           Setlist<small aria-live="polite" className="block font-body text-[0.8125rem] font-normal text-text-3">{summary}</small>
         </h2>
         {canEdit && <Button variant="secondary" onClick={() => setSheet({ kind: 'add' })}><Icon name="plus" width={18} height={18} />Agregar</Button>}

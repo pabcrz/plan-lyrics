@@ -15,7 +15,7 @@ const STATUSES: ServiceStatus[] = ['draft', 'published', 'completed', 'cancelled
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="grid content-start gap-3">
-      <h2 className="font-display text-xl font-bold tracking-tight">{title}</h2>
+      <h2 className="text-xl font-bold tracking-tight">{title}</h2>
       <div className="grid gap-3 rounded-lg border border-line bg-surface p-4">{children}</div>
     </section>
   )
@@ -43,7 +43,7 @@ export default function Reference() {
 
   return (
     <main className="mx-auto grid max-w-md gap-6 px-4 pt-6 pb-28">
-      <h1 className="font-display text-3xl leading-none font-bold tracking-tight">Sistema visual</h1>
+      <h1 className="text-3xl leading-none font-bold tracking-tight">Sistema visual</h1>
       <div className="grid gap-2">
         <Segmented label="Acento" value={accent} onChange={(v) => apply('accent', v)}
           options={[{ value: 'salvia', label: 'Salvia' }, { value: 'indigo', label: 'Índigo' }, { value: 'ocre', label: 'Ocre' }]} />

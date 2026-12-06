@@ -129,7 +129,7 @@ function Catalog({ types }: { types: SectionType[] }) {
       </ol>
       <p className="m-0 text-[0.8125rem] text-text-3">Verso y Coro no se pueden quitar; un tipo que usa alguna sección, tampoco.</p>
       <section aria-labelledby="new-type" className="grid gap-3 rounded-lg border border-line bg-surface p-4">
-        <h2 id="new-type" className="m-0 font-display text-lg font-bold">Agregar tipo</h2>
+        <h2 id="new-type" className="m-0 text-lg font-bold">Agregar tipo</h2>
         <TypeForm catalog={types} submit="Agregar tipo" onSave={async (body) => { await actions.create(body); setSaid(`${body.name} agregado`) }} />
       </section>
       <Sheet open={editing !== null} onClose={() => setEditing(null)} title={editing ? `Editar «${editing.name}»` : ''}>

@@ -49,8 +49,8 @@ function Header({ title, back, label, step, onBack }: { title: string; back?: st
   return (
     <div className="flex min-h-14 items-center gap-1 border-b border-line px-2">
       <Button variant="quiet" icon aria-label={label} onClick={() => (onBack ? onBack() : void navigate(back ?? '/'))}><Icon name="right" className="-scale-x-100" /></Button>
-      <h1 className="m-0 flex-1 font-display text-lg font-bold">{title}</h1>
-      {step && <span className="px-3 font-mono text-xs text-text-3" aria-label={`Paso ${step}`}>{step}</span>}
+      <h1 className="m-0 flex-1 text-lg font-bold">{title}</h1>
+      {step && <span className="px-3 text-xs text-text-3" aria-label={`Paso ${step}`}>{step}</span>}
     </div>
   )
 }
@@ -299,7 +299,7 @@ function Batch({ church }: { church: Church }) {
                 <ol className="m-0 grid list-none overflow-hidden rounded-lg border border-line bg-surface p-0">
                   {directors.map((person, index) => (
                     <li key={person.id} className="flex min-h-14 items-center gap-2 border-b border-line px-3 last:border-b-0">
-                      <span aria-hidden="true" className="w-5 font-mono text-xs text-text-3">{index + 1}</span>
+                      <span aria-hidden="true" className="w-5 text-xs text-text-3">{index + 1}</span>
                       <Avatar name={person.name} />
                       <span className="flex-1 font-semibold">{person.name}</span>
                       {index > 0 && <Button variant="quiet" icon aria-label={`Subir a ${person.name}`} onClick={() => moveUp(index)}><Icon name="down" className="rotate-180" /></Button>}
@@ -344,7 +344,7 @@ function Batch({ church }: { church: Church }) {
                 <ol className="m-0 grid list-none overflow-hidden rounded-lg border border-line bg-surface p-0">
                   {preachers.map((person, index) => (
                     <li key={`${person.id}/${index}`} className="flex min-h-14 items-center gap-2 border-b border-line px-3 last:border-b-0">
-                      <span aria-hidden="true" className="w-5 font-mono text-xs text-text-3">{index + 1}</span>
+                      <span aria-hidden="true" className="w-5 text-xs text-text-3">{index + 1}</span>
                       <Avatar name={person.name} />
                       <span className="flex-1 font-semibold">{person.name}</span>
                       {index > 0 && <Button variant="quiet" icon aria-label={`Subir el turno ${index + 1} de ${person.name}`} onClick={() => movePreacherUp(index)}><Icon name="down" className="rotate-180" /></Button>}
@@ -391,7 +391,7 @@ function Batch({ church }: { church: Church }) {
                   <li key={key} className="border-b border-line last:border-b-0">
                     <button type="button" aria-label={`${longLabel(entry)}, ${removed ? 'quitada del lote' : nameOf(director)}${usesPreaching && !removed && review.preachers[key] ? `, predica ${nameOf(review.preachers[key]!)}` : ''}. Opciones`} onClick={() => setPanel({ kind: 'actions', key, mode: 'menu' })}
                       className={`flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 border-0 bg-transparent px-4 text-left ${removed ? 'text-text-3' : ''}`}>
-                      <span className="min-w-0 flex-1 font-mono text-[0.8125rem]">{label(entry)}</span>
+                      <span className="min-w-0 flex-1 text-[0.8125rem]">{label(entry)}</span>
                       <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-right font-semibold">
                         <span>{removed ? 'Quitada del lote' : nameOf(director)}{usesPreaching && !removed && review.preachers[key] && <small className="block font-normal text-text-3">Predica: {nameOf(review.preachers[key]!)}</small>}</span>
                         <Icon name="more" />
@@ -420,7 +420,7 @@ function Batch({ church }: { church: Church }) {
           <>
             <div role="status" className="grid justify-items-center gap-1 text-center">
               <span className="grid size-12 place-items-center rounded-full bg-accent-soft text-accent"><Icon name="check" /></span>
-              <h2 className="m-0 font-display text-xl font-bold">{count(created.length, 'servicio creado', 'servicios creados')}</h2>
+              <h2 className="m-0 text-xl font-bold">{count(created.length, 'servicio creado', 'servicios creados')}</h2>
               <p className="m-0 text-[0.9375rem] text-text-2">Quedaron como borrador. {church.usesRotation ? 'Las participaciones habituales y la rotación se cargaron solas' : 'Las participaciones habituales se cargaron solas'}; el setlist se arma después.</p>
             </div>
             <ul className="m-0 grid list-none overflow-hidden rounded-lg border border-line bg-surface p-0">
@@ -471,7 +471,7 @@ function Batch({ church }: { church: Church }) {
 function Row({ date, value, muted }: { date: string; value: ReactNode; muted?: boolean }) {
   return (
     <li className={`flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 py-2 last:border-b-0 ${muted ? 'text-text-3' : ''}`}>
-      <span className="min-w-0 flex-1 font-mono text-[0.8125rem]">{date.replace(/(\d{1,2}:\d{2}) ([ap]\.m\.)/, '$1\u00a0$2')}</span>
+      <span className="min-w-0 flex-1 text-[0.8125rem]">{date.replace(/(\d{1,2}:\d{2}) ([ap]\.m\.)/, '$1\u00a0$2')}</span>
       <span className="max-w-[55%] shrink-0 text-right font-semibold">{value}</span>
     </li>
   )

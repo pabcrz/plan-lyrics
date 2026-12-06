@@ -114,7 +114,7 @@ export function Sheet({
         >
           <span aria-hidden="true" className="h-1 w-9 rounded bg-line-strong" />
         </div>
-        <h2 id={titleId} className="mb-3 font-display text-xl leading-tight font-bold tracking-tight">
+        <h2 id={titleId} className="mb-3 text-xl leading-tight font-bold tracking-tight">
           {title}
         </h2>
         {children}

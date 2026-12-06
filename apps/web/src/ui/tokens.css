@@ -118,8 +118,8 @@
   --color-transparent: transparent;
   --color-current: currentColor;
 
-  --font-display: 'Bricolage Grotesque', ui-sans-serif, system-ui, sans-serif;
   --font-sans: 'Figtree', ui-sans-serif, system-ui, sans-serif;
+  --font-lyrics: 'Source Sans 3', 'Figtree', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Spline Sans Mono', ui-monospace, monospace;
 
   --radius-sm: 6px;

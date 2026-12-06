@@ -47,7 +47,7 @@ function Members({ church }: { church: Church }) {
         {list.data && (
           <>
             <div className="flex items-center gap-3">
-              <h2 className="m-0 flex-1 font-display text-lg font-bold">Miembros</h2>
+              <h2 className="m-0 flex-1 text-lg font-bold">Miembros</h2>
               <Button variant="primary" onClick={() => setAdding(true)}><Icon name="plus" />Agregar miembro</Button>
             </div>
             <ul className="m-0 list-none overflow-hidden rounded-md border border-line bg-surface p-0">

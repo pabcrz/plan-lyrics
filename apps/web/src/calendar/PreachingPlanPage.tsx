@@ -30,7 +30,7 @@ function Plan({ church }: { church: Church }) {
     <AppShell church={church} current="preaching">
       <main className="grid flex-1 content-start gap-3 pb-4">
         <div className="flex items-center gap-1 px-4 py-3">
-          <h1 className="m-0 flex-1 font-display text-xl font-bold">Predicaciones · {monthTitle(month)}</h1>
+          <h1 className="m-0 flex-1 text-xl font-bold">Predicaciones · {monthTitle(month)}</h1>
           <Button variant="quiet" icon aria-label="Mes anterior" onClick={() => go(shiftMonth(month, -1))}><Icon name="right" className="-scale-x-100" /></Button>
           <Button variant="quiet" icon aria-label="Mes siguiente" onClick={() => go(shiftMonth(month, 1))}><Icon name="right" /></Button>
         </div>

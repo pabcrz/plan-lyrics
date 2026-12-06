@@ -142,7 +142,7 @@ function PersonSheet({ person, churches, onClose }: { person: PlatformPerson; ch
       <div className="grid gap-6">
         <Personal person={person} />
         <section className="grid gap-3" aria-labelledby="churches">
-          <h2 id="churches" className="m-0 font-display text-lg font-bold">Iglesias</h2>
+          <h2 id="churches" className="m-0 text-lg font-bold">Iglesias</h2>
           {churches.length === 0 && <p className="m-0 text-text-2">Aún no hay iglesias.</p>}
           {churches.map((church) => <ChurchRow key={church.id} person={person} church={church} />)}
         </section>
@@ -189,7 +189,7 @@ function Personal({ person }: { person: PlatformPerson }) {
 
   return (
     <section className="grid gap-3" aria-labelledby="personal">
-      <h2 id="personal" className="m-0 font-display text-lg font-bold">Datos generales</h2>
+      <h2 id="personal" className="m-0 text-lg font-bold">Datos generales</h2>
       <TextField label="Nombre completo" value={name} maxLength={120} autoComplete="off" error={nameError || undefined} onChange={(event) => { setName(event.target.value); setNameError(''); setDone(false) }} />
       <PhoneField value={phone} error={phoneProblem || undefined} onChange={(digits) => { setPhone(digits); setPhoneProblem(''); setDone(false) }} />
       <TextField label="Correo (opcional)" type="email" inputMode="email" autoComplete="off" maxLength={254} value={email} onChange={(event) => { setEmail(event.target.value); setDone(false) }} />

@@ -76,7 +76,7 @@ function Form({ church }: { church: Church }) {
       <PageHeader title="Persona nueva" back="/personas" backLabel="Volver a personas" />
       <form onSubmit={(event) => void submit(event)} noValidate className="grid flex-1 content-start gap-4 p-4">
         <div>
-          <h2 className="m-0 font-display text-xl font-bold">Agregar a {church.name}</h2>
+          <h2 className="m-0 text-xl font-bold">Agregar a {church.name}</h2>
           <p className="m-0 mt-1 text-[0.9375rem] text-text-2">No necesita una cuenta de acceso para figurar en los servicios.</p>
         </div>
         <TextField label="Nombre completo" value={name} maxLength={120} autoComplete="off"

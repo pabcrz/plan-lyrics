@@ -42,7 +42,7 @@ function Directory({ church }: { church: Church }) {
     <AppShell church={church} current="people" action={church.canEdit ? { label: 'Agregar persona', onAction: add } : undefined}>
         <main className="grid flex-1 content-start gap-3 p-4">
           <div className="flex items-center gap-3">
-            <h1 className="m-0 flex-1 font-display text-2xl font-bold tracking-tight">Personas</h1>
+            <h1 className="m-0 flex-1 text-2xl font-bold tracking-tight">Personas</h1>
             {church.canEdit && <Button variant="primary" onClick={add} className="max-lg:hidden"><Icon name="plus" />Agregar</Button>}
           </div>
           <div className="relative">
@@ -100,7 +100,7 @@ function Directory({ church }: { church: Church }) {
           )}
           {people.data && people.data.length > 0 && found.length === 0 && (
             <div className="grid justify-items-center gap-2 py-6 text-center">
-              <h2 className="m-0 font-display text-lg font-bold">Sin resultados</h2>
+              <h2 className="m-0 text-lg font-bold">Sin resultados</h2>
               <p className="m-0 text-text-2">{query.trim() ? `Nadie coincide con «${query.trim()}».` : `Nadie está en ${group === 'play' ? 'el grupo de alabanza' : group === 'direct' ? 'dirección' : 'predicación'} todavía.${church.canEdit ? ' Agrégalas con «Gestionar».' : ''}`}</p>
               {church.canEdit && query.trim() && <Button variant="secondary" onClick={add}>Agregar «{query.trim()}»</Button>}
             </div>

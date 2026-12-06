@@ -39,7 +39,7 @@ function Manager() {
     <>
       <Invite taken={(accounts.data?.accounts ?? []).flatMap((account) => (account.email ? [account.email.toLowerCase()] : []))} onSent={(email) => setToast(`Invitación enviada a ${email}`)} />
       <section className="grid gap-3" aria-labelledby="accounts-list">
-        <h2 id="accounts-list" className="m-0 font-display text-lg font-bold">Cuentas</h2>
+        <h2 id="accounts-list" className="m-0 text-lg font-bold">Cuentas</h2>
         {accounts.isPending && <p role="status">Cargando cuentas…</p>}
         {accounts.isError && (
           <>
@@ -118,7 +118,7 @@ function Invite({ taken, onSent }: { taken: string[]; onSent: (email: string) =>
   }
   return (
     <form onSubmit={(event) => void submit(event)} noValidate className="grid gap-3" aria-label="Invitar a una persona">
-      <h2 className="m-0 font-display text-lg font-bold">Invitar</h2>
+      <h2 className="m-0 text-lg font-bold">Invitar</h2>
       <TextField label="Correo electrónico" type="email" inputMode="email" autoComplete="off" maxLength={254} value={email} error={error || undefined}
         help="Se crea la cuenta y recibe la invitación por correo. No se registra nadie por su cuenta."
         onChange={(event) => { setEmail(event.target.value); setError('') }} />
@@ -182,7 +182,7 @@ function AccountForm({ account, data, onDone }: { account: Account; data: Accoun
       <p className="m-0 text-[0.9375rem]"><span className="text-text-3">Correo: </span><b className="[overflow-wrap:anywhere]">{account.email ?? 'Sin correo'}</b></p>
 
       <section className="grid gap-3" aria-labelledby="person-link">
-        <h3 id="person-link" className="m-0 font-display text-base font-bold">Persona</h3>
+        <h3 id="person-link" className="m-0 text-base font-bold">Persona</h3>
         {account.person ? (
           <>
             <p className="m-0 text-[0.9375rem]"><span className="text-text-3">Vinculada a: </span><b>{account.person.name}</b></p>
@@ -214,7 +214,7 @@ function AccountForm({ account, data, onDone }: { account: Account; data: Accoun
       </section>
 
       <section className="grid gap-3" aria-labelledby="capabilities">
-        <h3 id="capabilities" className="m-0 font-display text-base font-bold">Capacidades globales</h3>
+        <h3 id="capabilities" className="m-0 text-base font-bold">Capacidades globales</h3>
         {data.viewer.owner ? (
           <>
             <Switch checked={flags.accountManager} disabled={sending} onCheckedChange={(on) => void toggle('accountManager', on)} label="Gestor de cuentas"

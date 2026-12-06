@@ -70,7 +70,7 @@ export function wrapLines(text: string, maxWidth: number, measure: Measure, font
   return lines
 }
 
-const FAMILY = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+const FAMILY = "Figtree, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
 const WIDTH = 1080
 const PAD = 72
 const LINE = 60
@@ -105,10 +105,12 @@ export function layout(doc: PaperDoc, measure: Measure): { width: number; height
 }
 
 /** Dibuja el documento en un canvas blanco y lo entrega como PNG; sin canvas es un error, nunca una imagen en blanco. */
-export function docToPng(doc: PaperDoc): Promise<Blob> {
+export async function docToPng(doc: PaperDoc): Promise<Blob> {
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('2d')
-  if (!context) return Promise.reject(new Error('Canvas no disponible'))
+  if (!context) throw new Error('Canvas no disponible')
+  // El canvas no espera a las tipografías: sin esto mediría y dibujaría con la de reserva. Sin red, sigue con ella.
+  await Promise.all(['400', '600', '700'].map((weight) => document.fonts?.load(`${weight} 40px Figtree`))).catch(() => undefined)
   const placed = layout(doc, (text, font) => { if (font) context.font = font; return context.measureText(text).width })
   canvas.width = placed.width
   canvas.height = placed.height

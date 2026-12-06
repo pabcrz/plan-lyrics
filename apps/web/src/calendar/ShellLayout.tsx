@@ -64,7 +64,7 @@ export function ShellLayout() {
         <aside className="sticky top-0 hidden h-dvh flex-col gap-1 border-r border-line bg-surface p-4 lg:flex">
           <div className="flex items-center gap-3 px-2 pb-4">
             <ChurchBadge name={church.name} />
-            <ChurchName name={church.name} className="font-display text-lg font-bold" />
+            <ChurchName name={church.name} className="text-lg font-bold" />
           </div>
           {church.canEdit && <Button variant="primary" block onClick={() => setCreating(true)}><Icon name="plus" />Nuevo servicio</Button>}
           <nav aria-label="Secciones" className="grid gap-1 pt-3">

@@ -30,7 +30,7 @@ function Paper({ children }: { children: ReactNode }) {
 function PaperHead({ title, meta }: { title: string; meta: string }) {
   return (
     <header>
-      <h3 className="m-0 font-display text-2xl leading-tight font-bold">{title}</h3>
+      <h3 className="m-0 text-2xl leading-tight font-bold">{title}</h3>
       <p className="m-0 text-sm text-[#555]">{meta}</p>
     </header>
   )
@@ -211,14 +211,14 @@ function PrintSong({ entry, chords }: { entry: Entry; chords: boolean }) {
   return (
     <article aria-label={song.title} className="grid gap-2 pt-2">
       <header className="break-after-avoid">
-        <h4 className="m-0 font-display text-lg font-bold">{song.title}{key && <span className="ml-2 font-mono text-sm font-medium text-[#555]">Tono {key}</span>}</h4>
+        <h4 className="m-0 text-lg font-bold">{song.title}{key && <span className="ml-2 text-sm font-medium text-[#555]">Tono {key}</span>}</h4>
         {song.author && <p className="m-0 text-[0.8125rem] text-[#555]">{song.author}</p>}
       </header>
       {!stored && <p className="m-0 text-sm text-[#555]">{query.isError ? 'No se pudo cargar la letra.' : 'Cargando la letra…'}</p>}
       {lyrics && lyrics.sections.length === 0 && <p className="m-0 text-sm text-[#555]">Este canto todavía no tiene letra.</p>}
       {lyrics && arrange(withOrder(lyrics, entry.order), false).map(({ section, times }, index) => (
         <div key={index} className="break-inside-avoid">
-          <p className="m-0 text-[0.8125rem] font-semibold text-[#555]">{sectionName(section)}{times > 1 && <span className="ml-1.5 font-mono">×{times}</span>}</p>
+          <p className="m-0 text-[0.8125rem] font-semibold text-[#555]">{sectionName(section)}{times > 1 && <span className="ml-1.5">×{times}</span>}</p>
           {chords && section.chordPro
             ? <div className="grid gap-1">{linesOf(section).map((line, at) => <ChordLine key={at} line={line} chordClass="text-[#111] font-bold" />)}</div>
             : <p className="m-0 leading-[1.6] whitespace-pre-line [overflow-wrap:anywhere]">{wordsOnly(section)}</p>}

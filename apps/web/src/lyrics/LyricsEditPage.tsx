@@ -28,7 +28,7 @@ export function EditHeader({ title, onBack }: { title: string; onBack: () => voi
   return (
     <div className="flex min-h-14 items-center gap-1 border-b border-line px-2">
       <Button variant="quiet" icon aria-label="Volver" onClick={onBack}><Icon name="right" className="-scale-x-100" /></Button>
-      <h1 className="m-0 font-display text-lg font-bold">{title}</h1>
+      <h1 className="m-0 text-lg font-bold">{title}</h1>
     </div>
   )
 }

@@ -39,7 +39,7 @@ function Lyrics({ sections }: { sections: PublicSection[] }) {
         {sections.map((section, index) => (
           <div key={index}>
             <p className="m-0 text-[0.8125rem] font-semibold text-text-2">
-              {section.name}{section.repeat > 1 && <span className="ml-1.5 font-mono font-medium">×{section.repeat}</span>}
+              {section.name}{section.repeat > 1 && <span className="ml-1.5 font-medium">×{section.repeat}</span>}
             </p>
             <p className="m-0 text-base leading-[1.65] whitespace-pre-line [overflow-wrap:anywhere]">{section.text}</p>
           </div>
@@ -58,12 +58,12 @@ function SongRow({ song, number }: { song: PublicSong; number: number }) {
         <div className="flex items-start gap-2">
           <span className="min-w-0 flex-1 leading-snug font-semibold [overflow-wrap:anywhere]">{song.title}</span>
           {/* Mismo ancho para todos los tonos: forman una columna que se lee de un vistazo. Lleva el acento de quien lo abre. */}
-          {song.key && <span className="w-10 flex-none rounded-sm bg-accent-soft py-0.5 text-center font-mono text-[0.8125rem] font-medium text-accent-soft-text">{song.key}</span>}
+          {song.key && <span className="w-10 flex-none rounded-sm bg-accent-soft py-0.5 text-center text-[0.8125rem] font-medium text-accent-soft-text">{song.key}</span>}
         </div>
         {(song.author || song.bpm != null) && (
           <div className="mt-0.5 flex flex-wrap gap-x-3 text-[0.8125rem] text-text-2">
             {song.author && <span>{song.author}</span>}
-            {song.bpm != null && <span className="font-mono tabular-nums">{song.bpm} BPM</span>}
+            {song.bpm != null && <span className="tabular-nums">{song.bpm} BPM</span>}
           </div>
         )}
         {song.lyrics && <Lyrics sections={song.lyrics} />}
@@ -187,7 +187,7 @@ export function PublicLinkPage() {
         <div className="grid gap-4">
           <header>
             <p className="m-0 text-sm font-semibold text-text-2">{data.church}</p>
-            <h1 className="m-0 font-display text-2xl leading-tight font-bold tracking-tight">{heading(data.version)}</h1>
+            <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight">{heading(data.version)}</h1>
             <p className="m-0 mt-1 text-[0.8125rem] text-text-3">Solo lectura · disponible hasta el {formatFull(data.activeUntil)}</p>
           </header>
           {copy && <Notice icon="info" title="Copia guardada en este dispositivo">No se pudo consultar el enlace; esto es lo último que guardaste.</Notice>}

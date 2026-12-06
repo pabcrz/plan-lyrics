@@ -22,13 +22,13 @@ export function LyricsHeader({ title, lyrics, meta }: { title?: string; lyrics?:
           ? <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-pub-bd bg-pub-bg py-0 pr-3 pl-2 text-[0.8125rem] font-medium text-pub-fg"><Icon name="check" width={14} height={14} />Publicada</span>
           : <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-dashed border-line-strong bg-draft-bg py-0 pr-3 pl-2 text-[0.8125rem] font-medium text-draft-fg"><Icon name="dash" width={14} height={14} />Sin publicar</span>
       )}
-      <h1 className="mt-3 mb-1.5 font-display text-[1.625rem] leading-[1.1] font-bold tracking-tight [overflow-wrap:anywhere]">{title ?? 'Letra de la canción'}</h1>
+      <h1 className="mt-3 mb-1.5 text-[1.625rem] leading-[1.1] font-bold tracking-tight [overflow-wrap:anywhere]">{title ?? 'Letra de la canción'}</h1>
       {/* Autor, tono base y BPM, solo lo que la canción tiene; el tono base se ve aunque no haya acordes. */}
       {shown && (
         <p data-testid="song-meta" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.9375rem] text-text-2">
           {meta.author && <span>{meta.author}</span>}
-          {meta.baseKey && <span className="w-10 rounded-sm bg-accent-soft py-0.5 text-center font-mono text-[0.8125rem] font-medium text-accent-soft-text">{meta.baseKey}</span>}
-          {meta.bpm != null && <span className="font-mono text-[0.8125rem] tabular-nums">{meta.bpm} BPM</span>}
+          {meta.baseKey && <span className="w-10 rounded-sm bg-accent-soft py-0.5 text-center text-[0.8125rem] font-medium text-accent-soft-text">{meta.baseKey}</span>}
+          {meta.bpm != null && <span className="text-[0.8125rem] tabular-nums">{meta.bpm} BPM</span>}
         </p>
       )}
     </div>
@@ -59,8 +59,8 @@ function KeyBar({ base, now, serviceKey, offset, onOffset, note }: {
   return (
     <div role="group" aria-label="Tonalidad" className="mx-4 mb-3 grid gap-3 rounded-lg border border-line bg-surface px-4 py-3">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 text-sm text-text-2">
-        <span>Base <b className="font-mono text-[0.9375rem] font-medium text-text">{base ?? 'sin definir'}</b></span>
-        {now && <span>Ahora <b className="rounded-sm bg-accent-soft px-2 py-0.5 font-mono text-[0.9375rem] font-medium text-accent-soft-text">{now}</b></span>}
+        <span>Base <b className="text-[0.9375rem] font-medium text-text">{base ?? 'sin definir'}</b></span>
+        {now && <span>Ahora <b className="rounded-sm bg-accent-soft px-2 py-0.5 text-[0.9375rem] font-medium text-accent-soft-text">{now}</b></span>}
       </div>
       <p className="m-0 text-[0.8125rem] text-text-3">
         {offset !== 0 ? 'Transposición manual solo en pantalla; no se guarda.' : note ?? (serviceKey ? 'Tono de este servicio. La letra guardada no cambia.' : 'Tono base de la canción.')}
@@ -71,7 +71,7 @@ function KeyBar({ base, now, serviceKey, offset, onOffset, note }: {
         <div className="grid min-h-touch-lg grid-cols-[44px_1fr_44px] items-center rounded-md border border-line-strong bg-surface">
           <button type="button" aria-label={`${unit} abajo`} disabled={offset - by < -11} onClick={() => onOffset(offset - by)}
             className="grid min-h-touch-lg cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="minus" /></button>
-          <output aria-label="Transposición manual" className="text-center font-mono text-[0.9375rem] font-semibold">{offset > 0 ? `+${offset}` : offset}</output>
+          <output aria-label="Transposición manual" className="text-center text-[0.9375rem] font-semibold">{offset > 0 ? `+${offset}` : offset}</output>
           <button type="button" aria-label={`${unit} arriba`} disabled={offset + by > 11} onClick={() => onOffset(offset + by)}
             className="grid min-h-touch-lg cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="plus" /></button>
         </div>
@@ -108,7 +108,7 @@ export function LyricsPage() {
             {lyrics.sections.length === 0 ? (
               <div className="mx-4 mb-4 grid justify-items-center gap-2 rounded-lg border border-line bg-surface px-4 py-8 text-center">
                 <span className="mb-1 grid size-14 place-items-center rounded-full bg-accent-soft text-accent-soft-text"><Icon name="music" width={26} height={26} /></span>
-                <h2 className="m-0 font-display text-lg font-bold">Esta canción aún no tiene letra</h2>
+                <h2 className="m-0 text-lg font-bold">Esta canción aún no tiene letra</h2>
                 <p className="m-0 text-sm text-text-2">{lyrics.canEdit ? 'Escríbela por secciones: intro, estrofas, coro, puente y cierre.' : 'Quien edita la biblioteca todavía no la ha escrito.'}</p>
               </div>
             ) : (

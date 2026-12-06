@@ -36,7 +36,7 @@ export function AccessSection({ church, person, unsavedEmail = false, onEditEmai
 
   return (
     <section className="grid gap-3" aria-labelledby="account">
-      <h2 id="account" className="m-0 font-display text-lg font-bold">Acceso a la app</h2>
+      <h2 id="account" className="m-0 text-lg font-bold">Acceso a la app</h2>
       {!church.canConfigure ? (
         <p className="m-0 text-[0.9375rem]"><span className="text-text-3">Estado: </span><b>{person.hasAccount ? 'Con cuenta' : 'Sin cuenta'}</b>. Quien administra {church.name} da el acceso.</p>
       ) : member ? (
