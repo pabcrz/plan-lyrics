@@ -78,7 +78,7 @@ export function SongForm({ heading, intro, initial, submit, onSave, children }: 
     <>
       {header}
       <form onSubmit={(event) => void send(event)} noValidate className="mx-auto grid w-full max-w-[480px] content-start gap-4 p-4 lg:pt-6">
-        <h2 className="m-0 hidden font-display text-xl font-bold lg:block">{heading}</h2>
+        <h2 className="m-0 hidden text-xl font-bold lg:block">{heading}</h2>
         <p className="m-0 text-[0.9375rem] text-text-2">{intro}</p>
         <TextField label="Título" value={title} maxLength={120} autoComplete="off" error={error || undefined} onChange={(event) => setTitle(event.target.value)} />
         <TextField label="Autor (opcional)" value={author} maxLength={120} autoComplete="off" onChange={(event) => setAuthor(event.target.value)} />

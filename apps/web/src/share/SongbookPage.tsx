@@ -49,7 +49,7 @@ export function SongbookPage() {
   return (
     <main className="mx-auto min-h-dvh max-w-[480px] px-4 pt-6 pb-10 lg:max-w-[720px] print:max-w-none print:p-0">
       <header className="mb-4 grid gap-3 print:mb-6">
-        <h1 className="m-0 font-display text-2xl leading-tight font-bold tracking-tight">Cancionero</h1>
+        <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight">Cancionero</h1>
         <div className="grid gap-3 print:hidden">
           <TextField label="Buscar por título o autor" type="search" autoComplete="off" value={query} onChange={(event) => setQuery(event.target.value)} />
           <Button variant="secondary" onClick={() => window.print()}><Icon name="doc" />Guardar como PDF</Button>
@@ -63,13 +63,13 @@ export function SongbookPage() {
         {songs.map((song) => (
           <article key={`${song.title}|${song.author}`} className="grid gap-3 rounded-lg border border-line bg-surface p-4 print:break-inside-avoid print:rounded-none print:border-0 print:px-0">
             <header>
-              <h2 className="m-0 font-display text-lg font-bold">{song.title}</h2>
+              <h2 className="m-0 text-lg font-bold">{song.title}</h2>
               {song.author && <p className="m-0 text-[0.8125rem] text-text-2">{song.author}</p>}
             </header>
             {song.sections.map((section, index) => (
               <div key={index}>
                 <p className="m-0 text-[0.8125rem] font-semibold text-text-2">
-                  {section.name}{section.repeat > 1 && <span className="ml-1.5 font-mono font-medium">×{section.repeat}</span>}
+                  {section.name}{section.repeat > 1 && <span className="ml-1.5 font-medium">×{section.repeat}</span>}
                 </p>
                 <p className="m-0 text-base leading-[1.65] whitespace-pre-line [overflow-wrap:anywhere]">{section.text}</p>
               </div>

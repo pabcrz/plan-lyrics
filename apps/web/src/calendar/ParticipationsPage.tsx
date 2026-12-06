@@ -291,7 +291,7 @@ function PersonRow({ person, number, editable, busy, onUp, onDown, onRemove }: {
 }) {
   return (
     <div className="flex min-h-touch-lg items-center gap-2 px-1">
-      {number !== undefined && <span className="w-5 text-center font-mono text-sm text-text-3">{number}</span>}
+      {number !== undefined && <span className="w-5 text-center text-sm text-text-3">{number}</span>}
       <Avatar name={person.name} />
       <span className="flex-1 text-[0.9375rem] font-medium">{person.name}</span>
       {editable && number !== undefined && (

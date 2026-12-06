@@ -54,9 +54,11 @@ Tokens semánticos: `--bg`, `--surface`, `--surface-2`, `--line`, `--line-strong
 
 | Uso | Familia |
 | --- | --- |
-| Títulos | Bricolage Grotesque |
-| Texto | Figtree |
-| Datos y acordes | Spline Sans Mono |
+| Títulos y texto de interfaz | Figtree |
+| Letra y acordes de las canciones | Source Sans 3 |
+| Editor de canciones y direcciones | Spline Sans Mono |
+
+Tres familias como máximo. Los mockups de `docs/design/` conservan la tipografía anterior (Bricolage Grotesque) como referencia histórica.
 
 Pendiente: autoalojar las fuentes en lugar de cargarlas desde Google Fonts.
 

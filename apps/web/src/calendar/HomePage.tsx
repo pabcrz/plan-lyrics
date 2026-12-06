@@ -111,7 +111,7 @@ function Home({ church }: { church: Church }) {
     <AppShell church={church} current="home" wide action={church.canEdit ? { label: 'Nuevo servicio', onAction: () => setCreating(true) } : undefined}>
       <main className={cx('grid flex-1 grid-cols-[minmax(0,1fr)] content-start gap-3 p-4 lg:gap-x-6 lg:px-6', !united && 'lg:grid-cols-[minmax(0,1fr)_340px]')}>
         <div className="flex items-center gap-3 lg:col-start-1">
-          <h1 className="m-0 flex-1 font-display text-2xl font-bold tracking-tight">Inicio</h1>
+          <h1 className="m-0 flex-1 text-2xl font-bold tracking-tight">Inicio</h1>
         </div>
         {several && (
           <div className="grid min-w-0 gap-2 lg:col-start-1">
@@ -137,7 +137,7 @@ function Home({ church }: { church: Church }) {
             <p role="status" className="m-0 text-text-2">Cargando servicios…</p>
           ) : items.length === 0 ? (
             <div className="grid justify-items-center gap-2 py-6 text-center">
-              <h3 className="m-0 font-display text-lg font-bold">{current ? 'No hay servicios próximos' : `No hay servicios en ${monthTitle(month).toLowerCase()}`}</h3>
+              <h3 className="m-0 text-lg font-bold">{current ? 'No hay servicios próximos' : `No hay servicios en ${monthTitle(month).toLowerCase()}`}</h3>
               <p className="m-0 text-text-2">{church.canEdit ? 'Crea uno para que el equipo lo vea aquí.' : 'Cuando se programe uno, aparecerá aquí.'}</p>
               {church.canEdit && <Button variant="secondary" onClick={() => void navigate('/servicios/nuevo')}>Crear servicio</Button>}
             </div>
@@ -168,7 +168,7 @@ function DateTile({ date, muted = false, tone }: { date: string; muted?: boolean
   const look = muted ? 'bg-surface-2 text-text-2' : tone ? 'tone bg-[var(--tone-bg)] text-[var(--tone-fg)]' : 'bg-accent-soft text-accent-soft-text'
   return (
     <span aria-hidden="true" style={tone} className={`grid h-16 w-14 flex-none content-center justify-items-center rounded-md leading-tight ${look}`}>
-      <b className="font-display text-2xl">{Number(date.slice(8))}</b>
+      <b className="text-2xl">{Number(date.slice(8))}</b>
       <span className="text-xs font-semibold">{formatDay(date).split(' ').pop()}</span>
     </span>
   )
@@ -183,7 +183,7 @@ function ServiceCard({ service, profile, church }: { service: Service; profile: 
       <DateTile date={service.date} tone={church?.tone} />
       <span className="grid min-w-0 flex-1 content-start gap-0.5">
         {church && <span className="tone text-sm font-semibold text-[var(--tone-ink)]" style={church.tone}>{church.name}</span>}
-        <b className="font-display text-[1.0625rem] leading-snug [overflow-wrap:anywhere]">{headline}</b>
+        <b className="text-[1.0625rem] leading-snug [overflow-wrap:anywhere]">{headline}</b>
         {details.map((line) => <span key={line} className="text-sm text-text-2">{line}</span>)}
         {service.status === 'CANCELLED' && <StatusChip status="cancelled" className="mt-1.5 w-fit" />}
       </span>
@@ -198,7 +198,7 @@ function ClosedCard({ item, onOpen }: { item: ClosedDate; onOpen: () => void }) 
       className="flex w-full cursor-pointer items-center gap-4 rounded-lg border border-dashed border-line-strong bg-transparent p-4 text-left text-text">
       <DateTile date={item.date} muted />
       <span className="grid gap-0.5">
-        <b className="font-display text-[1.0625rem]">No hay culto</b>
+        <b className="text-[1.0625rem]">No hay culto</b>
         {item.reason && <span className="text-sm text-text-2">{item.reason}</span>}
       </span>
     </button>

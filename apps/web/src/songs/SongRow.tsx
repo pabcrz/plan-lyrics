@@ -24,7 +24,7 @@ export function SongRowBody({ song, count = false, blocked = false }: { song: So
     <span className="min-w-0 flex-1">
       <span className="flex items-start gap-3">
         <b className="min-w-0 flex-1 text-[0.9375rem] leading-tight [overflow-wrap:anywhere]">{song.title}</b>
-        {song.key && <span className="w-10 flex-none rounded-sm bg-accent-soft py-0.5 text-center font-mono text-[0.8125rem] font-medium text-accent-soft-text">{song.key}</span>}
+        {song.key && <span className="w-10 flex-none rounded-sm bg-accent-soft py-0.5 text-center text-[0.8125rem] font-medium text-accent-soft-text">{song.key}</span>}
       </span>
       <span className="mt-1 flex items-baseline gap-3 text-[0.8125rem] leading-tight">
         {song.author ? <small className="min-w-0 flex-1 text-[length:inherit] text-text-2 [overflow-wrap:anywhere]">{song.author}</small> : <span className="flex-1" />}

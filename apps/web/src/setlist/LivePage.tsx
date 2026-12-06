@@ -137,8 +137,8 @@ function LiveSong({ entry, prefs, onRemove }: { entry: Entry; prefs: ViewPrefs; 
   return (
     <article aria-label={song.title} data-entry={entry.id} className="grid scroll-mt-2 gap-3">
       <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="m-0 font-display text-xl font-bold [overflow-wrap:anywhere]">{song.title}</h2>
-        {key && <span className="text-sm text-text-2">Tono <b className="rounded-sm bg-accent-soft px-2 py-0.5 font-mono font-medium text-accent-soft-text">{key}</b></span>}
+        <h2 className="m-0 text-xl font-bold [overflow-wrap:anywhere]">{song.title}</h2>
+        {key && <span className="text-sm text-text-2">Tono <b className="rounded-sm bg-accent-soft px-2 py-0.5 font-medium text-accent-soft-text">{key}</b></span>}
         {onRemove && <>
           <span className="rounded-sm border border-line-strong px-2 py-0.5 text-[0.8125rem] font-medium text-text-2">Agregado por ti</span>
           <Button variant="quiet" aria-label={`Quitar ${song.title}`} onClick={onRemove}>Quitar</Button>

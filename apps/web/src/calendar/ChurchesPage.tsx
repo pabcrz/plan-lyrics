@@ -28,9 +28,9 @@ export function ChurchesPage() {
       <div className="grid gap-5 p-4">
         {churches.isPending && <p role="status">Cargando tus iglesias…</p>}
         {churches.isError && <Notice tone="warn" icon="alert" role="alert" title="No se pudieron cargar tus iglesias">Inténtalo de nuevo en un momento.</Notice>}
-        {mine.length > 0 && <section aria-label="Mis iglesias"><h2 className="m-0 mb-2 font-display text-lg font-bold">Mis iglesias</h2><ul className="m-0 list-none overflow-hidden rounded-lg border border-line p-0">{mine.map(row)}</ul></section>}
-        {others.length > 0 && <section aria-label="Otras iglesias"><h2 className="m-0 mb-2 font-display text-lg font-bold">Otras iglesias</h2><ul className="m-0 list-none overflow-hidden rounded-lg border border-line p-0">{others.map(row)}</ul></section>}
-        {owner && <section aria-label="Crear iglesia"><h2 className="m-0 mb-2 font-display text-lg font-bold">Crear iglesia</h2><CreateChurch offerMembership /></section>}
+        {mine.length > 0 && <section aria-label="Mis iglesias"><h2 className="m-0 mb-2 text-lg font-bold">Mis iglesias</h2><ul className="m-0 list-none overflow-hidden rounded-lg border border-line p-0">{mine.map(row)}</ul></section>}
+        {others.length > 0 && <section aria-label="Otras iglesias"><h2 className="m-0 mb-2 text-lg font-bold">Otras iglesias</h2><ul className="m-0 list-none overflow-hidden rounded-lg border border-line p-0">{others.map(row)}</ul></section>}
+        {owner && <section aria-label="Crear iglesia"><h2 className="m-0 mb-2 text-lg font-bold">Crear iglesia</h2><CreateChurch offerMembership /></section>}
       </div>
     </main>
   )

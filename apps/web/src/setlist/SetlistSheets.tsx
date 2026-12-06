@@ -208,7 +208,7 @@ function KeyPicker({ song, selected, onSelect }: { song: Song; selected: string 
       <div className="grid grid-cols-4 gap-1.5">
         {keysOfMode(minor).map((name) => (
           <button key={name} type="button" aria-pressed={selected === name} onClick={() => onSelect(selected === name ? null : name)}
-            className={`min-h-touch cursor-pointer rounded-md border font-mono text-[0.9375rem] font-semibold ${selected === name ? 'border-accent bg-accent text-on-accent' : 'border-line-strong bg-surface text-text'}`}>
+            className={`min-h-touch cursor-pointer rounded-md border text-[0.9375rem] font-semibold ${selected === name ? 'border-accent bg-accent text-on-accent' : 'border-line-strong bg-surface text-text'}`}>
             {name}
           </button>
         ))}
@@ -310,7 +310,7 @@ export function EditSheet({ entry, canEdit, canEditSong = false, moments = [], s
         )}
         {song && !canEdit && (
           <>
-            <p className="m-0">Tonalidad: {entry.key ? <span className="rounded-sm bg-accent-soft px-2 py-0.5 font-mono font-medium text-accent-soft-text">{entry.key}</span> : 'sin definir'}</p>
+            <p className="m-0">Tonalidad: {entry.key ? <span className="rounded-sm bg-accent-soft px-2 py-0.5 font-medium text-accent-soft-text">{entry.key}</span> : 'sin definir'}</p>
             {reference}
           </>
         )}

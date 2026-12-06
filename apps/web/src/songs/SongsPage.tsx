@@ -105,7 +105,7 @@ function Library({ church }: { church: Church }) {
         <div className="flex flex-1 lg:h-dvh lg:min-h-0 lg:flex-none">
           <main className={cx('flex-1 auto-rows-max content-start gap-3 p-4 lg:max-w-[400px] lg:flex-none lg:basis-[400px] lg:overflow-y-auto lg:border-r lg:border-line', panel ? 'hidden lg:grid' : 'grid')}>
             <div className="flex items-center gap-3">
-              <h1 className="m-0 flex-1 font-display text-2xl font-bold tracking-tight">Canciones</h1>
+              <h1 className="m-0 flex-1 text-2xl font-bold tracking-tight">Canciones</h1>
               {canCreate && <Button variant="primary" onClick={add} className="max-lg:hidden"><Icon name="plus" />Nueva</Button>}
             </div>
             <div className="relative">
@@ -163,7 +163,7 @@ function Library({ church }: { church: Church }) {
             {songs.hasNextPage && <Button variant="secondary" block loading={songs.isFetchingNextPage} onClick={() => void songs.fetchNextPage()}>Cargar más</Button>}
             {songs.data && rows.length === 0 && (
               <div className="grid justify-items-center gap-2 py-6 text-center">
-                <h2 className="m-0 font-display text-lg font-bold">{term ? 'Sin resultados' : 'Aún no hay canciones'}</h2>
+                <h2 className="m-0 text-lg font-bold">{term ? 'Sin resultados' : 'Aún no hay canciones'}</h2>
                 <p className="m-0 text-text-2">{term ? 'Prueba con otro título o autor.' : canCreate ? 'Agrega la primera con «Nueva».' : 'La biblioteca la edita quien tenga ese acceso.'}</p>
                 {term && canCreate && <Button variant="secondary" onClick={add}>Agregar «{term}»</Button>}
               </div>
@@ -173,7 +173,7 @@ function Library({ church }: { church: Church }) {
             {panel ? <Outlet context={{ setDirty } satisfies PanelContext} /> : (
               <div className="grid justify-items-center gap-2 p-6 text-center text-text-2">
                 <span className="grid size-14 place-items-center rounded-full bg-accent-soft text-accent-soft-text"><Icon name="music" /></span>
-                <h2 className="m-0 font-display text-lg font-bold text-text">Elige una canción</h2>
+                <h2 className="m-0 text-lg font-bold text-text">Elige una canción</h2>
                 <p className="m-0">{canCreate ? 'O toca «Nueva» para agregar una a la biblioteca.' : 'Se abre su letra.'}</p>
               </div>
             )}

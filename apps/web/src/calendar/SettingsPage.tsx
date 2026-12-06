@@ -332,7 +332,7 @@ function SongRepeatSetting({ value, services, onChange }: { value: SongRepeat | 
           <div className="flex items-center gap-3">
             <span className="flex-1 text-[0.9375rem] font-semibold">Mínimo entre usos <small className="font-normal text-text-3">({value.unit === 'WEEKS' ? value.amount === 1 ? 'semana' : 'semanas' : value.amount === 1 ? 'culto' : 'cultos'})</small></span>
             <Button variant="secondary" icon aria-label="Menos" disabled={value.amount <= 1} onClick={() => set({ amount: value.amount - 1 })}><Icon name="minus" /></Button>
-            <output aria-label="Mínimo entre usos" className="w-8 text-center font-display text-lg font-bold [font-variant-numeric:tabular-nums]">{value.amount}</output>
+            <output aria-label="Mínimo entre usos" className="w-8 text-center text-lg font-bold [font-variant-numeric:tabular-nums]">{value.amount}</output>
             <Button variant="secondary" icon aria-label="Más" disabled={value.amount >= 26} onClick={() => set({ amount: value.amount + 1 })}><Icon name="plus" /></Button>
           </div>
           <RepeatExample rule={value} services={services} />
