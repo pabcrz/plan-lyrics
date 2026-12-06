@@ -21,7 +21,7 @@ Antes de esta propuesta no había manifiesto, íconos propios, service worker ni
 
 ## Íconos (temporales)
 
-`apps/web/public/icons/`: `icon.svg` (fuente), `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` (dibujo dentro del 80 % central) y `apple-touch-icon.png`. Motivo: el pentagrama del diseño con una corchea, sobre el azul primario (`#006c98`). Para cambiarlos por el logo definitivo basta reemplazar los archivos (mismos nombres y tamaños); los PNG se generaron desde el SVG con `qlmanage` + `sips`.
+`apps/web/public/icons/`: `icon.svg` (fuente), `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` (dibujo dentro del 80 % central) y `apple-touch-icon.png`. Motivo: el logo «calendario que canta» (calendario, «pl» y nota en un solo trazo), en tinta `#17263A`; `icon.svg` es la versión chica sin letras, con modo oscuro. Fuente y guía en `brand/`. Para cambiarlos por el logo definitivo basta reemplazar los archivos (mismos nombres y tamaños); los PNG se generaron desde el SVG con `qlmanage` + `sips`.
 
 ## Decisiones tomadas
 
