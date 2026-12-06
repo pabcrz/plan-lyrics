@@ -51,7 +51,7 @@ La «pl» no es una fuente: está dibujada a mano como un trazo continuo (la «p
 
 ## Pendientes
 
-- El trazo del calendario y la nota está guardado como línea (`stroke`), no como contorno. Se ve igual en navegadores y apps, pero para imprenta o bordado conviene convertirlo a contornos en un editor vectorial (Figma, Illustrator o Inkscape).
+- Los SVG ya están en contornos (relleno, sin `stroke`), listos para imprenta o bordado. Se generaron por cálculo geométrico y se ven igual que el trazo original; si algún proveedor pide ajustes de nodos, edítalos en un editor vectorial.
 - Integrar `web/` en `apps/web/public` y cambiar el `theme_color` del manifest de `#006c98` a `#17263A`.
 - Búsqueda de marca en el IMPI y búsqueda inversa de imágenes antes del lanzamiento.
 - El kit del logo anterior quedó en `_descartado/pl-trazo/` por si quieres consultarlo; se puede borrar.
