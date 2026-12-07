@@ -149,6 +149,9 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
   const [notice, setNotice] = useState<Undo | null>(null)
   const [failure, setFailure] = useState('')
   const [announcement, setAnnouncement] = useState('')
+  // Las asas solo existen en el modo «Reordenar»: así un dedo que se desplaza por la lista no mueve nada sin querer.
+  const [ordering, setOrdering] = useState(false)
+  const sorting = canEdit && ordering && entries.length > 1
   const focusAfterMove = useRef<string | null>(null)
   const rows = useRef(new Map<string, HTMLElement>())
   const grips = useRef(new Map<string, HTMLElement>())
@@ -200,7 +203,7 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
     const label = entryLabel(entry)
     return (
       <li key={entry.id} ref={rowRef(entry.id)} style={position.style}
-        className={`relative grid min-h-[68px] items-center gap-1 border-b border-line py-0 pl-3 transition-transform duration-(--t-fast) ease-out last:border-b-0 ${canEdit ? 'grid-cols-[28px_1fr_44px] pr-1' : 'grid-cols-[28px_1fr] pr-3'} ${position.dragging ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface'}`}>
+        className={`relative grid min-h-[68px] items-center gap-1 border-b border-line py-0 pl-3 transition-transform duration-(--t-fast) ease-out last:border-b-0 ${sorting ? 'grid-cols-[28px_1fr_44px] pr-1' : 'grid-cols-[28px_1fr] pr-3'} ${position.dragging ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface'}`}>
         <span className="text-center text-[0.8125rem] text-text-3 tabular-nums">{numbers.get(entry.id)}</span>
         <button type="button" onClick={() => setSheet({ kind: 'edit', id: entry.id })} aria-label={`${canEdit ? 'Editar' : 'Ver'} ${label}`}
           className="block min-h-14 w-full min-w-0 cursor-pointer rounded-md border-0 bg-transparent px-2 py-2 text-left hover:bg-surface-2">
@@ -215,7 +218,7 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
             {origin && <span className="inline-flex items-center gap-1"><Icon name="link" width={13} height={13} />{origin}</span>}
           </small>
         </button>
-        {canEdit && <Grip label={label} index={position.index} count={position.count} gripRef={gripRef(entry.id)} props={position.grip} />}
+        {sorting && <Grip label={label} index={position.index} count={position.count} gripRef={gripRef(entry.id)} props={position.grip} />}
       </li>
     )
   }
@@ -262,6 +265,7 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
         <h2 id="setlist-title" className="m-0 flex-1 text-[1.0625rem] font-bold">
           Setlist<small aria-live="polite" className="block font-body text-[0.8125rem] font-normal text-text-3">{summary}</small>
         </h2>
+        {canEdit && entries.length > 1 && <Button variant={sorting ? 'primary' : 'secondary'} aria-pressed={sorting} onClick={() => setOrdering(!ordering)}>{sorting ? 'Listo' : 'Reordenar'}</Button>}
         {canEdit && <Button variant="secondary" onClick={() => setSheet({ kind: 'add' })}><Icon name="plus" width={18} height={18} />Agregar</Button>}
       </div>
       {entries.length > 0 && (
@@ -284,12 +288,12 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
                 ? songRow(item.head, { index, count: blocks.length, dragging: drag?.from === index, style: rowStyle(index), grip: gripProps(index) })
                 : (
                   <MomentBlock key={item.head.id} block={item} canEdit={canEdit} dragging={drag?.from === index} style={rowStyle(index)} rowRef={rowRef(item.head.id)}
-                    grip={canEdit && <Grip label={entryLabel(item.head)} index={index} count={blocks.length} gripRef={gripRef(item.head.id)} props={gripProps(index)} />}
+                    sorting={sorting} grip={sorting && <Grip label={entryLabel(item.head)} index={index} count={blocks.length} gripRef={gripRef(item.head.id)} props={gripProps(index)} />}
                     rectOf={rectOf} onOpen={() => setSheet({ kind: 'edit', id: item.head.id })} onAdd={() => setSheet({ kind: 'add', moment: item.head })}
                     onMove={moveInside(item)} songRow={songRow} />
                 ))}
             </ul>
-            {canEdit && <p className="m-0 text-[0.8125rem] text-text-3">Arrastra el asa para reordenar. Con teclado, usa las flechas arriba y abajo sobre el asa.</p>}
+            {sorting && <p className="m-0 text-[0.8125rem] text-text-3">Arrastra el asa para reordenar. Con teclado, usa las flechas arriba y abajo sobre el asa.</p>}
           </>
         )}
       {canEdit && <InternalNotice />}
@@ -326,8 +330,8 @@ function Grip({ label, index, count, gripRef, props }: { label: string; index: n
 type SongRowPosition = { index: number; count: number; dragging: boolean; style?: CSSProperties; grip: GripProps }
 
 /** Un momento con sus cantos: se arrastra entero, y sus cantos se reordenan solo dentro de él. */
-function MomentBlock({ block, canEdit, dragging, style, rowRef, grip, rectOf, onOpen, onAdd, onMove, songRow }: {
-  block: Block<Entry>; canEdit: boolean; dragging: boolean; style?: CSSProperties; rowRef: (node: HTMLElement | null) => void; grip: ReactNode
+function MomentBlock({ block, canEdit, sorting, dragging, style, rowRef, grip, rectOf, onOpen, onAdd, onMove, songRow }: {
+  block: Block<Entry>; canEdit: boolean; sorting: boolean; dragging: boolean; style?: CSSProperties; rowRef: (node: HTMLElement | null) => void; grip: ReactNode
   rectOf: (id: string) => Rect; onOpen: () => void; onAdd: () => void; onMove: (from: number, to: number) => void
   songRow: (entry: Entry, position: SongRowPosition) => ReactNode
 }) {
@@ -339,7 +343,7 @@ function MomentBlock({ block, canEdit, dragging, style, rowRef, grip, rectOf, on
   })
   return (
     <li ref={rowRef} style={style} className={`relative border-b border-line transition-transform duration-(--t-fast) ease-out last:border-b-0 ${dragging ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface-2'}`}>
-      <div className={`grid min-h-[56px] items-center gap-1 pl-3 ${canEdit ? 'grid-cols-[28px_1fr_44px] pr-1' : 'grid-cols-[28px_1fr] pr-3'}`}>
+      <div className={`grid min-h-[56px] items-center gap-1 pl-3 ${sorting ? 'grid-cols-[28px_1fr_44px] pr-1' : 'grid-cols-[28px_1fr] pr-3'}`}>
         <span aria-hidden="true" className="grid place-items-center text-text-3"><Icon name="clock" width={15} height={15} /></span>
         <button type="button" onClick={onOpen} aria-label={`${canEdit ? 'Editar' : 'Ver'} ${name}`}
           className="block min-h-12 w-full min-w-0 cursor-pointer rounded-md border-0 bg-transparent px-2 py-2 text-left text-[0.9375rem] leading-tight hover:bg-surface hover:text-text [overflow-wrap:anywhere]">
