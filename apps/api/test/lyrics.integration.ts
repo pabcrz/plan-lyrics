@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { createApp } from '../src/app.js'
 import { connectDatabase } from '../src/database.ts'
@@ -85,14 +86,14 @@ test('the owner, library editors and church administrators and editors write; a 
   }
 })
 
-test('a new lyrics keeps its sections in order, with type, label and repeat, and starts unpublished at version 1', async () => {
+test('a new lyrics keeps its sections in order, with type, label and repeat, and starts published at version 1', async () => {
   const song = await newSong()
   const response = await put('library', song.id, { version: 0, sections: [
     { type: 'intro', text: 'Intro inventada' }, { type: 'verso', label: '1', text: 'Verso uno\nVerso dos' }, chorus('Coro uno', 2), { type: 'puente', text: 'Puente inventado' }, { type: 'final', text: 'Cierre inventado' },
   ] })
   expect(response.status).toBe(200)
   const saved = await json<Lyrics>(response)
-  expect(saved).toEqual({ title: song.title, author: song.author, bpm: null, visibleToCongregation: true, version: 1, published: false, key: null, canEdit: true, sections: [
+  expect(saved).toEqual({ title: song.title, author: song.author, bpm: null, visibleToCongregation: true, version: 1, published: true, key: null, canEdit: true, sections: [
     { type: 'intro', typeName: 'Intro', label: null, text: 'Intro inventada', chordPro: null, repeat: 1, ref: expect.any(String) },
     { type: 'verso', typeName: 'Verso', label: '1', text: 'Verso uno\nVerso dos', chordPro: null, repeat: 1, ref: expect.any(String) },
     { type: 'coro', typeName: 'Coro', label: null, text: 'Coro uno', chordPro: null, repeat: 2, ref: expect.any(String) },
@@ -248,16 +249,21 @@ test('the database itself refuses sections out of bounds and a second lyrics for
   await expect(db.song.delete({ where: { id: song.id } })).rejects.toThrow()
 })
 
-test('published is explicit: a new lyrics is private, an absent flag keeps it, and false takes it back', async () => {
+test('a new lyrics with sections is published by default, an absent flag keeps it, and false takes it back', async () => {
   const song = await newSong()
   await put('library', song.id, { version: 0, sections: [verse()] })
-  expect((await read('member', song.id)).published).toBe(false)
+  expect((await read('member', song.id)).published).toBe(true)
   expect((await json<Lyrics>(await put('library', song.id, { version: 1, sections: [verse()], published: true }))).published).toBe(true)
   expect((await json<Lyrics>(await put('library', song.id, { version: 2, sections: [verse('Texto corregido')] }))).published).toBe(true)
   expect((await json<Lyrics>(await put('library', song.id, { version: 3, sections: [verse('Texto corregido')], published: false }))).published).toBe(false)
   // A plain member cannot publish.
   expect((await put('member', song.id, { version: 4, sections: [verse()], published: true })).status).toBe(403)
   expect((await read('member', song.id)).published).toBe(false)
+  // Saved without sections it is not published, and a new lyrics can be saved private from the start.
+  const empty = await newSong('Sin secciones ficticia')
+  expect((await json<Lyrics>(await put('library', empty.id, { version: 0, sections: [] }))).published).toBe(false)
+  const secret = await newSong('Reservada ficticia')
+  expect((await json<Lyrics>(await put('library', secret.id, { version: 0, sections: [verse()], published: false }))).published).toBe(false)
 })
 
 // The public view: a service with three songs (published, private, no lyrics) in a church, shared as a congregation link.
@@ -266,7 +272,7 @@ async function sharedService() {
   const [open, closed, bare] = [await newSong('Canción pública', 'Autora Uno'), await newSong('Canción privada', 'Autor Dos'), await newSong('Canción sin letra', 'Autor Tres')]
   await db.setlistEntry.createMany({ data: [open, closed, bare].map((song, position) => ({ serviceId: service.id, position, songId: song.id, key: 'G', link: 'https://youtu.be/abc' })) })
   await put('library', open.id, { version: 0, sections: [{ type: 'verso', label: '1', text: 'Verso público inventado' }, chorus('Coro público inventado', 2)], published: true })
-  await put('library', closed.id, { version: 0, sections: [verse('Texto privado inventado')] })
+  await put('library', closed.id, { version: 0, sections: [verse('Texto privado inventado')], published: false })
   return { open, closed, bare }
 }
 const link = async (version = 'CONGREGATION') => json(await call('editor', 'POST', '/api/share-links', { version, scope: { kind: 'range', from: '2026-11-01', to: '2026-11-30' } }))
@@ -404,6 +410,21 @@ test('the public lyrics of one song are asked on demand and only when published,
   expect(body).toEqual({ sections: [{ name: 'Verso', text: 'Línea pública', repeat: 1 }, { name: 'Coro', text: 'Coro público', repeat: 2 }] })
   expect(JSON.stringify(body)).not.toMatch(/chord|\[G\]|"id"|"key"/)
   for (const id of [draft.id, hidden.id, 'no-existe']) expect((await api.request(`/api/public/songs/${id}/lyrics`)).status).toBe(404)
+})
+
+test('the migration publishes existing real lyrics, never the title placeholder, an empty lyrics or one already published', async () => {
+  const [real, placeholder, empty, already] = await Promise.all([newSong('Real ficticia'), newSong('Relleno ficticio'), newSong('Vacía ficticia'), newSong('Ya publicada ficticia')])
+  await put('library', real.id, { version: 0, published: false, sections: [verse('Texto real inventado')] })
+  await put('library', placeholder.id, { version: 0, published: false, sections: [verse(' relleno FICTICIO ')] })
+  await put('library', empty.id, { version: 0, published: false, sections: [] })
+  await put('library', already.id, { version: 0, published: true, sections: [verse('Texto ya publicado')] })
+  const migration = readFileSync(new URL('../prisma/migrations/20261207130000_lyrics_published_by_default/migration.sql', import.meta.url), 'utf8')
+  await db.$executeRawUnsafe(migration.slice(migration.indexOf('UPDATE')))
+  const state = async (song: { id: string }) => db.songLyrics.findUnique({ where: { songId: song.id }, select: { published: true, version: true } })
+  expect(await state(real)).toEqual({ published: true, version: 2 })
+  expect(await state(placeholder)).toEqual({ published: false, version: 1 })
+  expect(await state(empty)).toEqual({ published: false, version: 1 })
+  expect(await state(already)).toEqual({ published: true, version: 1 })
 })
 
 test('the public songbook follows the order of the song', async () => {

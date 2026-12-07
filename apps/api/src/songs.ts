@@ -133,7 +133,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     if (!source) return c.json({ error: 'Not found' }, 404)
     const keys = { titleKey: nameKey(body.data.title), authorKey: nameKey(body.data.author) }
     const { key, arrangement, sections } = source.lyrics ?? {}
-    const lyrics = sections ? { create: { key, ...(arrangement ? { arrangement } : {}), sections: { create: sections } } } : undefined
+    const lyrics = sections ? { create: { key, published: false, ...(arrangement ? { arrangement } : {}), sections: { create: sections } } } : undefined
     try {
       return c.json(await db.song.create({ data: { ...body.data, ...keys, lyrics }, select: songSelect }), 201)
     } catch (error) {

@@ -199,6 +199,14 @@ test('replaces tabs and other control characters the server would refuse', async
   expect(server.writes()[0].body?.sections[0].text).toBe('Con una tabulación ')
 })
 
+test('the publicable switch is found before the sections, not after them', async () => {
+  page({ published: true })
+  await ready()
+  const switchControl = screen.getByRole('switch', { name: 'Publicable' })
+  const firstSection = screen.getByRole('group', { name: /^Sección 1 de/ })
+  expect(switchControl.compareDocumentPosition(firstSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
 test('a letter without sections cannot be marked publicable and is saved unpublished', async () => {
   const server = page({ published: true })
   await ready()
@@ -333,6 +341,17 @@ test('an empty letter starts with no cards and offers to add the first section',
   await screen.findByRole('button', { name: 'Agregar sección' })
   expect(screen.queryAllByRole('group', { name: /^Sección/ })).toHaveLength(0)
   expect(screen.getByRole('switch', { name: 'Publicable' })).toBeDisabled()
+})
+
+test('an empty letter becomes publishable with its first section, and can be turned off before saving', async () => {
+  const server = page({ sections: [], published: false })
+  await screen.findByRole('button', { name: 'Agregar sección' })
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar sección' }))
+  typeIn('Texto', 'Primera línea inventada')
+  expect(screen.getByRole('switch', { name: 'Publicable' })).toHaveAttribute('aria-checked', 'true')
+  fireEvent.click(save())
+  await screen.findByText('Vista de la letra')
+  expect(server.writes()[0].body?.published).toBe(true)
 })
 
 const chordedPlain = 'G               D\nLínea inventada de la introducción'

@@ -97,7 +97,7 @@ const lyricsKey = z.string().refine(value => parseKey(value) !== null)
 
 /**
  * Replaces the whole lyrics of a song. `version` is the one the client read (0 when none exists yet); the sections,
- * in order, are the order of the song. `published` is optional: absent keeps the stored value (false for a new lyrics).
+ * in order, are the order of the song. `published` is optional: absent keeps the stored value (true for a new lyrics that has sections).
  */
 export const lyricsBodySchema = (accepted: ReadonlySet<string>) => z.strictObject({
   version: z.number().int().min(0),

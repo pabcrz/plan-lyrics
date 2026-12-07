@@ -367,7 +367,8 @@ model SongLyrics {
   id String @id @default(cuid())
   songId String @unique
   version Int @default(1)
-  published Boolean @default(false)
+  // New lyrics start published (an editor turns it off for the ones the congregation should not read).
+  published Boolean @default(true)
   // Tonality of the chorded text (e.g. G, Em). Internal: the public view never reads it.
   key String?
   // The order the song is sung in: [{ref, times}]. Null: each section once, with its own repeat.

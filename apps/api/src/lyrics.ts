@@ -75,7 +75,7 @@ export async function replace(tx: Tx, songId: string, body: LyricsBody) {
     : rows.length === previous.length ? current?.arrangement : undefined
   const order = Array.isArray(arrangement) && arrangement.length > 0 ? arrangement as Prisma.InputJsonValue : Prisma.DbNull
   if (!current) {
-    await tx.songLyrics.create({ data: { songId, published: body.published ?? false, key: body.key ?? null, arrangement: order, sections: { create: rows } }, select: { id: true } })
+    await tx.songLyrics.create({ data: { songId, published: body.published ?? body.sections.length > 0, key: body.key ?? null, arrangement: order, sections: { create: rows } }, select: { id: true } })
   } else {
     await tx.lyricsSection.deleteMany({ where: { lyricsId: current.id } })
     await tx.songLyrics.update({
