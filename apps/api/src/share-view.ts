@@ -142,16 +142,37 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
     }
   })
   // The public list of songs for the congregation: every song an editor leaves visible, with or without lyrics, by title.
-  // Only title, author, base key and tempo, and only the ones that exist. Never ids, chords, lyrics or anything of a church.
+  // Title, author, base key and tempo (only the ones that exist), plus an opaque `id` and `hasLyrics` (a published lyrics) so the
+  // page can ask for one lyrics when it is opened. Never lyrics themselves, chords or anything of a church.
   routes.get('/api/public/songs', async c => {
     if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
     if (!db) return c.json({ error: 'Access unavailable' }, 503)
     try {
-      const rows = await db.song.findMany({ where: { visibleToCongregation: true }, select: { title: true, author: true, bpm: true, lyrics: { select: { key: true } } } })
-      const songs = rows.map(({ title, author, bpm, lyrics }) => ({ title, ...(author ? { author } : {}), ...(lyrics?.key ? { key: lyrics.key } : {}), ...(bpm == null ? {} : { bpm }) }))
+      const rows = await db.song.findMany({ where: { visibleToCongregation: true }, select: { id: true, title: true, author: true, bpm: true, lyrics: { select: { key: true, published: true, _count: { select: { sections: true } } } } } })
+      const songs = rows.map(({ id, title, author, bpm, lyrics }) => ({
+        id, title, ...(author ? { author } : {}), ...(lyrics?.key ? { key: lyrics.key } : {}), ...(bpm == null ? {} : { bpm }),
+        ...(lyrics?.published && lyrics._count.sections > 0 ? { hasLyrics: true } : {}),
+      }))
       return c.json(songs.sort((a, b) => a.title.localeCompare(b.title, 'es')))
     } catch (error) {
       console.error(JSON.stringify({ event: 'public_songs_failed', code: safeErrorCode(error) }))
+      return c.json({ error: 'Access unavailable' }, 503)
+    }
+  })
+  // The lyrics of one visible song, only when an editor published them: the sections as text, never chords. Anything else
+  // (unknown id, hidden song, unpublished or empty lyrics) answers the same 404.
+  routes.get('/api/public/songs/:songId/lyrics', async c => {
+    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+    if (!db) return c.json({ error: 'Access unavailable' }, 503)
+    try {
+      const row = await db.songLyrics.findFirst({
+        where: { songId: c.req.param('songId'), published: true, sections: { some: {} }, song: { visibleToCongregation: true } },
+        select: { published: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, type: { select: { name: true } }, label: true, text: true, repeat: true, position: true } } },
+      })
+      const sections = row ? publicLyrics(row) : null
+      return sections ? c.json({ sections }) : c.json({ error: 'Not found' }, 404)
+    } catch (error) {
+      console.error(JSON.stringify({ event: 'public_song_lyrics_failed', code: safeErrorCode(error) }))
       return c.json({ error: 'Access unavailable' }, 503)
     }
   })
