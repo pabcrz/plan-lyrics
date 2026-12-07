@@ -8,6 +8,7 @@ import { PublicLinkPage } from './share/PublicLinkPage'
 import { watchInstall } from './install'
 import { persistCache, restoreCache } from './offline-cache'
 import { registerServiceWorker } from './pwa'
+import { SongListPage } from './share/SongListPage'
 import { SongbookPage } from './share/SongbookPage'
 import { Toaster, initAppearance } from './ui'
 import { ScrollToTop } from './calendar/ScrollToTop'
@@ -37,6 +38,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/m/:token" element={<PublicLinkPage />} />
           {/* Cancionero público: letras publicadas, sin Clerk ni sesión. */}
           <Route path="/cancionero" element={<SongbookPage />} />
+          {/* Lista pública de cantos de la iglesia: sin Clerk ni sesión. */}
+          <Route path="/cantos" element={<SongListPage />} />
           <Route path="*" element={<ClerkApp publishableKey={import.meta.env.VITE_CLERK_PUBLISHABLE_KEY} />} />
         </Routes>
         {/* Avisos breves que siguen a la vista al cambiar de pantalla (`showToast`). */}
