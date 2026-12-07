@@ -26,7 +26,7 @@ export type Section = { ref?: string; type: string; typeName: string; label: str
 export type OrderEntry = { section: number; times: number }
 /** El orden propio de un canto en un servicio: apunta a las secciones por su referencia estable. */
 export type RefEntry = { ref: string; times: number }
-export type Lyrics = { order?: OrderEntry[]; title?: string; author?: string; bpm?: number | null; version: number; published: boolean; key: string | null; canEdit: boolean; sections: Section[]; semitones?: number }
+export type Lyrics = { order?: OrderEntry[]; title?: string; author?: string; bpm?: number | null; visibleToCongregation?: boolean; version: number; published: boolean; key: string | null; canEdit: boolean; sections: Section[]; semitones?: number }
 
 /**
  * Sección en edición: `key` identifica la tarjeta aunque cambie de lugar y `text` es texto plano, con los acordes en la

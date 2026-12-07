@@ -13,6 +13,7 @@ const text = (max: number) => z.string().transform(value => value.trim().replace
 export const newSongBody = z.strictObject({
   title: text(120), author: z.string().transform(value => value.trim().replace(/\s+/g, ' ')).pipe(z.string().max(120)).default(''),
   bpm: z.number().int().min(20).max(300).nullable().optional(),
+  visibleToCongregation: z.boolean().optional(),
 })
 /** Editing a song may also set (or, with null, clear) the base key of its lyrics; leaving `key` out keeps it. */
 export const songPatchBody = newSongBody.extend({ key: z.string().refine(value => parseKey(value) !== null).nullable().optional() })

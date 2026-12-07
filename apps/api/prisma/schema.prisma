@@ -319,6 +319,8 @@ model Song {
   authorKey String
   // Tempo in beats per minute; null when nobody set it.
   bpm Int?
+  // Whether the public list of songs for the congregation shows this song. On by default: the whole library is shown until an editor hides a song.
+  visibleToCongregation Boolean @default(true)
   entries SetlistEntry[]
   lyrics SongLyrics?
   preferences SongPreference[]

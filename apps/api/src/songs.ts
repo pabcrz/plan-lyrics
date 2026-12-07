@@ -54,7 +54,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
       }
       return usage
     }
-    const select = { ...songSelect, lyrics: { select: { key: true, _count: { select: { sections: true } }, sections: { where: { chordPro: { not: null } }, select: { id: true }, take: 1 } } } } as const
+    const select = { ...songSelect, visibleToCongregation: true, lyrics: { select: { key: true, _count: { select: { sections: true } }, sections: { where: { chordPro: { not: null } }, select: { id: true }, take: 1 } } } } as const
     let rows
     let usage: Map<string, { lastUsed: string | null; uses: number }>
     if (query.data.sort === 'uses') {

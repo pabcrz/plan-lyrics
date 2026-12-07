@@ -54,7 +54,7 @@ test('everyone who sees the library reads the lyrics, the internal data included
     const response = await call(subject, 'GET', path(song.id))
     expect(response.status, subject).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
-    expect(await json(response)).toEqual({ title: song.title, author: song.author, bpm: null, version: 0, published: false, key: null, canEdit: ['library', 'owner', 'editor', 'admin'].includes(subject), sections: [], order: [] })
+    expect(await json(response)).toEqual({ title: song.title, author: song.author, bpm: null, visibleToCongregation: true, version: 0, published: false, key: null, canEdit: ['library', 'owner', 'editor', 'admin'].includes(subject), sections: [], order: [] })
   }
   await put('library', song.id, { version: 0, sections: [verse(), chorus()] })
   expect((await read('member', song.id)).sections.map(section => [section.type, section.typeName])).toEqual([['verso', 'Verso'], ['coro', 'Coro']])
@@ -92,7 +92,7 @@ test('a new lyrics keeps its sections in order, with type, label and repeat, and
   ] })
   expect(response.status).toBe(200)
   const saved = await json<Lyrics>(response)
-  expect(saved).toEqual({ title: song.title, author: song.author, bpm: null, version: 1, published: false, key: null, canEdit: true, sections: [
+  expect(saved).toEqual({ title: song.title, author: song.author, bpm: null, visibleToCongregation: true, version: 1, published: false, key: null, canEdit: true, sections: [
     { type: 'intro', typeName: 'Intro', label: null, text: 'Intro inventada', chordPro: null, repeat: 1, ref: expect.any(String) },
     { type: 'verso', typeName: 'Verso', label: '1', text: 'Verso uno\nVerso dos', chordPro: null, repeat: 1, ref: expect.any(String) },
     { type: 'coro', typeName: 'Coro', label: null, text: 'Coro uno', chordPro: null, repeat: 2, ref: expect.any(String) },
@@ -364,6 +364,27 @@ test('stores the order of the song over unique sections, with refs that survive 
   await put('library', song.id, { version: 3, sections: [chorus()] })
   expect((await stored()).order).toEqual([{ section: 0, times: 1 }])
   expect((await put('library', song.id, { version: 4, sections: [verse()], order: [{ section: 1 }] })).status).toBe(400)
+})
+
+test('the public list shows every visible song, with or without lyrics, and only what exists', async () => {
+  const [full, , hidden] = await Promise.all([newSong('Lista completa ficticia', 'Autora Tres'), newSong('Lista sin datos ficticia', ''), newSong('Lista oculta ficticia', 'Autor Cuatro')])
+  expect((await put('library', full.id, { version: 0, published: false, key: 'D', sections: [verse('Texto interno')] })).status).toBe(200)
+  expect((await call('editor', 'PATCH', `/api/songs/${full.id}`, { title: full.title, author: full.author, bpm: 72, key: 'D' })).status).toBe(200)
+  expect((await call('editor', 'PATCH', `/api/songs/${hidden.id}`, { title: hidden.title, author: hidden.author, visibleToCongregation: false })).status).toBe(200)
+  expect((await json<Array<{ title: string; visibleToCongregation: boolean }>>(await call('member', 'GET', '/api/songs'))).find(item => item.title === hidden.title)?.visibleToCongregation).toBe(false)
+  const response = await api.request('/api/public/songs')
+  expect(response.status).toBe(200)
+  expect(response.headers.get('cache-control')).toBe('no-store')
+  expect(response.headers.get('x-robots-tag')).toContain('noindex')
+  const body = await json<unknown[]>(response)
+  expect(body).toEqual([{ title: 'Lista completa ficticia', author: 'Autora Tres', key: 'D', bpm: 72 }, { title: 'Lista sin datos ficticia' }])
+  expect(JSON.stringify(body)).not.toMatch(/Texto interno|Lista oculta|"id"|"sections"/)
+  // A song only edited elsewhere keeps its switch: leaving the field out does not turn it back on.
+  expect((await call('editor', 'PATCH', `/api/songs/${hidden.id}`, { title: hidden.title, author: hidden.author, bpm: 90 })).status).toBe(200)
+  expect(await json<unknown[]>(await api.request('/api/public/songs'))).toHaveLength(2)
+  expect((await call('editor', 'PATCH', `/api/songs/${hidden.id}`, { title: hidden.title, author: hidden.author, visibleToCongregation: true })).status).toBe(200)
+  expect(await json<unknown[]>(await api.request('/api/public/songs'))).toHaveLength(3)
+  expect((await call('member', 'PATCH', `/api/songs/${hidden.id}`, { title: hidden.title, author: hidden.author, visibleToCongregation: false })).status).toBe(403)
 })
 
 test('the public songbook follows the order of the song', async () => {
