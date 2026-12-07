@@ -85,7 +85,9 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
   const [loaded] = useState(() => { const drafts = toDraft(lyrics.sections); return { sections: drafts, order: toDraftOrder(lyrics, drafts) } })
   const [sections, setSections] = useState<DraftSection[]>(loaded.sections)
   const [order, setOrder] = useState<DraftEntry[]>(loaded.order)
-  const [published, setPublished] = useState(lyrics.published)
+  // Una letra sin secciones (nueva, o vaciada) empieza publicable: al agregar la primera sección ya queda publicada, y se apaga aquí.
+  const startsPublished = lyrics.sections.length === 0 || lyrics.published
+  const [published, setPublished] = useState(startsPublished)
   const [baseKey, setBaseKey] = useState(lyrics.key)
   const [pasting, setPasting] = useState(false)
   const accepted = useChordSuffixes()
@@ -207,6 +209,11 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
         </div>
 
         <div className="grid gap-3 px-4">
+          {/* Arriba y no al final: es lo que decide si la congregación ve la letra, y debe encontrarse sin recorrer las secciones. */}
+          <div className="grid gap-3 rounded-lg border border-line bg-surface p-4">
+            <Switch checked={effective} onCheckedChange={setPublished} disabled={sections.length === 0} label="Publicable"
+              description={sections.length === 0 ? 'Agrega al menos una sección para poder publicarla.' : 'Si está activa, la congregación ve esta letra en la lista de cantos, el cancionero y los enlaces compartidos.'} />
+          </div>
           <Button variant="secondary" block onClick={() => setPasting(true)}>Pegar canto completo</Button>
           {/* En su propia pantalla la tonalidad se edita en «Editar canción»; en el panel de escritorio, aquí. */}
           {song && <KeyPicker key={lyrics.version} value={baseKey} onChange={setBaseKey} />}
@@ -249,10 +256,6 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
           {sections.length === 0 && <p className="m-0 rounded-lg border border-dashed border-line-strong bg-surface p-4 text-[0.9375rem]">Esta letra no tiene secciones. Agrega la primera.</p>}
           <Button variant="secondary" block disabled={sections.length >= limits.maxSections} onClick={add}><Icon name="plus" width={18} height={18} />Agregar sección</Button>
           {sections.length >= limits.maxSections && <p className="m-0 text-[0.8125rem] text-text-3">Una letra admite hasta {limits.maxSections} secciones.</p>}
-          <div className="grid gap-3 rounded-lg border border-line bg-surface p-4">
-            <Switch checked={effective} onCheckedChange={setPublished} disabled={sections.length === 0} label="Publicable"
-              description={sections.length === 0 ? 'Agrega al menos una sección para poder publicarla.' : 'Si está activa, la congregación ve esta letra en los enlaces compartidos.'} />
-          </div>
           {song?.footer}
         </div>
       </main>
@@ -264,7 +267,7 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
           </div>
         )}
         <Button block loading={sending} disabled={!dirty || conflict} onClick={requestSave}>Guardar</Button>
-        {lyricsDirty && <Button variant="quiet" block onClick={() => { setSections(loaded.sections); setOrder(loaded.order); setBaseKey(lyrics.key); setPublished(lyrics.published); setInvalid(new Set()); setFailure(''); setConflict(false) }}>Descartar cambios</Button>}
+        {lyricsDirty && <Button variant="quiet" block onClick={() => { setSections(loaded.sections); setOrder(loaded.order); setBaseKey(lyrics.key); setPublished(startsPublished); setInvalid(new Set()); setFailure(''); setConflict(false) }}>Descartar cambios</Button>}
       </div>
       {pasting && (
         <PasteSheet current={sections.length} onClose={() => setPasting(false)} onUse={(pasted, pastedOrder) => {
