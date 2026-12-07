@@ -163,7 +163,37 @@ test('shows the service, the numbered entries in order, and what each one carrie
   // Un momento sin cantos se lee como bloque vacío.
   expect(screen.getByRole('button', { name: 'Editar Ofrenda' }).textContent).toBe('Ofrenda · Sin cantos')
   expect(screen.getByText(/Los tonos, el BPM y las notas son solo para el equipo/)).toBeTruthy()
+  // Sin entrar al modo «Reordenar» no hay asas, así que un dedo que se desplaza por la lista no mueve nada.
+  expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
+  expect(screen.queryByText(/Arrastra el asa para reordenar/)).toBeNull()
+})
+
+test('the Reordenar mode shows the handles and the hint, and Listo hides them again', async () => {
+  stubSetlist()
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  const toggle = screen.getByRole('button', { name: 'Reordenar' })
+  expect(toggle.getAttribute('aria-pressed')).toBe('false')
+  fireEvent.click(toggle)
+  expect(screen.getAllByRole('button', { name: /^Mover/ })).toHaveLength(3)
   expect(screen.getByText(/Arrastra el asa para reordenar/)).toBeTruthy()
+  const done = screen.getByRole('button', { name: 'Listo' })
+  expect(done.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(done)
+  expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Reordenar' })).toBeTruthy()
+})
+
+test('a setlist with a single entry has nothing to reorder, and a member never sees the button', async () => {
+  stubSetlist({ entries: [song('e1', lib[0])] })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: 'Reordenar' })).toBeNull()
+  cleanup()
+  stubSetlist({ canEdit: false })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: 'Reordenar' })).toBeNull()
 })
 
 test('shows an empty setlist, a missing service and a load failure with retry', async () => {
@@ -325,6 +355,7 @@ test('the keyboard alternative moves an entry with the arrow keys, announces it 
   const server = stubSetlist()
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
   const handle = grip(/Mover Canción de ejemplo\. Posición 1 de 3\. Usa las flechas arriba y abajo/)
   handle.focus()
   fireEvent.keyDown(handle, { key: 'ArrowUp' }) // ya es la primera: no hace nada
@@ -345,6 +376,7 @@ test('dragging the right-hand handle follows the pointer and drops the entry in 
   layoutRows()
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
   const handle = grip(/Mover Canción de ejemplo/)
   fireEvent.pointerDown(handle, { pointerId: 1, pointerType: 'touch', button: 0, clientY: 34 })
   fireEvent.pointerMove(handle, { pointerId: 1, pointerType: 'touch', clientY: 34 + 100 })
@@ -365,6 +397,7 @@ test('a drag cancelled with Escape or dropped where it started changes nothing',
   layoutRows()
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
   const handle = grip(/Mover Himno ficticio/)
   fireEvent.pointerDown(handle, { pointerId: 1, pointerType: 'touch', button: 0, clientY: 170 })
   fireEvent.pointerMove(handle, { pointerId: 1, pointerType: 'touch', clientY: 20 })
@@ -384,6 +417,7 @@ test('when someone else reordered meanwhile the server rejects the change and th
   stubSetlist({ staleOnce: true })
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
   const handle = grip(/Mover Canción de ejemplo/)
   fireEvent.keyDown(handle, { key: 'ArrowDown' })
   expect((await screen.findByRole('alert')).textContent).toContain('El setlist cambió mientras lo ordenabas')
@@ -723,6 +757,7 @@ test('with the keyboard a moment moves with all its songs, and a song moves only
   const server = stubSetlist({ entries: [song('e1', lib[0]), moment('m1', 'Ofrenda'), song('e3', lib[2], { momentId: 'm1' }), song('e4', lib[3], { momentId: 'm1' }), song('e5', lib[1])] })
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
   const order = () => (server.writes().at(-1)?.body as { entryIds: string[] }).entryIds
   // El primer canto del bloque no sale hacia arriba; baja dentro del bloque.
   fireEvent.keyDown(grip(/Mover Himno ficticio\. Posición 1 de 2/), { key: 'ArrowUp' })
@@ -758,6 +793,7 @@ test('dragging a moment carries its whole block', async () => {
   })
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
   const handle = grip(/Mover Ofrenda/)
   fireEvent.pointerDown(handle, { pointerId: 1, pointerType: 'touch', button: 0, clientY: 100 })
   fireEvent.pointerMove(handle, { pointerId: 1, pointerType: 'touch', clientY: 100 + 150 })
