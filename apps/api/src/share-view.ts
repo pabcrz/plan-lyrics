@@ -141,6 +141,20 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
       return c.json({ error: 'Access unavailable' }, 503)
     }
   })
+  // The public list of songs for the congregation: every song an editor leaves visible, with or without lyrics, by title.
+  // Only title, author, base key and tempo, and only the ones that exist. Never ids, chords, lyrics or anything of a church.
+  routes.get('/api/public/songs', async c => {
+    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+    if (!db) return c.json({ error: 'Access unavailable' }, 503)
+    try {
+      const rows = await db.song.findMany({ where: { visibleToCongregation: true }, select: { title: true, author: true, bpm: true, lyrics: { select: { key: true } } } })
+      const songs = rows.map(({ title, author, bpm, lyrics }) => ({ title, ...(author ? { author } : {}), ...(lyrics?.key ? { key: lyrics.key } : {}), ...(bpm == null ? {} : { bpm }) }))
+      return c.json(songs.sort((a, b) => a.title.localeCompare(b.title, 'es')))
+    } catch (error) {
+      console.error(JSON.stringify({ event: 'public_songs_failed', code: safeErrorCode(error) }))
+      return c.json({ error: 'Access unavailable' }, 503)
+    }
+  })
   routes.get('/api/public/links/:token', async c => {
     if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
     const token = c.req.param('token')

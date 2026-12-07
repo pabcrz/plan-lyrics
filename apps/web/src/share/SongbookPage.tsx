@@ -25,7 +25,7 @@ async function loadSongbook(signal: AbortSignal): Promise<{ songs: Song[]; copy:
 }
 
 /** No se indexa ni cita su origen, igual que los enlaces del ministerio. */
-function useDiscreet() {
+export function useDiscreet(title = 'Cancionero') {
   useEffect(() => {
     const previous = document.title
     const metas = [['robots', 'noindex, nofollow, noarchive'], ['referrer', 'no-referrer']].map(([name, content]) => {
@@ -35,9 +35,9 @@ function useDiscreet() {
       document.head.append(meta)
       return meta
     })
-    document.title = 'Cancionero'
+    document.title = title
     return () => { metas.forEach((meta) => meta.remove()); document.title = previous }
-  }, [])
+  }, [title])
 }
 
 /** Cancionero público: las letras publicadas de la biblioteca, con búsqueda; «Guardar como PDF» usa la impresión del navegador. */

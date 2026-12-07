@@ -251,6 +251,22 @@ test('saves the tempo and the base key with the song, stays on the screen and ch
   expect(api.patches[2]).toEqual({ title: 'Otro título', author: 'Autora Uno', bpm: 72 })
 })
 
+test('the switch «Visible para la congregación» starts on and is sent only when it changes', async () => {
+  desktop(false)
+  const api = server()
+  app('/canciones/s1/editar')
+  const visible = await screen.findByRole('switch', { name: /Visible para la congregación/ })
+  expect(visible).toBeChecked()
+  fireEvent.click(visible)
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  await waitFor(() => expect(api.patches).toHaveLength(1))
+  expect(api.patches[0]).toEqual({ title: 'Canción de ejemplo', author: 'Autora Uno', bpm: null, visibleToCongregation: false })
+  fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Otro título' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  await waitFor(() => expect(api.patches).toHaveLength(2))
+  expect(api.patches[1]).not.toHaveProperty('visibleToCongregation')
+})
+
 test('leaving with unsaved changes asks first', async () => {
   desktop(false)
   const api = server()
