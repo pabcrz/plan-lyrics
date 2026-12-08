@@ -267,6 +267,22 @@ test('the switch «Visible para la congregación» starts on and is sent only wh
   expect(api.patches[1]).not.toHaveProperty('visibleToCongregation')
 })
 
+test('the switch «Canto nuevo» starts off and is sent only when it changes', async () => {
+  desktop(false)
+  const api = server()
+  app('/canciones/s1/editar')
+  const isNew = await screen.findByRole('switch', { name: /Canto nuevo/ })
+  expect(isNew).not.toBeChecked()
+  fireEvent.click(isNew)
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  await waitFor(() => expect(api.patches).toHaveLength(1))
+  expect(api.patches[0]).toEqual({ title: 'Canción de ejemplo', author: 'Autora Uno', bpm: null, isNew: true })
+  fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Otro título' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  await waitFor(() => expect(api.patches).toHaveLength(2))
+  expect(api.patches[1]).not.toHaveProperty('isNew')
+})
+
 test('leaving with unsaved changes asks first', async () => {
   desktop(false)
   const api = server()

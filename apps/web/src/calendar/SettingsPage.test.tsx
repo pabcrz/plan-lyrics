@@ -46,7 +46,7 @@ test('saves a name, a new day and the preaching switch, then confirms and discar
   fireEvent.click(save())
   expect(await screen.findByText('Cambios guardados')).toBeTruthy()
   expect(sent(calls)).toEqual({
-    name: 'Nueva Betel', sundayDouble: false, usesPreaching: true, usesRotation: true, songRepeat: null,
+    name: 'Nueva Betel', sundayDouble: false, usesPreaching: true, usesRotation: true, songRepeat: null, newSongLeadWeeks: 2,
     days: [
       { weekday: 0, slot: 'SINGLE', time: '10:00', title: 'Servicio dominical' },
       { weekday: 2, slot: 'SINGLE', time: '19:00', title: 'Servicio de martes' },
@@ -168,6 +168,30 @@ test('the repetition rule is turned on by weeks or by services and saved with th
   const puts = () => calls.filter((call) => call.init?.method === 'PUT')
   await waitFor(() => expect(puts()).toHaveLength(2))
   expect(JSON.parse(String(puts()[1]!.init?.body))).toMatchObject({ songRepeat: null })
+})
+
+test('the notice for new songs starts at 2 weeks, goes from 0 (off) to 26 and is sent with the settings', async () => {
+  const calls = stubApi({})
+  page()
+  const rule = within(await screen.findByRole('region', { name: 'Anticipación para cantos nuevos' }))
+  expect(rule.getByLabelText('Semanas de anticipación').textContent).toBe('2')
+  expect(rule.getByText(/2 semanas o más/)).toBeTruthy()
+  fireEvent.click(rule.getByRole('button', { name: 'Más semanas' }))
+  expect(rule.getByLabelText('Semanas de anticipación').textContent).toBe('3')
+  for (let step = 0; step < 3; step++) fireEvent.click(rule.getByRole('button', { name: 'Menos semanas' }))
+  expect(rule.getByLabelText('Semanas de anticipación').textContent).toBe('0')
+  expect((rule.getByRole('button', { name: 'Menos semanas' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(rule.getByText(/apagada/)).toBeTruthy()
+  fireEvent.click(save())
+  expect(await screen.findByText('Cambios guardados')).toBeTruthy()
+  expect(sent(calls)).toMatchObject({ newSongLeadWeeks: 0 })
+})
+
+test('the notice for new songs stops at 26 weeks', async () => {
+  stubApi({ church: { ...church, newSongLeadWeeks: 26 } })
+  page()
+  const rule = within(await screen.findByRole('region', { name: 'Anticipación para cantos nuevos' }))
+  expect((rule.getByRole('button', { name: 'Más semanas' }) as HTMLButtonElement).disabled).toBe(true)
 })
 
 test('the example uses the services the church has configured above, and follows them when they change', async () => {
