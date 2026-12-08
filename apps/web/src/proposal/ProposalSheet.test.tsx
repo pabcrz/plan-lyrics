@@ -64,7 +64,7 @@ test('the proposal received is listed in order and the editor can adjust it befo
   fireEvent.click(screen.getByRole('button', { name: 'Quitar Bendito ficticio' }))
   expect(titles()).toEqual(['Canto tercero', 'Himno inventado'])
   fireEvent.click(screen.getByRole('button', { name: 'Aceptar propuesta' }))
-  await waitFor(() => expect(writes(calls)).toEqual([{ url: '/api/proposal-links/l1/accept', method: 'POST', body: { songIds: ['c', 'b'] } }]))
+  await waitFor(() => expect(writes(calls)).toEqual([{ url: '/api/proposal-links/l1/accept', method: 'POST', body: { songIds: ['c', 'b'], sentAt: '2026-11-12T18:00:00.000Z' } }]))
 })
 
 test('after accepting, the sheet says so and the setlist is read again', async () => {
@@ -102,4 +102,18 @@ test('a revoked link has no address, but what it received can still be reviewed'
   await screen.findByRole('list', { name: 'Propuesta recibida' })
   expect(screen.queryByRole('button', { name: 'Copiar enlace' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Aceptar propuesta' })).toBeTruthy()
+})
+
+test('when the director replaces the proposal while the sheet is open, the list shown follows what was sent last', async () => {
+  const calls = serve([link({ proposal: sent() })])
+  open()
+  await screen.findByRole('list', { name: 'Propuesta recibida' })
+  fireEvent.click(screen.getByRole('button', { name: 'Quitar Bendito ficticio' }))
+  cleanup()
+  vi.unstubAllGlobals()
+  serve([link({ proposal: sent({ sentAt: '2026-11-12T19:00:00.000Z', songs: [song('d', 'Canto nuevo del director')] }) })])
+  open()
+  await screen.findByRole('list', { name: 'Propuesta recibida' })
+  expect(titles()).toEqual(['Canto nuevo del director'])
+  expect(calls.length).toBeGreaterThan(0)
 })

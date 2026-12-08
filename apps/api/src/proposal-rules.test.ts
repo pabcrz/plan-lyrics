@@ -21,7 +21,9 @@ test('sending needs at least one song, no repeats and no extra fields', () => {
 })
 
 test('accepting takes the final list, which can be empty, still without repeats or extra fields', () => {
-  expect(acceptBody.safeParse({ songIds: [] }).success).toBe(true)
-  expect(acceptBody.safeParse({ songIds: ['a', 'a'] }).success).toBe(false)
-  expect(acceptBody.safeParse({ songIds: ['a'], extra: 1 }).success).toBe(false)
+  const sentAt = '2026-11-12T18:00:00.000Z'
+  expect(acceptBody.safeParse({ songIds: [], sentAt }).success).toBe(true)
+  expect(acceptBody.safeParse({ songIds: ['a', 'a'], sentAt }).success).toBe(false)
+  expect(acceptBody.safeParse({ songIds: ['a'], sentAt, extra: 1 }).success).toBe(false)
+  expect(acceptBody.safeParse({ songIds: ['a'] }).success).toBe(false)
 })

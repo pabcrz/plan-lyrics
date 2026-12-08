@@ -44,7 +44,11 @@ const service = (date: string, over: Record<string, unknown> = {}) =>
 const song = (title: string) => db.song.create({ data: { title, author: 'Autora Uno', titleKey: nameKey(title), authorKey: nameKey('Autora Uno') } })
 const createLink = (serviceId: string, subject = 'editor') => call(subject, 'POST', '/api/proposal-links', { serviceId })
 const direct = (path: string, songIds: string[]) => api.request(`/api/public${path.replace('/p/', '/proposals/')}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ songIds }) })
-const accept = (id: string, songIds: string[], subject = 'editor') => call(subject, 'POST', `/api/proposal-links/${id}/accept`, { songIds })
+// The editor confirms the version of the proposal they reviewed: the moment the director sent it.
+const accept = async (id: string, songIds: string[], subject = 'editor', sentAt?: string) => {
+  const row = await db.proposalLink.findUnique({ where: { id }, select: { proposedAt: true } })
+  return call(subject, 'POST', `/api/proposal-links/${id}/accept`, { songIds, sentAt: sentAt ?? (row?.proposedAt ?? clock).toISOString() })
+}
 const setlistOf = async (serviceId: string) => (await db.setlistEntry.findMany({ where: { serviceId }, orderBy: { position: 'asc' }, select: { songId: true, position: true } }))
 
 // A service on Sunday 22 Nov with a link, and three songs.
@@ -178,4 +182,16 @@ test('a draft never reaches the real setlist or the setlist the congregation see
   await direct(link.path, [one.id])
   expect(await json(await call('editor', 'GET', `/api/services/${target.id}/setlist`))).toMatchObject({ entries: [] })
   expect(await db.setlistEntry.count()).toBe(0)
+})
+
+test('an accept of a proposal the director has replaced since is refused and changes nothing', async () => {
+  const { target, one, two, link } = await scene()
+  await direct(link.path, [one.id])
+  const reviewed = (await db.proposalLink.findFirstOrThrow()).proposedAt!.toISOString()
+  await db.proposalLink.updateMany({ data: { songIds: [two.id], proposedAt: new Date('2026-11-12T19:00:00Z') } })
+  const refused = await accept(link.id, [one.id], 'editor', reviewed)
+  expect([refused.status, await json(refused)]).toEqual([409, { error: 'Proposal changed' }])
+  expect(await setlistOf(target.id)).toEqual([])
+  expect((await db.proposalLink.findFirstOrThrow()).acceptedAt).toBeNull()
+  expect((await call('editor', 'POST', `/api/proposal-links/${link.id}/accept`, { songIds: [one.id] })).status).toBe(400)
 })

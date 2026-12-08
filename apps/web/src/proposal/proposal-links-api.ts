@@ -27,9 +27,9 @@ export function useProposalActions(serviceId: string) {
   const revoke = useCallback(async (id: string) => {
     try { return await api<ProposalLink>(`/api/proposal-links/${encodeURIComponent(id)}/revoke`, { method: 'POST' }) } finally { await refresh() }
   }, [api, refresh])
-  const accept = useCallback(async (id: string, songIds: string[]) => {
+  const accept = useCallback(async (id: string, songIds: string[], sentAt: string) => {
     try {
-      const setlist = await api<Setlist>(`/api/proposal-links/${encodeURIComponent(id)}/accept`, { method: 'POST', body: { songIds } })
+      const setlist = await api<Setlist>(`/api/proposal-links/${encodeURIComponent(id)}/accept`, { method: 'POST', body: { songIds, sentAt } })
       client.setQueryData(setlistKey(serviceId), setlist)
       return setlist
     } finally { await refresh() }

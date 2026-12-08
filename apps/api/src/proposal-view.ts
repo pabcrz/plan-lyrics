@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { safeErrorCode } from './errors.js'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { sendBody, tooSoon } from './proposal-rules.js'
@@ -80,7 +81,8 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
   })
 
   // Replaces the live proposal. All or nothing: a song the rules refuse (or one that is not there) refuses the whole send.
-  routes.put('/api/public/proposals/:token', async c => {
+  // Up to MAX_ENTRIES ids of 64 characters fit well under 8 KiB; anything bigger is refused before it is read.
+  routes.put('/api/public/proposals/:token', bodyLimit({ maxSize: 8 * 1024, onError: c => c.json({ error: 'Payload too large' }, 413) }), async c => {
     if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
     if (!db) return c.json({ error: 'Access unavailable' }, 503)
     const body = sendBody.safeParse(await c.req.json().catch(() => undefined))

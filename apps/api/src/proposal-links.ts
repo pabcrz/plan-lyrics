@@ -86,7 +86,7 @@ export function proposalLinkRoutes(config: SessionConfig, db: PrismaClient | und
     const body = acceptBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const id = c.req.param('id') ?? ''
-    const { songIds } = body.data
+    const { songIds, sentAt } = body.data
     const result = await db.$transaction(async tx => {
       const link = await tx.proposalLink.findFirst({ where: { id, churchId: church.churchId }, select: { serviceId: true } })
       if (!link || !await lockService(tx, church.churchId, link.serviceId)) return { kind: 'missing' as const }
@@ -94,6 +94,8 @@ export function proposalLinkRoutes(config: SessionConfig, db: PrismaClient | und
       if (live.service.status === 'CANCELLED') return { kind: 'missing' as const }
       if (live.acceptedAt) return { kind: 'closed' as const }
       if (!live.proposedAt) return { kind: 'unsent' as const }
+      // The editor reviewed one version of the proposal; if the director replaced it since, nothing is accepted.
+      if (live.proposedAt.toISOString() !== sentAt) return { kind: 'changed' as const }
       if (await tx.song.count({ where: { id: { in: songIds } } }) !== songIds.length) return { kind: 'song' as const }
       const entries = await currentEntries(tx, link.serviceId)
       const present = new Set(entries.map(entry => entry.songId))
@@ -112,6 +114,7 @@ export function proposalLinkRoutes(config: SessionConfig, db: PrismaClient | und
     if (result.kind === 'missing') return c.json({ error: 'Not found' }, 404)
     if (result.kind === 'song') return c.json({ error: 'Invalid request' }, 400)
     if (result.kind === 'closed') return c.json({ error: 'Proposal closed' }, 409)
+    if (result.kind === 'changed') return c.json({ error: 'Proposal changed' }, 409)
     if (result.kind === 'unsent') return c.json({ error: 'No proposal' }, 409)
     if (result.kind === 'full') return c.json({ error: 'Setlist full' }, 409)
     if (result.kind === 'rule') return c.json({ error: 'Song rules', blocked: result.blocked }, 409)

@@ -152,3 +152,13 @@ test('every answer is private and the draft never reaches the other public route
     expect(body).not.toContain(token)
   }
 })
+
+test('a body over the size limit is refused before it is read, whatever the token', async () => {
+  const { token } = await scene()
+  const huge = JSON.stringify({ songIds: ['x'.repeat(20_000)] })
+  for (const path of [token, 'abcdefghijkl']) {
+    const refused = await api.request(`/api/public/proposals/${path}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: huge })
+    expect(refused.status).toBe(413)
+    expect(refused.headers.get('Cache-Control')).toBe('no-store')
+  }
+})

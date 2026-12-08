@@ -27,7 +27,7 @@ export function ProposalSheet({ serviceId, onClose }: { serviceId: string; onClo
         {links.isPending && <p role="status" className="m-0 text-text-2">Cargando…</p>}
         {links.isError && <Notice tone="warn" icon="alert" role="alert" title="No se pudieron cargar los enlaces">Revisa tu conexión e inténtalo de nuevo.</Notice>}
         {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
-        {links.data?.map((link) => <LinkCard key={link.id} link={link} serviceId={serviceId} revoke={actions.revoke} accept={actions.accept} />)}
+        {links.data?.map((link) => <LinkCard key={`${link.id}.${link.proposal?.sentAt ?? ''}`} link={link} serviceId={serviceId} revoke={actions.revoke} accept={actions.accept} />)}
         {links.data && !hasWorking && <Button block loading={busy} onClick={() => void create()}><Icon name="link" />Crear enlace</Button>}
         <Button variant="quiet" block onClick={onClose}>Cerrar</Button>
       </div>
@@ -35,7 +35,7 @@ export function ProposalSheet({ serviceId, onClose }: { serviceId: string; onClo
   )
 }
 
-function LinkCard({ link, revoke, accept }: { link: ProposalLink; serviceId: string; revoke: (id: string) => Promise<unknown>; accept: (id: string, songIds: string[]) => Promise<unknown> }) {
+function LinkCard({ link, revoke, accept }: { link: ProposalLink; serviceId: string; revoke: (id: string) => Promise<unknown>; accept: (id: string, songIds: string[], sentAt: string) => Promise<unknown> }) {
   const url = link.path ? linkUrl(link.path) : ''
   const [copied, setCopied] = useState(false)
   const deliver = useDeliver(url, () => setCopied(true))
@@ -52,12 +52,12 @@ function LinkCard({ link, revoke, accept }: { link: ProposalLink; serviceId: str
     try { await action(); return true } catch (caught) { setFailure(onError(caught)); return false } finally { setBusy(false) }
   }
   const revokeNow = async () => { if (await run(() => revoke(link.id), () => 'No se pudo revocar el enlace. Inténtalo de nuevo.')) setConfirming(false) }
-  const acceptNow = () => run(() => accept(link.id, songs.map((song) => song.id)), (caught) => {
+  const acceptNow = () => run(() => accept(link.id, songs.map((song) => song.id), proposal!.sentAt), (caught) => {
     if (caught instanceof ApiError && caught.status === 409 && caught.code === 'Song rules') {
       const titles = new Map(original.map((song) => [song.id, song.title]))
       return `Algunos cantos chocan con la regla de repetición: ${caught.blocked.map((item) => `${titles.get(item.songId) ?? 'Un canto'} (se cantó el ${shortDate(item.date)})`).join(', ')}. Quítalos y acepta de nuevo.`
     }
-    if (caught instanceof ApiError && caught.status === 409) return caught.code === 'Setlist full' ? 'El setlist no tiene espacio para estos cantos.' : 'Esta propuesta ya no se puede aceptar.'
+    if (caught instanceof ApiError && caught.status === 409) return caught.code === 'Setlist full' ? 'El setlist no tiene espacio para estos cantos.' : caught.code === 'Proposal changed' ? 'El director envió otra propuesta mientras la revisabas. Ya se muestra la nueva.' : 'Esta propuesta ya no se puede aceptar.'
     return 'No se pudo aceptar la propuesta. Inténtalo de nuevo.'
   })
 
