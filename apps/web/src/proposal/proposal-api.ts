@@ -14,7 +14,7 @@ const MONTHS = ['ene.', 'feb.', 'mar.', 'abr.', 'may.', 'jun.', 'jul.', 'ago.', 
 export const shortDate = (date: string) => `${Number(date.slice(8, 10))} de ${MONTHS[Number(date.slice(5, 7)) - 1]}`
 
 export class ProposalError extends Error {
-  constructor(readonly status: number, readonly blocked?: Blocked[]) { super(`Proposal ${status}`) }
+  constructor(readonly status: number, readonly blocked?: Blocked[], readonly code = '') { super(`Proposal ${status}`) }
 }
 
 const options = { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' } as const
@@ -31,8 +31,8 @@ export async function fetchProposal(token: string, signal?: AbortSignal): Promis
 export async function sendProposal(token: string, songIds: string[]): Promise<ProposalView> {
   const response = await fetch(path(token), { ...options, method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ songIds }) })
   if (!response.ok) {
-    const body = response.status === 409 ? ((await response.json().catch(() => ({}))) as { blocked?: Blocked[] }) : {}
-    throw new ProposalError(response.status, body.blocked)
+    const body = response.status === 409 || response.status === 429 ? ((await response.json().catch(() => ({}))) as { blocked?: Blocked[]; error?: string }) : {}
+    throw new ProposalError(response.status, body.blocked, typeof body.error === 'string' ? body.error : '')
   }
   return (await response.json()) as ProposalView
 }

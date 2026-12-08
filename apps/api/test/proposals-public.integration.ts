@@ -112,7 +112,7 @@ test('a malformed body is a 400 and a repeated song is rejected', async () => {
 test('an unknown, revoked, expired or cancelled-service token answers the same 404', async () => {
   const { target, token } = await scene()
   const revoked = await link(target.id, { revokedAt: clock })
-  const expired = await link(target.id, { activeUntil: at('2026-11-11') })
+  const expired = await link((await service('2026-11-11')).id)
   const cancelled = await service('2026-11-29', { status: 'CANCELLED' })
   const gone = await link(cancelled.id)
   const answers = await Promise.all([get('abcdefghijkl'), get('not-a-token'), get(revoked.token), get(expired.token), get(gone.token)])
@@ -120,7 +120,7 @@ test('an unknown, revoked, expired or cancelled-service token answers the same 4
   expect((await send(revoked.token, { songIds: ['x'] })).status).toBe(404)
   expect((await get(token)).status).toBe(200)
   // The day of the service is still valid.
-  expect((await get((await link(target.id, { activeUntil: at('2026-11-12') })).token)).status).toBe(200)
+  expect((await get((await link((await service('2026-11-12')).id)).token)).status).toBe(200)
 })
 
 test('an accepted proposal is read-only', async () => {
@@ -161,4 +161,13 @@ test('a body over the size limit is refused before it is read, whatever the toke
     expect(refused.status).toBe(413)
     expect(refused.headers.get('Cache-Control')).toBe('no-store')
   }
+})
+
+test('the link follows the service when its date changes: it lasts until the new day', async () => {
+  const { target, token } = await scene()
+  await db.service.update({ where: { id: target.id }, data: { date: at('2026-12-06') } })
+  expect((await get(token)).status).toBe(200)
+  expect((await json(await get(token))).service.date).toBe('2026-12-06')
+  await db.service.update({ where: { id: target.id }, data: { date: at('2026-11-11') } })
+  expect((await get(token)).status).toBe(404)
 })

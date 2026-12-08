@@ -195,3 +195,10 @@ test('an accept of a proposal the director has replaced since is refused and cha
   expect((await db.proposalLink.findFirstOrThrow()).acceptedAt).toBeNull()
   expect((await call('editor', 'POST', `/api/proposal-links/${link.id}/accept`, { songIds: [one.id] })).status).toBe(400)
 })
+
+test('after the service moves later the link stays active for editors and can still be revoked', async () => {
+  const { target, link } = await scene()
+  await db.service.update({ where: { id: target.id }, data: { date: at('2026-12-06') } })
+  expect((await json(await call('editor', 'GET', `/api/proposal-links?serviceId=${target.id}`)))[0]).toMatchObject({ status: 'ACTIVE', date: '2026-12-06', path: link.path })
+  expect(await json(await call('editor', 'POST', `/api/proposal-links/${link.id}/revoke`))).toMatchObject({ status: 'REVOKED' })
+})

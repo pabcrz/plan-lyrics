@@ -35,7 +35,7 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
       },
     })
     const today = todayInZone(now())
-    return !row || row.revokedAt || day(row.activeUntil) < today || row.service.status === 'CANCELLED' ? null : { row, today }
+    return !row || row.revokedAt || day(row.service.date) < today || row.service.status === 'CANCELLED' ? null : { row, today }
   }
   type Open = NonNullable<Awaited<ReturnType<typeof open>>>
 

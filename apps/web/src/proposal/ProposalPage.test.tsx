@@ -15,7 +15,8 @@ const base: ProposalView = {
     { id: 's1', title: 'Bendito ficticio', author: 'Autora Uno', status: 'AVAILABLE' },
     { id: 's2', title: 'Canto estrenado', author: 'Autor Dos', status: 'TOO_SOON', availableFrom: '2026-12-22' },
     { id: 's3', title: 'Himno inventado', author: '', status: 'AVAILABLE' },
-    { id: 's4', title: 'Canto usado', author: 'Autora Uno', status: 'BLOCKED', lastUsed: '2026-11-30' },
+    { id: 's4', title: 'Canto usado', author: 'Autora Uno', status: 'BLOCKED', lastUsed: '2020-11-30' },
+    { id: 's5', title: 'Canto programado', author: '', status: 'BLOCKED', lastUsed: '2099-01-05' },
   ],
 }
 type Call = { url: string; method: string; body?: unknown }
@@ -129,4 +130,38 @@ test('the page uses no credentials, cache or referrer', async () => {
   open()
   await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
   expect((fetch as ReturnType<typeof vi.fn>).mock.calls[0]![1]).toMatchObject({ credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' })
+})
+
+test('a song blocked by a service that is still to come says it is scheduled, not sung', async () => {
+  serve([base])
+  open()
+  await screen.findByRole('button', { name: 'Agregar Canto programado' })
+  expect(screen.getByText('Programado el 5 de ene.')).toBeTruthy()
+  expect(screen.getByText('Se cantó el 30 de nov.')).toBeTruthy()
+})
+
+test('the two kinds of 429 are told apart', async () => {
+  serve([base], () => new Response(JSON.stringify({ error: 'Too many sends' }), { status: 429 }))
+  open()
+  await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
+  add('Bendito ficticio')
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar propuesta' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('ya no admite más envíos')
+  cleanup()
+  serve([base], () => new Response(JSON.stringify({ error: 'Too many requests' }), { status: 429 }))
+  open()
+  await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
+  add('Bendito ficticio')
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar propuesta' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('Espera un minuto')
+})
+
+test('when the link stops working after the page was open, the board goes away with the notice', async () => {
+  serve([base, 404], () => new Response('{}', { status: 404 }))
+  open()
+  await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
+  add('Bendito ficticio')
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar propuesta' }))
+  expect(await screen.findByText('Este enlace no está disponible')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Enviar propuesta' })).toBeNull()
 })

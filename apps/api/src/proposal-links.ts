@@ -19,7 +19,7 @@ type Row = { id: string; nonce: string; serviceId: string; activeUntil: Date; re
 
 /** A link as editors see it: the path only while it works, and the director's proposal with the songs that still exist. */
 async function present(db: PrismaClient, row: Row, secret: string | undefined, today: string) {
-  const status = linkStatus({ revoked: row.revokedAt !== null, activeUntil: day(row.activeUntil) }, today)
+  const status = linkStatus({ revoked: row.revokedAt !== null, activeUntil: day(row.service.date) }, today)
   const songs = row.proposedAt ? await db.song.findMany({ where: { id: { in: row.songIds } }, select: { id: true, title: true, author: true } }) : []
   const byId = new Map(songs.map(song => [song.id, song]))
   const kept = row.songIds.flatMap(id => byId.get(id) ?? [])
@@ -72,7 +72,7 @@ export function proposalLinkRoutes(config: SessionConfig, db: PrismaClient | und
     if (!church.canEdit) return c.json({ error: 'Forbidden' }, 403)
     const id = c.req.param('id') ?? ''
     const today = todayInZone(now())
-    const changed = await db.proposalLink.updateMany({ where: { id, churchId: church.churchId, revokedAt: null, activeUntil: { gte: dateValue(today) } }, data: { revokedAt: now() } })
+    const changed = await db.proposalLink.updateMany({ where: { id, churchId: church.churchId, revokedAt: null, service: { date: { gte: dateValue(today) } } }, data: { revokedAt: now() } })
     const row = await db.proposalLink.findFirst({ where: { id, churchId: church.churchId }, select: linkSelect })
     if (!row) return c.json({ error: 'Not found' }, 404)
     if (changed.count === 0) return c.json({ error: 'Link inactive' }, 409)

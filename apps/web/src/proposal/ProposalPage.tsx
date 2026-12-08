@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Icon, Notice, TextField, fold } from '../ui'
+import { todayIn } from '../calendar/dates'
 import { formatLongDay } from '../calendar/dates'
 import { useDiscreet } from '../share/SongbookPage'
 import { fetchProposal, ProposalError, sendProposal, shortDate, type ProposalSong, type ProposalView } from './proposal-api'
@@ -9,7 +10,7 @@ import { fetchProposal, ProposalError, sendProposal, shortDate, type ProposalSon
 const slotText = { SINGLE: '', MORNING: ' · por la mañana', AFTERNOON: ' · por la tarde' } as const
 
 /** Por qué un canto no se puede elegir; vacío cuando está disponible. */
-const reason = (song: ProposalSong) => (song.status === 'BLOCKED' ? `Se cantó el ${shortDate(song.lastUsed!)}` : song.status === 'TOO_SOON' ? `Disponible desde el ${shortDate(song.availableFrom!)}` : '')
+const reason = (song: ProposalSong, today: string) => (song.status === 'BLOCKED' ? `${song.lastUsed! >= today ? 'Programado' : 'Se cantó'} el ${shortDate(song.lastUsed!)}` : song.status === 'TOO_SOON' ? `Disponible desde el ${shortDate(song.availableFrom!)}` : '')
 
 /** Página del director: arma la propuesta de setlist de un servicio sin cuenta. Un editor la revisa y la acepta. */
 export function ProposalPage() {
@@ -19,8 +20,7 @@ export function ProposalPage() {
   return (
     <main className="mx-auto min-h-dvh max-w-[480px] px-4 pt-6 pb-10 lg:max-w-[720px]">
       {view.isPending && <p role="status" className="text-text-2">Cargando…</p>}
-      {view.isError && <Notice tone="warn" icon="alert" title="Este enlace no está disponible">Pide a quien te lo envió que te comparta uno nuevo.</Notice>}
-      {view.data && <Board token={token} view={view.data} />}
+      {view.isError ? <Notice tone="warn" icon="alert" title="Este enlace no está disponible">Pide a quien te lo envió que te comparta uno nuevo.</Notice> : view.data && <Board token={token} view={view.data} />}
     </main>
   )
 }
@@ -28,6 +28,7 @@ export function ProposalPage() {
 function Board({ token, view }: { token: string; view: ProposalView }) {
   const client = useQueryClient()
   const closed = view.state === 'ACCEPTED'
+  const today = todayIn()
   const byId = new Map(view.songs.map((song) => [song.id, song]))
   const [picked, setPicked] = useState(view.sent)
   const [query, setQuery] = useState('')
@@ -58,7 +59,7 @@ function Board({ token, view }: { token: string; view: ProposalView }) {
         await client.invalidateQueries({ queryKey: ['proposal', token] })
       } else if (caught instanceof ProposalError && caught.status === 404) {
         await client.invalidateQueries({ queryKey: ['proposal', token] })
-      } else setFailure(caught instanceof ProposalError && caught.status === 429 ? 'Esta propuesta ya no admite más envíos. Avisa a quien te compartió el enlace.' : 'No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.')
+      } else setFailure(caught instanceof ProposalError && caught.status === 429 ? (caught.code === 'Too many sends' ? 'Esta propuesta ya no admite más envíos. Avisa a quien te compartió el enlace.' : 'Demasiados intentos seguidos. Espera un minuto e inténtalo de nuevo.') : 'No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.')
     } finally { setSending(false) }
   }
 
@@ -107,7 +108,7 @@ function Board({ token, view }: { token: string; view: ProposalView }) {
           {catalog.length === 0 && <p className="m-0 text-text-2">{view.songs.length === 0 ? 'Aún no hay cantos para elegir.' : query.trim() ? 'Nada coincide con esa búsqueda.' : 'Ya elegiste todos los cantos.'}</p>}
           <ul className="m-0 grid list-none gap-2 p-0">
             {catalog.map((song) => {
-              const why = reason(song)
+              const why = reason(song, today)
               return (
                 <li key={song.id} className="flex items-center gap-3 rounded-lg border border-line bg-surface p-3">
                   <span className="min-w-0 flex-1">
