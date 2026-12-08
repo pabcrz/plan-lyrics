@@ -4,11 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Icon, Notice, TextField, fold } from '../ui'
 import { formatLongDay } from '../calendar/dates'
 import { useDiscreet } from '../share/SongbookPage'
-import { fetchProposal, ProposalError, sendProposal, type ProposalSong, type ProposalView } from './proposal-api'
+import { fetchProposal, ProposalError, sendProposal, shortDate, type ProposalSong, type ProposalView } from './proposal-api'
 
-const MONTHS = ['ene.', 'feb.', 'mar.', 'abr.', 'may.', 'jun.', 'jul.', 'ago.', 'sep.', 'oct.', 'nov.', 'dic.']
-/** «30 de nov.» */
-const shortDate = (date: string) => `${Number(date.slice(8, 10))} de ${MONTHS[Number(date.slice(5, 7)) - 1]}`
 const slotText = { SINGLE: '', MORNING: ' · por la mañana', AFTERNOON: ' · por la tarde' } as const
 
 /** Por qué un canto no se puede elegir; vacío cuando está disponible. */

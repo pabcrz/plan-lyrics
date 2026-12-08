@@ -13,6 +13,7 @@ import { PreachingSection } from '../calendar/PreachingSection'
 import { ServiceParticipations } from '../calendar/ServiceParticipations'
 import { AddSheet, EditSheet } from './SetlistSheets'
 import { EditServiceSheet } from './EditServiceSheet'
+import { ProposalSheet } from '../proposal/ProposalSheet'
 import { moveItem, useDragReorder, type Rect } from './reorder'
 import { entryBlocks, entryLabel, referenceOrigin, songCount, useSetlist, useSetlistActions, type Block, type Entry, type NewEntry, type Setlist } from './setlist-api'
 
@@ -76,6 +77,7 @@ function Screen({ church }: { church: Church }) {
   // Si la iglesia activa ya no tiene el servicio, no se muestra lo guardado de antes.
   const setlist = missing ? undefined : query.data
   const [editing, setEditing] = useState(false)
+  const [proposing, setProposing] = useState(false)
   const [saved, setSaved] = useState(false)
   const back = setlist && monthOf(setlist.service.date) !== monthOf(todayIn()) ? `/?mes=${monthOf(setlist.service.date)}` : '/'
 
@@ -96,7 +98,12 @@ function Screen({ church }: { church: Church }) {
             <header className="grid justify-items-start gap-2">
               <div className="flex w-full items-center justify-between gap-3">
                 {setlist.service.status === 'CANCELLED' && <StatusChip status="cancelled" />}
-                {setlist.canEdit && <Button variant="secondary" onClick={() => setEditing(true)}><Icon name="edit" width={16} height={16} />Editar servicio</Button>}
+                {setlist.canEdit && (
+                  <span className="flex gap-2">
+                    {setlist.service.status !== 'CANCELLED' && !other && <Button variant="secondary" onClick={() => setProposing(true)}><Icon name="link" width={16} height={16} />Propuesta del director</Button>}
+                    <Button variant="secondary" onClick={() => setEditing(true)}><Icon name="edit" width={16} height={16} />Editar servicio</Button>
+                  </span>
+                )}
               </div>
               {other && <p className="m-0 text-sm font-semibold text-accent">Servicio de {other.churchName}</p>}
               {saved && <p role="status" className="m-0 text-[0.8125rem] font-medium text-pub-fg">Servicio actualizado</p>}
@@ -128,6 +135,7 @@ function Screen({ church }: { church: Church }) {
                 </div>
               )}
             </div>
+            {proposing && <ProposalSheet serviceId={serviceId} onClose={() => setProposing(false)} />}
             {editing && (
               <EditServiceSheet church={church} service={setlist.service} directorId={service?.director?.id} onClose={() => setEditing(false)}
                 onSaved={() => { setEditing(false); setSaved(true) }} onDeleted={() => void navigate('/', { replace: true })} />

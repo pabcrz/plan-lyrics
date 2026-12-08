@@ -9,6 +9,10 @@ export type ProposalView = {
 /** Un canto que las reglas rechazaron al enviar; `UNKNOWN` es un canto que ya no está disponible. */
 export type Blocked = { songId: string; reason: 'REPEAT' | 'TOO_SOON' | 'UNKNOWN'; date?: string }
 
+const MONTHS = ['ene.', 'feb.', 'mar.', 'abr.', 'may.', 'jun.', 'jul.', 'ago.', 'sep.', 'oct.', 'nov.', 'dic.']
+/** «30 de nov.» */
+export const shortDate = (date: string) => `${Number(date.slice(8, 10))} de ${MONTHS[Number(date.slice(5, 7)) - 1]}`
+
 export class ProposalError extends Error {
   constructor(readonly status: number, readonly blocked?: Blocked[]) { super(`Proposal ${status}`) }
 }

@@ -196,6 +196,19 @@ test('a setlist with a single entry has nothing to reorder, and a member never s
   expect(screen.queryByRole('button', { name: 'Reordenar' })).toBeNull()
 })
 
+test('the entry «Propuesta del director» is for whoever edits, and opens its sheet', async () => {
+  const server = stubSetlist()
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Propuesta del director' }))
+  expect(await screen.findByRole('dialog', { name: 'Propuesta del director' })).toBeTruthy()
+  expect(server.calls.some((call) => call.url.startsWith('/api/proposal-links?serviceId=s1'))).toBe(true)
+  cleanup()
+  stubSetlist({ canEdit: false })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: 'Propuesta del director' })).toBeNull()
+})
+
 test('shows an empty setlist, a missing service and a load failure with retry', async () => {
   stubSetlist({ entries: [] })
   page()
