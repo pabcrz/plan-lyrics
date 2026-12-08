@@ -15,6 +15,7 @@ import { serviceRoutes } from './services.js'
 import type { Limiter } from './rate-limit.js'
 import { setlistRoutes } from './setlist.js'
 import { shareLinkRoutes } from './share-links.js'
+import { publicProposalRoutes } from './proposal-view.js'
 import { publicShareRoutes } from './share-view.js'
 import { lyricsRoutes } from './lyrics.js'
 import { songPreferenceRoutes } from './song-preferences.js'
@@ -123,6 +124,7 @@ export function createApp(config: SessionConfig = {}, database?: PrismaClient, n
   app.route('/', setlistRoutes(config, database))
   app.route('/', shareLinkRoutes(config, database, now, options.shareSecret))
   app.route('/', publicShareRoutes(database, now, options.publicLimiter, options.trustClientIpHeaders))
+  app.route('/', publicProposalRoutes(database, now, options.publicLimiter, options.trustClientIpHeaders))
   return app
 }
 

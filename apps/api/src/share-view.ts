@@ -1,5 +1,5 @@
 import { getConnInfo } from '@hono/node-server/conninfo'
-import { Hono, type Context } from 'hono'
+import { Hono, type Context, type Next } from 'hono'
 import { safeErrorCode } from './errors.js'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { publicLyrics } from './lyrics-rules.js'
@@ -106,10 +106,18 @@ export async function buildView(db: PrismaClient, link: Link) {
   }
 }
 
-const clientKey = (c: Context, trustHeaders: boolean) => {
+export const clientKey = (c: Context, trustHeaders: boolean) => {
   // Behind Vercel the socket address is the platform's, so only its own headers identify the client.
   if (trustHeaders) return trustedClientIp(c.req.raw.headers) ?? 'unknown'
   try { return getConnInfo(c).remote.address ?? 'unknown' } catch { return 'unknown' }
+}
+
+/** Every public answer, errors included, is private: not cached, not indexable and without referrer. */
+export async function privateHeaders(c: Context, next: Next) {
+  await next()
+  c.header('Cache-Control', 'no-store')
+  c.header('X-Robots-Tag', 'noindex, nofollow, noarchive')
+  c.header('Referrer-Policy', 'no-referrer')
 }
 
 /**
@@ -119,12 +127,7 @@ const clientKey = (c: Context, trustHeaders: boolean) => {
  */
 export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date, limiter: Limiter = createLimiter({ limit: 120, windowMs: 60_000 }), trustClientIpHeaders = false) {
   const routes = new Hono()
-  routes.use('/api/public/*', async (c, next) => {
-    await next()
-    c.header('Cache-Control', 'no-store')
-    c.header('X-Robots-Tag', 'noindex, nofollow, noarchive')
-    c.header('Referrer-Policy', 'no-referrer')
-  })
+  routes.use('/api/public/*', privateHeaders)
   // The public songbook: every song whose lyrics an editor published, by title. Never chords, keys, ids or anything of a church.
   routes.get('/api/public/songbook', async c => {
     if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
