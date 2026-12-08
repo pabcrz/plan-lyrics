@@ -55,7 +55,7 @@ test('everyone who sees the library reads the lyrics, the internal data included
     const response = await call(subject, 'GET', path(song.id))
     expect(response.status, subject).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
-    expect(await json(response)).toEqual({ title: song.title, author: song.author, bpm: null, visibleToCongregation: true, version: 0, published: false, key: null, canEdit: ['library', 'owner', 'editor', 'admin'].includes(subject), sections: [], order: [] })
+    expect(await json(response)).toEqual({ title: song.title, author: song.author, bpm: null, visibleToCongregation: true, isNew: false, version: 0, published: false, key: null, canEdit: ['library', 'owner', 'editor', 'admin'].includes(subject), sections: [], order: [] })
   }
   await put('library', song.id, { version: 0, sections: [verse(), chorus()] })
   expect((await read('member', song.id)).sections.map(section => [section.type, section.typeName])).toEqual([['verso', 'Verso'], ['coro', 'Coro']])
@@ -93,7 +93,7 @@ test('a new lyrics keeps its sections in order, with type, label and repeat, and
   ] })
   expect(response.status).toBe(200)
   const saved = await json<Lyrics>(response)
-  expect(saved).toEqual({ title: song.title, author: song.author, bpm: null, visibleToCongregation: true, version: 1, published: true, key: null, canEdit: true, sections: [
+  expect(saved).toEqual({ title: song.title, author: song.author, bpm: null, visibleToCongregation: true, isNew: false, version: 1, published: true, key: null, canEdit: true, sections: [
     { type: 'intro', typeName: 'Intro', label: null, text: 'Intro inventada', chordPro: null, repeat: 1, ref: expect.any(String) },
     { type: 'verso', typeName: 'Verso', label: '1', text: 'Verso uno\nVerso dos', chordPro: null, repeat: 1, ref: expect.any(String) },
     { type: 'coro', typeName: 'Coro', label: null, text: 'Coro uno', chordPro: null, repeat: 2, ref: expect.any(String) },
@@ -480,4 +480,15 @@ test('without session or library access the library is not given', async () => {
   await newSong()
   expect((await call(undefined, 'GET', '/api/songs/library')).status).toBe(401)
   expect((await call('accounts', 'GET', '/api/songs/library')).status).toBe(403)
+})
+
+test('an editor marks a song as new and clears the mark; the list and the lyrics show it and a member cannot change it', async () => {
+  const song = await newSong('Canto nuevo ficticio', 'Autora Nueva')
+  expect((await json<Array<{ title: string; isNew: boolean }>>(await call('member', 'GET', '/api/songs'))).find(item => item.title === song.title)?.isNew).toBe(false)
+  expect((await call('editor', 'PATCH', `/api/songs/${song.id}`, { title: song.title, author: song.author, isNew: true })).status).toBe(200)
+  expect((await json<Array<{ title: string; isNew: boolean }>>(await call('member', 'GET', '/api/songs'))).find(item => item.title === song.title)?.isNew).toBe(true)
+  expect((await read('member', song.id) as { isNew: boolean }).isNew).toBe(true)
+  expect((await call('member', 'PATCH', `/api/songs/${song.id}`, { title: song.title, author: song.author, isNew: false })).status).toBe(403)
+  expect((await call('editor', 'PATCH', `/api/songs/${song.id}`, { title: song.title, author: song.author, isNew: false })).status).toBe(200)
+  expect((await read('member', song.id) as { isNew: boolean }).isNew).toBe(false)
 })
