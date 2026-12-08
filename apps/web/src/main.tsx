@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { ClerkApp } from './ClerkApp'
+import { ProposalPage } from './proposal/ProposalPage'
 import { PublicLinkPage } from './share/PublicLinkPage'
 import { watchInstall } from './install'
 import { persistCache, restoreCache } from './offline-cache'
@@ -36,6 +37,8 @@ createRoot(document.getElementById('root')!).render(
           )}
           {/* Vista pública de un enlace del ministerio: sin Clerk ni sesión. */}
           <Route path="/m/:token" element={<PublicLinkPage />} />
+          {/* Propuesta de setlist de un director sin cuenta: sin Clerk ni sesión. */}
+          <Route path="/p/:token" element={<ProposalPage />} />
           {/* Cancionero público: letras publicadas, sin Clerk ni sesión. */}
           <Route path="/cancionero" element={<SongbookPage />} />
           {/* Lista pública de cantos de la iglesia: sin Clerk ni sesión. */}
