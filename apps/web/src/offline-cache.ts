@@ -27,7 +27,8 @@ const read = (): Snapshot | null => {
 /** Sin esto la aplicación no abre sin conexión: nunca se recorta. */
 const ESSENTIAL: ReadonlyArray<unknown> = ['church', 'my-churches', 'agenda', 'section-types']
 /** Ya vive en otro almacenamiento del dispositivo (Cache Storage): copiarlo aquí reventaría el límite. */
-const NOT_PERSISTED: ReadonlyArray<unknown> = [LIBRARY_QUERY[0]]
+// La propuesta del director lleva un enlace que escribe: no se guarda en el dispositivo.
+const NOT_PERSISTED: ReadonlyArray<unknown> = [LIBRARY_QUERY[0], 'proposal']
 let restored = false
 let owner: string | null = null
 

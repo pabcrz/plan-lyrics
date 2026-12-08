@@ -8,7 +8,7 @@ import { apiUrl } from '../api-url'
 import { blockSwitch } from '../pwa'
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code = '', readonly issues: string[] = [], readonly existing?: { id: string; name: string }, readonly services?: number, readonly affected: Array<{ position: number; type: string; typeName: string; label: string | null }> = []) {
+  constructor(readonly status: number, readonly code = '', readonly issues: string[] = [], readonly existing?: { id: string; name: string }, readonly services?: number, readonly affected: Array<{ position: number; type: string; typeName: string; label: string | null }> = [], readonly blocked: Array<{ songId: string; date: string }> = []) {
     super(`API ${status}`)
   }
 }
@@ -18,6 +18,12 @@ function affectedSections(value: unknown) {
   if (!Array.isArray(value)) return []
   return value.flatMap((item: { position?: unknown; type?: unknown; typeName?: unknown; label?: unknown }) =>
     typeof item?.position === 'number' && typeof item.type === 'string' && typeof item.typeName === 'string' ? [{ position: item.position, type: item.type, typeName: item.typeName, label: typeof item.label === 'string' ? item.label : null }] : [])
+}
+
+/** Cantos que la regla de repetición rechazó (`Song rules`), con la fecha del uso que choca. */
+function blockedSongs(value: unknown) {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((item: { songId?: unknown; date?: unknown }) => typeof item?.songId === 'string' && typeof item.date === 'string' ? [{ songId: item.songId, date: item.date }] : [])
 }
 
 /** Petición con el Bearer de Clerk; sin cookies ni caché. La API decide siempre los permisos. */
@@ -44,6 +50,7 @@ export function useApiFetch() {
         typeof existing?.id === 'string' && typeof existing.name === 'string' ? { id: existing.id, name: existing.name } : undefined,
         typeof (body as { services?: unknown } | null)?.services === 'number' ? (body as { services: number }).services : undefined,
         affectedSections((body as { sections?: unknown } | null)?.sections),
+        blockedSongs((body as { blocked?: unknown } | null)?.blocked),
       )
     }
     return (response.status === 204 ? undefined : await response.json()) as T

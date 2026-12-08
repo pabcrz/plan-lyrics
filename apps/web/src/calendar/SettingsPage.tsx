@@ -21,14 +21,14 @@ const DAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
 const DAY_NAMES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 const slotText = { SINGLE: '', MORNING: ' por la mañana', AFTERNOON: ' por la tarde' } as const
 type Entry = { time: string; title: string }
-type Form = { name: string; sundayDouble: boolean; usesPreaching: boolean; usesRotation: boolean; songRepeat: SongRepeat | null; selected: number[]; entries: Record<string, Entry> }
+type Form = { name: string; sundayDouble: boolean; usesPreaching: boolean; usesRotation: boolean; songRepeat: SongRepeat | null; newSongLeadWeeks: number; selected: number[]; entries: Record<string, Entry> }
 
 const keyOf = (weekday: number, slot: Slot) => `${weekday}.${slot}`
 const slotsOf = (weekday: number, double: boolean): Slot[] => (weekday === 0 && double ? ['MORNING', 'AFTERNOON'] : ['SINGLE'])
 
 function toForm(church: ChurchSettings): Form {
   return {
-    name: church.name, sundayDouble: church.sundayDouble, usesPreaching: church.usesPreaching, usesRotation: church.usesRotation, songRepeat: church.songRepeat ?? null,
+    name: church.name, sundayDouble: church.sundayDouble, usesPreaching: church.usesPreaching, usesRotation: church.usesRotation, songRepeat: church.songRepeat ?? null, newSongLeadWeeks: church.newSongLeadWeeks ?? 2,
     selected: [...new Set(church.days.map((day) => day.weekday))].sort(),
     entries: Object.fromEntries(church.days.map((day) => [keyOf(day.weekday, day.slot), { time: day.time, title: day.title }])),
   }
@@ -40,7 +40,7 @@ function toSettings(form: Form): ChurchSettings {
     const entry = form.entries[keyOf(weekday, slot)] ?? { time: '19:00', title: '' }
     return { weekday, slot, time: entry.time, title: entry.title.trim() }
   }))
-  return { name: form.name.trim(), sundayDouble: form.sundayDouble, usesPreaching: form.usesPreaching, usesRotation: form.usesRotation, songRepeat: form.songRepeat, days }
+  return { name: form.name.trim(), sundayDouble: form.sundayDouble, usesPreaching: form.usesPreaching, usesRotation: form.usesRotation, songRepeat: form.songRepeat, newSongLeadWeeks: form.newSongLeadWeeks, days }
 }
 
 /** Los cultos configurados (días elegidos y, el domingo, mañana y tarde si hay dos), en orden de semana. */
@@ -52,7 +52,7 @@ const exampleServices = (form: Form): ExampleService[] => [...form.selected].sor
 const slotOrder: Record<Slot, number> = { SINGLE: 0, MORNING: 1, AFTERNOON: 2 }
 /** Forma comparable de lo guardado: mismo orden y mismos campos que `toSettings`. */
 const comparable = (settings: ChurchSettings): ChurchSettings => ({
-  name: settings.name, sundayDouble: settings.sundayDouble, usesPreaching: settings.usesPreaching, usesRotation: settings.usesRotation, songRepeat: settings.songRepeat ?? null,
+  name: settings.name, sundayDouble: settings.sundayDouble, usesPreaching: settings.usesPreaching, usesRotation: settings.usesRotation, songRepeat: settings.songRepeat ?? null, newSongLeadWeeks: settings.newSongLeadWeeks ?? 2,
   days: settings.days.map(({ weekday, slot, time, title }) => ({ weekday, slot, time, title })).sort((a, b) => a.weekday - b.weekday || slotOrder[a.slot] - slotOrder[b.slot]),
 })
 
@@ -219,6 +219,7 @@ function Settings({ church }: { church: Church }) {
         <RotationExample />
 
         <SongRepeatSetting value={form.songRepeat} services={exampleServices(form)} onChange={(songRepeat) => change((prev) => ({ ...prev, songRepeat }))} />
+        <NewSongNotice weeks={form.newSongLeadWeeks} onChange={(newSongLeadWeeks) => change((prev) => ({ ...prev, newSongLeadWeeks }))} />
 
         <details className="rounded-lg border border-line bg-surface">
           <summary className="min-h-touch-lg cursor-pointer px-3 py-3 font-semibold">Roles musicales y combinaciones</summary>
@@ -338,6 +339,25 @@ function SongRepeatSetting({ value, services, onChange }: { value: SongRepeat | 
           <RepeatExample rule={value} services={services} />
         </>
       )}
+    </section>
+  )
+}
+
+/** Anticipación de los cantos marcados como nuevos: cuántas semanas antes del servicio se pueden proponer; 0 apaga la regla. */
+function NewSongNotice({ weeks, onChange }: { weeks: number; onChange: (weeks: number) => void }) {
+  return (
+    <section className="grid gap-3 rounded-lg border border-line bg-surface p-3" aria-label="Anticipación para cantos nuevos">
+      <div className="flex items-center gap-3">
+        <span className="flex-1 text-[0.9375rem] font-semibold">Anticipación para cantos nuevos <small className="font-normal text-text-3">({weeks === 1 ? 'semana' : 'semanas'})</small></span>
+        <Button variant="secondary" icon aria-label="Menos semanas" disabled={weeks <= 0} onClick={() => onChange(weeks - 1)}><Icon name="minus" /></Button>
+        <output aria-label="Semanas de anticipación" className="w-8 text-center text-lg font-bold [font-variant-numeric:tabular-nums]">{weeks}</output>
+        <Button variant="secondary" icon aria-label="Más semanas" disabled={weeks >= 26} onClick={() => onChange(weeks + 1)}><Icon name="plus" /></Button>
+      </div>
+      <p className="m-0 text-[0.8125rem] text-text-3">
+        {weeks === 0
+          ? 'Regla apagada: un canto marcado como nuevo se puede proponer para cualquier fecha.'
+          : `Un canto marcado como nuevo solo se puede proponer para servicios que estén a ${weeks} ${weeks === 1 ? 'semana' : 'semanas'} o más de hoy.`}
+      </p>
     </section>
   )
 }

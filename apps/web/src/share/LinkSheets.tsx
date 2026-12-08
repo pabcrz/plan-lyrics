@@ -10,7 +10,7 @@ const canShare = () => typeof navigator !== 'undefined' && typeof navigator.shar
 export const linkUrl = (path: string) => absoluteUrl(window.location.origin, path)
 
 /** Copia o comparte la dirección; el resultado se avisa con `onDone` y un fallo nunca se oculta. */
-function useDeliver(url: string, onDone: (message: string) => void) {
+export function useDeliver(url: string, onDone: (message: string) => void) {
   const [failure, setFailure] = useState('')
   return {
     failure,
@@ -33,7 +33,7 @@ function useDeliver(url: string, onDone: (message: string) => void) {
   }
 }
 
-function Address({ url }: { url: string }) {
+export function Address({ url }: { url: string }) {
   return <p className="m-0 mb-3 rounded-md bg-surface-2 p-3 font-mono text-[0.8125rem] break-all select-all">{url}</p>
 }
 

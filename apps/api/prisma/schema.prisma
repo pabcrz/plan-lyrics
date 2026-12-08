@@ -114,6 +114,8 @@ model Church {
   // Opt-in per church (both null = off): a song cannot be sung again until this many weeks or services have passed, before or after.
   songRepeatUnit SongRepeatUnit?
   songRepeatAmount Int?
+  // Weeks of notice a song marked as new needs before the service it is proposed for; 0 turns the rule off.
+  newSongLeadWeeks Int @default(2)
   // Opt-in per church: the congregation view then shows each service's preacher and topic (never notes or passages).
   congregationShowsPreacher Boolean @default(false)
   // Set once the default musical roles and restriction were created; deleting every role never re-seeds them.
@@ -129,6 +131,7 @@ model Church {
   serviceDays ServiceDay[]
   closedDates ClosedDate[]
   shareLinks ShareLink[]
+  proposalLinks ProposalLink[]
   batchDirectors BatchDirectors?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -201,6 +204,7 @@ model Service {
   assignments Assignment[]
   preaching ServicePreaching?
   shareLinks ShareLink[]
+  proposalLinks ProposalLink[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@unique([churchId, date, slot])
@@ -245,6 +249,28 @@ model ClosedDate {
 // Read-only ministry link, by one service or by a date range. The token is never stored: `nonce` plus the server
 // secret derive it (see share-token.ts) and `tokenHash` finds the link. The content is read live, so the link
 // follows later changes to the services it covers; only its validity is fixed (`activeUntil`).
+/// A link a worship director without an account uses to propose the setlist of one service; an editor accepts it.
+model ProposalLink {
+  id String @id @default(cuid())
+  churchId String
+  serviceId String
+  nonce String
+  tokenHash String @unique
+  // Last day (inclusive, America/Mexico_City) the link answers: the day of the service.
+  activeUntil DateTime @db.Date
+  revokedAt DateTime?
+  // The one live proposal: song ids in order. Each send replaces it until an editor accepts.
+  songIds String[] @default([])
+  proposedAt DateTime?
+  submissions Int @default(0)
+  acceptedAt DateTime?
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId, churchId], references: [id, churchId], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([serviceId])
+}
+
 model ShareLink {
   id String @id @default(cuid())
   churchId String
@@ -321,6 +347,8 @@ model Song {
   bpm Int?
   // Whether the public list of songs for the congregation shows this song. On by default: the whole library is shown until an editor hides a song.
   visibleToCongregation Boolean @default(true)
+  // Marked by hand by an editor while the song is new to the church; the proposal rules ask for notice before it is sung.
+  isNew Boolean @default(false)
   entries SetlistEntry[]
   lyrics SongLyrics?
   preferences SongPreference[]

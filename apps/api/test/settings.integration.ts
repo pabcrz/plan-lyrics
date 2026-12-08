@@ -15,7 +15,7 @@ const original = [
 ]
 const reset = async () => {
   await db.service.deleteMany()
-  await db.church.update({ where: { id: 'church-a' }, data: { name: 'Fixture Church A', sundayDouble: false, usesPreaching: false, usesRotation: false, congregationShowsPreacher: false } })
+  await db.church.update({ where: { id: 'church-a' }, data: { name: 'Fixture Church A', sundayDouble: false, usesPreaching: false, usesRotation: false, congregationShowsPreacher: false, newSongLeadWeeks: 2 } })
   await db.serviceDay.deleteMany({ where: { churchId: 'church-a' } })
   await db.serviceDay.createMany({ data: original.map(day => ({ ...day, churchId: 'church-a' })) })
 }
@@ -113,6 +113,17 @@ test('the congregation switch is saved with the settings, kept when a save leave
   expect((await save('admin', { ...valid, congregationShowsPreacher: 'si' })).status).toBe(400)
   expect(await (await call('member', 'GET', '/api/active-church')).json()).toMatchObject({ congregationShowsPreacher: true })
   expect(await (await save('admin', { ...valid, congregationShowsPreacher: false })).json()).toMatchObject({ congregationShowsPreacher: false })
+})
+
+test('the notice for new songs defaults to 2 weeks, is saved from 0 to 26 and stays when a save leaves it out', async () => {
+  expect(await (await call('member', 'GET', '/api/active-church')).json()).toMatchObject({ newSongLeadWeeks: 2 })
+  expect(await (await save('admin', { ...valid, newSongLeadWeeks: 3 })).json()).toMatchObject({ newSongLeadWeeks: 3 })
+  expect(await (await save('admin', { ...valid, name: 'Otro nombre' })).json()).toMatchObject({ newSongLeadWeeks: 3 })
+  expect(await (await save('admin', { ...valid, newSongLeadWeeks: 0 })).json()).toMatchObject({ newSongLeadWeeks: 0 })
+  expect((await save('admin', { ...valid, newSongLeadWeeks: 27 })).status).toBe(400)
+  expect((await save('admin', { ...valid, newSongLeadWeeks: -1 })).status).toBe(400)
+  expect((await save('admin', { ...valid, newSongLeadWeeks: 1.5 })).status).toBe(400)
+  expect((await save('editor', { ...valid, newSongLeadWeeks: 4 })).status).toBe(403)
 })
 
 test('the rotation switch is off by default, is saved when sent and stays when left out', async () => {

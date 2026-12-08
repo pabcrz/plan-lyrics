@@ -9,12 +9,12 @@ import { blockedSongs } from './song-rules.js'
 import type { Active } from './services.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
-type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
+export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
 
 const entrySelect = { id: true, moment: true, momentId: true, key: true, link: true, arrangement: true, song: { select: { id: true, title: true, author: true, bpm: true } } } as const
 
 /** The setlist as the client sees it: the array order is the order, and the version guards reordering. */
-async function readSetlist(db: Pick<PrismaClient, 'service'>, church: Active, serviceId: string, canCreateSongs: boolean) {
+export async function readSetlist(db: Pick<PrismaClient, 'service'>, church: Active, serviceId: string, canCreateSongs: boolean) {
   const service = await db.service.findFirst({
     where: { id: serviceId, churchId: church.churchId },
     select: { id: true, title: true, date: true, slot: true, time: true, status: true, setlistVersion: true, setlist: { orderBy: { position: 'asc' }, select: entrySelect } },
@@ -28,7 +28,7 @@ async function readSetlist(db: Pick<PrismaClient, 'service'>, church: Active, se
 }
 
 /** Serializes every change of one setlist: the service row (of the caller's church) is locked until commit. */
-async function lockService(tx: Tx, churchId: string, serviceId: string) {
+export async function lockService(tx: Tx, churchId: string, serviceId: string) {
   const rows = await tx.$queryRaw<Array<{ setlistVersion: number }>>`SELECT "setlistVersion" FROM "Service" WHERE id = ${serviceId} AND "churchId" = ${churchId} FOR UPDATE`
   return rows[0] ?? null
 }
@@ -44,10 +44,10 @@ async function renumber(tx: Tx, serviceId: string, ids: string[]) {
 }
 
 /** The current order with what the moment blocks need: whether each entry is a song and the moment it belongs to. */
-const currentEntries = (tx: Tx, serviceId: string) =>
+export const currentEntries = (tx: Tx, serviceId: string) =>
   tx.setlistEntry.findMany({ where: { serviceId }, orderBy: { position: 'asc' }, select: { id: true, songId: true, momentId: true } })
 const currentIds = async (tx: Tx, serviceId: string) => (await currentEntries(tx, serviceId)).map(entry => entry.id)
-const bump = (tx: Tx, serviceId: string) => tx.service.update({ where: { id: serviceId }, data: { setlistVersion: { increment: 1 } }, select: { id: true } })
+export const bump = (tx: Tx, serviceId: string) => tx.service.update({ where: { id: serviceId }, data: { setlistVersion: { increment: 1 } }, select: { id: true } })
 
 /** What is stored of an own order: only the sections the song has now; nothing left is the order of the library. */
 async function storedOrder(tx: Tx, songId: string, order: unknown) {

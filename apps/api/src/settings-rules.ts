@@ -13,6 +13,8 @@ const settingsBody = z.strictObject({
   songRepeat: z.strictObject({ unit: z.enum(['WEEKS', 'SERVICES']), amount: z.number().int().min(1).max(26) }).nullable().optional(),
   // Optional: left out, the saved value stays. When on, the congregation view shows each service's preacher and topic.
   congregationShowsPreacher: z.boolean().optional(),
+  // Optional: left out, the saved value stays. Weeks of notice a song marked as new needs before its service; 0 turns the rule off.
+  newSongLeadWeeks: z.number().int().min(0).max(26).optional(),
   days: z.array(z.strictObject({
     weekday: z.number().int().min(0).max(6),
     slot: z.enum(['SINGLE', 'MORNING', 'AFTERNOON']),
