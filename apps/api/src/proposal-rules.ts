@@ -21,3 +21,6 @@ const songIds = (min: number) => z.array(z.string().trim().min(1).max(64)).min(m
 export const sendBody = z.strictObject({ songIds: songIds(1) })
 /** What the editor confirms when accepting: the final list, which may be empty. */
 export const acceptBody = z.strictObject({ songIds: songIds(0) })
+
+/** Creating a link: only the service. The church is always the caller's active church. */
+export const newProposalLinkBody = z.strictObject({ serviceId: z.string().trim().min(1).max(64) })
