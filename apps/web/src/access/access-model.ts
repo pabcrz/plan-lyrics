@@ -5,8 +5,8 @@ export const ROLE_LABEL: Record<Role, string> = { ADMIN: 'Administrador', EDITOR
 /** Texto corto de los botones del selector de rol (el de la lista usa `ROLE_LABEL`). */
 export const ROLE_SHORT: Record<Role, string> = { ADMIN: 'Administrador', EDITOR: 'Editor', MEMBER: 'Integrante' }
 export const ROLE_HELP: Record<Role, string> = {
-  ADMIN: 'Gestiona personas, servicios, asignaciones y ajustes de esta iglesia, y quién tiene acceso. No edita la biblioteca compartida.',
-  EDITOR: 'Crea y edita servicios, participantes y setlists de esta iglesia. No gestiona miembros ni ajustes.',
+  ADMIN: 'Gestiona personas, servicios, asignaciones y ajustes de esta iglesia, y quién tiene acceso. También edita la biblioteca compartida.',
+  EDITOR: 'Crea y edita servicios, participantes y setlists de esta iglesia, y edita la biblioteca compartida. No gestiona miembros ni ajustes.',
   MEMBER: 'Consulta la información interna de esta iglesia, sin editar.',
 }
 export const ROLES: Role[] = ['MEMBER', 'EDITOR', 'ADMIN']
