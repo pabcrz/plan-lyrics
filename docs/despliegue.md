@@ -121,6 +121,16 @@ unset owner_subject
 
 Usa la conexión directa porque toma un bloqueo de tabla dentro de una transacción. Salidas: `Initial owner created.` (éxito), y los códigos de [persistencia local](persistencia-local.md#propietario-inicial-operación-local-explícita) (3 si ya existe un propietario). No carga archivos `.env` y no registra el sujeto. Al terminar, cerrá la terminal o hacé `unset DIRECT_URL`.
 
+## 6 bis. Copiar los cantos de otro entorno (opcional)
+
+Para llenar producción con los cantos que ya existen en desarrollo, sin arrastrar servicios, setlists ni personas:
+
+```bash
+SOURCE_DATABASE_URL='<cadena de develop>' DATABASE_URL='<cadena de prod>' pnpm --filter @plan-lyrics/api db:copy-songs
+```
+
+Sin `--aplicar` solo simula y muestra conteos. Con `--aplicar` crea los cantos que producción no tiene, con su letra, secciones, tono, orden y las marcas «Publicable» y «Canto nuevo». Los cantos que ya existen (mismo título y autor) no se tocan. No imprime letras.
+
 ## 7. Verificación posterior
 
 Sustituí `API` y `WEB` por tus orígenes. Ninguna de estas comprobaciones requiere secretos.
