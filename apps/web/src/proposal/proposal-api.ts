@@ -1,6 +1,6 @@
 import { apiUrl } from '../api-url'
 
-export type ProposalSong = { id: string; title: string; author: string; status: 'AVAILABLE' | 'BLOCKED' | 'TOO_SOON'; lastUsed?: string; availableFrom?: string }
+export type ProposalSong = { id: string; title: string; author: string; status: 'AVAILABLE' | 'BLOCKED' | 'TOO_SOON'; lastUsed?: string; freeFrom?: string; availableFrom?: string }
 /** Lo que ve el director: el servicio, su propuesta enviada (ids en orden) y cada canto visible con su estado para esa fecha. */
 export type ProposalView = {
   church: string; service: { title: string; date: string; slot: 'SINGLE' | 'MORNING' | 'AFTERNOON' }

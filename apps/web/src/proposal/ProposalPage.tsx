@@ -10,7 +10,7 @@ import { fetchProposal, ProposalError, sendProposal, shortDate, type ProposalSon
 const slotText = { SINGLE: '', MORNING: ' · por la mañana', AFTERNOON: ' · por la tarde' } as const
 
 /** Por qué un canto no se puede elegir; vacío cuando está disponible. */
-const reason = (song: ProposalSong, today: string) => (song.status === 'BLOCKED' ? `${song.lastUsed! >= today ? 'Programado' : 'Se cantó'} el ${shortDate(song.lastUsed!)}` : song.status === 'TOO_SOON' ? `Disponible desde el ${shortDate(song.availableFrom!)}` : '')
+const reason = (song: ProposalSong, today: string) => (song.status === 'BLOCKED' ? `${song.lastUsed! >= today ? 'Programado' : 'Se cantó'} el ${shortDate(song.lastUsed!)}${song.freeFrom ? `, disponible desde el ${shortDate(song.freeFrom)}` : ''}` : song.status === 'TOO_SOON' ? `Disponible desde el ${shortDate(song.availableFrom!)}` : '')
 
 /** Página del director: arma la propuesta de setlist de un servicio sin cuenta. Un editor la revisa y la acepta. */
 export function ProposalPage() {
