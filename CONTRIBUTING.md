@@ -5,7 +5,7 @@ Estas convenciones ayudan a mantener cambios revisables; no inventan aprobacione
 ## Cambios y commits
 
 - Seguimos git flow: `develop` es la rama primaria y predeterminada, donde se sincroniza el trabajo y de donde parte toda implementación nueva. Actualízala antes de empezar.
-- Usa una rama `feat/*`, `fix/*`, `docs/*` o `chore/*` por intención, creada desde `develop` actualizado, y entrégala con un PR hacia `develop`. `main` conserva la base documental y no recibe trabajo directo.
+- Usa una rama `feat/*`, `fix/*`, `docs/*` o `chore/*` por intención, creada desde `develop` actualizado, y entrégala con un PR hacia `develop`. `main` es la rama de producción: no recibe trabajo directo y solo se actualiza con un PR de release desde `develop`, fusionado con merge commit, cuando el entorno de producción ya está configurado. `develop` se despliega como entorno de pruebas.
 - Trabaja cada tarea en su propio `git worktree`, para que tareas paralelas no se pisen cambios. Crea el worktree al abrir la rama, por ejemplo `git worktree add -b feat/mi-tarea .local/worktrees/mi-tarea develop` (la carpeta `.local/` está ignorada por Git), y retíralo con `git worktree remove` cuando la rama se fusione. Un worktree fuera de la carpeta del proyecto requiere autorización explícita.
 - Antes y después de editar, revisa `git status` y `git diff`; conserva cambios preexistentes.
 - Mantén commits pequeños y coherentes, centrados en resultados e incluyendo las pruebas o documentación pertinentes. Usa asuntos convencionales en español, por ejemplo: `docs: organiza la guía del producto`.
