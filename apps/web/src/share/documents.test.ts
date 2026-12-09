@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { docToPng, fileName, layout, periodLabel, rotaDoc, setlistDoc, wrapLines, type PaperDoc } from './documents'
+import { docToPng, docToText, fileName, layout, periodLabel, rotaDoc, setlistDoc, wrapLines, type PaperDoc } from './documents'
 
 afterEach(() => { vi.restoreAllMocks() })
 
@@ -104,4 +104,10 @@ test('the image is drawn on a white canvas with the same lines and delivered as 
 test('without canvas support the failure is raised, never a blank image', async () => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   await expect(docToPng({ title: 'x', meta: 'y', rows: [] })).rejects.toThrow()
+})
+
+test('the plain text has title, period, one line per row and the footer', () => {
+  expect(docToText({ title: 'Rol alabanza', meta: 'Diciembre 2026', rows: [{ lead: 'vie 4 dic', text: 'Ana Torres' }], foot: 'Salmo 84:2' }))
+    .toBe('Rol alabanza\nDiciembre 2026\n\nvie 4 dic - Ana Torres\n\nSalmo 84:2')
+  expect(docToText({ title: 'T', meta: 'M', rows: [] })).toBe('T\nM\n')
 })

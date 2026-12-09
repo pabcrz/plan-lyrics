@@ -46,6 +46,12 @@ export function rotaDoc({ from, to, services, closed, message }: {
   return { title: 'Rol alabanza', meta: periodLabel(from, to), rows: lines.map((line) => line.row), ...(foot ? { foot } : {}) }
 }
 
+/** El mismo documento en texto plano, para pegarlo donde no cabe una imagen. */
+export function docToText(doc: PaperDoc) {
+  const rows = doc.rows.map((row) => (row.lead ? `${row.lead} - ${row.text}` : row.text))
+  return [doc.title, doc.meta, '', ...rows, ...(doc.foot ? ['', doc.foot] : [])].join('\n')
+}
+
 export const fileName = (kind: string, stamp: string) => `${kind}-${stamp}.png`
 
 export type Measure = (text: string, font?: string) => number

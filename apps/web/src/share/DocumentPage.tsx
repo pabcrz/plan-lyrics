@@ -12,7 +12,7 @@ import { ChordLine, linesOf } from '../lyrics/ChordParts'
 import { sectionName } from '../lyrics/lyrics-model'
 import { useShownLyrics } from '../lyrics/shown-lyrics'
 import { arrange, withOrder, wordsOnly } from '../lyrics/view-prefs'
-import { docToPng, downloadBlob, fileName, periodLabel, rotaDoc, setlistDoc, type PaperDoc } from './documents'
+import { docToPng, docToText, downloadBlob, fileName, periodLabel, rotaDoc, setlistDoc, type PaperDoc } from './documents'
 import { usePreachingDocument, type PreachingDocument } from './share-api'
 import { lastDateOf, monthsBetween } from './share-model'
 
@@ -101,10 +101,14 @@ function useDelivery() {
 /** Descargar la imagen o, si el navegador lo permite, compartirla como archivo. */
 function ImageActions({ doc, name, ready }: { doc: PaperDoc; name: string; ready: boolean }) {
   const delivery = useDelivery()
+  const [copied, setCopied] = useState('')
+  const text = docToText(doc)
   return (
     <>
       {delivery.failure && <Notice tone="warn" icon="alert" role="alert">{delivery.failure}</Notice>}
       <Button block disabled={!ready} loading={delivery.busy} onClick={() => void delivery.run(async () => downloadBlob(await docToPng(doc), name), 'No se pudo crear la imagen en este navegador.')}>Descargar imagen</Button>
+      <Button variant="quiet" block disabled={!ready || delivery.busy}
+        onClick={() => void delivery.run(async () => { await navigator.clipboard.writeText(text); setCopied(text) }, 'No se pudo copiar. Selecciona el texto de la vista previa y cópialo a mano.')}><Icon name="copy" />{copied === text ? 'Texto copiado' : 'Copiar texto'}</Button>
       <Button variant="quiet" block disabled={!ready || delivery.busy}
         onClick={() => void delivery.run(async () => {
           const file = new File([await docToPng(doc)], name, { type: 'image/png' })

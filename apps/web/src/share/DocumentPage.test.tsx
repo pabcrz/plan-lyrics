@@ -140,6 +140,23 @@ test('the monthly rota shows «Rol alabanza», the month, a line per date, «No 
   expect(canvas.drawn.at(-1)).toBe('El Señor es mi luz')
 })
 
+test('the rota image can be copied as plain text, and a clipboard failure is shown', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  Object.assign(navigator, { clipboard: { writeText } })
+  stubShare({ services, closed: [{ date: '2026-11-25', reason: 'Feriado' }] })
+  open('rol')
+  await screen.findByRole('region', { name: 'Vista previa del documento' })
+  await waitFor(() => expect((screen.getByRole('button', { name: 'Copiar texto' }) as HTMLButtonElement).disabled).toBe(false))
+  fireEvent.click(screen.getByRole('button', { name: 'Copiar texto' }))
+  await screen.findByRole('button', { name: 'Texto copiado' })
+  expect(writeText.mock.calls[0][0]).toContain('Rol alabanza\nNoviembre 2026\n\nvie 20 nov - Ana Torres')
+  expect(writeText.mock.calls[0][0]).toContain('mié 25 nov - No hay culto · Feriado')
+  writeText.mockRejectedValue(new Error('denied'))
+  fireEvent.change(screen.getByLabelText('Mensaje o versículo al pie (opcional)'), { target: { value: 'Salmo 84:2' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Copiar texto' }))
+  await screen.findByText(/No se pudo copiar/)
+})
+
 test('the PDF of the rota opens the browser print with the document as its title, and the image does not', async () => {
   const print = vi.fn()
   vi.stubGlobal('print', print)
