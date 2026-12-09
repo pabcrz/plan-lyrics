@@ -10,3 +10,17 @@
 !.env.example
 !.env.*.example
 .DS_Store
+
+node_modules/
+.pnpm-store/
+.cache/
+dist/
+coverage/
+playwright-report/
+test-results/
+.playwright-cli/
+.local/
+apps/api/src/generated/
+.neon
+.vercel
+.env*

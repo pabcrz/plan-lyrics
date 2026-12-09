@@ -1,0 +1,200 @@
+import { getConnInfo } from '@hono/node-server/conninfo'
+import { Hono, type Context, type Next } from 'hono'
+import { safeErrorCode } from './errors.js'
+import type { PrismaClient } from './generated/prisma/client.ts'
+import { publicLyrics } from './lyrics-rules.js'
+import { trustedClientIp } from './client-ip.js'
+import { createLimiter, type Limiter } from './rate-limit.js'
+import { todayInZone } from './service-rules.js'
+import { linkStatus, type ShareVersion } from './share-rules.js'
+import { hashToken, isTokenShape } from './share-token.js'
+
+const day = (date: Date) => date.toISOString().slice(0, 10)
+
+type Link = {
+  churchId: string; version: ShareVersion; fromDate: Date; toDate: Date; serviceId: string | null
+  showKeys: boolean; showNotes: boolean; showPeople: boolean; activeUntil: Date
+  church: { name: string; usesPreaching: boolean; congregationShowsPreacher: boolean }
+}
+type Row = {
+  date: Date; slot: string; time?: string | null
+  director?: { person: { name: string } }
+  setlist?: Array<{ id: string; momentId: string | null; moment: string | null; key?: string | null; arrangement?: unknown; song: { id?: string; title: string; author: string; bpm?: number | null } | null }>
+  preaching?: { topic: string; passages: string[]; notes?: string; preacher?: { person: { name: string } } | null } | null
+}
+
+/** True when the song at `index` belongs to the moment that precedes it (past its sibling songs). Ids never leave this function. */
+function inMoment(setlist: NonNullable<Row['setlist']>, index: number) {
+  const { momentId } = setlist[index]!
+  if (momentId === null) return false
+  let before = index - 1
+  while (setlist[before]?.momentId === momentId) before--
+  return setlist[before]?.id === momentId
+}
+
+/**
+ * What a link shows, and nothing more. The query itself only asks for the fields the version and the blocks
+ * include, and the answer is built field by field: no internal ids, no links of songs, nothing of other churches
+ * (every query is filtered by the church the link belongs to). Preaching follows the church's switch: while it is
+ * off, nothing of it is shown even if it was stored.
+ */
+export async function buildView(db: PrismaClient, link: Link) {
+  const praise = link.version !== 'PREACHING'
+  const preaching = (link.version === 'PREACHING' || link.version === 'FULL') && link.church.usesPreaching
+  const full = link.version === 'FULL'
+  // The congregation view: the praise side only, and, when the church turns it on, just the preacher and the topic.
+  const congregation = link.version === 'CONGREGATION'
+  const preacherAndTopic = congregation && link.church.usesPreaching && link.church.congregationShowsPreacher
+  const rows = await db.service.findMany({
+    where: { churchId: link.churchId, status: { not: 'CANCELLED' }, ...(link.serviceId ? { id: link.serviceId } : { date: { gte: link.fromDate, lte: link.toDate } }) },
+    orderBy: [{ date: 'asc' }, { slot: 'asc' }],
+    select: {
+      date: true, slot: true,
+      ...(full ? { time: true } : {}),
+      ...(praise && link.showPeople ? { director: { select: { person: { select: { name: true } } } } } : {}),
+      ...(praise ? { setlist: { orderBy: { position: 'asc' }, select: { id: true, momentId: true, moment: true, ...(link.showKeys ? { key: true } : {}), ...(congregation ? { arrangement: true } : {}), song: { select: { ...(congregation ? { id: true } : {}), title: true, author: true, ...(link.showKeys ? { bpm: true } : {}) } } } } } : {}),
+      ...(preaching ? { preaching: { select: {
+        topic: true, passages: true,
+        ...(link.showNotes ? { notes: true } : {}),
+        ...(link.showPeople ? { preacher: { select: { person: { select: { name: true } } } } } : {}),
+      } } } : {}),
+      ...(preacherAndTopic ? { preaching: { select: { topic: true, preacher: { select: { person: { select: { name: true } } } } } } } : {}),
+    },
+  }) as unknown as Row[]
+  // Lyrics travel only in the congregation view, and only the published ones: they are read in their own query
+  // filtered by `published`, so an unpublished text never reaches this function. The song id is used to match
+  // them and never leaves it.
+  const songIds = congregation ? [...new Set(rows.flatMap(row => (row.setlist ?? []).flatMap(entry => entry.song?.id ? [entry.song.id] : [])))] : []
+  const lyricsBySong = new Map<string, Parameters<typeof publicLyrics>[0]>()
+  if (songIds.length > 0) {
+    const published = await db.songLyrics.findMany({
+      where: { songId: { in: songIds }, published: true },
+      select: { songId: true, published: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, type: { select: { name: true } }, label: true, text: true, repeat: true, position: true } } },
+    })
+    for (const lyrics of published) lyricsBySong.set(lyrics.songId, lyrics)
+  }
+  // Each service shows the song in its own order, when it has one.
+  const shownLyrics = (entry: { arrangement?: unknown; song: { id?: string } | null }) => {
+    const shown = entry.song?.id ? publicLyrics(lyricsBySong.get(entry.song.id), entry.arrangement) : null
+    return shown ? { lyrics: shown } : {}
+  }
+  // «No hay culto» belongs to every range, not to a single service.
+  const closed = link.serviceId ? [] : await db.closedDate.findMany({
+    where: { churchId: link.churchId, date: { gte: link.fromDate, lte: link.toDate } }, orderBy: { date: 'asc' }, select: { date: true, reason: true },
+  })
+  return {
+    version: link.version, church: link.church.name, activeUntil: day(link.activeUntil),
+    blocks: { keys: praise && link.showKeys, notes: preaching && link.showNotes, people: link.showPeople },
+    services: rows.map(row => ({
+      date: day(row.date), slot: row.slot,
+      ...(full ? { time: row.time ?? null } : {}),
+      ...(row.director ? { director: row.director.person.name } : {}),
+      ...(row.setlist ? { setlist: row.setlist.map((entry, index) => entry.song
+        ? { kind: 'SONG', title: entry.song.title, author: entry.song.author, ...(link.showKeys ? { key: entry.key ?? null, ...(entry.song.bpm == null ? {} : { bpm: entry.song.bpm }) } : {}), ...shownLyrics(entry), ...(inMoment(row.setlist!, index) ? { inMoment: true } : {}) }
+        : { kind: 'MOMENT', name: entry.moment }) } : {}),
+      ...(preacherAndTopic ? { preaching: row.preaching ? {
+        ...(row.preaching.preacher ? { preacher: row.preaching.preacher.person.name } : {}),
+        ...(row.preaching.topic ? { topic: row.preaching.topic } : {}),
+      } : null } : {}),
+      ...(preaching ? { preaching: row.preaching ? {
+        topic: row.preaching.topic, passages: row.preaching.passages,
+        ...(row.preaching.preacher ? { preacher: row.preaching.preacher.person.name } : {}),
+        ...(link.showNotes ? { notes: row.preaching.notes ?? '' } : {}),
+      } : null } : {}),
+    })),
+    closedDates: closed.map(row => ({ date: day(row.date), reason: row.reason })),
+  }
+}
+
+export const clientKey = (c: Context, trustHeaders: boolean) => {
+  // Behind Vercel the socket address is the platform's, so only its own headers identify the client.
+  if (trustHeaders) return trustedClientIp(c.req.raw.headers) ?? 'unknown'
+  try { return getConnInfo(c).remote.address ?? 'unknown' } catch { return 'unknown' }
+}
+
+/** Every public answer, errors included, is private: not cached, not indexable and without referrer. */
+export async function privateHeaders(c: Context, next: Next) {
+  await next()
+  c.header('Cache-Control', 'no-store')
+  c.header('X-Robots-Tag', 'noindex, nofollow, noarchive')
+  c.header('Referrer-Policy', 'no-referrer')
+}
+
+/**
+ * The only unauthenticated route: `GET /api/public/links/:token`. A token that does not exist, is expired or was
+ * revoked answers the same `404`, so the response never says which. Every answer, errors included, is private
+ * (`no-store`), not indexable and without referrer, and the number of requests per address is limited.
+ */
+export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date, limiter: Limiter = createLimiter({ limit: 120, windowMs: 60_000 }), trustClientIpHeaders = false) {
+  const routes = new Hono()
+  routes.use('/api/public/*', privateHeaders)
+  // The public songbook: every song whose lyrics an editor published, by title. Never chords, keys, ids or anything of a church.
+  routes.get('/api/public/songbook', async c => {
+    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+    if (!db) return c.json({ error: 'Access unavailable' }, 503)
+    try {
+      const rows = await db.songLyrics.findMany({
+        where: { published: true, sections: { some: {} } },
+        select: { published: true, arrangement: true, song: { select: { title: true, author: true } }, sections: { orderBy: { position: 'asc' }, select: { ref: true, type: { select: { name: true } }, label: true, text: true, repeat: true, position: true } } },
+      })
+      const songs = rows.flatMap(row => { const sections = publicLyrics(row); return sections ? [{ title: row.song.title, author: row.song.author, sections }] : [] })
+      return c.json(songs.sort((a, b) => a.title.localeCompare(b.title, 'es')))
+    } catch (error) {
+      console.error(JSON.stringify({ event: 'public_songbook_failed', code: safeErrorCode(error) }))
+      return c.json({ error: 'Access unavailable' }, 503)
+    }
+  })
+  // The public list of songs for the congregation: every song an editor leaves visible, with or without lyrics, by title.
+  // Title, author, base key and tempo (only the ones that exist), plus an opaque `id` and `hasLyrics` (a published lyrics) so the
+  // page can ask for one lyrics when it is opened. Never lyrics themselves, chords or anything of a church.
+  routes.get('/api/public/songs', async c => {
+    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+    if (!db) return c.json({ error: 'Access unavailable' }, 503)
+    try {
+      const rows = await db.song.findMany({ where: { visibleToCongregation: true }, select: { id: true, title: true, author: true, bpm: true, lyrics: { select: { key: true, published: true, _count: { select: { sections: true } } } } } })
+      const songs = rows.map(({ id, title, author, bpm, lyrics }) => ({
+        id, title, ...(author ? { author } : {}), ...(lyrics?.key ? { key: lyrics.key } : {}), ...(bpm == null ? {} : { bpm }),
+        ...(lyrics?.published && lyrics._count.sections > 0 ? { hasLyrics: true } : {}),
+      }))
+      return c.json(songs.sort((a, b) => a.title.localeCompare(b.title, 'es')))
+    } catch (error) {
+      console.error(JSON.stringify({ event: 'public_songs_failed', code: safeErrorCode(error) }))
+      return c.json({ error: 'Access unavailable' }, 503)
+    }
+  })
+  // The lyrics of one visible song, only when an editor published them: the sections as text, never chords. Anything else
+  // (unknown id, hidden song, unpublished or empty lyrics) answers the same 404.
+  routes.get('/api/public/songs/:songId/lyrics', async c => {
+    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+    if (!db) return c.json({ error: 'Access unavailable' }, 503)
+    try {
+      const row = await db.songLyrics.findFirst({
+        where: { songId: c.req.param('songId'), published: true, sections: { some: {} }, song: { visibleToCongregation: true } },
+        select: { published: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, type: { select: { name: true } }, label: true, text: true, repeat: true, position: true } } },
+      })
+      const sections = row ? publicLyrics(row) : null
+      return sections ? c.json({ sections }) : c.json({ error: 'Not found' }, 404)
+    } catch (error) {
+      console.error(JSON.stringify({ event: 'public_song_lyrics_failed', code: safeErrorCode(error) }))
+      return c.json({ error: 'Access unavailable' }, 503)
+    }
+  })
+  routes.get('/api/public/links/:token', async c => {
+    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+    const token = c.req.param('token')
+    if (!isTokenShape(token)) return c.json({ error: 'Not found' }, 404)
+    if (!db) return c.json({ error: 'Access unavailable' }, 503)
+    try {
+      const link = await db.shareLink.findUnique({ where: { tokenHash: hashToken(token) }, select: {
+        churchId: true, version: true, fromDate: true, toDate: true, serviceId: true, showKeys: true, showNotes: true, showPeople: true,
+        activeUntil: true, revokedAt: true, church: { select: { name: true, usesPreaching: true, congregationShowsPreacher: true } },
+      } })
+      if (!link || linkStatus({ revoked: link.revokedAt !== null, activeUntil: day(link.activeUntil) }, todayInZone(now())) !== 'ACTIVE') return c.json({ error: 'Not found' }, 404)
+      return c.json(await buildView(db, link))
+    } catch (error) {
+      console.error(JSON.stringify({ event: 'public_link_failed', code: safeErrorCode(error) }))
+      return c.json({ error: 'Access unavailable' }, 503)
+    }
+  })
+  return routes
+}

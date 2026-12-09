@@ -1,0 +1,89 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "docs/design/pantallas/acordes.html",
+          "docs/design/pantallas/inicio.html",
+          "docs/design/pantallas/servicio.html"
+        ],
+        "createdAt": "2026-11-21T19:43:49.542Z",
+        "reason": "Falso positivo: el menú Más y la hoja inferior son superposiciones modales dentro del marco del dispositivo (.app), no tarjetas anidadas; el marco simula la pantalla del teléfono"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "docs/design/pantallas/acordes.html",
+          "docs/design/pantallas/canciones.html"
+        ],
+        "createdAt": "2026-11-21T19:43:49.616Z",
+        "reason": "Falso positivo: .app es el marco del dispositivo (pantalla completa) y .foot tiene 12/16 px de relleno; el detector invalida calc() con env(safe-area-inset-bottom)"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "brand/presentacion.html",
+          "brand/_descartado/pl-trazo/presentacion.html"
+        ],
+        "createdAt": "2026-12-05T22:27:22.670Z",
+        "reason": "agent: archivo generado por presentation_board.py de logo-design; mockups en miniatura, no es UI de la app"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "brand/presentacion.html",
+          "brand/_descartado/pl-trazo/presentacion.html"
+        ],
+        "createdAt": "2026-12-05T22:27:22.688Z",
+        "reason": "agent: archivo generado por presentation_board.py de logo-design; mockups en miniatura, no es UI de la app"
+      },
+      {
+        "rule": "kicker-above-heading",
+        "value": "*",
+        "files": [
+          "brand/presentacion.html",
+          "brand/_descartado/pl-trazo/presentacion.html"
+        ],
+        "createdAt": "2026-12-05T22:27:22.707Z",
+        "reason": "agent: archivo generado por presentation_board.py de logo-design; mockups en miniatura, no es UI de la app"
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "brand/presentacion.html",
+          "brand/_descartado/pl-trazo/presentacion.html"
+        ],
+        "createdAt": "2026-12-05T22:27:22.725Z",
+        "reason": "agent: archivo generado por presentation_board.py de logo-design; mockups en miniatura, no es UI de la app"
+      },
+      {
+        "rule": "repeating-stripes-gradient",
+        "value": "*",
+        "files": [
+          "brand/presentacion.html",
+          "brand/_descartado/pl-trazo/presentacion.html"
+        ],
+        "createdAt": "2026-12-05T22:27:22.743Z",
+        "reason": "agent: archivo generado por presentation_board.py de logo-design; mockups en miniatura, no es UI de la app"
+      },
+      {
+        "rule": "tight-leading",
+        "value": "*",
+        "files": [
+          "brand/presentacion.html",
+          "brand/_descartado/pl-trazo/presentacion.html"
+        ],
+        "createdAt": "2026-12-05T22:27:22.762Z",
+        "reason": "agent: archivo generado por presentation_board.py de logo-design; mockups en miniatura, no es UI de la app"
+      }
+    ]
+  }
+}

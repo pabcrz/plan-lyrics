@@ -1,0 +1,164 @@
+import { Hono } from 'hono'
+import type { Prisma, PrismaClient } from './generated/prisma/client.ts'
+import { safeErrorCode } from './errors.js'
+import { nameKey } from './people-rules.js'
+import { guarded } from './active-guard.js'
+import { todayInZone } from './service-rules.js'
+import { blockedSongs } from './song-rules.js'
+import { newSongBody, songListQuery, songPatchBody } from './setlist-rules.js'
+import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
+
+const songSelect = { id: true, title: true, author: true, bpm: true } as const
+/** Songs per page of the library list; a full page means there may be more (`offset`). */
+const PAGE_SIZE = 50
+
+/**
+ * Who edits the shared library: the platform owner, the library editors and, by the product owner's decision, whoever
+ * administers or edits services in a church. A plain member never does. Never derived from the request.
+ */
+export async function canEditLibrary(db: PrismaClient, subject: string) {
+  const user = await db.user.findUnique({ where: { clerkSubject: subject }, select: { libraryEditor: true, ownership: { select: { id: true } }, memberships: { select: { role: true } } } })
+  return Boolean(user && (user.libraryEditor || user.ownership || user.memberships.some(({ role }) => role === 'ADMIN' || role === 'EDITOR')))
+}
+
+export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => Date = () => new Date()) {
+  const routes = new Hono<SessionEnvironment>()
+  for (const path of ['/api/songs', '/api/songs/*']) {
+    routes.use(path, requireSession(config))
+    routes.use(path, async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
+  }
+
+  // Any member reads the shared library (it belongs to no church). Search ignores case and accents,
+  // and every word must appear in the title or the author.
+  routes.get('/api/songs', guarded(db, 'songs_list_failed', async (c, db, church) => {
+    const query = songListQuery.safeParse({ q: c.req.query('q') ?? '', sort: c.req.query('sort'), dir: c.req.query('dir'), serviceId: c.req.query('serviceId'), offset: c.req.query('offset') })
+    if (!query.success) return c.json({ error: 'Invalid request' }, 400)
+    const words = nameKey(query.data.q).split(' ').filter(Boolean).slice(0, 8)
+    const where: Prisma.SongWhereInput = { AND: words.map(word => ({ OR: [{ titleKey: { contains: word } }, { authorKey: { contains: word } }] })) }
+    const offset = query.data.offset ?? 0
+    // Use is by the date of the service, not the hour: a song sung on Sunday counts from that Sunday on. Only this church's
+    // services that are not cancelled count. `lastUsed` is the latest date up to today and `uses` how many services up to today.
+    const today = todayInZone(now())
+    const usageOf = async (ids: string[] | undefined) => {
+      const used = await db.setlistEntry.findMany({
+        where: { ...(ids ? { songId: { in: ids } } : { songId: { not: null } }), service: { churchId: church.churchId, status: { not: 'CANCELLED' }, date: { lte: new Date(`${today}T00:00:00Z`) } } },
+        select: { songId: true, service: { select: { date: true } } },
+      })
+      const usage = new Map<string, { lastUsed: string | null; uses: number }>()
+      for (const { songId, service } of used) {
+        const date = service.date.toISOString().slice(0, 10)
+        const entry = usage.get(songId!) ?? { lastUsed: null, uses: 0 }
+        entry.uses += 1
+        if (!entry.lastUsed || date > entry.lastUsed) entry.lastUsed = date
+        usage.set(songId!, entry)
+      }
+      return usage
+    }
+    const select = { ...songSelect, visibleToCongregation: true, isNew: true, lyrics: { select: { key: true, _count: { select: { sections: true } }, sections: { where: { chordPro: { not: null } }, select: { id: true }, take: 1 } } } } as const
+    let rows
+    let usage: Map<string, { lastUsed: string | null; uses: number }>
+    if (query.data.sort === 'uses') {
+      // Ordering by use needs the whole library of the church counted, so it is sorted here and paged afterwards.
+      const [all, counts] = await Promise.all([db.song.findMany({ where, select: { id: true, titleKey: true, authorKey: true } }), usageOf(undefined)])
+      const sign = query.data.dir === 'asc' ? 1 : -1
+      const page = all.sort((a, b) => sign * ((counts.get(a.id)?.uses ?? 0) - (counts.get(b.id)?.uses ?? 0)) || a.titleKey.localeCompare(b.titleKey) || a.authorKey.localeCompare(b.authorKey)).slice(offset, offset + PAGE_SIZE)
+      const found = new Map((await db.song.findMany({ where: { id: { in: page.map(row => row.id) } }, select })).map(row => [row.id, row]))
+      rows = page.map(row => found.get(row.id)!)
+      usage = counts
+    } else {
+      rows = await db.song.findMany({ where, orderBy: [{ titleKey: query.data.dir === 'desc' ? 'desc' : 'asc' }, { authorKey: query.data.dir === 'desc' ? 'desc' : 'asc' }], skip: offset, take: PAGE_SIZE, select })
+      usage = await usageOf(rows.map(row => row.id))
+    }
+    // With the service being planned, the strict repetition rule of the church marks the songs that cannot go in it.
+    const blocked = query.data.serviceId ? await blockedSongs(db, church, query.data.serviceId, rows.map(row => row.id)) : new Map<string, string>()
+    return c.json(rows.map(({ lyrics, ...song }) => ({
+      ...song, key: lyrics?.key ?? null, hasLyrics: (lyrics?._count.sections ?? 0) > 0, hasChords: (lyrics?.sections.length ?? 0) > 0,
+      lastUsed: usage.get(song.id)?.lastUsed ?? null, uses: usage.get(song.id)?.uses ?? 0,
+      ...(query.data.serviceId ? { blockedBy: blocked.get(song.id) ?? null } : {}),
+    })))
+  }))
+
+  // Lets the library screen show «Nueva» only to who can create songs (the POST below still decides).
+  routes.get('/api/songs/access', guarded(db, 'songs_access_failed', async (c, db) => c.json({ canCreate: await canEditLibrary(db, c.get('clerkSubject')) })))
+
+  // Whoever may edit the library creates songs (see canEditLibrary).
+  routes.post('/api/songs', guarded(db, 'song_creation_failed', async (c, db) => {
+    if (!await canEditLibrary(db, c.get('clerkSubject'))) return c.json({ error: 'Forbidden' }, 403)
+    const body = newSongBody.safeParse(await c.req.json().catch(() => undefined))
+    if (!body.success) return c.json({ error: 'Invalid request' }, 400)
+    const keys = { titleKey: nameKey(body.data.title), authorKey: nameKey(body.data.author) }
+    const existing = () => db.song.findUnique({ where: { titleKey_authorKey: keys }, select: songSelect })
+    const found = await existing()
+    if (found) return c.json({ error: 'Song exists', existing: found }, 409)
+    try {
+      return c.json(await db.song.create({ data: { ...body.data, ...keys }, select: songSelect }), 201)
+    } catch (error) {
+      if (safeErrorCode(error) !== 'P2002') throw error
+      return c.json({ error: 'Song exists', existing: await existing() }, 409)
+    }
+  }))
+
+  // Same permission as creating. Changing title/author keeps the id, so setlists and lyrics follow the song. A `key`
+  // goes to the lyrics and moves their version, so an editor open on the old one is told instead of overwriting it.
+  routes.patch('/api/songs/:songId', guarded(db, 'song_update_failed', async (c, db) => {
+    if (!await canEditLibrary(db, c.get('clerkSubject'))) return c.json({ error: 'Forbidden' }, 403)
+    const body = songPatchBody.safeParse(await c.req.json().catch(() => undefined))
+    if (!body.success) return c.json({ error: 'Invalid request' }, 400)
+    const id = c.req.param('songId')
+    const keys = { titleKey: nameKey(body.data.title), authorKey: nameKey(body.data.author) }
+    const clash = async () => db.song.findUnique({ where: { titleKey_authorKey: keys }, select: songSelect })
+    const other = await clash()
+    if (other && other.id !== id) return c.json({ error: 'Song exists', existing: other }, 409)
+    try {
+      const { key, ...song } = body.data
+      const lyrics = key === undefined ? {} : { lyrics: { upsert: { create: { key }, update: { key, version: { increment: 1 } } } } }
+      return c.json(await db.song.update({ where: { id }, data: { ...song, ...keys, ...lyrics }, select: songSelect }))
+    } catch (error) {
+      const code = safeErrorCode(error)
+      if (code === 'P2025') return c.json({ error: 'Not found' }, 404)
+      if (code !== 'P2002') throw error
+      return c.json({ error: 'Song exists', existing: await clash() }, 409)
+    }
+  }))
+
+  // A permanent variant: a new song with its own copy of the sections and the order. It starts unpublished.
+  routes.post('/api/songs/:songId/duplicate', guarded(db, 'song_duplication_failed', async (c, db) => {
+    if (!await canEditLibrary(db, c.get('clerkSubject'))) return c.json({ error: 'Forbidden' }, 403)
+    const body = newSongBody.safeParse(await c.req.json().catch(() => undefined))
+    if (!body.success) return c.json({ error: 'Invalid request' }, 400)
+    const source = await db.song.findUnique({
+      where: { id: c.req.param('songId') },
+      select: { lyrics: { select: { key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, position: true, typeId: true, label: true, text: true, chordPro: true, repeat: true } } } } },
+    })
+    if (!source) return c.json({ error: 'Not found' }, 404)
+    const keys = { titleKey: nameKey(body.data.title), authorKey: nameKey(body.data.author) }
+    const { key, arrangement, sections } = source.lyrics ?? {}
+    const lyrics = sections ? { create: { key, published: false, ...(arrangement ? { arrangement } : {}), sections: { create: sections } } } : undefined
+    try {
+      return c.json(await db.song.create({ data: { ...body.data, ...keys, lyrics }, select: songSelect }), 201)
+    } catch (error) {
+      if (safeErrorCode(error) !== 'P2002') throw error
+      return c.json({ error: 'Song exists', existing: await db.song.findUnique({ where: { titleKey_authorKey: keys }, select: songSelect }) }, 409)
+    }
+  }))
+
+  // A song that is no longer sung goes with its lyrics; one in any setlist is never deleted (the database restricts it),
+  // so service history keeps every song. Both deletes share a transaction: a refused song keeps its lyrics.
+  routes.delete('/api/songs/:songId', guarded(db, 'song_deletion_failed', async (c, db) => {
+    if (!await canEditLibrary(db, c.get('clerkSubject'))) return c.json({ error: 'Forbidden' }, 403)
+    const id = c.req.param('songId')
+    try {
+      await db.$transaction(async (tx) => {
+        await tx.songLyrics.deleteMany({ where: { songId: id } })
+        await tx.song.delete({ where: { id } })
+      })
+      return c.body(null, 204)
+    } catch (error) {
+      const code = safeErrorCode(error)
+      if (code === 'P2025') return c.json({ error: 'Not found' }, 404)
+      if (code === 'P2003') return c.json({ error: 'Song in use' }, 409)
+      throw error
+    }
+  }))
+  return routes
+}

@@ -1,0 +1,839 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { church, mount } from '../calendar/test-utils'
+import { fold } from '../ui'
+import { ServicePage } from './ServicePage'
+import type { Entry, Setlist, Song } from './setlist-api'
+
+vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-ficticio' }), UserButton: () => <button>Cuenta</button> }))
+
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-13T18:00:00Z') }) })
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+// Solo datos ficticios: ningún título ni autor de la biblioteca real.
+const lib: Song[] = [
+  { id: 'l1', title: 'Canción de ejemplo', author: 'Autora Uno', bpm: 72 },
+  { id: 'l2', title: 'Canción de ejemplo', author: 'Autor Dos' },
+  { id: 'l3', title: 'Himno ficticio', author: 'Autor Dos' },
+  { id: 'l4', title: 'Tema inventado', author: 'Autora Tres' },
+]
+const song = (id: string, from: Song, over: Partial<Entry> = {}): Entry => ({ id, kind: 'SONG', song: from, moment: null, key: null, link: null, order: null, momentId: null, ...over })
+const moment = (id: string, name: string): Entry => ({ id, kind: 'MOMENT', song: null, moment: name, key: null, link: null, order: null, momentId: null })
+/** Un canto suelto, «Ofrenda» con dos cantos, «Oración» con uno, «Anuncios» vacío y otro canto suelto. */
+const withMoments = () => [
+  song('e1', lib[0], { key: 'G' }),
+  moment('m1', 'Ofrenda'),
+  song('e3', lib[2], { momentId: 'm1' }),
+  song('e4', lib[3], { momentId: 'm1' }),
+  moment('m2', 'Oración'),
+  song('e5', lib[1], { momentId: 'm2' }),
+  moment('m3', 'Anuncios'),
+]
+const initial = () => [
+  song('e1', lib[0], { key: 'G', link: 'https://www.youtube.com/watch?v=ejemplo' }),
+  moment('e2', 'Ofrenda'),
+  song('e3', lib[2], { key: 'Bbm' }),
+]
+
+type Lyr = { key: string | null; sections: Array<{ type: string; typeName: string; label: string | null; text: string; chordPro: string | null; repeat: number }> }
+type Options = { blocked?: Record<string, string>; blockedWrite?: boolean; services?: unknown[]; lyrics?: Record<string, Lyr>; moved?: Record<string, Lyr & { semitones: number }>; canEdit?: boolean; canCreateSongs?: boolean; entries?: Entry[]; status?: number; staleOnce?: boolean; createSong?: { status: number; body?: unknown } }
+
+/** Servidor ficticio en memoria con las mismas reglas que la API: versión, orden y respuestas completas. */
+function stubSetlist(options: Options = {}) {
+  const state = { version: 4, entries: options.entries ?? initial(), library: [...lib], stale: options.staleOnce ?? false, next: 100 }
+  const calls: Array<{ method: string; url: string; body?: Record<string, unknown> }> = []
+  const blockEnd = (momentId: string) => {
+    let at = state.entries.findIndex((item) => item.id === momentId) + 1
+    while (state.entries[at]?.momentId === momentId) at += 1
+    return at
+  }
+  const snapshot = (): Setlist => ({
+    service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'DRAFT' },
+    version: state.version, canEdit: options.canEdit ?? true, canCreateSongs: options.canCreateSongs ?? false, entries: structuredClone(state.entries),
+  })
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined
+    calls.push({ method, url, body })
+    const reply = (status: number, payload: unknown) => new Response(JSON.stringify(payload), { status })
+    const lyricsUrl = /^\/api\/songs\/([^/]+)\/lyrics(?:\?(.*))?$/.exec(url)
+    if (lyricsUrl) {
+      const stored = options.lyrics?.[lyricsUrl[1]]
+      if (!stored) return reply(200, { version: 0, published: false, key: null, canEdit: true, sections: [] })
+      const moved = lyricsUrl[2] ? options.moved?.[lyricsUrl[2]] : stored
+      return moved ? reply(200, { version: 1, published: false, canEdit: true, ...moved }) : reply(400, { error: 'Invalid request' })
+    }
+    if (url === '/api/active-church') return reply(200, church)
+    if (url === '/api/me/song-preferences') return reply(200, [])
+    if (url === '/api/services/s1/assignments') return reply(200, { service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', director: null }, assignments: [] })
+    if (url.startsWith('/api/services?month=')) return reply(200, options.services ?? [])
+    if (url.startsWith('/api/songs')) {
+      if (method === 'POST') {
+        if (options.createSong) return reply(options.createSong.status, options.createSong.body ?? { error: 'x' })
+        const created = { id: `new-${state.next++}`, title: String(body?.title), author: String(body?.author) }
+        state.library.push(created)
+        return reply(201, created)
+      }
+      const words = fold(decodeURIComponent(url.split('q=')[1] ?? '')).split('&')[0]!.split(' ').filter(Boolean)
+      return reply(200, state.library.filter((item) => words.every((word) => fold(`${item.title} ${item.author}`).includes(word))).map((item) => ({ ...item, ...(options.blocked?.[item.id] ? { blockedBy: options.blocked[item.id] } : {}) })))
+    }
+    if (options.status) return reply(options.status, { error: 'x' })
+    const entryId = /\/entries\/([^/]+)$/.exec(url)?.[1]
+    if (url.endsWith('/setlist') && method === 'GET') return reply(200, snapshot())
+    if (url.endsWith('/entries') && method === 'POST') {
+      if (options.blockedWrite) return reply(409, { error: 'Song repeat rule' })
+      const created: Entry = body && 'songId' in body
+        ? song(`e${state.next++}`, state.library.find((item) => item.id === body.songId)!, { key: (body.key as string | null) ?? null, link: (body.link as string | null) ?? null, order: (body.order as Entry['order']) ?? null })
+        : moment(`e${state.next++}`, String(body?.moment))
+      if (typeof body?.momentId === 'string') created.momentId = body.momentId
+      const at = created.momentId ? blockEnd(created.momentId) : typeof body?.position === 'number' ? body.position : state.entries.length
+      state.entries.splice(at, 0, created)
+      state.version += 1
+      return reply(201, snapshot())
+    }
+    if (entryId && method === 'PATCH') {
+      const entry = state.entries.find((item) => item.id === entryId)!
+      const before = entry.momentId
+      Object.assign(entry, body)
+      if (body && 'momentId' in body) {
+        // Entrar va al final del bloque destino; salir deja el canto suelto justo después de su bloque anterior.
+        state.entries = state.entries.filter((item) => item !== entry)
+        state.entries.splice(blockEnd(entry.momentId ?? before!), 0, entry)
+      }
+      return reply(200, snapshot())
+    }
+    if (entryId && method === 'DELETE') {
+      state.entries = state.entries.filter((item) => item.id !== entryId)
+      state.entries.forEach((item) => { if (item.momentId === entryId) item.momentId = null })
+      state.version += 1
+      return reply(200, snapshot())
+    }
+    if (url.endsWith('/order') && method === 'PUT') {
+      if (state.stale) {
+        // Otra persona reordenó mientras tanto.
+        state.stale = false
+        state.entries.reverse()
+        state.version += 1
+      }
+      const ids = body?.entryIds as string[]
+      if (body?.version !== state.version) return reply(409, { error: 'Setlist changed', version: state.version })
+      state.entries = ids.map((id) => state.entries.find((item) => item.id === id)!)
+      state.version += 1
+      return reply(200, snapshot())
+    }
+    return reply(404, { error: 'Not found' })
+  }))
+  return { calls, state, writes: () => calls.filter((call) => call.method !== 'GET' && !call.url.startsWith('/api/songs')) }
+}
+
+const page = () => mount(<Routes><Route path="/servicios/:serviceId" element={<ServicePage />} /><Route path="*" element={<p>Calendario</p>} /></Routes>, '/servicios/s1')
+const titles = () => within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem').map((row) => row.querySelector('b')?.textContent)
+const grip = (label: RegExp) => screen.getByRole('button', { name: label })
+
+// Tres filas de 68 px, una debajo de otra, para medir el arrastre en jsdom.
+function layoutRows() {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const list = this.parentElement
+    const top = this.tagName === 'LI' && list?.getAttribute('aria-label') === 'Setlist' ? Array.from(list.children).indexOf(this) * 68 : 0
+    return { top, height: this.tagName === 'LI' ? 68 : 0, bottom: top + 68, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) } as DOMRect
+  })
+}
+
+test('shows the service, the numbered entries in order, and what each one carries', async () => {
+  stubSetlist()
+  page()
+  expect(await screen.findByRole('heading', { name: 'Servicio dominical' })).toBeTruthy()
+  expect(screen.getByText('Domingo 15 de noviembre')).toBeTruthy()
+  expect(screen.queryByText('Borrador')).toBeNull()
+  expect(screen.getByText('2 canciones · 1 momento')).toBeTruthy()
+  expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio'])
+  const first = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')[0]
+  expect(within(first).getByText('1')).toBeTruthy()
+  // Arriba el título y el tono; abajo el autor y el BPM.
+  expect(within(first).getByRole('button', { name: /^Editar/ }).textContent).toMatch(/^Canción de ejemploGAutora Uno72 BPM/)
+  expect(within(first).getByText('Autora Uno')).toBeTruthy()
+  expect(within(first).getByText('G')).toBeTruthy()
+  expect(within(first).getByText('72 BPM')).toBeTruthy()
+  expect(within(first).getByText('YouTube')).toBeTruthy()
+  // Sin BPM en la biblioteca no se muestra nada.
+  const third = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')[2]
+  expect(within(third).queryByText(/BPM/)).toBeNull()
+  // Un momento sin cantos se lee como bloque vacío.
+  expect(screen.getByRole('button', { name: 'Editar Ofrenda' }).textContent).toBe('Ofrenda · Sin cantos')
+  expect(screen.getByText(/Los tonos, el BPM y las notas son solo para el equipo/)).toBeTruthy()
+  // Sin entrar al modo «Reordenar» no hay asas, así que un dedo que se desplaza por la lista no mueve nada.
+  expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
+  expect(screen.queryByText(/Arrastra el asa para reordenar/)).toBeNull()
+})
+
+test('the Reordenar mode shows the handles and the hint, and Listo hides them again', async () => {
+  stubSetlist()
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  const toggle = screen.getByRole('button', { name: 'Reordenar' })
+  expect(toggle.getAttribute('aria-pressed')).toBe('false')
+  fireEvent.click(toggle)
+  expect(screen.getAllByRole('button', { name: /^Mover/ })).toHaveLength(3)
+  expect(screen.getByText(/Arrastra el asa para reordenar/)).toBeTruthy()
+  const done = screen.getByRole('button', { name: 'Listo' })
+  expect(done.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(done)
+  expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Reordenar' })).toBeTruthy()
+})
+
+test('a setlist with a single entry has nothing to reorder, and a member never sees the button', async () => {
+  stubSetlist({ entries: [song('e1', lib[0])] })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: 'Reordenar' })).toBeNull()
+  cleanup()
+  stubSetlist({ canEdit: false })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: 'Reordenar' })).toBeNull()
+})
+
+test('the entry «Propuesta del director» is for whoever edits, and opens its sheet', async () => {
+  const server = stubSetlist()
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Propuesta del director' }))
+  expect(await screen.findByRole('dialog', { name: 'Propuesta del director' })).toBeTruthy()
+  expect(server.calls.some((call) => call.url.startsWith('/api/proposal-links?serviceId=s1'))).toBe(true)
+  cleanup()
+  stubSetlist({ canEdit: false })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: 'Propuesta del director' })).toBeNull()
+})
+
+test('shows an empty setlist, a missing service and a load failure with retry', async () => {
+  stubSetlist({ entries: [] })
+  page()
+  expect(await screen.findByText('El setlist está vacío')).toBeTruthy()
+  cleanup()
+  stubSetlist({ status: 404 })
+  page()
+  expect(await screen.findByText('No encontramos este servicio')).toBeTruthy()
+  cleanup()
+  stubSetlist({ status: 500 })
+  page()
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy()
+})
+
+test('a member only reads: no handle, no add button, and the entry opens read-only with its reference', async () => {
+  const server = stubSetlist({ canEdit: false })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: /Mover/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Agregar' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Ver Canción de ejemplo' }))
+  const sheet = await screen.findByRole('dialog')
+  const link = within(sheet).getByRole('link', { name: /Abrir en YouTube/ })
+  expect(link.getAttribute('href')).toBe('https://www.youtube.com/watch?v=ejemplo')
+  expect(link.getAttribute('rel')).toContain('noopener')
+  expect(within(sheet).queryByRole('button', { name: 'Quitar del setlist' })).toBeNull()
+  expect(server.writes()).toEqual([])
+})
+
+test('adds a song from the library by title or author, marking the ones already included', async () => {
+  const server = stubSetlist()
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Agregar al setlist' })
+  expect(await within(sheet).findByRole('button', { name: /^Agregar Tema inventado, Autora Tres/ })).toBeTruthy()
+  // Dos canciones con el mismo título se distinguen por su autor.
+  expect(within(sheet).getByRole('button', { name: /^Canción de ejemplo, Autora Uno.*Ya está en el setlist$/ }).hasAttribute('disabled')).toBe(true)
+  expect(within(sheet).getByRole('button', { name: /^Agregar Canción de ejemplo, Autor Dos/ }).hasAttribute('disabled')).toBe(false)
+  fireEvent.change(within(sheet).getByRole('searchbox', { name: 'Buscar canciones' }), { target: { value: 'CANCION dos' } })
+  await waitFor(() => expect(within(sheet).queryByRole('button', { name: /Tema inventado/ })).toBeNull())
+  fireEvent.click(within(sheet).getByRole('button', { name: /^Agregar Canción de ejemplo, Autor Dos/ }))
+  await waitFor(() => expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio', 'Canción de ejemplo']))
+  expect(server.writes()).toEqual([{ method: 'POST', url: '/api/services/s1/setlist/entries', body: { songId: 'l2' } }])
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByText('«Canción de ejemplo» agregada')).toBeTruthy()
+})
+
+test('a person who cannot edit the library is told so when nothing matches, and gets no quick add', async () => {
+  stubSetlist({ canCreateSongs: false })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }))
+  const sheet = await screen.findByRole('dialog')
+  expect(within(sheet).queryByRole('button', { name: 'Agregar canción nueva' })).toBeNull()
+  fireEvent.change(await within(sheet).findByRole('searchbox'), { target: { value: 'inexistente' } })
+  expect(await within(sheet).findByText(/Ninguna canción coincide\. La biblioteca la edita quien tenga ese acceso\./)).toBeTruthy()
+})
+
+test('a library editor creates a song with title and author and adds it to the setlist', async () => {
+  const server = stubSetlist({ canCreateSongs: true })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }))
+  const sheet = await screen.findByRole('dialog')
+  fireEvent.change(await within(sheet).findByRole('searchbox'), { target: { value: 'Canto nuevo' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Agregar canción nueva' }))
+  expect((within(sheet).getByLabelText('Título') as HTMLInputElement).value).toBe('Canto nuevo')
+  fireEvent.change(within(sheet).getByLabelText('Título'), { target: { value: '  ' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Guardar y agregar' }))
+  expect(await within(sheet).findByText('Escribe el título.')).toBeTruthy()
+  expect(server.writes()).toEqual([])
+  fireEvent.change(within(sheet).getByLabelText('Título'), { target: { value: 'Canto nuevo' } })
+  fireEvent.change(within(sheet).getByLabelText('Autor (opcional)'), { target: { value: '  Autor Nuevo ' } })
+  fireEvent.change(within(sheet).getByLabelText('BPM (opcional)'), { target: { value: '400' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Guardar y agregar' }))
+  expect(await within(sheet).findByText('Escribe un número entero de 20 a 300, o déjalo vacío.')).toBeTruthy()
+  expect(server.writes()).toEqual([])
+  fireEvent.change(within(sheet).getByLabelText('BPM (opcional)'), { target: { value: '96' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Guardar y agregar' }))
+  await waitFor(() => expect(titles()).toContain('Canto nuevo'))
+  expect(server.calls.filter((call) => call.method === 'POST').map((call) => [call.url, call.body])).toEqual([
+    ['/api/songs', { title: 'Canto nuevo', author: 'Autor Nuevo', bpm: 96 }],
+    ['/api/services/s1/setlist/entries', { songId: 'new-100' }],
+  ])
+})
+
+test('quick add reports a song that already exists with the same title and author', async () => {
+  const server = stubSetlist({ canCreateSongs: true, createSong: { status: 409, body: { error: 'Song exists' } } })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }))
+  const sheet = await screen.findByRole('dialog')
+  fireEvent.click(await within(sheet).findByRole('button', { name: 'Agregar canción nueva' }))
+  fireEvent.change(within(sheet).getByLabelText('Título'), { target: { value: 'Tema inventado' } })
+  fireEvent.change(within(sheet).getByLabelText('Autor (opcional)'), { target: { value: 'Autora Tres' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Guardar y agregar' }))
+  expect((await within(sheet).findByRole('alert')).textContent).toContain('Ya existe una canción con ese título y autor')
+  expect(server.writes()).toEqual([])
+})
+
+test('adds a common moment, or a free one that needs a name', async () => {
+  const server = stubSetlist({ entries: [] })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }))
+  const sheet = await screen.findByRole('dialog')
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Momento' }))
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Agregar' }))
+  expect(await within(sheet).findByText('Escribe un nombre.')).toBeTruthy()
+  fireEvent.change(within(sheet).getByLabelText('Otro momento'), { target: { value: 'bautismos' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Agregar' }))
+  await waitFor(() => expect(titles()).toEqual(['Bautismos']))
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Momento' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Ofrenda' }))
+  await waitFor(() => expect(titles()).toEqual(['Bautismos', 'Ofrenda']))
+  expect(server.writes().map((call) => call.body)).toEqual([{ moment: 'Bautismos' }, { moment: 'Ofrenda' }])
+  expect(screen.getByText('«Ofrenda» agregado')).toBeTruthy()
+})
+
+test('edits the key and the reference link of a song, validating the link before sending', async () => {
+  const server = stubSetlist()
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Himno ficticio' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Himno ficticio' })
+  expect(within(sheet).getByRole('button', { name: 'Bbm' }).getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Mayor' }))
+  fireEvent.click(within(sheet).getByRole('button', { name: 'F#' }))
+  fireEvent.change(within(sheet).getByLabelText(/Enlace de referencia/), { target: { value: 'https://evil.example/youtube.com' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
+  expect(await within(sheet).findByText('Pega un enlace de YouTube o Spotify.')).toBeTruthy()
+  expect(server.writes()).toEqual([])
+  fireEvent.change(within(sheet).getByLabelText(/Enlace de referencia/), { target: { value: 'https://open.spotify.com/track/ejemplo' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(server.writes()).toEqual([{ method: 'PATCH', url: '/api/services/s1/setlist/entries/e3', body: { key: 'F#', link: 'https://open.spotify.com/track/ejemplo' } }])
+  expect(await screen.findByText('Spotify')).toBeTruthy()
+})
+
+test('renames a moment, and removing an entry can be undone in its place', async () => {
+  const server = stubSetlist()
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Ofrenda' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Ofrenda' })
+  fireEvent.change(within(sheet).getByLabelText('Nombre del momento'), { target: { value: 'Ofrendas' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
+  await waitFor(() => expect(titles()[1]).toBe('Ofrendas'))
+  fireEvent.click(screen.getByRole('button', { name: 'Editar Canción de ejemplo' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Quitar del setlist' }))
+  await waitFor(() => expect(titles()).toEqual(['Ofrendas', 'Himno ficticio']))
+  fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }))
+  await waitFor(() => expect(titles()).toEqual(['Canción de ejemplo', 'Ofrendas', 'Himno ficticio']))
+  expect(server.writes().map((call) => [call.method, call.body])).toEqual([
+    ['PATCH', { moment: 'Ofrendas' }], ['DELETE', undefined],
+    ['POST', { songId: 'l1', key: 'G', link: 'https://www.youtube.com/watch?v=ejemplo', position: 0 }],
+  ])
+})
+
+test('the keyboard alternative moves an entry with the arrow keys, announces it and keeps the focus on the handle', async () => {
+  const server = stubSetlist()
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
+  const handle = grip(/Mover Canción de ejemplo\. Posición 1 de 3\. Usa las flechas arriba y abajo/)
+  handle.focus()
+  fireEvent.keyDown(handle, { key: 'ArrowUp' }) // ya es la primera: no hace nada
+  expect(server.writes()).toEqual([])
+  fireEvent.keyDown(handle, { key: 'ArrowDown' })
+  await waitFor(() => expect(titles()).toEqual(['Ofrenda', 'Canción de ejemplo', 'Himno ficticio']))
+  expect(server.writes()).toEqual([{ method: 'PUT', url: '/api/services/s1/setlist/order', body: { version: 4, entryIds: ['e2', 'e1', 'e3'] } }])
+  expect(screen.getByText('Canción de ejemplo, posición 2 de 3')).toBeTruthy()
+  expect(document.activeElement).toBe(grip(/Mover Canción de ejemplo\. Posición 2 de 3/))
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+  await waitFor(() => expect(titles()).toEqual(['Ofrenda', 'Himno ficticio', 'Canción de ejemplo']))
+  // El segundo envío usa la versión que dejó el primero.
+  expect(server.writes()[1].body).toEqual({ version: 5, entryIds: ['e2', 'e3', 'e1'] })
+})
+
+test('dragging the right-hand handle follows the pointer and drops the entry in its new place', async () => {
+  const server = stubSetlist()
+  layoutRows()
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
+  const handle = grip(/Mover Canción de ejemplo/)
+  fireEvent.pointerDown(handle, { pointerId: 1, pointerType: 'touch', button: 0, clientY: 34 })
+  fireEvent.pointerMove(handle, { pointerId: 1, pointerType: 'touch', clientY: 34 + 100 })
+  const rows = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')
+  expect(rows[0].style.transform).toBe('translateY(100px)')
+  expect(rows[1].style.transform).toBe('translateY(-68px)') // la fila 1 se aparta
+  expect(rows[2].style.transform).toBe('')
+  fireEvent.pointerMove(handle, { pointerId: 1, pointerType: 'touch', clientY: 34 + 150 })
+  expect(rows[2].style.transform).toBe('translateY(-68px)')
+  fireEvent.pointerUp(handle, { pointerId: 1, pointerType: 'touch' })
+  await waitFor(() => expect(titles()).toEqual(['Ofrenda', 'Himno ficticio', 'Canción de ejemplo']))
+  expect(server.writes()).toEqual([{ method: 'PUT', url: '/api/services/s1/setlist/order', body: { version: 4, entryIds: ['e2', 'e3', 'e1'] } }])
+  expect(within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')[0].style.transform).toBe('')
+})
+
+test('a drag cancelled with Escape or dropped where it started changes nothing', async () => {
+  const server = stubSetlist()
+  layoutRows()
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
+  const handle = grip(/Mover Himno ficticio/)
+  fireEvent.pointerDown(handle, { pointerId: 1, pointerType: 'touch', button: 0, clientY: 170 })
+  fireEvent.pointerMove(handle, { pointerId: 1, pointerType: 'touch', clientY: 20 })
+  fireEvent.keyDown(document, { key: 'Escape' })
+  fireEvent.pointerUp(handle, { pointerId: 1, pointerType: 'touch' })
+  fireEvent.pointerDown(handle, { pointerId: 2, pointerType: 'touch', button: 0, clientY: 170 })
+  fireEvent.pointerMove(handle, { pointerId: 2, pointerType: 'touch', clientY: 180 })
+  fireEvent.pointerUp(handle, { pointerId: 2, pointerType: 'touch' })
+  fireEvent.pointerDown(handle, { pointerId: 3, pointerType: 'touch', button: 0, clientY: 170 })
+  fireEvent.pointerMove(handle, { pointerId: 3, pointerType: 'touch', clientY: 20 })
+  fireEvent.pointerCancel(handle, { pointerId: 3, pointerType: 'touch' })
+  expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio'])
+  expect(server.writes()).toEqual([])
+})
+
+test('when someone else reordered meanwhile the server rejects the change and the screen shows the current order', async () => {
+  stubSetlist({ staleOnce: true })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
+  const handle = grip(/Mover Canción de ejemplo/)
+  fireEvent.keyDown(handle, { key: 'ArrowDown' })
+  expect((await screen.findByRole('alert')).textContent).toContain('El setlist cambió mientras lo ordenabas')
+  await waitFor(() => expect(titles()).toEqual(['Himno ficticio', 'Ofrenda', 'Canción de ejemplo']))
+})
+
+function LyricsRoute() {
+  const location = useLocation()
+  const { songId } = useParams()
+  const state = location.state as { title: string; back: string; key?: string }
+  return <p>{`Letra de ${songId}: ${state.title}, desde ${state.back}${state.key ? `, tono ${state.key}` : ''}`}</p>
+}
+
+test('every member can open the lyrics of a song from its entry, with the title and the way back', async () => {
+  stubSetlist({ canEdit: false })
+  mount(<Routes>
+    <Route path="/servicios/:serviceId" element={<ServicePage />} />
+    <Route path="/canciones/:songId/letra" element={<LyricsRoute />} />
+  </Routes>, '/servicios/s1')
+  fireEvent.click(await screen.findByRole('button', { name: 'Ver Canción de ejemplo' }))
+  const sheet = await screen.findByRole('dialog')
+  fireEvent.click(within(sheet).getByRole('link', { name: 'Ver letra' }))
+  expect(await screen.findByText('Letra de l1: Canción de ejemplo, desde /servicios/s1, tono G')).toBeTruthy()
+})
+
+test('a moment has no lyrics to open', async () => {
+  stubSetlist()
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Ofrenda' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Ofrenda' })
+  expect(within(sheet).queryByRole('link', { name: 'Ver letra' })).toBeNull()
+})
+
+// Letra ficticia con acordes: base en G, y lo que devolvería el servidor al pedirla en A.
+const based = (key: string | null): Lyr => ({ key, sections: [{ type: 'verso', typeName: 'Verso', label: null, text: 'Primera línea de ejemplo', chordPro: '[G]Primera línea [Em]de ejemplo', repeat: 1 }] })
+const inA: Lyr & { semitones: number } = { key: 'A', semitones: 2, sections: [{ type: 'verso', typeName: 'Verso', label: null, text: 'Primera línea de ejemplo', chordPro: '[A]Primera línea [F#m]de ejemplo', repeat: 1 }] }
+
+test('the key of a service offers only keys of the same mode as the song, with a short preview in the chosen one', async () => {
+  const server = stubSetlist({ lyrics: { l1: based('G') }, moved: { 'toKey=A': inA } })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Canción de ejemplo' })
+  const keys = within(await within(sheet).findByRole('group', { name: 'Tonalidad en este servicio' }))
+  expect((await keys.findByRole('button', { name: 'G' })).getAttribute('aria-pressed')).toBe('true')
+  expect(keys.getAllByRole('button').map((button) => button.textContent)).toEqual(['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'])
+  expect(within(sheet).queryByRole('button', { name: 'Menor' })).toBeNull()
+  expect(within(sheet).getByText(/está en G \(mayor\)/)).toBeTruthy()
+  fireEvent.click(keys.getByRole('button', { name: 'A' }))
+  const preview = await within(sheet).findByRole('region', { name: 'Vista previa en A' })
+  expect(within(preview).getByText('F#m').parentElement?.textContent).toBe('F#mde ejemplo')
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(server.writes()).toEqual([{ method: 'PATCH', url: '/api/services/s1/setlist/entries/e1', body: { key: 'A' } }])
+})
+
+test('a minor song offers only minor keys', async () => {
+  stubSetlist({ lyrics: { l3: based('Em') } })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Himno ficticio' }))
+  const keys = within(await screen.findByRole('group', { name: 'Tonalidad en este servicio' }))
+  await keys.findByRole('button', { name: 'Em' })
+  expect(keys.getAllByRole('button').map((button) => button.textContent)).toEqual(['Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm'])
+})
+
+test('a key saved before in another mode is kept, not cleared, and the sheet warns that it will not transpose', async () => {
+  const server = stubSetlist({ lyrics: { l3: based('Em') }, entries: [song('e3', lib[2], { key: 'Bb' })] })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Himno ficticio' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Himno ficticio' })
+  expect(await within(sheet).findByText(/Bb es de otro modo/)).toBeTruthy()
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(server.writes()).toEqual([])
+})
+
+test('a song without a saved key keeps the free choice of mode and key', async () => {
+  stubSetlist({ lyrics: { l1: based(null) } })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Canción de ejemplo' })
+  expect(within(sheet).getByRole('button', { name: 'Menor' })).toBeTruthy()
+  expect(within(sheet).queryByRole('region', { name: /Vista previa/ })).toBeNull()
+})
+
+test('the lyrics link carries the key of the service, so the chords are shown in it', async () => {
+  stubSetlist({ canEdit: false })
+  mount(<Routes>
+    <Route path="/servicios/:serviceId" element={<ServicePage />} />
+    <Route path="/canciones/:songId/letra" element={<LyricsRoute />} />
+  </Routes>, '/servicios/s1')
+  fireEvent.click(await screen.findByRole('button', { name: 'Ver Canción de ejemplo' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('link', { name: 'Ver letra' }))
+  expect(await screen.findByText('Letra de l1: Canción de ejemplo, desde /servicios/s1, tono G')).toBeTruthy()
+})
+
+const withoutDirector = [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'DRAFT', director: null, songCount: 0 }]
+
+test('a service created with only its preaching says «Sin director» and lets editors assign one; members only read it', async () => {
+  stubSetlist({ services: withoutDirector })
+  page()
+  expect(await screen.findByText('Sin director')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Asignar director' })).toBeTruthy()
+  cleanup(); vi.unstubAllGlobals()
+  stubSetlist({ services: withoutDirector, canEdit: false })
+  page()
+  expect(await screen.findByText('Sin director')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Asignar director' })).toBeNull()
+})
+
+test('with the strict repetition rule the picker shows what cannot go in this service as unavailable, with the reason', async () => {
+  const server = stubSetlist({ blocked: { l2: '2026-11-08' } })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Agregar al setlist' })
+  const blocked = await within(sheet).findByRole('button', { name: /No disponible: la regla de repetición/ }) as HTMLButtonElement
+  expect(blocked.disabled).toBe(true)
+  expect(within(blocked).getByText(/No disponible: usada el dom 8 nov/)).toBeTruthy()
+  fireEvent.click(blocked)
+  expect(server.writes()).toEqual([])
+  // The picker asks about this very service, so the server can apply the rule to it.
+  expect(server.calls.some((call) => call.url.startsWith('/api/songs?') && call.url.includes('serviceId=s1'))).toBe(true)
+})
+
+test('the server refusing a song by the repetition rule is explained', async () => {
+  stubSetlist({ blockedWrite: true })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Agregar al setlist' })
+  fireEvent.click(await within(sheet).findByRole('button', { name: /^Agregar Tema inventado/ }))
+  expect((await screen.findByRole('alert')).textContent).toContain('no puede repetirse todavía')
+})
+
+test('the «lo interno no se publica» notice shows once to whoever edits, and never again', async () => {
+  localStorage.removeItem('plan-lyrics.seen.internal-notice')
+  stubSetlist()
+  page()
+  expect(await screen.findByText('Lo interno no se publica')).toBeTruthy()
+  cleanup()
+  stubSetlist()
+  page()
+  await screen.findByText('Servicio dominical')
+  expect(screen.queryByText('Lo interno no se publica')).toBeNull()
+  // A reader never needs it.
+  localStorage.removeItem('plan-lyrics.seen.internal-notice')
+  cleanup()
+  stubSetlist({ canEdit: false })
+  page()
+  await screen.findByText('Servicio dominical')
+  expect(screen.queryByText('Lo interno no se publica')).toBeNull()
+  localStorage.clear()
+})
+
+test('a service the active church no longer has shows only the notice, not the setlist kept from before', async () => {
+  stubSetlist()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/servicios/s1']}><Routes><Route path="/servicios/:serviceId" element={<ServicePage />} /></Routes></MemoryRouter></QueryClientProvider>)
+  await screen.findByRole('list', { name: 'Setlist' })
+  stubSetlist({ status: 404 })
+  void client.invalidateQueries({ queryKey: ['setlist'] })
+  await screen.findByText('No encontramos este servicio')
+  expect(screen.queryByRole('list', { name: 'Setlist' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Editar servicio' })).toBeNull()
+})
+
+test('a saved service of another church shows its director and says whose it is', async () => {
+  stubSetlist()
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(['agenda'], [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'DRAFT', director: { id: 'p9', name: 'Marta Soto' }, songCount: 2, churchId: 'otra', churchName: 'Iglesia de Cristo' }])
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/servicios/s1']}><Routes><Route path="/servicios/:serviceId" element={<ServicePage />} /></Routes></MemoryRouter></QueryClientProvider>)
+  expect(await screen.findByText('Marta Soto')).toBeTruthy()
+  expect(screen.getByText('Servicio de Iglesia de Cristo')).toBeTruthy()
+})
+
+const ordered = { key: null, sections: [
+  { ref: 'estrofa', type: 'verso', typeName: 'Verso', label: '1', text: 'Estrofa inventada', chordPro: null, repeat: 1 },
+  { ref: 'coro', type: 'coro', typeName: 'Coro', label: null, text: 'Coro inventado', chordPro: null, repeat: 1 },
+] }
+
+test('an editor gives a song its own order for this service and goes back to the original', async () => {
+  const server = stubSetlist({ lyrics: { l1: ordered } })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
+  const sheet = await screen.findByRole('dialog')
+  fireEvent.click(await within(sheet).findByRole('button', { name: 'Cambiar el orden para este servicio' }))
+  // Cada sección se nombra con su tipo y su numeración.
+  expect(within(sheet).getByRole('button', { name: 'Agregar Verso 1 al orden' })).toBeTruthy()
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Quitar entrada 1' }))
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Más veces: entrada 1' }))
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(server.writes()).toEqual([{ method: 'PATCH', url: '/api/services/s1/setlist/entries/e1', body: { order: [{ ref: 'coro', times: 2 }] } }])
+  expect(screen.getByText('Orden propio')).toBeTruthy()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Editar Canción de ejemplo' }))
+  const again = await screen.findByRole('dialog')
+  fireEvent.click(await within(again).findByRole('button', { name: 'Volver al orden original' }))
+  fireEvent.click(within(again).getByRole('button', { name: 'Listo' }))
+  await waitFor(() => expect(screen.queryByText('Orden propio')).toBeNull())
+  expect(server.writes().at(-1)?.body).toEqual({ order: null })
+})
+
+test('opening the order panel without changing it saves nothing, and undoing a removal keeps the own order', async () => {
+  const own = [{ ref: 'coro', times: 2 }]
+  const server = stubSetlist({ lyrics: { l1: ordered }, entries: [song('e1', lib[0], { order: own })] })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
+  const sheet = await screen.findByRole('dialog')
+  fireEvent.click(await within(sheet).findByRole('button', { name: 'Cambiar el orden para este servicio' }))
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(server.writes()).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: 'Editar Canción de ejemplo' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Quitar del setlist' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }))
+  await waitFor(() => expect(screen.getByText('Orden propio')).toBeTruthy())
+  expect(server.writes().at(-1)?.body).toMatchObject({ songId: 'l1', order: own })
+})
+
+// ---------- Momentos con cantos ----------
+
+const block = (name: string) => screen.getByRole('list', { name: `Cantos de ${name}` })
+const blockTitles = (name: string) => within(block(name)).getAllByRole('listitem').map((row) => row.querySelector('b')?.textContent)
+const rowOf = (title: string) => screen.getByRole('button', { name: `Editar ${title}` }).closest('li')!
+
+test('a moment is a block with its songs inside, «Ofrenda · 2 cantos», and the songs are numbered straight through', async () => {
+  stubSetlist({ entries: withMoments() })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.getByText('4 canciones · 3 momentos')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Editar Ofrenda' }).textContent).toBe('Ofrenda · 2 cantos')
+  expect(screen.getByRole('button', { name: 'Editar Oración' }).textContent).toBe('Oración · 1 canto')
+  expect(screen.getByRole('button', { name: 'Editar Anuncios' }).textContent).toBe('Anuncios · Sin cantos')
+  expect(blockTitles('Ofrenda')).toEqual(['Himno ficticio', 'Tema inventado'])
+  expect(blockTitles('Oración')).toEqual(['Canción de ejemplo'])
+  expect(within(block('Anuncios')).queryAllByRole('listitem')).toEqual([])
+  // Los cantos llevan número corrido; los momentos, ninguno.
+  expect(rowOf('Himno ficticio').firstElementChild?.textContent).toBe('2')
+  expect(rowOf('Tema inventado').firstElementChild?.textContent).toBe('3')
+  expect(within(block('Oración')).getAllByRole('listitem')[0].firstElementChild?.textContent).toBe('4')
+  expect(screen.getByRole('button', { name: 'Editar Ofrenda' }).closest('li')!.textContent).not.toMatch(/^\d/)
+  expect(screen.getByRole('button', { name: 'Agregar canto a Ofrenda' })).toBeTruthy()
+})
+
+test('a member sees the blocks but cannot add songs to a moment', async () => {
+  stubSetlist({ entries: withMoments(), canEdit: false })
+  page()
+  expect((await screen.findByRole('button', { name: 'Ver Ofrenda' })).textContent).toBe('Ofrenda · 2 cantos')
+  expect(screen.queryByRole('button', { name: /Agregar canto/ })).toBeNull()
+})
+
+test('«Agregar canto» of a moment searches the library and adds the song at the end of that block', async () => {
+  const server = stubSetlist({ entries: [moment('m1', 'Ofrenda'), song('e3', lib[2], { momentId: 'm1' }), song('e1', lib[0])] })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto a Ofrenda' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Agregar canto a Ofrenda' })
+  expect(within(sheet).queryByRole('button', { name: 'Momento' })).toBeNull()
+  fireEvent.click(await within(sheet).findByRole('button', { name: /^Agregar Tema inventado, Autora Tres/ }))
+  await waitFor(() => expect(blockTitles('Ofrenda')).toEqual(['Himno ficticio', 'Tema inventado']))
+  expect(server.writes()).toEqual([{ method: 'POST', url: '/api/services/s1/setlist/entries', body: { songId: 'l4', momentId: 'm1' } }])
+  expect(screen.getByRole('button', { name: 'Editar Ofrenda' }).textContent).toBe('Ofrenda · 2 cantos')
+})
+
+test('the «Momento» selector of a song puts it in a moment or takes it out', async () => {
+  const server = stubSetlist({ entries: withMoments() })
+  page()
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Editar Canción de ejemplo' }))[0])
+  let sheet = await screen.findByRole('dialog', { name: 'Canción de ejemplo' })
+  const select = within(sheet).getByLabelText('Momento') as HTMLSelectElement
+  expect([...select.options].map((option) => option.text)).toEqual(['Ninguno', 'Ofrenda', 'Oración', 'Anuncios'])
+  expect(select.value).toBe('')
+  fireEvent.change(select, { target: { value: 'm3' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
+  await waitFor(() => expect(blockTitles('Anuncios')).toEqual(['Canción de ejemplo']))
+  fireEvent.click(screen.getByRole('button', { name: 'Editar Himno ficticio' }))
+  sheet = await screen.findByRole('dialog', { name: 'Himno ficticio' })
+  fireEvent.change(within(sheet).getByLabelText('Momento'), { target: { value: '' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
+  await waitFor(() => expect(blockTitles('Ofrenda')).toEqual(['Tema inventado']))
+  expect(server.writes().map((call) => [call.method, call.url, call.body])).toEqual([
+    ['PATCH', '/api/services/s1/setlist/entries/e1', { momentId: 'm3' }],
+    ['PATCH', '/api/services/s1/setlist/entries/e3', { momentId: null }],
+  ])
+  // Suelto, justo después de su bloque anterior.
+  expect(titles()).toEqual(['Ofrenda', 'Tema inventado', 'Himno ficticio', 'Oración', 'Canción de ejemplo', 'Anuncios', 'Canción de ejemplo'])
+})
+
+test('without moments the song sheet has no «Momento» selector, and a moment never has one', async () => {
+  stubSetlist({ entries: [song('e1', lib[0])] })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
+  expect(within(await screen.findByRole('dialog')).queryByLabelText('Momento')).toBeNull()
+  cleanup()
+  stubSetlist()
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Ofrenda' }))
+  expect(within(await screen.findByRole('dialog')).queryByLabelText('Momento')).toBeNull()
+})
+
+test('removing a moment says its songs stay, and they stay in place as loose songs', async () => {
+  const server = stubSetlist({ entries: withMoments() })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Ofrenda' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Ofrenda' })
+  expect(within(sheet).getByText('Si lo quitas, sus 2 cantos quedan en el setlist, sueltos y en el mismo lugar.')).toBeTruthy()
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Quitar del setlist' }))
+  await waitFor(() => expect(screen.queryByRole('list', { name: 'Cantos de Ofrenda' })).toBeNull())
+  expect(titles()).toEqual(['Canción de ejemplo', 'Himno ficticio', 'Tema inventado', 'Oración', 'Canción de ejemplo', 'Anuncios'])
+  expect(server.writes()).toEqual([{ method: 'DELETE', url: '/api/services/s1/setlist/entries/m1', body: undefined }])
+})
+
+test('undoing the removal of a moment brings it back with its songs inside', async () => {
+  const server = stubSetlist({ entries: withMoments() })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Ofrenda' }))
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Ofrenda' })).getByRole('button', { name: 'Quitar del setlist' }))
+  await waitFor(() => expect(screen.queryByRole('list', { name: 'Cantos de Ofrenda' })).toBeNull())
+  fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }))
+  await waitFor(() => expect(blockTitles('Ofrenda')).toEqual(['Himno ficticio', 'Tema inventado']))
+  expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio', 'Tema inventado', 'Oración', 'Canción de ejemplo', 'Anuncios'])
+  expect(server.writes().slice(1).map((call) => [call.method, call.body])).toEqual([
+    ['POST', { moment: 'Ofrenda', position: 1 }], ['PATCH', { momentId: 'e100' }], ['PATCH', { momentId: 'e100' }],
+  ])
+})
+
+test('undoing the removal of a song in a moment puts it back in its exact place', async () => {
+  const server = stubSetlist({ entries: withMoments() })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Himno ficticio' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Quitar del setlist' }))
+  await waitFor(() => expect(blockTitles('Ofrenda')).toEqual(['Tema inventado']))
+  fireEvent.click(await screen.findByRole('button', { name: 'Deshacer' }))
+  await waitFor(() => expect(blockTitles('Ofrenda')).toEqual(['Himno ficticio', 'Tema inventado']))
+  expect(server.writes().at(-1)?.body).toEqual({ version: 6, entryIds: ['e1', 'm1', 'e100', 'e4', 'm2', 'e5', 'm3'] })
+})
+
+test('with the keyboard a moment moves with all its songs, and a song moves only within its level', async () => {
+  const server = stubSetlist({ entries: [song('e1', lib[0]), moment('m1', 'Ofrenda'), song('e3', lib[2], { momentId: 'm1' }), song('e4', lib[3], { momentId: 'm1' }), song('e5', lib[1])] })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
+  const order = () => (server.writes().at(-1)?.body as { entryIds: string[] }).entryIds
+  // El primer canto del bloque no sale hacia arriba; baja dentro del bloque.
+  fireEvent.keyDown(grip(/Mover Himno ficticio\. Posición 1 de 2/), { key: 'ArrowUp' })
+  expect(server.writes()).toEqual([])
+  fireEvent.keyDown(grip(/Mover Himno ficticio\. Posición 1 de 2/), { key: 'ArrowDown' })
+  await waitFor(() => expect(blockTitles('Ofrenda')).toEqual(['Tema inventado', 'Himno ficticio']))
+  expect(order()).toEqual(['e1', 'm1', 'e4', 'e3', 'e5'])
+  // El último canto del bloque tampoco sale hacia abajo.
+  fireEvent.keyDown(grip(/Mover Himno ficticio\. Posición 2 de 2/), { key: 'ArrowDown' })
+  expect(server.writes()).toHaveLength(1)
+  // El momento sube con sus cantos.
+  fireEvent.keyDown(grip(/Mover Ofrenda\. Posición 2 de 3/), { key: 'ArrowUp' })
+  await waitFor(() => expect(order()).toEqual(['m1', 'e4', 'e3', 'e1', 'e5']))
+  // Un canto suelto salta el bloque entero, sin entrar en él.
+  fireEvent.keyDown(grip(/Mover Canción de ejemplo\. Posición 2 de 3/), { key: 'ArrowUp' })
+  await waitFor(() => expect(order()).toEqual(['e1', 'm1', 'e4', 'e3', 'e5']))
+  expect(blockTitles('Ofrenda')).toEqual(['Tema inventado', 'Himno ficticio'])
+})
+
+test('dragging a moment carries its whole block', async () => {
+  const server = stubSetlist({ entries: [song('e1', lib[0]), moment('m1', 'Ofrenda'), song('e3', lib[2], { momentId: 'm1' }), song('e4', lib[3], { momentId: 'm1' }), song('e5', lib[1])] })
+  // Cada fila mide 68 px; un bloque mide su encabezado más sus cantos.
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const list = this.parentElement
+    let top = 0
+    let height = 0
+    if (this.tagName === 'LI' && list?.getAttribute('aria-label') === 'Setlist') {
+      const size = (item: Element) => 68 * (1 + item.querySelectorAll('li').length)
+      top = Array.from(list.children).slice(0, Array.from(list.children).indexOf(this)).reduce((sum, item) => sum + size(item), 0)
+      height = size(this)
+    }
+    return { top, height, bottom: top + height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) } as DOMRect
+  })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
+  const handle = grip(/Mover Ofrenda/)
+  fireEvent.pointerDown(handle, { pointerId: 1, pointerType: 'touch', button: 0, clientY: 100 })
+  fireEvent.pointerMove(handle, { pointerId: 1, pointerType: 'touch', clientY: 100 + 150 })
+  fireEvent.pointerUp(handle, { pointerId: 1, pointerType: 'touch' })
+  await waitFor(() => expect(server.writes()).toEqual([{ method: 'PUT', url: '/api/services/s1/setlist/order', body: { version: 4, entryIds: ['e1', 'e5', 'm1', 'e3', 'e4'] } }]))
+  expect(blockTitles('Ofrenda')).toEqual(['Himno ficticio', 'Tema inventado'])
+})
+
+test('a service is downloaded for offline use only when asked, and says when', async () => {
+  const lyr: Lyr = { key: 'G', sections: [{ type: 'verso', typeName: 'Verso', label: null, text: 'Línea inventada', chordPro: '[G]Línea inventada', repeat: 1 }] }
+  const server = stubSetlist({ lyrics: { [lib[0]!.id]: lyr, [lib[2]!.id]: { ...lyr, key: 'Bbm' } } })
+  page()
+  const button = await screen.findByRole('button', { name: 'Disponible sin conexión' })
+  const asked = () => server.calls.filter(({ url }) => url.includes('/lyrics') || url === '/api/me/song-preferences').map(({ url }) => url)
+  expect(asked()).toEqual([])
+  fireEvent.click(button)
+  expect(await screen.findByText(/^Guardado · /)).toBeTruthy()
+  expect(asked().sort()).toEqual([`/api/songs/${lib[0]!.id}/lyrics`, `/api/songs/${lib[2]!.id}/lyrics`, '/api/me/song-preferences'].sort())
+  expect(server.calls.some(({ url }) => /toKey|semitones/.test(url))).toBe(false)
+  expect(screen.getByRole('button', { name: 'Actualizar copia' })).toBeTruthy()
+})
+
+test('a download that misses something says so', async () => {
+  stubSetlist()
+  const server = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => (url.includes('/lyrics') ? Promise.reject(new TypeError('Failed to fetch')) : server(url, init))))
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Disponible sin conexión' }))
+  expect(await screen.findByText('No se pudo descargar todo. Revisa tu conexión e inténtalo de nuevo.')).toBeTruthy()
+})

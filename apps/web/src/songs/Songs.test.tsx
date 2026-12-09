@@ -1,0 +1,299 @@
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { Route, Routes, useNavigate } from 'react-router'
+import { afterEach, expect, test, vi } from 'vitest'
+import { church, mount } from '../calendar/test-utils'
+import { NewSongPage } from './NewSongPage'
+import { EditSongPage } from './EditSongPage'
+import { fakeCaches } from './offline-library-test-utils'
+import { SongsPage } from './SongsPage'
+
+vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-ficticio' }), UserButton: () => <button>Cuenta</button> }))
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+// Solo datos ficticios.
+const library: Array<{ id: string; title: string; author: string; key?: string | null; hasLyrics?: boolean; hasChords?: boolean; lastUsed?: string | null; uses?: number }> = [
+  { id: 's1', title: 'Canción de ejemplo', author: 'Autora Uno', key: 'G', hasLyrics: true, hasChords: true, lastUsed: '2026-01-04', uses: 3 },
+  { id: 's2', title: 'Himno ficticio', author: 'Autor Dos', hasLyrics: true, hasChords: false, lastUsed: null, uses: 0 },
+]
+
+function stub(canCreate: boolean, post?: () => Response, write?: (method: string) => Response) {
+  const calls: string[] = []
+  const bodies: unknown[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
+    calls.push(`${init?.method ?? 'GET'} ${url}`)
+    if (init?.body) bodies.push(JSON.parse(String(init.body)))
+    if (url === '/api/active-church') return reply(200, church)
+    if (url === '/api/songs/access') return reply(200, { canCreate })
+    if (url === '/api/songs/library') return reply(200, library.map(({ id, title, author }) => ({ id, title, author, lyrics: null })))
+    if (url === '/api/me/song-preferences') return reply(200, [])
+    const lyrics = library.find((song) => url === `/api/songs/${song.id}/lyrics`)
+    if (lyrics) return reply(200, { title: lyrics.title, author: lyrics.author, bpm: null, version: 1, published: false, key: null, canEdit: canCreate, sections: [] })
+    if (url.startsWith('/api/songs/s') && (init?.method === 'PATCH' || init?.method === 'DELETE')) return write?.(init.method) ?? (init.method === 'DELETE' ? new Response(null, { status: 204 }) : reply(200, { id: 's1', ...JSON.parse(String(init.body)) }))
+    if (url === '/api/songs' && init?.method === 'POST') return post?.() ?? reply(201, { id: 's9', ...JSON.parse(String(init.body)) })
+    if (url.startsWith('/api/songs?')) {
+      const params = new URL(url, 'http://servidor.invalid').searchParams
+      const q = (params.get('q') ?? '').toLowerCase()
+      const offset = Number(params.get('offset') ?? 0)
+      const filter = params.get('filter')
+      const rows = library.filter((song) => `${song.title} ${song.author}`.toLowerCase().includes(q)
+        && (filter === 'no-lyrics' ? song.hasLyrics === false : filter === 'no-chords' ? song.hasChords === false : true))
+      return reply(200, rows.slice(offset, offset + 50))
+    }
+    return reply(404, {})
+  }))
+  return Object.assign(calls, { bodies })
+}
+const app = (path: string) => mount(
+  <Routes>
+    <Route path="/canciones" element={<SongsPage />}>
+      <Route path="nueva" element={<NewSongPage />} />
+      <Route path=":songId/editar" element={<EditSongPage />} />
+    </Route>
+    <Route path="/canciones/:songId/letra" element={<p>Letra</p>} />
+  </Routes>, path)
+
+/** El botón «atrás» del teléfono o del navegador. */
+function Back() {
+  const navigate = useNavigate()
+  return <button type="button" onClick={() => void navigate(-1)}>Atrás del sistema</button>
+}
+
+test('the search survives opening a song and coming back; one more back clears it', async () => {
+  stub(false)
+  mount(
+    <>
+      <Routes>
+        <Route path="/" element={<p>Inicio</p>} />
+        <Route path="/canciones" element={<SongsPage />} />
+        <Route path="/canciones/:songId/letra" element={<p>Letra</p>} />
+      </Routes>
+      <Back />
+    </>, '/canciones')
+  expect(await screen.findByText('Canción de ejemplo')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Buscar canciones'), { target: { value: 'himno' } })
+  await waitFor(() => expect(screen.queryByText('Canción de ejemplo')).toBeNull())
+  fireEvent.click(screen.getByText('Himno ficticio'))
+  expect(await screen.findByText('Letra')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Atrás del sistema' }))
+  // De regreso, la búsqueda sigue escrita y la lista sigue filtrada.
+  expect(((await screen.findByLabelText('Buscar canciones')) as HTMLInputElement).value).toBe('himno')
+  expect(await screen.findByText('Himno ficticio')).toBeTruthy()
+  expect(screen.queryByText('Canción de ejemplo')).toBeNull()
+  // Otro atrás limpia la búsqueda y deja la lista completa, sin salir de Canciones.
+  fireEvent.click(screen.getByRole('button', { name: 'Atrás del sistema' }))
+  await waitFor(() => expect((screen.getByLabelText('Buscar canciones') as HTMLInputElement).value).toBe(''))
+  expect(await screen.findByText('Canción de ejemplo')).toBeTruthy()
+})
+
+test('each song in the list shows its base key, and nothing when it has none', async () => {
+  stub(false)
+  app('/canciones')
+  const keyed = (await screen.findByText('Canción de ejemplo')).closest('li')!
+  expect(within(keyed).getByText('G')).toBeTruthy()
+  expect(within(screen.getByText('Himno ficticio').closest('li')!).queryByText(/^[A-G](#|b)?m?$/)).toBeNull()
+})
+
+test('lists and searches the library, and opening a song goes to its lyrics', async () => {
+  stub(false)
+  app('/canciones')
+  expect(await screen.findByText('Canción de ejemplo')).toBeTruthy()
+  expect(screen.getByText('2 canciones')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Nueva/ })).toBeNull()
+  fireEvent.change(screen.getByLabelText('Buscar canciones'), { target: { value: 'himno' } })
+  await waitFor(() => expect(screen.queryByText('Canción de ejemplo')).toBeNull())
+  fireEvent.click(screen.getByText('Himno ficticio'))
+  expect(await screen.findByText('Letra')).toBeTruthy()
+})
+
+test('a library editor creates a song and lands on its lyrics', async () => {
+  const calls = stub(true)
+  app('/canciones')
+  fireEvent.click(await screen.findByRole('button', { name: 'Nueva canción' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Guardar y escribir la letra' }))
+  expect(screen.getByText('Escribe el título.')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Título'), { target: { value: ' Tema inventado ' } })
+  fireEvent.change(screen.getByLabelText('Autor (opcional)'), { target: { value: 'Autora Tres' } })
+  fireEvent.change(screen.getByLabelText('BPM (opcional)'), { target: { value: '7' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar y escribir la letra' }))
+  expect(await screen.findByText('Escribe un número entero de 20 a 300, o déjalo vacío.')).toBeTruthy()
+  expect(calls).not.toContain('POST /api/songs')
+  fireEvent.change(screen.getByLabelText('BPM (opcional)'), { target: { value: '72' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar y escribir la letra' }))
+  expect(await screen.findByText('Letra')).toBeTruthy()
+  expect(calls.bodies).toContainEqual({ title: 'Tema inventado', author: 'Autora Tres', bpm: 72 })
+})
+
+test('a duplicate song is explained, and without access the form is read-only', async () => {
+  stub(true, () => new Response(JSON.stringify({ error: 'Song exists', existing: library[0] }), { status: 409 }))
+  app('/canciones/nueva')
+  fireEvent.change(await screen.findByLabelText('Título'), { target: { value: 'Canción de ejemplo' } })
+  fireEvent.change(screen.getByLabelText('Autor (opcional)'), { target: { value: 'Autora Uno' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar y escribir la letra' }))
+  expect(await screen.findByText(/Ya existe una canción con ese título y autor/)).toBeTruthy()
+  cleanup()
+  stub(false)
+  app('/canciones/nueva')
+  expect(await screen.findByText('Solo lectura')).toBeTruthy()
+})
+
+test('an editor renames a song from its edit panel, and the list rows carry no edit button', async () => {
+  const calls = stub(true)
+  app('/canciones/s1/editar')
+  fireEvent.change(await screen.findByLabelText('Autor (opcional)'), { target: { value: 'Autora Uno Bis' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  expect(await screen.findByText('Cambios guardados')).toBeTruthy()
+  expect(calls).toContain('PATCH /api/songs/s1')
+  cleanup()
+  stub(false)
+  app('/canciones')
+  await screen.findByText('Himno ficticio')
+  expect(screen.queryByRole('button', { name: /^Editar/ })).toBeNull()
+})
+
+test('deleting a song asks first and explains when it is in use', async () => {
+  const used = new Response(JSON.stringify({ error: 'Song in use' }), { status: 409 })
+  const calls = stub(true, undefined, (method) => (method === 'DELETE' && calls.filter((call) => call === 'DELETE /api/songs/s1').length === 1 ? used : new Response(null, { status: 204 })))
+  app('/canciones/s1/editar')
+  fireEvent.click(await screen.findByRole('button', { name: 'Eliminar canción' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Eliminar canción' }))
+  expect(await screen.findByText('No se puede eliminar: está en el setlist de algún servicio.')).toBeTruthy()
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Eliminar canción' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(await screen.findByText('Himno ficticio')).toBeTruthy()
+})
+
+test('on desktop an editor picks a song and edits it beside the list, keeping the search', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }))
+  const calls = stub(true)
+  app('/canciones')
+  expect(await screen.findByText('Elige una canción')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Buscar canciones'), { target: { value: 'ejemplo' } })
+  fireEvent.click(await screen.findByText('Canción de ejemplo'))
+  expect((await screen.findByLabelText('Título') as HTMLInputElement).value).toBe('Canción de ejemplo')
+  expect((screen.getByLabelText('Buscar canciones') as HTMLInputElement).value).toBe('ejemplo')
+  expect(screen.getByRole('button', { name: /^Canción de ejemplo\s*G\s*Autora Uno/ }).getAttribute('aria-current')).toBe('true')
+  fireEvent.change(screen.getByLabelText('BPM (opcional)'), { target: { value: '72' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+  await waitFor(() => expect(calls).toContain('PATCH /api/songs/s1'))
+  expect(calls.bodies).toContainEqual({ title: 'Canción de ejemplo', author: 'Autora Uno', bpm: 72 })
+  expect(await screen.findByText('Elige una canción')).toBeTruthy()
+  cleanup()
+  stub(false)
+  app('/canciones')
+  fireEvent.click(await screen.findByText('Himno ficticio'))
+  expect(await screen.findByText('Letra')).toBeTruthy()
+})
+
+test('an empty library invites an editor to add the first song, and tells a reader who edits it', async () => {
+  const kept = library.splice(0, library.length)
+  stub(true)
+  app('/canciones')
+  expect(await screen.findByText('Agrega la primera con «Nueva».')).toBeTruthy()
+  cleanup()
+  stub(false)
+  app('/canciones')
+  expect(await screen.findByText('La biblioteca la edita quien tenga ese acceso.')).toBeTruthy()
+  library.push(...kept)
+})
+
+test('the library is ordered by use, either way, and each song says how long ago it was used', async () => {
+  const calls = stub(false)
+  app('/canciones')
+  await screen.findByText('Canción de ejemplo')
+  expect(calls.some((call) => call.includes('sort=title') && call.includes('dir=asc'))).toBe(true)
+  expect(screen.getByRole('button', { name: 'A–Z' }).getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'Más usadas' }))
+  await waitFor(() => expect(calls.some((call) => call.includes('sort=uses') && call.includes('dir=desc'))).toBe(true))
+  fireEvent.click(screen.getByRole('button', { name: 'Menos usadas' }))
+  await waitFor(() => expect(calls.some((call) => call.includes('sort=uses') && call.includes('dir=asc'))).toBe(true))
+  fireEvent.click(screen.getByRole('button', { name: 'Invertir orden' }))
+  await waitFor(() => expect(calls.at(-1)).toContain('dir=desc'))
+  expect(screen.getByRole('button', { name: 'Invertir orden' }).getAttribute('aria-pressed')).toBe('true')
+  // Sorted by use the row also says how many times.
+  expect(screen.getAllByText(/^\d+ veces?, la última /).length).toBeGreaterThan(0)
+})
+
+test('a library with more than a page offers «Cargar más» until it runs out', async () => {
+  const kept = library.splice(0, library.length, ...Array.from({ length: 60 }, (_, index) => ({ id: `m${index}`, title: `Tema ${String(index).padStart(2, '0')}`, author: 'Autor' })))
+  try {
+    const calls = stub(false)
+    app('/canciones')
+    expect(await screen.findByText('50 canciones o más')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }))
+    expect(await screen.findByText('60 canciones')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Cargar más' })).toBeNull()
+    expect(calls.some((call) => call.includes('offset=50'))).toBe(true)
+  } finally {
+    library.splice(0, library.length, ...kept)
+  }
+})
+
+test('each song shows title, author and how long ago this church used it, and nothing else', async () => {
+  stub(false)
+  app('/canciones')
+  const used = (await screen.findByText('Canción de ejemplo')).closest('li')!
+  expect(within(used).getByText('Autora Uno')).toBeTruthy()
+  expect(within(used).getByText(/^Usada hace \d+ meses$/)).toBeTruthy()
+  expect(within(used).getByText(/^\d+ meses$/)).toBeTruthy()
+  expect(within(screen.getByText('Himno ficticio').closest('li')!).getByText('Sin usar')).toBeTruthy()
+  expect(screen.queryByText(/Programada|Sin letra|Sin acordes/)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Sin letra' })).toBeNull()
+})
+
+test('the author is optional when creating and editing; the title is still required', async () => {
+  const calls = stub(true)
+  app('/canciones/nueva')
+  expect(await screen.findByLabelText('Autor (opcional)')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar y escribir la letra' }))
+  expect(screen.getByText('Escribe el título.')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Tema sin autor' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar y escribir la letra' }))
+  expect(await screen.findByText('Letra')).toBeTruthy()
+  expect(screen.queryByText('Escribe el autor.')).toBeNull()
+  expect(calls.bodies).toContainEqual({ title: 'Tema sin autor', author: '' })
+  cleanup()
+  const edits = stub(true)
+  app('/canciones/s1/editar')
+  fireEvent.change(await screen.findByLabelText('Autor (opcional)'), { target: { value: '  ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  await waitFor(() => expect(edits).toContain('PATCH /api/songs/s1'))
+  expect(edits.bodies).toContainEqual({ title: 'Canción de ejemplo', author: '', bpm: null })
+})
+
+test('a song without author shows only its title in the list', async () => {
+  const kept = library[1].author
+  library[1].author = ''
+  try {
+    stub(false)
+    app('/canciones')
+    const row = (await screen.findByText('Himno ficticio')).closest('li')!
+    expect(row.querySelectorAll('small')).toHaveLength(0)
+  } finally {
+    library[1].author = kept
+  }
+})
+
+test('downloading the library saves every song in one request and says when and how many', async () => {
+  const calls = stub(false)
+  fakeCaches()
+  app('/canciones')
+  fireEvent.click(await screen.findByRole('button', { name: 'Descargar biblioteca' }))
+  expect(await screen.findByText(/^Biblioteca guardada · .+ · 2 cantos$/)).toBeTruthy()
+  expect(calls.filter((call) => call === 'GET /api/songs/library')).toHaveLength(1)
+  expect(screen.getByRole('button', { name: 'Actualizar biblioteca' })).toBeTruthy()
+})
+
+test('when the browser cannot keep the library, or saving fails, the screen says so', async () => {
+  stub(false)
+  vi.stubGlobal('caches', undefined)
+  app('/canciones')
+  fireEvent.click(await screen.findByRole('button', { name: 'Descargar biblioteca' }))
+  expect(await screen.findByText('Este navegador no puede guardar la biblioteca.')).toBeTruthy()
+  cleanup()
+  stub(false)
+  fakeCaches().failPut = true
+  app('/canciones')
+  fireEvent.click(await screen.findByRole('button', { name: 'Descargar biblioteca' }))
+  expect(await screen.findByText('No se pudo guardar la biblioteca; se conserva la copia anterior.')).toBeTruthy()
+})

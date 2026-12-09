@@ -1,0 +1,39 @@
+{
+  "name": "@plan-lyrics/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "db:generate": "prisma generate",
+    "db:bootstrap-owner": "tsx src/bootstrap-owner-cli.ts",
+    "db:import-songs": "tsx src/import-songs-cli.ts",
+    "db:apply-song-plan": "tsx src/song-plan-cli.ts",
+    "db:validate": "prisma validate",
+    "db:seed": "tsx prisma/dev-seed.ts",
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:deploy": "tsx src/migrate-deploy-cli.ts",
+    "db:drift": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
+    "test:integration": "vitest run --config vitest.integration.ts",
+    "build": "pnpm db:generate && tsc --noEmit false && esbuild src/vercel.ts --bundle --platform=node --format=esm --target=node24 --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/app.js --log-level=warning && node -e \"require('fs').writeFileSync('dist/package.json','{\\\"type\\\":\\\"module\\\"}')\"",
+    "start": "node dist/index.js",
+    "smoke:vercel": "node test/vercel-smoke.mjs",
+    "typecheck": "pnpm db:generate && tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@clerk/backend": "3.26.6",
+    "@hono/node-server": "2.1.6",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "hono": "4.13.16",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "esbuild": "0.28.2",
+    "prisma": "7.10.1",
+    "tsx": "4.23.15"
+  }
+}

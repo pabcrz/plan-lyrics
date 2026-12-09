@@ -1,0 +1,521 @@
+generator client {
+  provider = "prisma-client"
+  output = "../src/generated/prisma"
+  moduleFormat = "esm"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// How a church counts the gap before a song may be sung again: calendar weeks or services.
+enum SongRepeatUnit {
+  WEEKS
+  SERVICES
+}
+
+enum ServiceStatus {
+  DRAFT
+  PUBLISHED
+  COMPLETED
+  CANCELLED
+}
+
+// SINGLE is the only slot of ordinary dates; MORNING/AFTERNOON exist only on a double Sunday.
+enum ServiceSlot {
+  SINGLE
+  MORNING
+  AFTERNOON
+}
+
+// How a role's rotation advances: one sequence per weekday, or one shared by every service.
+enum RotationMode {
+  BY_DAY
+  SHARED
+}
+
+// Where an assignment came from: the role's habitual people, its rotation turn, or a manual change.
+enum AssignmentSource {
+  HABITUAL
+  ROTATION
+  MANUAL
+}
+
+// Why an assignment has no person: the proposals collided in a combination the church forbids,
+// or its role was deleted while the service was still ahead.
+enum PendingReason {
+  COMBINATION
+  ROLE_REMOVED
+}
+
+// What a link shows: the praise side, the preaching side, both with schedule and song order, or the congregation view.
+enum ShareVersion {
+  PRAISE
+  PREACHING
+  FULL
+  // The public view for the congregation: the praise side only, with no people and no internal data.
+  CONGREGATION
+}
+
+enum ChurchRole {
+  ADMIN
+  EDITOR
+  MEMBER
+}
+
+model User {
+  id String @id @default(cuid())
+  clerkSubject String @unique
+  // Address the account was invited with (lowercase); only account managers and the owner ever read it.
+  email String? @unique
+  libraryEditor Boolean @default(false)
+  // Global capability granted only by the platform owner; never grants church access.
+  accountManager Boolean @default(false)
+  memberships Membership[]
+  songPreferences SongPreference[]
+  person Person?
+  ownership PlatformOwner?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model PlatformOwner {
+  id Int @id @default(1)
+  userId String @unique
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Person {
+  id String @id @default(cuid())
+  name String
+  // General personal data, shared by every church the person belongs to; optional.
+  phone String?
+  // Contact email, general like the phone; unrelated to the account email (User.email).
+  email String?
+  userId String? @unique
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  churches ChurchPerson[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Church {
+  id String @id @default(cuid())
+  name String
+  // Opt-in per church: Sunday may then hold a morning (before 12:00) and an afternoon service.
+  sundayDouble Boolean @default(false)
+  // Opt-in per church: when off the API rejects every preaching read and write; stored data is kept.
+  usesPreaching Boolean @default(false)
+  // Opt-in per church: when off no rotation is applied (new services, previews); each role keeps its saved rotation.
+  usesRotation Boolean @default(false)
+  // Opt-in per church (both null = off): a song cannot be sung again until this many weeks or services have passed, before or after.
+  songRepeatUnit SongRepeatUnit?
+  songRepeatAmount Int?
+  // Weeks of notice a song marked as new needs before the service it is proposed for; 0 turns the rule off.
+  newSongLeadWeeks Int @default(2)
+  // Opt-in per church: the congregation view then shows each service's preacher and topic (never notes or passages).
+  congregationShowsPreacher Boolean @default(false)
+  // Set once the default musical roles and restriction were created; deleting every role never re-seeds them.
+  rolesSeeded Boolean @default(false)
+  people ChurchPerson[]
+  musicalRoles MusicalRole[]
+  roleRestrictions RoleRestriction[]
+  rolePlans RolePlan[]
+  assignments Assignment[]
+  preachings ServicePreaching[]
+  memberships Membership[]
+  services Service[]
+  serviceDays ServiceDay[]
+  closedDates ClosedDate[]
+  shareLinks ShareLink[]
+  proposalLinks ProposalLink[]
+  batchDirectors BatchDirectors?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Membership {
+  userId String
+  churchId String
+  role ChurchRole
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@id([userId, churchId])
+}
+
+// One shared Person per human; church-specific data belongs to this link, never to Person.
+model ChurchPerson {
+  churchId String
+  personId String
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+  directedServices Service[]
+  assignments Assignment[]
+  preachings ServicePreaching[]
+  // Who the pickers offer for each job; a person may have both, either or (until chosen) neither.
+  canDirect Boolean @default(false)
+  canPreach Boolean @default(false)
+  // Member of this church's worship group: only then may the person hold musical roles (roleIds).
+  canPlay Boolean @default(false)
+  // Musical roles (MusicalRole ids, not foreign keys) this person may hold in this church; only an administrator changes them.
+  roleIds String[] @default([])
+  // Removed from this church's directory: hidden from lists and pickers, kept for past services.
+  removedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@id([churchId, personId])
+  @@index([personId])
+}
+
+// Habitual day of a church (0 = Sunday). Only prefills the form; never creates services.
+model ServiceDay {
+  churchId String
+  weekday Int
+  slot ServiceSlot @default(SINGLE)
+  time String
+  title String
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@id([churchId, weekday, slot])
+}
+
+model Service {
+  id String @id @default(cuid())
+  churchId String
+  title String
+  date DateTime @db.Date
+  slot ServiceSlot @default(SINGLE)
+  // Local start time "HH:mm" in America/Mexico_City; optional.
+  time String?
+  status ServiceStatus @default(DRAFT)
+  directorId String?
+  // Bumped by every setlist change: a reorder sent with a stale version is rejected.
+  setlistVersion Int @default(0)
+  setlist SetlistEntry[]
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  // The director must belong to the same church: composite key, not just a Person id.
+  director ChurchPerson? @relation(fields: [churchId, directorId], references: [churchId, personId], onDelete: Restrict)
+  assignments Assignment[]
+  preaching ServicePreaching?
+  shareLinks ShareLink[]
+  proposalLinks ProposalLink[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([churchId, date, slot])
+  // Lets dependent rows point at the service together with its church, so they cannot cross churches.
+  @@unique([id, churchId])
+  @@index([churchId, date])
+}
+
+// Preaching section of one service: it is not a musical role and grants no permission. The row exists only
+// while something is filled in. The preacher is a directory person (no account required) of the same church;
+// a person may direct and preach the same service. Notes are internal: never part of a public view.
+model ServicePreaching {
+  serviceId String @id
+  churchId String
+  preacherId String?
+  topic String @default("")
+  // Bible references, one per entry; plain text that is never interpreted.
+  passages String[]
+  // Internal notes in the minimal format of preaching-rules.ts (`- ` bullets, **bold**, __underline__).
+  notes String @default("")
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId, churchId], references: [id, churchId], onDelete: Cascade)
+  preacher ChurchPerson? @relation(fields: [churchId, preacherId], references: [churchId, personId], onDelete: Restrict)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([serviceId, churchId])
+  @@index([churchId, preacherId])
+}
+
+// «No hay culto»: a date without a meeting. It is not a service, nor a cancelled one.
+model ClosedDate {
+  churchId String
+  date DateTime @db.Date
+  // Optional short reason, e.g. a holiday.
+  reason String?
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@id([churchId, date])
+}
+
+// Read-only ministry link, by one service or by a date range. The token is never stored: `nonce` plus the server
+// secret derive it (see share-token.ts) and `tokenHash` finds the link. The content is read live, so the link
+// follows later changes to the services it covers; only its validity is fixed (`activeUntil`).
+/// A link a worship director without an account uses to propose the setlist of one service; an editor accepts it.
+model ProposalLink {
+  id String @id @default(cuid())
+  churchId String
+  serviceId String
+  nonce String
+  tokenHash String @unique
+  // Last day (inclusive, America/Mexico_City) the link answers: the day of the service.
+  activeUntil DateTime @db.Date
+  revokedAt DateTime?
+  // The one live proposal: song ids in order. Each send replaces it until an editor accepts.
+  songIds String[] @default([])
+  proposedAt DateTime?
+  submissions Int @default(0)
+  acceptedAt DateTime?
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId, churchId], references: [id, churchId], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([serviceId])
+}
+
+model ShareLink {
+  id String @id @default(cuid())
+  churchId String
+  nonce String
+  tokenHash String @unique
+  version ShareVersion
+  fromDate DateTime @db.Date
+  toDate DateTime @db.Date
+  // Set when the link covers one service (then fromDate = toDate = its date).
+  serviceId String?
+  // Optional blocks chosen by whoever creates the link; tones/BPM and notes are off unless asked for.
+  showKeys Boolean @default(false)
+  showNotes Boolean @default(false)
+  showPeople Boolean @default(true)
+  // Last day (inclusive, America/Mexico_City) the link answers: 30 days after the last service it covers.
+  activeUntil DateTime @db.Date
+  revokedAt DateTime?
+  // A deactivated link can be reactivated once; the strictest reading of an open product decision.
+  reactivatedAt DateTime?
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  service Service? @relation(fields: [serviceId, churchId], references: [id, churchId], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([churchId, createdAt])
+}
+
+// Musical role catalog of one church. «Dirigir» is a fixed service role and is not stored here.
+model MusicalRole {
+  id String @id @default(cuid())
+  churchId String
+  name String
+  // Case- and accent-insensitive form of the name: unique per church.
+  nameKey String
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  plan RolePlan?
+  assignments Assignment[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([churchId, nameKey])
+}
+
+// Unordered pair of roles one person cannot hold at once in a service. Each side is a MusicalRole id
+// or the fixed key DIRIGIR; the pair is stored sorted (first < second) so it is unique and never self-paired.
+model RoleRestriction {
+  id String @id @default(cuid())
+  churchId String
+  first String
+  second String
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@unique([churchId, first, second])
+}
+
+// Continuity between monthly batches: the last ordered director list of the church and who was
+// assigned last. One row per church; ids are not foreign keys (a removed person is filtered when read).
+model BatchDirectors {
+  churchId String @id
+  directorIds String[]
+  lastDirectorId String?
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Shared music library (no lyrics or chords yet). A song is identified by title + author, compared
+// without case, accents or repeated spaces: two songs may share a title if the author differs.
+model Song {
+  id String @id @default(cuid())
+  title String
+  author String
+  titleKey String
+  authorKey String
+  // Tempo in beats per minute; null when nobody set it.
+  bpm Int?
+  // Whether the public list of songs for the congregation shows this song. On by default: the whole library is shown until an editor hides a song.
+  visibleToCongregation Boolean @default(true)
+  // Marked by hand by an editor while the song is new to the church; the proposal rules ask for notice before it is sung.
+  isNew Boolean @default(false)
+  entries SetlistEntry[]
+  lyrics SongLyrics?
+  preferences SongPreference[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([titleKey, authorKey])
+}
+
+// A kind of section (Verso, Coro, Final…), one catalog for the whole library. A section is shown as its type's name plus
+// its optional numbering label («Coro 2»). `system` marks the two types the app relies on (VERSE: the default of a new
+// or unheaded section; CHORUS: what `{chorus}` repeats); they can be renamed but never removed.
+model SectionType {
+  id String @id @default(cuid())
+  name String
+  nameKey String @unique
+  position Int
+  // Extra lowercase words recognized as a heading of this type when pasting or importing, besides its name.
+  keywords String[] @default([])
+  system String? @unique
+  sections LyricsSection[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// The single lyrics of a library song (ordered sections; chords travel inline in each section's chordPro). `version` guards concurrent
+// edits and is bumped by every replacement. Only editors of the library write it; `published` is the only thing
+// the public share view may reveal, and it is false until an editor says otherwise.
+// The key a person plays a song in, and a free note («capo 1»). Personal: only its account reads or writes it.
+model SongPreference {
+  id String @id @default(cuid())
+  userId String
+  songId String
+  key String?
+  note String?
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  song Song @relation(fields: [songId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([userId, songId])
+  @@index([songId])
+}
+
+model SongLyrics {
+  id String @id @default(cuid())
+  songId String @unique
+  version Int @default(1)
+  // New lyrics start published (an editor turns it off for the ones the congregation should not read).
+  published Boolean @default(true)
+  // Tonality of the chorded text (e.g. G, Em). Internal: the public view never reads it.
+  key String?
+  // The order the song is sung in: [{ref, times}]. Null: each section once, with its own repeat.
+  arrangement Json?
+  song Song @relation(fields: [songId], references: [id], onDelete: Restrict)
+  sections LyricsSection[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// One section of a lyrics. The position order is the order of the song; `repeat` sings the same section several times.
+model LyricsSection {
+  id String @id @default(cuid())
+  lyricsId String
+  // 0-based and gapless; every replacement rewrites all sections.
+  position Int
+  // Stable name inside the song, kept when the lyrics are replaced: what an order points at.
+  ref String @default(dbgenerated("(gen_random_uuid())::text"))
+  typeId String
+  // Numbering only («2»), optional: the shown name is the type's name plus this label.
+  label String?
+  text String
+  // The same section with its chords as ChordPro marks ([Am]); null when it has none. Internal: never public.
+  chordPro String?
+  repeat Int @default(1)
+  lyrics SongLyrics @relation(fields: [lyricsId], references: [id], onDelete: Cascade)
+  type SectionType @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  @@unique([lyricsId, position])
+  @@index([typeId])
+}
+
+// One line of a service setlist: a library song or a free-form moment (exactly one of songId / moment).
+// The church is never stored here: it is always reached through the service.
+// Uncommon chord suffixes accepted by whoever edits lyrics; built-in ones live in chord-rules.ts.
+model AcceptedChordSuffix {
+  suffix String @id
+  createdAt DateTime @default(now())
+}
+
+model SetlistEntry {
+  id String @id @default(cuid())
+  serviceId String
+  // 0-based and gapless; rewritten under the service row lock by every add, removal and reorder.
+  position Int
+  songId String?
+  moment String?
+  // Contextual key of this service ("G", "Bbm"); never edits the library.
+  key String?
+  // Manual reference link (YouTube or Spotify).
+  link String?
+  // The order this service sings the song in: [{ref, times}]. Null: the order of the library; never edits it.
+  arrangement Json?
+  // A song inside a moment: a MOMENT entry of the same service. Its songs sit right after it; deleting it leaves them loose.
+  momentId String?
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  song Song? @relation(fields: [songId], references: [id], onDelete: Restrict)
+  parent SetlistEntry? @relation("MomentSongs", fields: [momentId], references: [id], onDelete: SetNull)
+  momentSongs SetlistEntry[] @relation("MomentSongs")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  // A song appears once per setlist (null songId, i.e. moments, never collide).
+  @@unique([serviceId, songId])
+  @@unique([serviceId, position])
+  @@index([momentId])
+}
+
+// Habitual people and rotation of one role of one church; never a property of the person. Person ids are
+// not foreign keys: a person removed from the directory is filtered when read and when generating.
+model RolePlan {
+  roleId String @id
+  churchId String
+  // Habitual people in the order they were chosen.
+  habitualIds String[]
+  // Rotation switch and mode. Turning it off, or changing the mode, keeps every sequence so nothing is lost.
+  rotationOn Boolean @default(false)
+  mode RotationMode @default(BY_DAY)
+  // Reference date: services before it get no rotation turn.
+  startsOn DateTime? @db.Date
+  role MusicalRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  sequences RotationSequence[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// One ordered cycle of people. weekday 0-6 for BY_DAY, -1 for the one shared sequence. nextPersonId is the
+// cursor: whoever takes the next generated service, kept across batches and months.
+model RotationSequence {
+  roleId String
+  weekday Int
+  memberIds String[]
+  nextPersonId String?
+  plan RolePlan @relation(fields: [roleId], references: [roleId], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@id([roleId, weekday])
+}
+
+// A person (or a pending marker) in one role of one service. roleName is a snapshot so past services keep
+// their record after the role is deleted (roleId then becomes null); a future one becomes pending instead.
+model Assignment {
+  id String @id @default(cuid())
+  churchId String
+  serviceId String
+  roleId String?
+  roleName String
+  personId String?
+  source AssignmentSource
+  // Present exactly when there is no person (also enforced by a database check).
+  pending PendingReason?
+  // For a COMBINATION pending: who the role's proposal had picked.
+  proposedPersonId String?
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  role MusicalRole? @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  person ChurchPerson? @relation(fields: [churchId, personId], references: [churchId, personId], onDelete: Restrict)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([serviceId, roleId, personId])
+  @@index([churchId, roleId])
+  @@index([serviceId])
+}
