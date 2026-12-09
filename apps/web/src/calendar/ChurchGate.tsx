@@ -112,8 +112,9 @@ export function CreateChurch({ offerMembership = false }: { offerMembership?: bo
 export function ChurchGate({ children }: { children: (church: Church) => ReactNode }) {
   const church = useChurch()
   const access = useAccess()
-  if (church.data) return <>{children(church.data)}</>
   const status = church.error instanceof ApiError ? church.error.status : 0
+  // Con 409 la copia guardada no sirve: ninguna otra petición pasará hasta elegir iglesia.
+  if (church.data && status !== 409) return <>{children(church.data)}</>
   return (
     <main className="mx-auto min-h-dvh max-w-[480px] lg:max-w-[720px]">
       <TopBar />
