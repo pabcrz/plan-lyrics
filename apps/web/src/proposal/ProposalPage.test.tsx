@@ -15,7 +15,7 @@ const base: ProposalView = {
     { id: 's1', title: 'Bendito ficticio', author: 'Autora Uno', status: 'AVAILABLE' },
     { id: 's2', title: 'Canto estrenado', author: 'Autor Dos', status: 'TOO_SOON', availableFrom: '2026-12-22' },
     { id: 's3', title: 'Himno inventado', author: '', status: 'AVAILABLE' },
-    { id: 's4', title: 'Canto usado', author: 'Autora Uno', status: 'BLOCKED', lastUsed: '2020-11-30' },
+    { id: 's4', title: 'Canto usado', author: 'Autora Uno', status: 'BLOCKED', lastUsed: '2020-11-30', freeFrom: '2020-12-14' },
     { id: 's5', title: 'Canto programado', author: '', status: 'BLOCKED', lastUsed: '2099-01-05' },
   ],
 }
@@ -47,7 +47,7 @@ test('shows the service and the songs with the state each one has for that date'
   expect(calls[0]).toMatchObject({ url: '/api/public/proposals/abcdefghijkl', method: 'GET' })
   expect((screen.getByRole('button', { name: 'Agregar Bendito ficticio' }) as HTMLButtonElement).disabled).toBe(false)
   expect((screen.getByRole('button', { name: 'Agregar Canto usado' }) as HTMLButtonElement).disabled).toBe(true)
-  expect(screen.getByText('Se cantó el 30 de nov.')).toBeTruthy()
+  expect(screen.getByText('Se cantó el 30 de nov., disponible desde el 14 de dic.')).toBeTruthy()
   expect((screen.getByRole('button', { name: 'Agregar Canto estrenado' }) as HTMLButtonElement).disabled).toBe(true)
   expect(screen.getByText('Disponible desde el 22 de dic.')).toBeTruthy()
 })
@@ -137,7 +137,7 @@ test('a song blocked by a service that is still to come says it is scheduled, no
   open()
   await screen.findByRole('button', { name: 'Agregar Canto programado' })
   expect(screen.getByText('Programado el 5 de ene.')).toBeTruthy()
-  expect(screen.getByText('Se cantó el 30 de nov.')).toBeTruthy()
+  expect(screen.getByText('Se cantó el 30 de nov., disponible desde el 14 de dic.')).toBeTruthy()
 })
 
 test('the two kinds of 429 are told apart', async () => {

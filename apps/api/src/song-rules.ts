@@ -28,9 +28,28 @@ export function repeatConflict(rule: RepeatRule, target: { id: string; date: str
   return hit.length === 0 ? null : hit.sort((a, b) => Math.abs(days(a) - days(target.date)) - Math.abs(days(b) - days(target.date)))[0]!
 }
 
+/**
+ * When a blocked song could next be used after the service: `WEEKS` gives the exact date (a use plus `amount` weeks, pushed back
+ * while another use is still too close); `SERVICES` gives the first later service already planned where it is free, or `null`.
+ */
+export function freeFrom(rule: RepeatRule, target: { id: string; date: string }, services: ReadonlyArray<{ id: string; date: string }>, uses: ReadonlyArray<{ serviceId: string; date: string }>): string | null {
+  const others = uses.filter(use => use.serviceId !== target.id)
+  if (rule.unit === 'WEEKS') {
+    const free = (date: string) => others.every(use => Math.abs(days(use.date) - days(date)) >= rule.amount * 7)
+    const candidates = others.map(use => new Date((days(use.date) + rule.amount * 7) * DAY).toISOString().slice(0, 10)).filter(date => date > target.date).sort()
+    return candidates.find(free) ?? null
+  }
+  return services.find(service => service.date > target.date && repeatConflict(rule, service, services, uses) === null)?.date ?? null
+}
+
 /** For a service of the church: which of the songs the rule blocks, with the date of the conflicting use. Empty when the rule is off or the service is cancelled. */
 export async function blockedSongs(db: Tx, church: { churchId: string; songRepeat: RepeatRule | null }, serviceId: string, songIds: ReadonlyArray<string>): Promise<Map<string, string>> {
-  const blocked = new Map<string, string>()
+  return new Map([...(await blockedDetail(db, church, serviceId, songIds))].map(([songId, hit]) => [songId, hit.date]))
+}
+
+/** Same as `blockedSongs`, plus the date from which each blocked song is free again (see `freeFrom`). */
+export async function blockedDetail(db: Tx, church: { churchId: string; songRepeat: RepeatRule | null }, serviceId: string, songIds: ReadonlyArray<string>): Promise<Map<string, { date: string; freeFrom: string | null }>> {
+  const blocked = new Map<string, { date: string; freeFrom: string | null }>()
   if (!church.songRepeat || songIds.length === 0) return blocked
   const services = (await db.service.findMany({ where: { churchId: church.churchId, status: { not: 'CANCELLED' } }, orderBy: [{ date: 'asc' }, { slot: 'asc' }], select: { id: true, date: true } }))
     .map(service => ({ id: service.id, date: service.date.toISOString().slice(0, 10) }))
@@ -41,7 +60,7 @@ export async function blockedSongs(db: Tx, church: { churchId: string; songRepea
   for (const entry of entries) bySong.set(entry.songId!, [...(bySong.get(entry.songId!) ?? []), { serviceId: entry.serviceId, date: entry.service.date.toISOString().slice(0, 10) }])
   for (const [songId, uses] of bySong) {
     const conflict = repeatConflict(church.songRepeat, target, services, uses)
-    if (conflict) blocked.set(songId, conflict)
+    if (conflict) blocked.set(songId, { date: conflict, freeFrom: freeFrom(church.songRepeat, target, services, uses) })
   }
   return blocked
 }
