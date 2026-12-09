@@ -62,11 +62,16 @@ export function useChurch() {
   return useQuery({
     queryKey: ['church'], retry: false,
     queryFn: async () => {
-      try { return await api<Church>('/api/active-church') } catch (caught) {
+      let found: Church
+      try { found = await api<Church>('/api/active-church') } catch (caught) {
         // La iglesia guardada ya no es suya (le quitaron el acceso): se descarta y se vuelve a resolver sin ella.
-        if (caught instanceof ApiError && caught.status === 404 && getActiveChurch()) { clearActiveChurch(); return api<Church>('/api/active-church') }
-        throw caught
+        if (!(caught instanceof ApiError && caught.status === 404 && getActiveChurch())) throw caught
+        clearActiveChurch()
+        found = await api<Church>('/api/active-church')
       }
+      // Con una sola iglesia el servidor la resuelve sin cabecera: se recuerda para que siga resuelta cuando haya más.
+      if (!getActiveChurch() && !found.support) setActiveChurch(found.id)
+      return found
     },
   })
 }
