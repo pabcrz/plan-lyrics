@@ -63,7 +63,7 @@ test('the director sees the service and every visible song with its state for th
     songs: [
       { id: fresh.id, title: 'Canto estrenado', author: 'Autora Uno', status: 'TOO_SOON', availableFrom: '2026-11-26' },
       { id: free.id, title: 'Canto libre', author: 'Autora Uno', status: 'AVAILABLE' },
-      { id: used.id, title: 'Canto usado', author: 'Autora Uno', status: 'BLOCKED', lastUsed: '2026-11-15' },
+      { id: used.id, title: 'Canto usado', author: 'Autora Uno', status: 'BLOCKED', lastUsed: '2026-11-15', freeFrom: '2026-11-29' },
     ],
   })
   expect(JSON.stringify(view)).not.toContain(hidden.id)

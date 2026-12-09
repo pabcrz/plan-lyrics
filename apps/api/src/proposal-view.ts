@@ -7,7 +7,7 @@ import { createLimiter, type Limiter } from './rate-limit.js'
 import { todayInZone } from './service-rules.js'
 import { clientKey, privateHeaders } from './share-view.js'
 import { hashToken, isTokenShape } from './share-token.js'
-import { blockedSongs } from './song-rules.js'
+import { blockedDetail } from './song-rules.js'
 
 /** What one link accepts: more sends than this and the link answers 429. */
 export const MAX_SENDS = 20
@@ -43,12 +43,13 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
   const judge = async (db: PrismaClient, { row, today }: Open) => {
     const songs = await db.song.findMany({ where: { visibleToCongregation: true }, select: { id: true, title: true, author: true, isNew: true } })
     const rule = row.church.songRepeatUnit && row.church.songRepeatAmount ? { unit: row.church.songRepeatUnit, amount: row.church.songRepeatAmount } : null
-    const repeats = await blockedSongs(db, { churchId: row.churchId, songRepeat: rule }, row.serviceId, songs.map(song => song.id))
+    const repeats = await blockedDetail(db, { churchId: row.churchId, songRepeat: rule }, row.serviceId, songs.map(song => song.id))
     const serviceDate = day(row.service.date)
     return songs.map(song => {
-      const lastUsed = repeats.get(song.id)
+      const hit = repeats.get(song.id)
+      const lastUsed = hit?.date
       const availableFrom = tooSoon(row.church.newSongLeadWeeks, song.isNew, today, serviceDate)
-      const verdict: { reason: 'REPEAT' | 'TOO_SOON' | null; date: string | null } = lastUsed ? { reason: 'REPEAT', date: lastUsed } : availableFrom ? { reason: 'TOO_SOON', date: availableFrom } : { reason: null, date: null }
+      const verdict: { reason: 'REPEAT' | 'TOO_SOON' | null; date: string | null; freeFrom?: string } = lastUsed ? { reason: 'REPEAT', date: lastUsed, ...(hit?.freeFrom ? { freeFrom: hit.freeFrom } : {}) } : availableFrom ? { reason: 'TOO_SOON', date: availableFrom } : { reason: null, date: null }
       return { id: song.id, title: song.title, author: song.author, ...verdict }
     })
   }
@@ -61,9 +62,9 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
       service: { title: row.service.title, date: day(row.service.date), slot: row.service.slot },
       state: row.acceptedAt ? 'ACCEPTED' : row.proposedAt ? 'SENT' : 'OPEN',
       sent: row.songIds.filter(id => known.has(id)),
-      songs: judged.map(({ id, title, author, reason, date }) => ({
+      songs: judged.map(({ id, title, author, reason, date, freeFrom }) => ({
         id, title, author,
-        ...(reason === 'REPEAT' ? { status: 'BLOCKED', lastUsed: date } : reason === 'TOO_SOON' ? { status: 'TOO_SOON', availableFrom: date } : { status: 'AVAILABLE' }),
+        ...(reason === 'REPEAT' ? { status: 'BLOCKED', lastUsed: date, ...(freeFrom ? { freeFrom } : {}) } : reason === 'TOO_SOON' ? { status: 'TOO_SOON', availableFrom: date } : { status: 'AVAILABLE' }),
       })).sort((a, b) => a.title.localeCompare(b.title, 'es')),
     }
   }
