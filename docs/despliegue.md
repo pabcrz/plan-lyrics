@@ -98,7 +98,7 @@ Un solo proyecto, con el repositorio importado y la configuración tomada del `v
 openssl rand -base64 48
 ```
 
-Pega el resultado en Vercel y guárdalo también en tu gestor de contraseñas **en ese momento**: una variable *Sensitive* ya no se puede leer después. Rotarlo (o perderlo, que equivale a lo mismo) invalida todos los enlaces del ministerio ya compartidos; hazlo solo ante una filtración y avisa a la gente. Sin él, o con menos de 32 caracteres, la API arranca pero no permite crear enlaces y lo avisa en los registros.
+Pega el resultado en Vercel y guárdalo también en tu gestor de contraseñas **en ese momento**: una variable *Sensitive* ya no se puede leer después. Si lo cambias (o lo pierdes y generas otro), los enlaces que ya compartiste **siguen funcionando**: la vista pública busca el enlace por la huella del token que viene en la dirección y no usa el secreto. Lo que cambia es que la aplicación ya no puede mostrar ni volver a copiar los enlaces antiguos (reconstruiría una dirección distinta, que no existe); para compartir de nuevo uno de ellos, crea un enlace nuevo. Cambiarlo no invalida los enlaces vigentes: si necesitas anularlos, revócalos desde la aplicación. Cámbialo solo ante una filtración, porque quien tenga el secreto y una copia de la base de datos podría reconstruir los enlaces. Sin él, o con menos de 32 caracteres, la API arranca pero no permite crear enlaces y lo avisa en los registros.
 
 ## 4. Aplicar las migraciones (desde tu terminal)
 
