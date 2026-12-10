@@ -8,18 +8,22 @@ export type HymnEntry = { id: string; number: number; song: PublicSong }
 const WRITTEN = /^\s*(\/\/|::|\|\|:|‖:)/
 
 /**
- * Una parte del canto; versos, coros y puentes se ven igual, solo cambia su nombre.
- * La repetición se dibuja como en los cancioneros («// … //»); la letra guardada no cambia.
+ * Una parte del canto. La letra siempre va sangrada y con el mismo peso; a la izquierda, el número del verso o el
+ * nombre de la parte («Coro», «Puente»), del mismo tamaño. La repetición se dibuja como en los cancioneros
+ * («// … //»); la letra guardada no cambia.
  */
-function Part({ section }: { section: PublicSection }) {
+function Part({ section, verse }: { section: PublicSection; verse: string | null }) {
   const times = section.repeat
   const marked = times > 1 && !WRITTEN.test(section.text)
   const slashes = <span aria-hidden="true" className="font-bold whitespace-nowrap text-accent">{'/'.repeat(times > 3 ? 2 : times)}</span>
+  const label = 'font-sans text-[0.8em] font-bold text-accent'
   return (
-    <div className="font-hymn text-hymn">
-      <p className="m-0 font-sans text-[0.8em] font-bold text-accent">{section.name}</p>
+    <div className="grid grid-cols-[1.75rem_minmax(0,1fr)] items-baseline font-hymn text-hymn">
+      {verse
+        ? <p className={`col-start-1 row-start-1 m-0 ${label}`}><span className="sr-only">Verso </span>{verse}</p>
+        : <p className={`col-span-2 m-0 ${label}`}>{section.name}</p>}
       {section.text && (
-        <p className="m-0 whitespace-pre-line [overflow-wrap:anywhere]">
+        <p className="col-start-2 m-0 whitespace-pre-line [overflow-wrap:anywhere]">
           {marked && <>{slashes} </>}
           {section.text}
           {marked && <> {slashes}{times > 3 && <> <span aria-hidden="true" className="text-accent">×{times}</span></>} <span className="sr-only">Se canta {times} veces</span></>}
@@ -47,6 +51,7 @@ export function HymnSong({ entry, previous, next, onGo, onIndex }: {
     const to = x < 0 ? next : previous
     if (to) onGo(to.id)
   }
+  let verses = 0
   const turn = 'min-h-14 min-w-0 cursor-pointer rounded-lg border-0 px-4 py-2'
   return (
     <main className="flex min-h-dvh flex-col bg-surface" onTouchStart={start} onTouchEnd={end}>
@@ -64,7 +69,11 @@ export function HymnSong({ entry, previous, next, onGo, onIndex }: {
             {song.bpm != null && <span>{song.bpm} BPM</span>}
           </p>
         </header>
-        {song.lyrics!.map((section, index) => <Part key={index} section={section} />)}
+        {song.lyrics!.map((section, index) => {
+          const found = /^(?:verso|estrofa)\s*(\d*)$/i.exec(section.name)
+          if (found) verses++
+          return <Part key={index} section={section} verse={found ? found[1] || String(verses) : null} />
+        })}
       </article>
       {(previous || next) && (
         <nav aria-label="Pasar de canto" className="sticky bottom-0 border-t border-line bg-surface px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">

@@ -166,7 +166,7 @@ Se llega desde «Preparar setlist» en el detalle del servicio. Una sola vista c
 
 - **Índice:** cada servicio lista sus cantos con número grande, título y momento. Con varias fechas, arriba hay un acceso a cada una. Un canto sin letra publicada se lista, pero no se abre.
 - **Un canto por página:** siempre empieza arriba. Se pasa con «Anterior» y «Siguiente» o deslizando el dedo; «Índice» o el botón «atrás» del teléfono regresan a la lista.
-- **Para cantar:** letra en Lora; versos, coros y puentes se ven igual, cada uno con su nombre. Las repeticiones se dibujan «// … //» («///» si son tres); la letra guardada no cambia, y si ya trae las marcas no se duplican.
+- **Para cantar:** letra en Lora, sangrada y con el mismo peso en todas las partes. A la izquierda van el número del verso o el nombre de la parte («Coro», «Puente»), del mismo tamaño. Las repeticiones se dibujan «// … //» («///» si son tres); la letra guardada no cambia, y si ya trae las marcas no se duplican.
 
 ### Tamaño de la letra
 
