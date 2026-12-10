@@ -180,6 +180,8 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
       return c.json({ error: 'Access unavailable' }, 503)
     }
   })
+  routes.get('/cantos', c => previewPage(c, 'Lista de cantos', 'Los cantos que cantamos, con su tono y letra.'))
+  routes.get('/cancionero', c => previewPage(c, 'Cancionero', 'Las letras de los cantos.'))
   /** The link behind a token, only while it works. */
   const activeLink = async (db: PrismaClient, token: string) => {
     if (!isTokenShape(token)) return null

@@ -59,6 +59,11 @@ test('a link with several services previews the range', async () => {
   expect(shown.description).toBe('Fixture Church A')
 })
 
+test('the song list and the songbook preview what they are', async () => {
+  expect(await preview('/cantos')).toMatchObject({ title: 'Lista de cantos', description: 'Los cantos que cantamos, con su tono y letra.' })
+  expect(await preview('/cancionero')).toMatchObject({ title: 'Cancionero', description: 'Las letras de los cantos.' })
+})
+
 test('a link that does not work says nothing about any church or person', async () => {
   for (const path of ['/p/AAAAAAAAAAAA', '/m/AAAAAAAAAAAA', '/p/x', '/m/x']) {
     const shown = await preview(path)

@@ -2,7 +2,7 @@ import type { Context } from 'hono'
 
 /**
  * Chat apps (WhatsApp, Telegram...) build a link's preview from its HTML and never run the web app, so for them
- * `vercel.json` sends `/p/:token` and `/m/:token` here. People keep getting the app.
+ * `vercel.json` sends the shared addresses here. People keep getting the app.
  */
 const escape = (text: string) => text.replace(/[&<>"]/g, char => `&#${char.charCodeAt(0)};`)
 const longDay = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
