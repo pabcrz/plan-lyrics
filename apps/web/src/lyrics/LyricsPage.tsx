@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { Button, Icon, Notice, Segmented } from '../ui'
+import { Button, Icon, Notice } from '../ui'
 import { useGoBack } from '../calendar/go-back'
 import { EditHeader } from './LyricsEditPage'
 import { ApiError } from '../calendar/api'
@@ -47,35 +47,35 @@ export function LyricsLoadFailure({ error, onRetry }: { error: unknown; onRetry:
   )
 }
 
-/** Tonalidad base y actual, y el control para mover los acordes solo en pantalla (nada se guarda). */
+/** Una sola fila para mover el tono: bajar, el tono que se ve y subir. Cada toque es medio tono y nada se guarda. */
 function KeyBar({ base, now, serviceKey, offset, onOffset, note }: {
   base: string | null; now: string | null; serviceKey?: string; offset: number; onOffset: (value: number) => void; note?: string
 }) {
-  // Cada toque mueve un semitono o un tono (dos semitonos); el desplazamiento siempre se cuenta en semitonos.
-  const [step, setStep] = useState<'1' | '2'>('1')
-  const by = Number(step)
-  const unit = by === 1 ? 'Medio tono' : 'Un tono'
+  const step = (by: 1 | -1, label: string, icon: 'plus' | 'minus') => (
+    <button type="button" aria-label={label} disabled={Math.abs(offset + by) > 11} onClick={() => onOffset(offset + by)}
+      className="grid size-14 cursor-pointer place-items-center rounded-full border-0 bg-accent text-on-accent hover:bg-accent-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40">
+      <Icon name={icon} />
+    </button>
+  )
   return (
-    <div role="group" aria-label="Tonalidad" className="mx-4 mb-3 grid gap-3 rounded-lg bg-surface p-4">
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 text-sm text-text-2">
-        <span>Base <b className="text-[0.9375rem] font-medium text-text">{base ?? 'sin definir'}</b></span>
-        {now && <span>Ahora <b className="rounded-sm bg-accent-soft px-2 py-0.5 text-[0.9375rem] font-medium text-accent-soft-text">{now}</b></span>}
-      </div>
-      <p className="m-0 text-[0.8125rem] text-text-3">
-        {offset !== 0 ? 'Transposición manual solo en pantalla; no se guarda.' : note ?? (serviceKey ? 'Tono de este servicio. La letra guardada no cambia.' : 'Tono base de la canción.')}
-      </p>
-      <div role="group" aria-label="Transponer solo en pantalla" className="grid gap-1.5">
-        <span className="text-sm font-semibold" aria-hidden="true">Transponer solo en pantalla</span>
-        <Segmented label="Paso" value={step} onChange={setStep} options={[{ value: '1', label: 'Semitono' }, { value: '2', label: 'Tono' }]} />
-        <div className="grid min-h-touch-lg grid-cols-[44px_1fr_44px] items-center rounded-md border border-line-strong bg-surface">
-          <button type="button" aria-label={`${unit} abajo`} disabled={offset - by < -11} onClick={() => onOffset(offset - by)}
-            className="grid min-h-touch-lg cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="minus" /></button>
-          <output aria-label="Transposición manual" className="text-center text-[0.9375rem] font-semibold">{offset > 0 ? `+${offset}` : offset}</output>
-          <button type="button" aria-label={`${unit} arriba`} disabled={offset + by > 11} onClick={() => onOffset(offset + by)}
-            className="grid min-h-touch-lg cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="plus" /></button>
+    <div role="group" aria-label="Tonalidad" className="mx-4 mb-3 grid gap-1 rounded-lg bg-surface p-3">
+      <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
+        {step(-1, 'Medio tono abajo', 'minus')}
+        <div className="grid justify-items-center leading-tight">
+          <span className="text-[0.8125rem] text-text-2">Ahora <b className="block text-center font-display text-3xl leading-none font-extrabold text-text">{now ?? '–'}</b></span>
+          <span className="text-[0.8125rem] text-text-3">
+            Base {base ?? 'sin definir'}
+            <output aria-label="Transposición manual" className={offset === 0 ? 'sr-only' : 'ml-2 font-semibold text-accent'}>{offset > 0 ? `+${offset}` : offset}</output>
+          </span>
         </div>
-        {offset !== 0 && <Button variant="quiet" onClick={() => onOffset(0)}>{serviceKey ? 'Volver al tono del servicio' : 'Volver al tono base'}</Button>}
+        {step(1, 'Medio tono arriba', 'plus')}
       </div>
+      {offset !== 0 && <Button variant="quiet" onClick={() => onOffset(0)}>{serviceKey ? 'Volver al tono del servicio' : 'Volver al tono base'}</Button>}
+      {(offset !== 0 || note || serviceKey) && (
+        <p className="m-0 text-center text-[0.8125rem] text-text-3">
+          {offset !== 0 ? 'Solo en tu pantalla; no se guarda.' : note ?? 'Tono de este servicio.'}
+        </p>
+      )}
     </div>
   )
 }
