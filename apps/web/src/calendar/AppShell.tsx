@@ -55,7 +55,7 @@ export function AppShell({ church, current, wide = false, focus = false, action,
   const [more, setMore] = useState(false)
   const extra = extras(church)
   return (
-    <div className={cx('mx-auto flex min-h-dvh w-full min-w-0 flex-col max-w-[480px] md:max-w-[720px]', wide ? 'lg:max-w-[1040px]' : 'lg:max-w-[880px]')}>
+    <div className={cx('mx-auto flex min-h-dvh w-full min-w-0 flex-col max-w-[480px] sm:max-w-[720px]', wide ? 'lg:max-w-[1040px]' : 'lg:max-w-[880px]')}>
       <div className="lg:hidden">{!focus && <TopBar name={church.name} />}</div>
       {children}
       <div className={cx('sticky bottom-0 lg:hidden', focus && 'hidden')}>

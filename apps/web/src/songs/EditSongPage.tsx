@@ -53,7 +53,7 @@ function SongScreen({ songId }: { songId: string }) {
   return query.data?.canEdit
     ? <SongDetails key={songId} songId={songId} lyrics={query.data} back={back} />
     : (
-      <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col md:max-w-[720px] lg:min-h-full lg:max-w-[480px]">
+      <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col sm:max-w-[720px] lg:min-h-full lg:max-w-[480px]">
         <div className="lg:hidden"><EditHeader title="Editar canción" onBack={back} /></div>
         <main className="grid gap-4 p-4">
           {query.isPending && <p role="status" className="m-0 text-text-2">Cargando…</p>}
@@ -114,7 +114,7 @@ function SongDetails({ songId, lyrics, back }: { songId: string; lyrics: Lyrics;
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col md:max-w-[720px] lg:min-h-full lg:max-w-[480px]">
+    <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col sm:max-w-[720px] lg:min-h-full lg:max-w-[480px]">
       <div className="lg:hidden"><EditHeader title="Editar canción" onBack={() => (dirty ? ask(back) : back())} /></div>
       <main className="flex-1 pb-4">
         <form noValidate onSubmit={(event) => { event.preventDefault(); void save() }} className="grid gap-4 p-4 lg:pt-6">

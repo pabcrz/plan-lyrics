@@ -48,7 +48,7 @@ export function Tabbar({
     <nav
       aria-label={label}
       className={cx(
-        'grid border-t border-line bg-surface px-2 pt-1 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]',
+        'grid border-t border-line bg-nav px-2 pt-1 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]',
         !action && 'auto-cols-fr grid-flow-col',
       )}
       style={action ? { display: 'grid', gridTemplateColumns: `repeat(${before.length}, 1fr) 76px repeat(${after.length}, 1fr)` } : undefined}

@@ -174,7 +174,7 @@ export function PublicLinkPage() {
     if (at >= 0) return <HymnSong entry={songs[at]!} previous={songs[at - 1]} next={songs[at + 1]} onGo={turnTo} onIndex={toIndex} />
   }
   return (
-    <main className="mx-auto min-h-dvh max-w-[480px] md:max-w-[720px] px-4 pt-6 pb-10">
+    <main className="mx-auto min-h-dvh max-w-[480px] sm:max-w-[720px] px-4 pt-6 pb-10">
       {view.isPending && <p role="status" className="text-text-2">Cargando…</p>}
       {view.isError && status === 429 && (
         <div className="grid gap-3">

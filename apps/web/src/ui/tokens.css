@@ -27,9 +27,11 @@
 :root,
 :root[data-mode='light'] {
   color-scheme: light;
-  --bg: oklch(0.965 calc(var(--c) * 0.22) var(--h));
-  --surface: oklch(0.995 0.004 var(--h));
-  --surface-2: oklch(0.952 0.01 var(--h));
+  /* Base blanca; el color del tema vive en las tarjetas y en los acentos. */
+  --bg: oklch(0.997 0.002 var(--h));
+  --surface: oklch(0.968 calc(var(--c) * 0.16) var(--h));
+  --surface-2: oklch(0.945 calc(var(--c) * 0.24) var(--h));
+  --nav: var(--bg);
   --line: oklch(0.905 0.012 var(--h));
   --line-strong: oklch(0.8 0.016 var(--h));
   --text: oklch(0.22 0.03 var(--h));
@@ -56,6 +58,7 @@
   --bg: oklch(0.185 0.02 var(--h));
   --surface: oklch(0.225 0.022 var(--h));
   --surface-2: oklch(0.27 0.024 var(--h));
+  --nav: var(--surface);
   --line: oklch(0.32 0.024 var(--h));
   --line-strong: oklch(0.43 0.026 var(--h));
   --text: oklch(0.96 0.008 var(--h));
@@ -120,6 +123,7 @@
 @theme inline {
   --color-*: initial;
   --color-bg: var(--bg);
+  --color-nav: var(--nav);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-line: var(--line);
