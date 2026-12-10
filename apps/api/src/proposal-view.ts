@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { safeErrorCode } from './errors.js'
+import { previewDay, previewPage, unavailablePreview } from './link-preview.js'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { sendBody, tooSoon } from './proposal-rules.js'
 import { createLimiter, type Limiter } from './rate-limit.js'
@@ -30,7 +31,7 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
       where: { tokenHash: hashToken(token) },
       select: {
         id: true, churchId: true, serviceId: true, activeUntil: true, revokedAt: true, songIds: true, proposedAt: true, submissions: true, acceptedAt: true,
-        service: { select: { title: true, date: true, slot: true, status: true } },
+        service: { select: { title: true, date: true, slot: true, status: true, director: { select: { person: { select: { name: true } } } } } },
         church: { select: { name: true, songRepeatUnit: true, songRepeatAmount: true, newSongLeadWeeks: true } },
       },
     })
@@ -68,6 +69,22 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
       })).sort((a, b) => a.title.localeCompare(b.title, 'es')),
     }
   }
+
+  routes.use('/p/:token', privateHeaders)
+  routes.get('/p/:token', async c => {
+    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+    if (!db) return c.json({ error: 'Access unavailable' }, 503)
+    try {
+      const found = await open(db, c.req.param('token'))
+      if (!found) return unavailablePreview(c)
+      const { service, church } = found.row
+      const director = service.director?.person.name
+      return previewPage(c, `Propuesta de cantos · ${previewDay(day(service.date), service.slot)}`, [director && `Dirige ${director}`, church.name].filter(Boolean).join(' · '))
+    } catch (error) {
+      console.error(JSON.stringify({ event: 'proposal_preview_failed', code: safeErrorCode(error) }))
+      return c.json({ error: 'Access unavailable' }, 503)
+    }
+  })
 
   routes.get('/api/public/proposals/:token', async c => {
     if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }

@@ -1,6 +1,7 @@
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { Hono, type Context, type Next } from 'hono'
 import { safeErrorCode } from './errors.js'
+import { previewDay, previewPage, unavailablePreview } from './link-preview.js'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { publicLyrics } from './lyrics-rules.js'
 import { trustedClientIp } from './client-ip.js'
@@ -179,18 +180,46 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
       return c.json({ error: 'Access unavailable' }, 503)
     }
   })
+  routes.get('/cantos', c => previewPage(c, 'Lista de cantos', 'Los cantos que cantamos, con su tono y letra.'))
+  routes.get('/cancionero', c => previewPage(c, 'Cancionero', 'Las letras de los cantos.'))
+  /** The link behind a token, only while it works. */
+  const activeLink = async (db: PrismaClient, token: string) => {
+    if (!isTokenShape(token)) return null
+    const link = await db.shareLink.findUnique({ where: { tokenHash: hashToken(token) }, select: {
+      churchId: true, version: true, fromDate: true, toDate: true, serviceId: true, showKeys: true, showNotes: true, showPeople: true,
+      activeUntil: true, revokedAt: true, church: { select: { name: true, usesPreaching: true, congregationShowsPreacher: true } },
+    } })
+    return link && linkStatus({ revoked: link.revokedAt !== null, activeUntil: day(link.activeUntil) }, todayInZone(now())) === 'ACTIVE' ? link : null
+  }
+  // Built from the same view as the page, so the preview never says more than the link shows.
+  routes.use('/m/:token', privateHeaders)
+  routes.get('/m/:token', async c => {
+    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+    if (!db) return c.json({ error: 'Access unavailable' }, 503)
+    try {
+      const link = await activeLink(db, c.req.param('token'))
+      if (!link) return unavailablePreview(c)
+      const { version, church, services } = await buildView(db, link)
+      const kind = version === 'PREACHING' ? 'Predicación' : version === 'FULL' ? 'Servicio' : 'Setlist'
+      const [first, last] = [services[0], services.at(-1)]
+      if (!first || !last) return previewPage(c, kind, church)
+      if (services.length > 1) return previewPage(c, `${kind} · ${previewDay(first.date)} al ${previewDay(last.date)}`, church)
+      const preacher = version === 'PREACHING' && first.preaching && 'preacher' in first.preaching ? first.preaching.preacher : undefined
+      const who = preacher ? `Predica ${preacher}` : first.director ? `Dirige ${first.director}` : ''
+      return previewPage(c, `${kind} · ${previewDay(first.date, first.slot)}`, [who, church].filter(Boolean).join(' · '))
+    } catch (error) {
+      console.error(JSON.stringify({ event: 'link_preview_failed', code: safeErrorCode(error) }))
+      return c.json({ error: 'Access unavailable' }, 503)
+    }
+  })
   routes.get('/api/public/links/:token', async c => {
     if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
     const token = c.req.param('token')
     if (!isTokenShape(token)) return c.json({ error: 'Not found' }, 404)
     if (!db) return c.json({ error: 'Access unavailable' }, 503)
     try {
-      const link = await db.shareLink.findUnique({ where: { tokenHash: hashToken(token) }, select: {
-        churchId: true, version: true, fromDate: true, toDate: true, serviceId: true, showKeys: true, showNotes: true, showPeople: true,
-        activeUntil: true, revokedAt: true, church: { select: { name: true, usesPreaching: true, congregationShowsPreacher: true } },
-      } })
-      if (!link || linkStatus({ revoked: link.revokedAt !== null, activeUntil: day(link.activeUntil) }, todayInZone(now())) !== 'ACTIVE') return c.json({ error: 'Not found' }, 404)
-      return c.json(await buildView(db, link))
+      const link = await activeLink(db, token)
+      return link ? c.json(await buildView(db, link)) : c.json({ error: 'Not found' }, 404)
     } catch (error) {
       console.error(JSON.stringify({ event: 'public_link_failed', code: safeErrorCode(error) }))
       return c.json({ error: 'Access unavailable' }, 503)
