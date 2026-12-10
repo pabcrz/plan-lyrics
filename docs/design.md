@@ -156,6 +156,16 @@ Se llega desde «Preparar setlist» en el detalle del servicio. Una sola vista c
 - **Aviso fijo:** tonos, BPM y notas son internos y no aparecen en la vista pública.
 - **Supuesto de diseño:** una canción no se repite en el mismo setlist; un momento sí.
 
+### Modo en vivo
+
+- **Un canto abierto a la vez:** al abrir otro se cierra el anterior y su título queda arriba, sin acomodar la pantalla. Abierto es solo una línea delgada fija con el nombre y el tono; al final de la letra, «Sigue: …» abre el siguiente.
+- **Barra fija abajo:** canto anterior y siguiente, el canto actual (abre «Ir a un canto»), «Acordes», «Extendida», el tamaño de la letra y «Tono» (tu tono y tu nota del canto abierto).
+- **Sin perder el lugar:** al cambiar acordes, versión o tamaño, la sección que se estaba leyendo se queda donde estaba.
+
+### Tamaño de la letra
+
+«A−» y «A+» agrandan letra y acordes en cinco pasos. Está en el modo en vivo, la letra de una canción y las páginas públicas (enlace compartido, lista de cantos y cancionero); se recuerda en el dispositivo. Los documentos impresos no cambian.
+
 ### Letra de una canción
 
 Se llega desde la edición de una canción del setlist («Ver letra»); aún no hay pantalla de biblioteca. Dos vistas y una hoja. Los datos y permisos están en [letras](letras.md).

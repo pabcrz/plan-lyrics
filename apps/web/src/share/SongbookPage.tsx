@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiUrl } from '../api-url'
-import { Button, Icon, Notice, TextField, fold } from '../ui'
+import { Button, Icon, Notice, TextField, TextSize, fold } from '../ui'
 import type { PublicSection } from './share-api'
 
 type Song = { title: string; author: string; sections: PublicSection[] }
@@ -52,6 +52,7 @@ export function SongbookPage() {
         <h1 className="m-0 font-display text-[2rem] leading-tight font-extrabold">Cancionero</h1>
         <div className="grid gap-3 print:hidden">
           <TextField label="Buscar por título o autor" type="search" autoComplete="off" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <div className="flex items-center justify-between gap-3 text-sm text-text-2">Tamaño de la letra<TextSize className="w-32" /></div>
           <Button variant="quiet" onClick={() => window.print()}><Icon name="doc" />Guardar como PDF</Button>
         </div>
       </header>
@@ -71,7 +72,7 @@ export function SongbookPage() {
                 <p className="m-0 font-display text-base font-extrabold text-accent">
                   {section.name}{section.repeat > 1 && <span className="ml-1.5 font-medium">×{section.repeat}</span>}
                 </p>
-                <p className="m-0 text-base leading-[1.65] whitespace-pre-line [overflow-wrap:anywhere]">{section.text}</p>
+                <p className="m-0 text-lyrics leading-[1.65] print:text-base whitespace-pre-line [overflow-wrap:anywhere]">{section.text}</p>
               </div>
             ))}
           </article>

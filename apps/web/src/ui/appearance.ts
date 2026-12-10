@@ -1,3 +1,4 @@
+import { initTextSize } from './text-size'
 /** Apariencia por persona y por dispositivo: acento, modo y tipografía, guardados en el navegador y aplicados en <html>. */
 export const accents = [
   { value: 'azul', label: 'Azul' },
@@ -71,5 +72,6 @@ export function saveAppearance(appearance: Appearance) {
 /** Aplica lo guardado al arrancar y sigue al sistema mientras el modo sea «Sistema». */
 export function initAppearance() {
   applyAppearance(readAppearance())
+  initTextSize()
   if (typeof matchMedia === 'function') matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyAppearance(readAppearance()))
 }

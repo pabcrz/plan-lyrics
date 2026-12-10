@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Icon, Notice, format12h, from24h } from '../ui'
+import { Button, Icon, Notice, TextSize, format12h, from24h } from '../ui'
 import { formatLongDay } from '../calendar/dates'
 import { compareSlots } from '../calendar/model'
 import { Notes } from '../calendar/PreachingSection'
@@ -41,7 +41,7 @@ function Lyrics({ sections }: { sections: PublicSection[] }) {
             <p className="m-0 font-display text-base font-extrabold text-accent">
               {section.name}{section.repeat > 1 && <span className="ml-1.5 font-medium">×{section.repeat}</span>}
             </p>
-            <p className="m-0 text-base leading-[1.65] whitespace-pre-line [overflow-wrap:anywhere]">{section.text}</p>
+            <p className="m-0 text-lyrics leading-[1.65] whitespace-pre-line [overflow-wrap:anywhere]">{section.text}</p>
           </div>
         ))}
       </div>
@@ -195,6 +195,10 @@ export function PublicLinkPage() {
             ? <Button variant="quiet" onClick={() => { clearSaved(token); setKept(false) }}><Icon name="check" />Guardado en este dispositivo · Quitar</Button>
             : <Button variant="quiet" onClick={() => { const ok = writeSaved(token, data); setKept(ok); setKeepFailed(!ok) }}>Guardar para leer sin conexión</Button>)}
           {keepFailed && <Notice tone="warn" icon="alert" role="alert">No se pudo guardar: el dispositivo no tiene espacio o bloqueó el almacenamiento.</Notice>}
+          {/* Solo cuando el enlace trae letra que agrandar. */}
+          {data.services.some((service) => service.setlist?.some((entry) => entry.kind === 'SONG' && entry.lyrics)) && (
+            <div className="flex items-center justify-between gap-3 text-sm text-text-2">Tamaño de la letra<TextSize className="w-32" /></div>
+          )}
           {rows.length === 0
             ? <Notice title="Sin servicios por ahora">Cuando haya fechas, aparecerán aquí.</Notice>
             : <ul className="m-0 grid list-none gap-3 p-0">{rows.map((row) => row.node)}</ul>}

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiUrl } from '../api-url'
-import { Icon, Notice, TextField, fold } from '../ui'
+import { Icon, Notice, TextField, TextSize, fold } from '../ui'
 import { cx } from '../ui/cx'
 import type { PublicSection } from './share-api'
 import { useDiscreet } from './SongbookPage'
@@ -45,6 +45,7 @@ export function SongListPage() {
       <header className="mb-4 grid gap-3">
         <h1 className="m-0 font-display text-[2rem] leading-tight font-extrabold">Cantos</h1>
         <TextField label="Buscar por título o autor" type="search" autoComplete="off" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <div className="flex items-center justify-between gap-3 text-sm text-text-2">Tamaño de la letra<TextSize className="w-32" /></div>
       </header>
       {list.isPending && <p role="status" className="text-text-2">Cargando…</p>}
       {list.isError && <Notice tone="warn" icon="alert" role="alert" title="No se pudo cargar la lista">Revisa tu conexión e inténtalo de nuevo.</Notice>}
@@ -91,7 +92,7 @@ function SongItem({ song }: { song: Song }) {
           {lyrics.data?.map((section, index) => (
             <div key={index}>
               <p className="m-0 font-display text-base font-extrabold text-accent">{section.name}{section.repeat > 1 && <span className="ml-1.5 font-medium">×{section.repeat}</span>}</p>
-              <p className="m-0 text-base leading-[1.65] whitespace-pre-line [overflow-wrap:anywhere]">{section.text}</p>
+              <p className="m-0 text-lyrics leading-[1.65] whitespace-pre-line [overflow-wrap:anywhere]">{section.text}</p>
             </div>
           ))}
         </div>
