@@ -6,6 +6,12 @@ export const accents = [
   { value: 'indigo', label: 'Índigo' },
   { value: 'ocre', label: 'Ocre' },
   { value: 'granate', label: 'Granate' },
+  { value: 'morado', label: 'Morado' },
+  { value: 'rosa', label: 'Rosa' },
+  { value: 'terracota', label: 'Terracota' },
+  { value: 'bosque', label: 'Bosque' },
+  { value: 'turquesa', label: 'Turquesa' },
+  { value: 'grafito', label: 'Grafito' },
 ] as const
 export const modes = [
   { value: 'system', label: 'Sistema' },

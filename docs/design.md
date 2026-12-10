@@ -45,8 +45,15 @@ Un único par `--h` (tono) y `--c` (intensidad) gobierna el acento y el tinte de
 | Salvia | 178 | 0.085 | Opcional (fue el predeterminado). |
 | Índigo | 272 | 0.15 | Opcional. |
 | Ocre | 62 | 0.105 | Opcional. |
+| Granate | 15 | 0.13 | Opcional. |
+| Morado | 310 | 0.14 | Opcional. |
+| Rosa | 350 | 0.15 | Opcional. |
+| Terracota | 38 | 0.13 | Opcional. |
+| Bosque | 145 | 0.10 | Opcional. |
+| Turquesa | 205 | 0.10 | Opcional. |
+| Grafito | 260 | 0.025 | Opcional. |
 
-Los temas intercambiables no son prioridad. Pendiente: verificar contraste de Índigo y Ocre en modo oscuro antes de ofrecerlos.
+En todos, el contraste de botones, texto de acento y etiquetas supera 4.5:1 en modo claro y oscuro.
 
 Tokens semánticos: `--bg`, `--surface`, `--surface-2`, `--line`, `--line-strong`, `--text`, `--text-2`, `--text-3`, `--accent`, `--on-accent`, `--accent-soft`, `--focus`. Modo claro y oscuro por `data-mode`.
 
