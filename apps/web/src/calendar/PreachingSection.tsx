@@ -74,7 +74,7 @@ export function PreachingSection({ service, canEdit }: { service: Service; canEd
                 <div>
                   <small className="block text-[0.8125rem] text-text-3">Citas bíblicas</small>
                   <ul aria-label="Citas bíblicas" className="m-0 mt-1 flex list-none flex-wrap gap-2 p-0">
-                    {data.passages.map((passage, index) => <li key={index} className="rounded-full border border-line-strong bg-surface-2 px-3 py-1 text-[0.8125rem] font-medium">{passage}</li>)}
+                    {data.passages.map((passage, index) => <li key={index} className="rounded-full bg-accent-soft px-3 py-1 text-[0.8125rem] font-semibold text-accent-soft-text">{passage}</li>)}
                   </ul>
                 </div>
               )}
@@ -138,7 +138,7 @@ function EditBody({ service, data, onClose, onDone }: { service: Service; data: 
     <div className="grid gap-4">
       <div className="grid gap-2">
         <span className="text-sm font-semibold">Predicador</span>
-        <div className="flex min-h-14 items-center gap-3 rounded-md border border-line bg-surface px-3">
+        <div className="flex min-h-14 items-center gap-3 rounded-lg bg-surface px-3">
           {preacherName ? <Avatar name={preacherName} /> : null}
           <span className="flex-1 font-semibold">{preacherName ?? <span className="font-normal text-text-3">Sin predicador</span>}</span>
           <Button variant="quiet" onClick={() => setChoosing(!choosing)}>{choosing ? 'Cerrar lista' : preacherName ? 'Cambiar' : 'Elegir'}</Button>
@@ -201,7 +201,7 @@ function SwapBody({ service, current, onClose, onDone }: { service: Service; cur
         : turns.error ? <Notice tone="warn" icon="alert" role="alert">No se pudieron cargar las fechas.</Notice>
           : others.length === 0 ? <p className="m-0 text-[0.8125rem] text-text-3">No hay otras fechas próximas con un predicador distinto.</p>
             : (
-              <ul aria-label="Fechas con predicador" className="m-0 max-h-[40dvh] list-none overflow-y-auto rounded-md border border-line bg-surface p-0">
+              <ul aria-label="Fechas con predicador" className="m-0 max-h-[40dvh] list-none overflow-y-auto rounded-lg bg-surface-2 p-0">
                 {others.map((item) => (
                   <li key={item.serviceId}>
                     <button type="button" aria-pressed={item.serviceId === serviceId} onClick={() => { setServiceId(item.serviceId); setFailure('') }}
