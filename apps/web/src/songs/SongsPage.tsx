@@ -113,10 +113,10 @@ function Library({ church }: { church: Church }) {
               <input type="search" autoComplete="off" placeholder="Buscar por título o autor" aria-label="Buscar canciones"
                 value={text} onChange={(event) => type(event.target.value)} className={`${inputClass} rounded-full! border-transparent! pl-10`} />
             </div>
-            <div role="group" aria-label="Ordenar canciones" className="flex items-center gap-1.5">
+            <div role="group" aria-label="Ordenar canciones" className="flex flex-wrap items-center gap-1 sm:gap-1.5">
               {ORDERS.map((item) => (
                 <button key={item.value} type="button" aria-pressed={order === item.value} onClick={() => setOrder(item.value)}
-                  className={cx('min-h-11 cursor-pointer rounded-full border px-3.5 text-sm font-medium whitespace-nowrap', order === item.value ? 'border-accent bg-accent text-on-accent' : 'border-transparent bg-surface text-text hover:bg-surface-2')}>
+                  className={cx('min-h-11 cursor-pointer rounded-full border px-2.5 sm:px-3.5 text-sm font-medium whitespace-nowrap', order === item.value ? 'border-accent bg-accent text-on-accent' : 'border-transparent bg-surface text-text hover:bg-surface-2')}>
                   {item.label}
                 </button>
               ))}
