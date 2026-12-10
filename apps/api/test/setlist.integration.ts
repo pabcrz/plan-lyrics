@@ -313,7 +313,7 @@ const add = (serviceId: string, songId: string, position = 0) => db.setlistEntry
 test('the library says when and how often this church sang each song, by service date, ignoring cancelled services and other churches', async () => {
   const [a, b, c] = await Promise.all([song('Cántico uno ficticio'), song('Cántico dos ficticio'), song('Cántico tres ficticio')])
   await service('uso-viejo', 'church-a', 'person-a', '2026-11-08')
-  await service('uso-hoy', 'church-a', 'person-a', '2026-11-25', 'DRAFT')
+  await service('uso-hoy', 'church-a', 'person-a', '2026-11-25')
   await service('uso-futuro', 'church-a', 'person-a', '2026-12-06')
   await service('uso-cancelado', 'church-a', 'person-a', '2026-11-22', 'CANCELLED')
   await service('uso-otra-iglesia', 'church-b', 'person-b', '2026-11-22')
@@ -345,7 +345,7 @@ test('with the strict rule on, the picker marks what the service cannot take and
   const dates = [['f6', '2026-11-06'], ['s8', '2026-11-08'], ['f13', '2026-11-13'], ['s15', '2026-11-15'], ['f20', '2026-11-20']] as const
   for (const [id, date] of dates) await service(id, 'church-a', 'person-a', date)
   await add('f6', a.id)
-  const blockedFor = async (serviceId: string) => ((await (await asMember(`/api/songs?q=cantico&serviceId=${serviceId}`)).json()) as Array<{ title: string; blockedBy?: string | null }>)
+  const blockedFor = async (serviceId: string) => ((await (await asMember(`/api/songs?q=cantico&serviceId=${serviceId}`, 'editor')).json()) as Array<{ title: string; blockedBy?: string | null }>)
     .filter(row => row.blockedBy).map(row => `${row.title}:${row.blockedBy}`)
   // Rule off: nothing is blocked and the API accepts it.
   expect(await blockedFor('s8')).toEqual([])

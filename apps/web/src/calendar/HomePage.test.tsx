@@ -24,8 +24,7 @@ test('lists the upcoming services as cards with date, time and director, soonest
   mount(<HomePage />)
   const card = await screen.findByRole('link', { name: /Servicio de viernes/ })
   expect(within(card).getByText(/Dirige Ana Ramírez/)).toBeTruthy()
-  // Sin estados que gestionar: ningún servicio muestra «Borrador» ni «Publicado».
-  expect(within(card).queryByText('Borrador')).toBeNull()
+  expect(within(card).getByText('Borrador')).toBeTruthy()
   expect(within(card).getByText(/4 canciones en el setlist/)).toBeTruthy()
   expect(screen.getByText('Después')).toBeTruthy()
   expect(screen.getAllByRole('link', { name: /,/ }).map((item) => item.getAttribute('aria-label'))).toEqual([

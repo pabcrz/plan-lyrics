@@ -72,6 +72,27 @@ test('a new service is a draft that only editors see until it is published', asy
   expect((await link('PRAISE')).services).toHaveLength(1)
 })
 
+test('the song library never tells a member what a draft has', async () => {
+  await db.service.deleteMany()
+  await db.church.update({ where: { id: 'church-a' }, data: { songRepeatUnit: 'WEEKS', songRepeatAmount: 4 } })
+  const song = await db.song.create({ data: { title: 'Canto reservado', author: 'Autora', titleKey: 'canto reservado', authorKey: 'autora' } })
+  const make = (date: string, status: 'DRAFT' | 'PUBLISHED') => db.service.create({ data: { churchId: 'church-a', title: date, date: new Date(`${date}T00:00:00Z`), status } })
+  const draft = await make('2026-11-12', 'DRAFT')
+  const published = await make('2026-11-15', 'PUBLISHED')
+  await db.setlistEntry.create({ data: { serviceId: draft.id, position: 0, songId: song.id } })
+  const find = async (subject: string) => (await get(subject, `/api/songs?q=reservado&serviceId=${published.id}`))[0]
+  try {
+    expect(await find('editor')).toMatchObject({ lastUsed: '2026-11-12', uses: 1, blockedBy: '2026-11-12' })
+    const member = await find('member')
+    expect(member).toMatchObject({ lastUsed: null, uses: 0 })
+    expect(member.blockedBy ?? null).toBeNull()
+  } finally {
+    await db.service.deleteMany()
+    await db.song.delete({ where: { id: song.id } })
+    await db.church.update({ where: { id: 'church-a' }, data: { songRepeatUnit: null, songRepeatAmount: null } })
+  }
+})
+
 test('the migration leaves upcoming services without songs as drafts and publishes the rest', async () => {
   await db.service.deleteMany()
   const song = await db.song.create({ data: { title: 'Canto de migración', author: 'Autora', titleKey: 'canto de migracion', authorKey: 'autora' } })
