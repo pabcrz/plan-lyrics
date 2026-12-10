@@ -258,10 +258,10 @@ function Batch({ church }: { church: Church }) {
         {step === 'period' && (
           <>
             <p className="m-0 text-[0.9375rem] text-text-2">Elige el mes y hasta 3 días de la semana. Después armas la lista de directores.</p>
-            <div role="radiogroup" aria-label="Mes" className="grid overflow-hidden rounded-lg bg-surface">
+            <div role="radiogroup" aria-label="Mes" className="grid gap-2">
               {months.map((item, index) => (
                 <button key={item} type="button" role="radio" aria-checked={item === month} onClick={() => { setMonth(item); setList(null) }}
-                  className="flex min-h-14 cursor-pointer items-center justify-between gap-3 border-0 border-b border-line bg-transparent px-4 text-left last:border-b-0 aria-checked:bg-accent-soft">
+                  className="flex min-h-16 cursor-pointer items-center justify-between gap-3 rounded-lg border-2 border-transparent bg-surface px-4 text-left aria-checked:border-accent aria-checked:bg-accent-soft">
                   <span className="font-semibold">{monthTitle(item)}<small className="block font-normal text-text-3">{index === 0 ? 'Desde hoy, inclusive' : 'Todas las fechas del mes'}</small></span>
                   {item === month && <Icon name="check" />}
                 </button>
