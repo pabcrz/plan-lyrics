@@ -14,7 +14,7 @@ const NONE: Flags = { canPlay: false, canDirect: false, canPreach: false, roleId
 export function AllPeoplePage() {
   const access = useAccess()
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[480px] flex-col lg:max-w-[720px]">
+    <main className="mx-auto flex min-h-dvh max-w-[480px] flex-col md:max-w-[720px]">
       <TopBar />
       <PageHeader title="Todas las personas" />
       <div className="grid flex-1 content-start gap-4 p-4">

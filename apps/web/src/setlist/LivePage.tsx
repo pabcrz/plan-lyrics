@@ -28,7 +28,7 @@ function Screen() {
   const query = useSetlist(serviceId)
   useWakeLock()
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[480px] lg:max-w-[720px] flex-col">
+    <div className="mx-auto flex min-h-dvh max-w-[480px] md:max-w-[720px] flex-col">
       <PageHeader title={query.data?.service.title ?? 'Modo en vivo'} backLabel="Volver al setlist" back={`/servicios/${encodeURIComponent(serviceId)}`} />
       <main className="flex flex-1 flex-col">
         {query.isPending && <p role="status" className="m-0 p-4 text-text-2">Cargando el servicio…</p>}

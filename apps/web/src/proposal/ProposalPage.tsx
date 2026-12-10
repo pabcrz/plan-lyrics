@@ -18,7 +18,7 @@ export function ProposalPage() {
   useDiscreet('Propuesta de setlist')
   const view = useQuery({ queryKey: ['proposal', token], queryFn: ({ signal }) => fetchProposal(token, signal), retry: false })
   return (
-    <main className="mx-auto min-h-dvh max-w-[480px] px-4 pt-6 pb-10 lg:max-w-[720px]">
+    <main className="mx-auto min-h-dvh max-w-[480px] px-4 pt-6 pb-10 md:max-w-[720px]">
       {view.isPending && <p role="status" className="text-text-2">Cargando…</p>}
       {view.isError ? <Notice tone="warn" icon="alert" title="Este enlace no está disponible">Pide a quien te lo envió que te comparta uno nuevo.</Notice> : view.data && <Board token={token} view={view.data} />}
     </main>

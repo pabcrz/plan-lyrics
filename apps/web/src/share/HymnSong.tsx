@@ -59,7 +59,7 @@ export function HymnSong({ entry, previous, next, onGo, onIndex }: {
         <button type="button" onClick={onIndex} className="min-h-touch cursor-pointer border-0 bg-transparent px-3 font-bold text-accent">Índice</button>
         <TextSize className="w-32" />
       </div>
-      <article className="mx-auto grid w-full max-w-[480px] flex-1 content-start gap-6 px-6 py-6 lg:max-w-[720px]">
+      <article className="mx-auto grid w-full max-w-[480px] flex-1 content-start gap-6 px-6 py-6 md:max-w-[720px]">
         <header className="mb-1 text-center">
           <p className="m-0 font-hymn text-[3.5rem] leading-none font-bold text-accent lining-nums">{number}</p>
           <h1 className="m-0 mt-2 font-hymn text-[1.625rem] leading-tight font-bold text-balance [overflow-wrap:anywhere]">{song.title}</h1>
@@ -77,7 +77,7 @@ export function HymnSong({ entry, previous, next, onGo, onIndex }: {
       </article>
       {(previous || next) && (
         <nav aria-label="Pasar de canto" className="sticky bottom-0 border-t border-line bg-surface px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
-          <div className="mx-auto grid max-w-[456px] grid-cols-2 gap-2">
+          <div className="mx-auto grid max-w-[456px] md:max-w-[696px] grid-cols-2 gap-2">
             {previous && (
               <button type="button" aria-label={`Anterior: ${previous.song.title}`} onClick={() => onGo(previous.id)} className={`${turn} bg-surface-2 text-left text-text`}>
                 <span className="block text-xs text-text-2">Anterior</span><span className="block truncate font-bold">{previous.song.title}</span>

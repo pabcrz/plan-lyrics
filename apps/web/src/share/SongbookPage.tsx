@@ -47,7 +47,7 @@ export function SongbookPage() {
   const book = useQuery({ queryKey: ['songbook'], queryFn: ({ signal }) => loadSongbook(signal), retry: false })
   const songs = (book.data?.songs ?? []).filter((song) => !query.trim() || fold(`${song.title} ${song.author}`).includes(fold(query)))
   return (
-    <main className="mx-auto min-h-dvh max-w-[480px] px-4 pt-6 pb-10 lg:max-w-[720px] print:max-w-none print:p-0">
+    <main className="mx-auto min-h-dvh max-w-[480px] px-4 pt-6 pb-10 md:max-w-[720px] print:max-w-none print:p-0">
       <header className="mb-4 grid gap-3 print:mb-6">
         <h1 className="m-0 font-display text-[2rem] leading-tight font-extrabold">Cancionero</h1>
         <div className="grid gap-3 print:hidden">

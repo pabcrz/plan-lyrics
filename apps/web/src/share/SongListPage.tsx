@@ -41,7 +41,7 @@ export function SongListPage() {
   const all = list.data?.songs ?? []
   const songs = all.filter((song) => !query.trim() || fold(`${song.title} ${song.author ?? ''}`).includes(fold(query)))
   return (
-    <main className="mx-auto min-h-dvh max-w-[480px] px-4 pt-6 pb-10 lg:max-w-[720px]">
+    <main className="mx-auto min-h-dvh max-w-[480px] px-4 pt-6 pb-10 md:max-w-[720px]">
       <header className="mb-4 grid gap-3">
         <h1 className="m-0 font-display text-[2rem] leading-tight font-extrabold">Cantos</h1>
         <TextField label="Buscar por título o autor" type="search" autoComplete="off" value={query} onChange={(event) => setQuery(event.target.value)} />
