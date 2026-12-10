@@ -8,6 +8,8 @@ import { ChurchGate, PageHeader } from '../calendar/ChurchGate'
 import { useShownLyrics } from '../lyrics/shown-lyrics'
 import { KeyControl } from '../lyrics/KeyControl'
 import { useSongPreferences } from '../lyrics/song-preferences'
+import { semitonesBetween } from '../lyrics/chords'
+import { sameMode } from '../lyrics/transpose'
 import { SongSections } from '../lyrics/SongSections'
 import { useViewPrefs, withOrder, type ViewPrefs } from '../lyrics/view-prefs'
 import { seedLyrics, useOfflineLibrary } from '../songs/offline-library'
@@ -193,12 +195,19 @@ function LiveSong({ entry, prefs, open, onRemove }: {
   const mine = useSongPreferences().get(song.id)
   const { query, stored, lyrics, online, unusable, hasChords, preferred } = useShownLyrics(song.id, entry.key ?? undefined, 0, mine?.key ?? undefined)
   const key = (preferred ? mine?.key : entry.key) ?? stored?.key
+  // Quien toca en otro tono (guitarra con capo) necesita saber en cuál debe sonar.
+  const sounds = entry.key && stored?.key && sameMode(stored.key, entry.key) ? entry.key : stored?.key
+  const capo = preferred && sounds ? (semitonesBetween(mine!.key!, sounds)! + 12) % 12 : 0
   return (
     <article aria-label={song.title} data-open={open || undefined} hidden={!open} className="grid gap-3 [&[hidden]]:hidden">
       {/* El título se queda arriba mientras se lee. El fondo tapa la letra que pasa por detrás. */}
       <div className="sticky top-0 z-[5] -mx-4 bg-bg px-4 py-1.5">
         <div className="flex items-center gap-3 rounded-lg bg-surface py-1 pr-3 pl-4">
-          <h2 className="m-0 flex min-h-touch min-w-0 flex-1 items-center font-display text-xl leading-tight font-extrabold [overflow-wrap:anywhere]">{song.title}</h2>
+          <div className="flex min-h-touch min-w-0 flex-1 flex-col justify-center">
+            <h2 className="m-0 font-display text-xl leading-tight font-extrabold [overflow-wrap:anywhere]">{song.title}</h2>
+            {/* Más allá del séptimo traste no es un capo práctico: solo se dice el tono. */}
+            {capo > 0 && <p className="m-0 text-[0.8125rem] font-semibold text-text-2">{`Suena en ${sounds}${capo <= 7 ? ` · Capo ${capo}` : ''}`}</p>}
+          </div>
           {key && <b className="grid h-9 w-11 flex-none place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{key}</b>}
         </div>
       </div>

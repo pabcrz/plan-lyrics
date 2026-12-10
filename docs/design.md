@@ -171,6 +171,7 @@ Se llega desde «Preparar setlist» en el detalle del servicio. Una sola vista c
 - **El setlist, a un toque:** el título de la barra abre «Ir a un canto», con los momentos, «Cambiar mi orden» y «Agregar canto».
 - **Barra fija abajo:** solo canto anterior, siguiente y el canto actual (abre el setlist).
 - **Tono a la mano:** un botón flotante «Tono», encima de la barra, abre tu tono y tu nota del canto abierto.
+- **Capo:** si tu tono es distinto al del servicio (o al base), bajo el título dice en cuál debe sonar y en qué traste va el capo: «Suena en C · Capo 3». Más allá del séptimo traste solo dice el tono.
 - **Ajustes:** el botón de arriba a la derecha guarda lo que se configura una vez: acordes, letra extendida y tamaño de la letra.
 - **Sin perder el lugar:** al cambiar acordes, versión o tamaño, la sección que se estaba leyendo se queda donde estaba.
 

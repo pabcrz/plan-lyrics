@@ -235,6 +235,25 @@ test('changing your key without network applies at once and is sent when the net
   expect(tone.getByText('Tono base G · Tu tono Ab')).toBeInTheDocument()
 })
 
+test('playing in another key says what it should sound like and where the capo goes', async () => {
+  stub([song('a', 'Primer canto', { key: 'C' })], preference('A'))
+  page()
+  expect(await screen.findByText('Suena en C · Capo 3')).toBeInTheDocument()
+})
+
+test('a capo too high up the neck is not suggested', async () => {
+  stub([song('a', 'Primer canto')], preference('A'))
+  page()
+  expect(await screen.findByText('Suena en G')).toBeInTheDocument()
+})
+
+test('in the key of the service there is nothing to explain', async () => {
+  stub([song('a', 'Primer canto', { key: 'A' })], preference('A'))
+  page()
+  await screen.findByText('Coro inventado')
+  expect(screen.queryByText(/Suena en/)).not.toBeInTheDocument()
+})
+
 test('a saved key of another mode is not applied and the screen says why', async () => {
   stub([song('a', 'Primer canto', { key: 'A' })], preference('Em'))
   page()
