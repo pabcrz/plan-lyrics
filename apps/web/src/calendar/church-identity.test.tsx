@@ -36,7 +36,10 @@ test('the appearance sheet offers fixed or by church only with several churches,
   expect(await screen.findByRole('button', { name: 'Fijo' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Según la iglesia' }))
   expect(await screen.findByText('Color de cada iglesia')).toBeTruthy()
+  const rows = [...document.querySelectorAll('details')]
+  expect(rows.map((row) => [row.open, row.getAttribute('name')])).toEqual([[false, 'church-color'], [false, 'church-color']])
   fireEvent.click(screen.getByRole('group', { name: 'Color de Betel' }).querySelectorAll('button')[3]!)
+  await waitFor(() => expect(rows[0]!.querySelector('summary')?.textContent).toContain('Ocre'))
   expect(JSON.parse(localStorage.getItem('plan-lyrics.churchColors') ?? '{}')['church-a']).toBe('ocre')
   await waitFor(() => expect(root.dataset.accent).toBe('ocre'))
 })
