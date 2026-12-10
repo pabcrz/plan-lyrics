@@ -164,11 +164,14 @@ function Settings({ church }: { church: Church }) {
       <PageHeader title="Ajustes de la iglesia" />
       <form onSubmit={(event) => { event.preventDefault(); void submit() }} noValidate className="grid flex-1 content-start gap-5 p-4">
         {/* Los enlaces se ven como una sola lista, igual que el resto de la app. */}
-        <div className="grid gap-px overflow-hidden rounded-lg bg-line [&>button]:min-h-16 [&>button]:justify-between [&>button]:rounded-none! [&>button]:border-0!">
-          <ParticipationsLink />
-          <AccessLink />
-          <AccountsLink />
-        <AllPeopleLink />
+        {/* El borde va en la envoltura: las filas tienen fondo propio y taparían uno interior. */}
+        <div className="overflow-hidden rounded-lg border-2 border-transparent bg-surface">
+          <div className="grid gap-px bg-line [&>button]:min-h-16 [&>button]:justify-between [&>button]:rounded-none! [&>button]:border-0!">
+            <ParticipationsLink />
+            <AccessLink />
+            <AccountsLink />
+            <AllPeopleLink />
+          </div>
         </div>
 
         <TextField label="Nombre de la iglesia" value={form.name} maxLength={120} onChange={(event) => change((prev) => ({ ...prev, name: event.target.value }))} error={errors.name} />

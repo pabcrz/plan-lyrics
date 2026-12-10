@@ -371,7 +371,7 @@ function MomentBlock({ block, canEdit, sorting, dragging, style, rowRef, grip, r
         </button>
         {grip}
       </div>
-      <ul aria-label={`Cantos de ${name}`} className="m-0 mt-1 list-none overflow-hidden rounded-lg bg-surface p-0 empty:hidden">
+      <ul aria-label={`Cantos de ${name}`} className="m-0 mt-1 list-none overflow-hidden rounded-lg border-2 border-transparent bg-surface p-0 empty:hidden">
         {block.songs.map((entry, index) => songRow(entry, { index, count: block.songs.length, dragging: inner.drag?.from === index, style: inner.rowStyle(index), grip: inner.gripProps(index) }))}
       </ul>
       {canEdit && (

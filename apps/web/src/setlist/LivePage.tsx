@@ -129,7 +129,7 @@ function Songs({ setlist }: { setlist: Setlist }) {
           if (head.song) return song(head)
           // Un momento con cantos encabeza su bloque: «Ofrenda · 2 cantos».
           const title = songs.length ? `${head.moment} · ${songCount(songs.length)}` : head.moment
-          const heading = <div key={head.id} data-entry={head.id} className="rounded-full bg-accent px-5 py-2 text-center text-on-accent"><h2 className="m-0 font-display text-lg font-extrabold">{title}</h2></div>
+          const heading = <div key={head.id} data-entry={head.id} className="flex items-center gap-3 px-1 pt-3 after:h-0.5 after:flex-1 after:rounded-full after:bg-line"><h2 className="m-0 font-display text-base font-extrabold text-text-2">{title}</h2></div>
           if (!songs.length) return heading
           return (
             <section key={head.id} aria-label={title ?? undefined} className="grid gap-3">
