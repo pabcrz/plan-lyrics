@@ -82,7 +82,7 @@ function Songs({ setlist }: { setlist: Setlist }) {
 
   const song = (entry: Entry) => (
     <LiveSong key={entry.id} entry={entry} prefs={prefs} open={entry.id === currentId} onOpen={() => open(entry.id)}
-      next={songs[songs.indexOf(entry) + 1]} onNext={open} onRemove={removal(entry)} />
+      onRemove={removal(entry)} />
   )
   const change = (next: Partial<ViewPrefs>) => keepPlace(() => setPrefs(next))
   const tool = 'min-h-touch flex-1 cursor-pointer rounded-full border-0 px-2 text-sm font-bold'
@@ -185,8 +185,8 @@ function Tone({ entry }: { entry: Entry }) {
 }
 
 /** Un canto del servicio: título, tono y, si está abierto, sus secciones en el orden de este servicio. */
-function LiveSong({ entry, prefs, open, onOpen, next, onNext, onRemove }: {
-  entry: Entry; prefs: ViewPrefs; open: boolean; onOpen: () => void; next?: Entry; onNext: (id: string) => void; onRemove?: () => void
+function LiveSong({ entry, prefs, open, onOpen, onRemove }: {
+  entry: Entry; prefs: ViewPrefs; open: boolean; onOpen: () => void; onRemove?: () => void
 }) {
   const song = entry.song!
   const mine = useSongPreferences().get(song.id)
@@ -220,11 +220,6 @@ function LiveSong({ entry, prefs, open, onOpen, next, onNext, onRemove }: {
         {lyrics && (lyrics.sections.length === 0
           ? <p className="m-0 text-sm text-text-2">Este canto todavía no tiene letra.</p>
           : <SongSections lyrics={withOrder(lyrics, entry.order)} prefs={prefs} label={`Secciones de ${song.title}`} />)}
-        {next && (
-          <button type="button" onClick={() => onNext(next.id)} className="min-h-14 cursor-pointer rounded-lg border-0 bg-accent-soft px-4 font-bold text-accent-soft-text">
-            Sigue: {next.song!.title}
-          </button>
-        )}
       </div>
     </article>
   )
