@@ -1,7 +1,8 @@
 import { connectDatabase } from './database.ts'
 import { copySongs } from './copy-songs.js'
 
-const help = 'Usage: pnpm --filter @plan-lyrics/api db:copy-songs [--aplicar]\nCopies the songs (lyrics, sections, key, order and the «Publicable» / «Canto nuevo» marks) from the SOURCE_DATABASE_URL database into the DATABASE_URL one.\nSongs the target already has (same title and author) are never touched. Without --aplicar it only simulates: nothing is written.\nSupply both URLs in the environment. No dotenv files are loaded. Only counts are printed.\nExit codes: 0 success/help, 1 database failure, 2 invalid input/config.\n'
+const help = 'Usage: pnpm --filter @plan-lyrics/api db:copy-songs [--aplicar]\nCopies the songs (lyrics, sections, key, order and the «Publicable» / «Canto nuevo» marks) from the SOURCE_DATABASE_URL database into the DATABASE_URL one.\nSongs the target already has (same title and author) are never touched. Without --aplicar it only simulates: nothing is written.\nSupply both URLs in the environment. No dotenv files are loaded. Only counts and the host of both databases are printed, so you can check the direction before using --aplicar.\nExit codes: 0 success/help, 1 database failure, 2 invalid input/config.\n'
+const host = (value: string) => new URL(value).hostname
 const valid = (value: string | undefined): value is string => {
   try {
     const url = new URL(value ?? '')
@@ -20,6 +21,7 @@ async function main() {
     process.exitCode = 2
     return
   }
+  process.stdout.write(`Origen:  ${host(from)}\nDestino: ${host(to)}\n`)
   const source = connectDatabase(from)
   const target = connectDatabase(to)
   try {
