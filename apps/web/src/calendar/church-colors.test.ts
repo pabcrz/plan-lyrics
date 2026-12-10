@@ -5,7 +5,7 @@ import { CHURCH_TONES, churchColorsStore, useChurchColors } from './church-color
 beforeEach(() => { localStorage.clear(); churchColorsStore.set({}) })
 
 test('the colors are the themes of the app, and each church starts with a different one', () => {
-  expect(CHURCH_TONES.map((tone) => tone.id)).toEqual(['azul', 'salvia', 'indigo', 'ocre', 'granate'])
+  expect(CHURCH_TONES.map((tone) => tone.id)).toEqual(['azul', 'salvia', 'indigo', 'ocre', 'granate', 'morado', 'rosa', 'terracota', 'bosque', 'turquesa', 'grafito'])
   const { result } = renderHook(() => useChurchColors(['c3', 'c1', 'c2']))
   expect(['c1', 'c2', 'c3'].map((id) => result.current.toneId(id))).toEqual(['azul', 'salvia', 'indigo'])
 })

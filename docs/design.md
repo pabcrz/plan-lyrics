@@ -45,8 +45,15 @@ Un único par `--h` (tono) y `--c` (intensidad) gobierna el acento y el tinte de
 | Salvia | 178 | 0.085 | Opcional (fue el predeterminado). |
 | Índigo | 272 | 0.15 | Opcional. |
 | Ocre | 62 | 0.105 | Opcional. |
+| Granate | 15 | 0.13 | Opcional. |
+| Morado | 310 | 0.14 | Opcional. |
+| Rosa | 350 | 0.15 | Opcional. |
+| Terracota | 38 | 0.13 | Opcional. |
+| Bosque | 145 | 0.10 | Opcional. |
+| Turquesa | 205 | 0.10 | Opcional. |
+| Grafito | 260 | 0.025 | Opcional. |
 
-Los temas intercambiables no son prioridad. Pendiente: verificar contraste de Índigo y Ocre en modo oscuro antes de ofrecerlos.
+En todos, el contraste de botones, texto de acento y etiquetas supera 4.5:1 en modo claro y oscuro.
 
 Tokens semánticos: `--bg`, `--surface`, `--surface-2`, `--line`, `--line-strong`, `--text`, `--text-2`, `--text-3`, `--accent`, `--on-accent`, `--accent-soft`, `--focus`. Modo claro y oscuro por `data-mode`.
 
@@ -167,6 +174,7 @@ Se llega desde «Preparar setlist» en el detalle del servicio. Una sola vista c
 ### Enlace público como himnario
 
 - **Índice:** cada servicio lista sus cantos con número grande, título y momento. Con varias fechas, arriba hay un acceso a cada una. Un canto sin letra publicada se lista, pero no se abre.
+- **Lista de cantos y cancionero:** usan el mismo índice y las mismas páginas. El número de cada canto es su lugar en la lista completa y buscar no lo cambia. «Guardar como PDF» del cancionero imprime todas las letras seguidas.
 - **Un canto por página:** siempre empieza arriba. Se pasa con «Anterior» y «Siguiente» o deslizando el dedo; «Índice» o el botón «atrás» del teléfono regresan a la lista.
 - **Para cantar:** letra en Lora, sangrada y con el mismo peso en todas las partes. A la izquierda van el número del verso o el nombre de la parte («Coro», «Puente»), del mismo tamaño. Las repeticiones se dibujan «// … //» («///» si son tres); la letra guardada no cambia, y si ya trae las marcas no se duplican.
 

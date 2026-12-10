@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Icon, Notice, format12h, from24h } from '../ui'
 import { formatDay, formatLongDay } from '../calendar/dates'
@@ -7,6 +7,8 @@ import { compareSlots } from '../calendar/model'
 import { Notes } from '../calendar/PreachingSection'
 import { groupBlocks, songCount } from '../setlist/setlist-api'
 import { HymnSong, type HymnEntry } from './HymnSong'
+import { HymnRow } from './HymnRow'
+import { useHymnPage } from './hymn-page'
 import { fetchPublicLink, PublicLinkError, type PublicService, type PublicSong, type PublicView } from './share-api'
 import { clearSaved, readSaved, writeSaved } from './public-saved'
 import { formatFull, versionLabel } from './share-model'
@@ -31,32 +33,6 @@ function useDiscreet(title: string) {
   }, [title])
 }
 
-/** Una línea del índice del himnario: número grande y título. Con letra publicada, toda la línea abre su página. */
-function SongRow({ song, number, onOpen }: { song: PublicSong; number: number; onOpen?: () => void }) {
-  return (
-    <li className="relative grid min-h-16 grid-cols-[2.75rem_1fr] items-center gap-2 border-b border-line py-2">
-      <span className={`font-hymn text-[1.75rem] leading-none font-bold lining-nums ${onOpen ? 'text-accent' : 'text-text-3'}`}>{number}</span>
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3">
-        {/* Arriba el título; abajo el autor y el BPM; el tono ocupa las dos líneas a la derecha. */}
-        <div className="contents">
-          <span className="col-start-1 min-w-0 font-hymn text-lg leading-snug font-bold [overflow-wrap:anywhere]">
-            {onOpen
-              ? <button type="button" onClick={onOpen} className="cursor-pointer border-0 bg-transparent p-0 text-left font-[inherit] text-text after:absolute after:inset-0">{song.title}</button>
-              : song.title}
-          </span>
-          {song.key && <span className="col-start-2 row-span-2 row-start-1 text-sm font-bold text-text-2">{song.key}</span>}
-        </div>
-        {(song.author || song.bpm != null) && (
-          <div className="col-start-1 flex flex-wrap gap-x-3 text-[0.8125rem] text-text-2">
-            {song.author && <span>{song.author}</span>}
-            {song.bpm != null && <span className="tabular-nums">{song.bpm} BPM</span>}
-          </div>
-        )}
-      </div>
-    </li>
-  )
-}
-
 const serviceId = (service: PublicService) => `${service.date}.${service.slot}`
 const songEntries = (service: PublicService): HymnEntry[] =>
   (service.setlist ?? []).filter((entry) => entry.kind === 'SONG').map((song, index) => ({ id: `${serviceId(service)}.${index + 1}`, number: index + 1, song }))
@@ -67,7 +43,7 @@ function ServiceCard({ service, congregation, onOpen }: { service: PublicService
   const entries = new Map(songEntries(service).map((entry) => [entry.song, entry]))
   const row = (song: PublicSong, key: number) => {
     const { id, number } = entries.get(song)!
-    return <SongRow key={key} song={song} number={number} onOpen={song.lyrics?.length ? () => onOpen(id) : undefined} />
+    return <HymnRow key={key} song={song} number={number} onOpen={song.lyrics?.length ? () => onOpen(id) : undefined} />
   }
   const preaching = service.preaching
   return (
@@ -151,27 +127,20 @@ export function PublicLinkPage() {
   const copy = view.data?.copy ?? false
   const [kept, setKept] = useState(() => readSaved(token) !== null)
   const [keepFailed, setKeepFailed] = useState(false)
-  // El canto abierto vive en la dirección: el botón «atrás» del teléfono regresa al índice.
-  const [params, setParams] = useSearchParams()
-  const navigate = useNavigate()
-  const fromIndex = (useLocation().state as { fromIndex?: boolean } | null)?.fromIndex === true
-  const openSong = (id: string) => setParams({ canto: id }, { state: { fromIndex: true } })
-  const turnTo = (id: string) => setParams({ canto: id }, { replace: true, state: { fromIndex } })
-  const toIndex = () => { if (fromIndex) void navigate(-1); else setParams({}, { replace: true }) }
+  const page = useHymnPage()
   useDiscreet(data ? `${heading(data.version)} · ${data.church}` : 'Servicios compartidos')
   const status = view.error instanceof PublicLinkError ? view.error.status : 0
 
   const rows = data
-    ? [...data.services.map((service) => ({ date: service.date, slot: service.slot, node: <ServiceCard key={serviceId(service)} service={service} congregation={data.version === 'CONGREGATION'} onOpen={openSong} /> })),
+    ? [...data.services.map((service) => ({ date: service.date, slot: service.slot, node: <ServiceCard key={serviceId(service)} service={service} congregation={data.version === 'CONGREGATION'} onOpen={page.open} /> })),
       ...data.closedDates.map((item) => ({ date: item.date, slot: 'SINGLE' as const, node: <Closed key={`closed-${item.date}`} date={item.date} reason={item.reason} /> }))]
       .sort((a, b) => a.date.localeCompare(b.date) || compareSlots(a.slot, b.slot))
     : []
   const dates = data ? [...data.services].sort((a, b) => a.date.localeCompare(b.date) || compareSlots(a.slot, b.slot)) : []
-  const wanted = params.get('canto')
   for (const service of dates) {
     const songs = songEntries(service).filter((entry) => entry.song.lyrics?.length)
-    const at = songs.findIndex((entry) => entry.id === wanted)
-    if (at >= 0) return <HymnSong entry={songs[at]!} previous={songs[at - 1]} next={songs[at + 1]} onGo={turnTo} onIndex={toIndex} />
+    const at = songs.findIndex((entry) => entry.id === page.wanted)
+    if (at >= 0) return <HymnSong entry={songs[at]!} previous={songs[at - 1]} next={songs[at + 1]} onGo={page.turnTo} onIndex={page.toIndex} />
   }
   return (
     <main className="mx-auto min-h-dvh max-w-[480px] sm:max-w-[720px] px-4 pt-6 pb-10">

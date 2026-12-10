@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest'
-import { applyAppearance, readAppearance, saveAppearance, setChurchAccent } from './appearance'
+import { accents, applyAppearance, readAppearance, saveAppearance, setChurchAccent } from './appearance'
 
 beforeEach(() => { localStorage.clear(); delete document.documentElement.dataset.accent; delete document.documentElement.dataset.mode; delete document.documentElement.dataset.font })
 
@@ -44,4 +44,13 @@ test('the chosen typeface is applied to <html> and kept, and an unknown one fall
   expect(readAppearance().font).toBe('original')
   localStorage.setItem('plan-lyrics.appearance', '{"font":"comic"}')
   expect(readAppearance().font).toBe('amigable')
+})
+
+test('every color offered is applied and kept', () => {
+  for (const { value } of accents) {
+    saveAppearance({ ...readAppearance(), accent: value })
+    expect(readAppearance().accent).toBe(value)
+    expect(document.documentElement.dataset.accent).toBe(value)
+  }
+  expect(accents.map((accent) => accent.value)).toContain('grafito')
 })

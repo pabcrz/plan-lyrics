@@ -22,6 +22,12 @@
 :root[data-accent='ocre'] { --h: 62; --c: 0.105; }
 :root[data-accent='salvia'] { --h: 178; --c: 0.085; }
 :root[data-accent='granate'] { --h: 15; --c: 0.13; }
+:root[data-accent='morado'] { --h: 310; --c: 0.14; }
+:root[data-accent='rosa'] { --h: 350; --c: 0.15; }
+:root[data-accent='terracota'] { --h: 38; --c: 0.13; }
+:root[data-accent='bosque'] { --h: 145; --c: 0.1; }
+:root[data-accent='turquesa'] { --h: 205; --c: 0.1; }
+:root[data-accent='grafito'] { --h: 260; --c: 0.025; }
 
 /* Semánticos — modo claro (predeterminado) */
 :root,

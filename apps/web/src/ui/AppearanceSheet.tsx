@@ -6,6 +6,7 @@ import { Sheet } from './Sheet'
 /** Colores de muestra de cada acento (el mismo tono que usa el tema). */
 const swatch: Record<(typeof accents)[number]['value'], string> = {
   salvia: 'oklch(0.6 0.085 178)', indigo: 'oklch(0.6 0.15 272)', ocre: 'oklch(0.6 0.105 62)', azul: 'oklch(0.6 0.11 235)', granate: 'oklch(0.55 0.13 15)',
+  morado: 'oklch(0.6 0.14 310)', rosa: 'oklch(0.6 0.15 350)', terracota: 'oklch(0.6 0.13 38)', bosque: 'oklch(0.6 0.1 145)', turquesa: 'oklch(0.6 0.1 205)', grafito: 'oklch(0.6 0.025 260)',
 }
 
 /** Una iglesia de la persona y el color que la identifica; solo se ofrece con dos o más. */
@@ -19,11 +20,11 @@ export function AppearanceSheet({ open, onClose, churches = [], onChurchAccent }
   const several = churches.length > 1 && onChurchAccent !== undefined
   const byChurch = several && appearance.byChurch
   const swatches = (selected: Accent, pick: (accent: Accent) => void, name: string) => (
-    <div role="group" aria-label={name} className="flex flex-wrap gap-2">
+    <div role="group" aria-label={name} className="grid grid-cols-3 gap-2">
       {accents.map((accent) => (
         <button key={accent.value} type="button" aria-pressed={selected === accent.value} onClick={() => pick(accent.value)}
-          className="flex min-h-touch cursor-pointer items-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-sm font-semibold aria-pressed:border-accent aria-pressed:bg-accent-soft">
-          <span aria-hidden="true" className="size-4 rounded-full" style={{ background: swatch[accent.value] }} />{accent.label}
+          className="flex min-h-touch cursor-pointer items-center gap-2 rounded-md border border-line-strong bg-surface px-2.5 text-sm font-semibold aria-pressed:border-accent aria-pressed:bg-accent-soft">
+          <span aria-hidden="true" className="size-4 flex-none rounded-full" style={{ background: swatch[accent.value] }} />{accent.label}
         </button>
       ))}
     </div>
