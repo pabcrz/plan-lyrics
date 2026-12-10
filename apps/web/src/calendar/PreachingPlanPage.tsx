@@ -30,7 +30,7 @@ function Plan({ church }: { church: Church }) {
     <AppShell church={church} current="preaching">
       <main className="grid flex-1 content-start gap-3 pb-4">
         <div className="flex items-center gap-1 px-4 py-3">
-          <h1 className="m-0 flex-1 text-xl font-bold">Predicaciones · {monthTitle(month)}</h1>
+          <h1 className="m-0 flex-1 font-display text-2xl leading-tight font-extrabold">Predicaciones · {monthTitle(month)}</h1>
           <Button variant="quiet" icon aria-label="Mes anterior" onClick={() => go(shiftMonth(month, -1))}><Icon name="right" className="-scale-x-100" /></Button>
           <Button variant="quiet" icon aria-label="Mes siguiente" onClick={() => go(shiftMonth(month, 1))}><Icon name="right" /></Button>
         </div>
@@ -40,7 +40,7 @@ function Plan({ church }: { church: Church }) {
           {plan.isError && !plan.data && (
             <>
               <Notice tone="warn" icon="alert" role="alert" title="No se pudo cargar el mes">Revisa tu conexión e inténtalo de nuevo.</Notice>
-              <Button variant="secondary" onClick={() => void plan.refetch()}>Reintentar</Button>
+              <Button variant="quiet" onClick={() => void plan.refetch()}>Reintentar</Button>
             </>
           )}
           {church.canEdit && church.usesPreaching && <Button variant="primary" block onClick={() => void navigate('/servicios/nuevo')}>Nueva predicación</Button>}
@@ -59,10 +59,10 @@ function Row({ item, onOpen }: { item: PreachingPlanItem; onOpen: () => void }) 
   const { service, preaching } = item
   return (
     <li>
-      <button type="button" onClick={onOpen} className="grid min-h-16 w-full cursor-pointer grid-cols-[64px_1fr] items-center gap-3 rounded-md border border-line bg-surface px-3 py-2 text-left">
-        <span className="text-sm font-semibold">{formatDay(service.date)}</span>
+      <button type="button" onClick={onOpen} className="grid min-h-20 w-full cursor-pointer grid-cols-[4rem_1fr] items-center gap-3 rounded-lg border-0 bg-surface p-3 text-left">
+        <span className="grid h-14 place-items-center rounded-md bg-accent-soft px-1 text-center font-display text-sm leading-tight font-extrabold text-accent-soft-text">{formatDay(service.date)}</span>
         <span className="grid gap-0.5">
-          <span className="font-semibold">{preaching?.preacher?.name ?? 'Sin predicador'}</span>
+          <span className="font-display text-lg leading-tight font-extrabold">{preaching?.preacher?.name ?? 'Sin predicador'}</span>
           <span className="text-[0.8125rem] text-text-2">{preaching?.topic || 'Sin tema'}</span>
           <span className="text-[0.8125rem] text-text-3">{service.title}{slotText[service.slot]}</span>
         </span>

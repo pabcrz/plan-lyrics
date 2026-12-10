@@ -14,7 +14,8 @@ import { useRoleActions } from './roles-api'
 const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 const DAY_SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
 const count = (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`
-const card = 'rounded-lg border border-line bg-surface'
+const card = 'overflow-hidden rounded-lg bg-surface'
+const heading = 'm-0 font-display text-xl font-extrabold'
 
 /** Resumen de una línea por cosa configurada, como en la lista de roles del diseño. */
 function summary(role: RoleParticipation, usesRotation: boolean) {
@@ -68,9 +69,9 @@ function RolesList({ church }: { church: Church }) {
               return (
                 <li key={role.roleId} className="border-b border-line last:border-b-0">
                   <button type="button" onClick={() => void navigate(`/participaciones/${encodeURIComponent(role.roleId)}`)}
-                    className="flex min-h-16 w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-3 py-2 text-left hover:bg-surface-2">
+                    className="flex min-h-16 w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-4 py-3 text-left hover:bg-surface-2">
                     <span className="flex-1">
-                      <b className="block font-semibold">{role.name}</b>
+                      <b className="block font-display text-lg leading-tight font-extrabold">{role.name}</b>
                       {lines.length > 0 ? lines.map((line) => <small key={line} className="block text-[0.8125rem] text-text-2">{line}</small>)
                         : <small className="block text-[0.8125rem] text-text-3">Sin configurar</small>}
                     </span>
@@ -80,7 +81,7 @@ function RolesList({ church }: { church: Church }) {
               )
             })}
           </ul>
-          {church.canConfigure && <Button variant="secondary" block onClick={() => setAdding(true)}><Icon name="plus" />Agregar rol</Button>}
+          {church.canConfigure && <Button variant="quiet" block onClick={() => setAdding(true)}><Icon name="plus" />Agregar rol</Button>}
         </>
       )}
       <p className="m-0 text-[0.8125rem] text-text-3">
@@ -165,7 +166,7 @@ function RoleDetail({ church, roleId }: { church: Church; roleId: string }) {
     return (
       <section key={title} aria-label={`Rotación · ${title}`} className={card}>
         <div className="flex items-baseline justify-between border-b border-line px-3 py-2">
-          <h3 className="m-0 text-[0.9375rem] font-semibold">{title}</h3>
+          <h3 className="m-0 font-display text-lg font-extrabold text-accent">{title}</h3>
           <small className="text-[0.8125rem] text-text-3">{list.length > 0 ? count(list.length) : 'Sin turnos'}</small>
         </div>
         <div className="grid gap-1 p-2">
@@ -189,16 +190,16 @@ function RoleDetail({ church, roleId }: { church: Church; roleId: string }) {
       {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
 
       <section aria-labelledby="team" className="grid gap-2">
-        <h2 id="team" className="m-0 text-sm font-semibold">Equipo</h2>
+        <h2 id="team" className={heading}>Equipo</h2>
         <div className={`${card} flex items-center gap-3 p-3`}>
           <span className="flex-1 text-[0.9375rem]">{team.length === 0 ? 'Aún no hay nadie en el equipo.' : `${count(team.length)} en el equipo de ${role.name.toLowerCase()}.`}</span>
-          {church.canConfigure && <Button variant="secondary" onClick={() => setTeamOpen(true)}>Administrar equipo</Button>}
+          {church.canConfigure && <Button variant="quiet" onClick={() => setTeamOpen(true)}>Administrar equipo</Button>}
         </div>
         <p className="m-0 text-[0.8125rem] text-text-3">Solo el equipo aparece al elegir quién ocupa este rol; dirigir es aparte.</p>
       </section>
 
       <section aria-labelledby="habitual" className="grid gap-2">
-        <h2 id="habitual" className="m-0 text-sm font-semibold">Habitual</h2>
+        <h2 id="habitual" className={heading}>Habitual</h2>
         <div className={`${card} grid gap-1 p-2`}>
           {role.habitual.length === 0 && <p className="m-0 px-1 text-[0.8125rem] text-text-3">Nadie fijo en este rol.</p>}
           {role.habitual.map((person) => (
@@ -212,7 +213,7 @@ function RoleDetail({ church, roleId }: { church: Church; roleId: string }) {
 
       {church.usesRotation ? (
         <section aria-labelledby="rotation" className="grid gap-3">
-          <h2 id="rotation" className="m-0 text-sm font-semibold">Rotación</h2>
+          <h2 id="rotation" className={heading}>Rotación</h2>
           <div className={`${card} p-3`}>
             <Switch checked={rotation.enabled} disabled={!editable || busy} label="Rotar turnos"
               description="Una persona distinta cada servicio, en orden y de forma cíclica."
@@ -240,7 +241,7 @@ function RoleDetail({ church, roleId }: { church: Church; roleId: string }) {
         </section>
       ) : (
         <section aria-labelledby="rotation" className="grid gap-2">
-          <h2 id="rotation" className="m-0 text-sm font-semibold">Rotación</h2>
+          <h2 id="rotation" className={heading}>Rotación</h2>
           <p className="m-0 text-[0.9375rem] text-text-2">
             La rotación está desactivada en esta iglesia: los servicios nuevos solo llevan a los habituales. {church.canConfigure ? <Link className="font-semibold underline" to="/ajustes">Actívala en Ajustes</Link> : 'Quien administra la iglesia puede activarla en Ajustes.'}
             {role.rotation.enabled && ' La rotación que ya configuraste se conserva para cuando la actives.'}
@@ -249,7 +250,7 @@ function RoleDetail({ church, roleId }: { church: Church; roleId: string }) {
       )}
 
       <section aria-labelledby="preview" className="grid gap-2">
-        <h2 id="preview" className="m-0 text-sm font-semibold">Próximos servicios</h2>
+        <h2 id="preview" className={heading}>Próximos servicios</h2>
         <p className="m-0 text-[0.8125rem] text-text-3">Así quedaría este rol. No cambia los servicios que ya existen.</p>
         <ul aria-labelledby="preview" className={`m-0 grid list-none p-0 ${role.preview.length > 0 ? card : ''}`}>
           {role.preview.map((row) => (
@@ -336,7 +337,7 @@ function TeamSheet({ open, onClose, roleId, roleName, everyone, locked }: {
           <>
             {team.length === 0 && <p className="m-0 text-sm text-text-2">Aún no hay nadie. Agrega a quienes ocupan este rol.</p>}
             {team.length > 0 && (
-              <ul aria-label="Equipo" className="m-0 list-none overflow-hidden rounded-md border border-line bg-surface p-0">
+              <ul aria-label="Equipo" className="m-0 list-none overflow-hidden rounded-lg bg-surface-2 p-0">
                 {team.map((person) => (
                   <li key={person.id} className="flex min-h-14 items-center gap-3 border-b border-line px-3 last:border-b-0">
                     <Avatar name={person.name} />

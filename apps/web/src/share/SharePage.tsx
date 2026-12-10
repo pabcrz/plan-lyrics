@@ -31,7 +31,7 @@ function Pill({ active }: { active: boolean }) {
 function LinkRow({ link, onOpen }: { link: ShareLink; onOpen: () => void }) {
   return (
     <li>
-      <button type="button" onClick={onOpen} className="flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-md border border-line bg-surface px-3 py-2 text-left">
+      <button type="button" onClick={onOpen} className="flex min-h-16 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-4 py-2 text-left hover:bg-surface-2">
         <span className="flex-1 font-semibold">{versionLabel[link.version]} · {scopeLabel(link.scope)}<small className="block font-normal text-text-3">{expiryNote(link)}</small></span>
         <Pill active={link.status === 'ACTIVE'} />
       </button>
@@ -42,8 +42,8 @@ function LinkRow({ link, onOpen }: { link: ShareLink; onOpen: () => void }) {
 function CreateRow({ icon, title, hint, to }: { icon: IconName; title: string; hint: string; to: string }) {
   const navigate = useNavigate()
   return (
-    <button type="button" onClick={() => void navigate(to)} className="flex min-h-16 w-full cursor-pointer items-center gap-3 rounded-md border border-line bg-surface px-3 py-2 text-left">
-      <span className="grid size-10 flex-none place-items-center rounded-md bg-accent-soft text-accent-soft-text"><Icon name={icon} /></span>
+    <button type="button" onClick={() => void navigate(to)} className="flex min-h-16 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-4 py-2 text-left hover:bg-surface-2">
+      <span className="grid size-11 flex-none place-items-center rounded-full bg-accent-soft text-accent-soft-text"><Icon name={icon} /></span>
       <span className="flex-1 font-semibold">{title}<small className="block font-normal text-text-3">{hint}</small></span>
       <Icon name="right" />
     </button>
@@ -67,10 +67,10 @@ function Congregation({ church, onDone }: { church: Church; onDone: (message: st
   }
   return (
     <section aria-labelledby="congregantes" className="grid gap-2">
-      <h2 id="congregantes" className="m-0 text-sm font-semibold">Vista de congregantes</h2>
-      <CreateRow icon="music" title="Enlace para congregantes" hint="El setlist con las letras publicadas, sin directores ni equipos." to="/compartir/enlace?para=congregantes" />
+      <h2 id="congregantes" className="m-0 font-display text-xl font-extrabold">Vista de congregantes</h2>
+      <div className="overflow-hidden rounded-lg bg-surface"><CreateRow icon="music" title="Enlace para congregantes" hint="El setlist con las letras publicadas, sin directores ni equipos." to="/compartir/enlace?para=congregantes" /></div>
       {church.usesPreaching ? (
-        <div className="rounded-md border border-line bg-surface p-3">
+        <div className="rounded-lg bg-surface p-4">
           <Switch checked={church.congregationShowsPreacher} onCheckedChange={(on) => void change(on)} disabled={busy || !church.canConfigure}
             label="Mostrar predicador y tema" description="Sin notas ni citas. Nunca muestra directores, equipos ni listas de personas." />
           {!church.canConfigure && <p className="m-0 mt-2 text-[0.8125rem] text-text-3">Solo quien administra la iglesia puede cambiarlo.</p>}
@@ -96,24 +96,26 @@ function Home({ church }: { church: Church }) {
       <main className="grid flex-1 content-start gap-5 p-4">
         <p className="m-0 text-text-2">Quien lo recibe no necesita una cuenta. Elige qué compartir.</p>
         <section aria-labelledby="crear" className="grid gap-2">
-          <h2 id="crear" className="m-0 text-sm font-semibold">Crear</h2>
+          <h2 id="crear" className="m-0 font-display text-xl font-extrabold">Crear</h2>
+          <div className="grid divide-y divide-line overflow-hidden rounded-lg bg-surface">
           <CreateRow icon="link" title="Enlace para el ministerio" hint="Alabanza, predicación o servicio completo. Solo lectura." to="/compartir/enlace" />
           <CreateRow icon="image" title="Setlist en imagen" hint="La fecha, quién dirige y las canciones numeradas, con su autor." to="/compartir/documento/imagen" />
           <CreateRow icon="doc" title="Setlist en PDF" hint="Las letras del servicio, solo letra o con acordes. Para imprimir." to="/compartir/documento/letras" />
           <CreateRow icon="mic" title="Lista mensual de dirección" hint="«Rol alabanza» del mes, en imagen o PDF." to="/compartir/documento/rol" />
           {church.usesPreaching && <CreateRow icon="doc" title="PDF de predicaciones" hint="Fechas, quién predica, tema, citas y puntos. Para imprimir." to="/compartir/documento/predicaciones" />}
+          </div>
         </section>
         <section aria-labelledby="enlaces" className="grid gap-2">
-          <h2 id="enlaces" className="m-0 text-sm font-semibold">Enlaces del ministerio</h2>
+          <h2 id="enlaces" className="m-0 font-display text-xl font-extrabold">Enlaces del ministerio</h2>
           {links.isPending && <p role="status" className="m-0 text-text-2">Cargando enlaces…</p>}
           {links.isError && (
             <>
               <Notice tone="warn" icon="alert" role="alert" title="No se pudieron cargar los enlaces">Revisa tu conexión e inténtalo de nuevo.</Notice>
-              <Button variant="secondary" onClick={() => void links.refetch()}>Reintentar</Button>
+              <Button variant="quiet" onClick={() => void links.refetch()}>Reintentar</Button>
             </>
           )}
           {links.data?.length === 0 && <p className="m-0 text-text-2">Aún no hay enlaces. Los que crees aparecerán aquí.</p>}
-          {links.data && links.data.length > 0 && <ul className="m-0 grid list-none gap-2 p-0">{links.data.map((link) => <LinkRow key={link.id} link={link} onOpen={() => setOpenId(link.id)} />)}</ul>}
+          {links.data && links.data.length > 0 && <ul className="m-0 grid list-none divide-y divide-line overflow-hidden rounded-lg bg-surface p-0">{links.data.map((link) => <LinkRow key={link.id} link={link} onOpen={() => setOpenId(link.id)} />)}</ul>}
           <p className="m-0 text-[0.8125rem] text-text-3">Cada enlace está activo hasta 30 días después del último servicio que incluye. Puedes revocarlo cuando quieras.</p>
         </section>
         <Congregation church={church} onDone={setToast} />
