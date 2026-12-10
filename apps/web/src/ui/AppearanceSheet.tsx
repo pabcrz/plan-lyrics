@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { accents, modes, readAppearance, saveAppearance, type Accent, type Appearance } from './appearance'
+import { accents, fonts, modes, readAppearance, saveAppearance, type Accent, type Appearance } from './appearance'
 import { Segmented } from './Segmented'
 import { Sheet } from './Sheet'
 
@@ -53,6 +53,18 @@ export function AppearanceSheet({ open, onClose, churches = [], onChurchAccent }
             {swatches(appearance.accent, (accent) => change({ accent }), 'Color')}
           </fieldset>
         )}
+        <fieldset className="m-0 grid gap-2 border-0 p-0">
+          <legend className="mb-1.5 text-sm font-semibold">Tipografía</legend>
+          <div role="group" aria-label="Tipografía" className="grid grid-cols-3 gap-2">
+            {fonts.map((font) => (
+              // `data-font` en el botón hace que cada muestra se vea con su propia tipografía.
+              <button key={font.value} type="button" data-font={font.value} aria-pressed={appearance.font === font.value} onClick={() => change({ font: font.value })}
+                className="grid min-h-16 cursor-pointer justify-items-center gap-0.5 rounded-md border border-line-strong bg-surface px-2 py-2 font-sans text-sm font-semibold aria-pressed:border-accent aria-pressed:bg-accent-soft">
+                <span aria-hidden="true" className="font-display text-2xl leading-none font-extrabold">Aa</span>{font.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
         <p className="m-0 text-[0.8125rem] text-text-3">Se guarda en este dispositivo y solo cambia cómo lo ves tú.</p>
       </div>
     </Sheet>

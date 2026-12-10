@@ -1,4 +1,4 @@
-/** Apariencia por persona y por dispositivo: acento y modo, guardados en el navegador y aplicados en <html>. */
+/** Apariencia por persona y por dispositivo: acento, modo y tipografía, guardados en el navegador y aplicados en <html>. */
 export const accents = [
   { value: 'azul', label: 'Azul' },
   { value: 'salvia', label: 'Salvia' },
@@ -12,13 +12,21 @@ export const modes = [
   { value: 'dark', label: 'Oscuro' },
 ] as const
 
+/** Cada opción cambia los titulares y el texto; las letras de los cantos conservan su tipografía. */
+export const fonts = [
+  { value: 'amigable', label: 'Amigable' },
+  { value: 'clasica', label: 'Clásica' },
+  { value: 'legible', label: 'Legible' },
+] as const
+
+export type Font = (typeof fonts)[number]['value']
 export type Accent = (typeof accents)[number]['value']
 export type Mode = (typeof modes)[number]['value']
 /** `byChurch`: el color de toda la aplicación sigue a la iglesia activa; si no, `accent` es fijo para todas. */
-export type Appearance = { accent: Accent; mode: Mode; byChurch: boolean }
+export type Appearance = { accent: Accent; mode: Mode; byChurch: boolean; font: Font }
 
 const KEY = 'plan-lyrics.appearance'
-const fallback: Appearance = { accent: 'azul', mode: 'system', byChurch: false }
+const fallback: Appearance = { accent: 'azul', mode: 'system', byChurch: false, font: 'amigable' }
 const CHURCH_KEY = 'plan-lyrics.churchAccent'
 const valid = <T extends string>(options: ReadonlyArray<{ value: T }>, value: unknown): value is T => options.some((option) => option.value === value)
 
@@ -26,7 +34,7 @@ const valid = <T extends string>(options: ReadonlyArray<{ value: T }>, value: un
 export function readAppearance(): Appearance {
   try {
     const stored = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Appearance> | null
-    return { accent: valid(accents, stored?.accent) ? stored.accent : fallback.accent, mode: valid(modes, stored?.mode) ? stored.mode : fallback.mode, byChurch: stored?.byChurch === true }
+    return { accent: valid(accents, stored?.accent) ? stored.accent : fallback.accent, mode: valid(modes, stored?.mode) ? stored.mode : fallback.mode, byChurch: stored?.byChurch === true, font: valid(fonts, stored?.font) ? stored.font : fallback.font }
   } catch {
     return fallback
   }
@@ -48,9 +56,10 @@ export function setChurchAccent(accent: Accent) {
 }
 
 export function applyAppearance(appearance: Appearance) {
-  const { mode } = appearance
+  const { mode, font } = appearance
   const root = document.documentElement
   root.dataset.accent = effectiveAccent(appearance)
+  root.dataset.font = font
   root.dataset.mode = mode === 'system' ? (prefersDark() ? 'dark' : 'light') : mode
 }
 
