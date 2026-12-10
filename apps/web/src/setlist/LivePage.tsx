@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router'
-import { Button, Icon, Notice, Sheet, TextSize } from '../ui'
+import { Button, Icon, Notice, Sheet, Switch, TextSize } from '../ui'
 import { cx } from '../ui/cx'
 import { useSwipe } from '../ui/use-swipe'
 import { ChurchGate, PageHeader } from '../calendar/ChurchGate'
@@ -26,9 +26,12 @@ function Screen() {
   const { serviceId = '' } = useParams()
   const query = useSetlist(serviceId)
   useWakeLock()
+  const [settings, setSettings] = useState(false)
   return (
     <div className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
-      <PageHeader title={query.data?.service.title ?? 'Modo en vivo'} backLabel="Volver al setlist" back={`/servicios/${encodeURIComponent(serviceId)}`} />
+      {/* Lo que se configura una vez vive aquí arriba, lejos del dedo que pasa de canto. */}
+      <PageHeader title={query.data?.service.title ?? 'Modo en vivo'} backLabel="Volver al setlist" back={`/servicios/${encodeURIComponent(serviceId)}`}
+        action={query.data && <button type="button" onClick={() => setSettings(true)} className="min-h-touch cursor-pointer rounded-full border-0 bg-surface-2 px-4 text-sm font-bold text-text">Ajustes</button>} />
       <main className="flex flex-1 flex-col">
         {query.isPending && <p role="status" className="m-0 p-4 text-text-2">Cargando el servicio…</p>}
         {query.isError && !query.data && (
@@ -37,13 +40,13 @@ function Screen() {
             <Button variant="secondary" onClick={() => void query.refetch()}>Reintentar</Button>
           </div>
         )}
-        {query.data && <Songs key={serviceId} setlist={query.data} />}
+        {query.data && <Songs key={serviceId} setlist={query.data} settings={settings} onCloseSettings={() => setSettings(false)} />}
       </main>
     </div>
   )
 }
 
-function Songs({ setlist }: { setlist: Setlist }) {
+function Songs({ setlist, settings, onCloseSettings }: { setlist: Setlist; settings: boolean; onCloseSettings: () => void }) {
   const { id } = setlist.service
   const byId = new Map(setlist.entries.map((entry) => [entry.id, entry]))
   const order = useMyOrder(id, [...byId.keys()], setlist.entries.flatMap((entry) => (entry.song ? [entry.song.id] : [])))
@@ -78,8 +81,6 @@ function Songs({ setlist }: { setlist: Setlist }) {
   if (entries.length === 0) return <p className="m-0 p-4">El setlist está vacío.</p>
 
   const change = (next: Partial<ViewPrefs>) => keepPlace(() => setPrefs(next))
-  const tool = 'min-h-touch flex-1 cursor-pointer rounded-full border-0 px-2 text-sm font-bold'
-  const pressed = (on: boolean) => cx(tool, on ? 'bg-accent-soft text-accent-soft-text' : 'bg-surface-2 text-text')
   const round = 'grid size-12 flex-none cursor-pointer place-items-center rounded-full border-0 bg-accent text-on-accent disabled:cursor-default disabled:opacity-35'
   const row = (entry: Entry) => (
     <button key={entry.id} data-row type="button" aria-current={entry.id === currentId || undefined} onClick={() => { setSheet(null); open(entry.id) }}
@@ -135,7 +136,8 @@ function Songs({ setlist }: { setlist: Setlist }) {
   )
   return (
     <>
-      <div className="grid flex-1 content-start gap-4 p-4" {...swipe}>
+      {/* El aire de abajo evita que el botón de tono tape el final de la letra. */}
+      <div className="grid flex-1 content-start gap-4 p-4 pb-20" {...swipe}>
         {order.outdated && (
           <Notice tone="warn" icon="alert" role="status">
             <span className="block">El orden del servicio cambió.</span>
@@ -147,7 +149,8 @@ function Songs({ setlist }: { setlist: Setlist }) {
       </div>
       <AddMySong open={adding} onClose={() => { setAdding(false); setSheet('songs') }} onAdd={(song) => { seedLyrics(client, library, song.songId); order.add(song) }} />
       {current && (
-        <nav aria-label="Controles en vivo" className="sticky bottom-0 z-10 grid gap-1.5 rounded-t-lg bg-nav px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] shadow-3">
+        <nav aria-label="Controles en vivo" className="sticky bottom-0 z-10 rounded-t-lg bg-nav px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] shadow-3">
+          <button type="button" onClick={() => setSheet('tone')} className="absolute right-3 bottom-full mb-3 min-h-touch cursor-pointer rounded-full border-0 bg-accent-soft px-5 font-display text-base font-extrabold text-accent-soft-text shadow-3">Tono</button>
           <div className="flex items-center gap-2">
             <button type="button" aria-label="Canto anterior" disabled={at === 0} onClick={() => open(songs[at - 1]!.id)} className={round}><Icon name="right" className="-scale-x-100" /></button>
             <button type="button" aria-label={`Ir a un canto, ahora ${current.song!.title}`} onClick={() => setSheet('songs')} className="min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 text-text">
@@ -156,16 +159,17 @@ function Songs({ setlist }: { setlist: Setlist }) {
             </button>
             <button type="button" aria-label="Canto siguiente" disabled={at === songs.length - 1} onClick={() => open(songs[at + 1]!.id)} className={round}><Icon name="right" /></button>
           </div>
-          <div className="flex gap-1.5">
-            <button type="button" aria-pressed={prefs.chords} onClick={() => change({ chords: !prefs.chords })} className={pressed(prefs.chords)}>Acordes</button>
-            <button type="button" aria-pressed={prefs.full} onClick={() => change({ full: !prefs.full })} className={pressed(prefs.full)}>Extendida</button>
-            <TextSize around={keepPlace} className="flex-1" />
-            <button type="button" onClick={() => setSheet('tone')} className={pressed(false)}>Tono</button>
-          </div>
         </nav>
       )}
       <Sheet open={sheet === 'songs'} onClose={() => { setSheet(null); setMoving(false) }} title="Ir a un canto">
         {setlistPanel}
+      </Sheet>
+      <Sheet open={settings} onClose={onCloseSettings} title="Ajustes">
+        <div className="grid divide-y divide-line [&>*]:py-3">
+          <Switch label="Acordes" checked={prefs.chords} onCheckedChange={(chords) => change({ chords })} />
+          <Switch label="Letra extendida" description="La canción completa, con cada repetición." checked={prefs.full} onCheckedChange={(full) => change({ full })} />
+          <div className="flex items-center justify-between gap-3 text-[0.9375rem] font-semibold">Tamaño de la letra<TextSize around={keepPlace} className="w-32" /></div>
+        </div>
       </Sheet>
       <Sheet open={sheet === 'tone'} onClose={() => setSheet(null)} title={current?.song!.title ?? 'Tono'}>
         {current && <Tone entry={current} />}

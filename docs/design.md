@@ -169,7 +169,9 @@ Se llega desde «Preparar setlist» en el detalle del servicio. Una sola vista c
 
 - **Un canto por pantalla:** solo se ve el canto actual, siempre desde arriba, y su título con el tono se queda fijo mientras se lee. Subir y bajar es para leer; para cambiar de canto están las flechas o deslizar el dedo a los lados.
 - **El setlist, a un toque:** el título de la barra abre «Ir a un canto», con los momentos, «Cambiar mi orden» y «Agregar canto».
-- **Barra fija abajo:** canto anterior y siguiente, el canto actual (abre el setlist), «Acordes», «Extendida», el tamaño de la letra y «Tono» (tu tono y tu nota del canto abierto).
+- **Barra fija abajo:** solo canto anterior, siguiente y el canto actual (abre el setlist).
+- **Tono a la mano:** un botón flotante «Tono», encima de la barra, abre tu tono y tu nota del canto abierto.
+- **Ajustes:** el botón de arriba a la derecha guarda lo que se configura una vez: acordes, letra extendida y tamaño de la letra.
 - **Sin perder el lugar:** al cambiar acordes, versión o tamaño, la sección que se estaba leyendo se queda donde estaba.
 
 ### Enlace público como himnario
