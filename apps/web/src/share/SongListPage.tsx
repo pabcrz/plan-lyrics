@@ -43,7 +43,7 @@ export function SongListPage() {
   return (
     <main className="mx-auto min-h-dvh max-w-[480px] px-4 pt-6 pb-10 lg:max-w-[720px]">
       <header className="mb-4 grid gap-3">
-        <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight">Cantos</h1>
+        <h1 className="m-0 font-display text-[2rem] leading-tight font-extrabold">Cantos</h1>
         <TextField label="Buscar por título o autor" type="search" autoComplete="off" value={query} onChange={(event) => setQuery(event.target.value)} />
       </header>
       {list.isPending && <p role="status" className="text-text-2">Cargando…</p>}
@@ -68,16 +68,12 @@ function SongItem({ song }: { song: Song }) {
         <span className="block text-base font-bold [overflow-wrap:anywhere]">{song.title}</span>
         {song.author && <span className="block text-[0.8125rem] text-text-2 [overflow-wrap:anywhere]">{song.author}</span>}
       </span>
-      {(song.key || song.bpm) && (
-        <span className="shrink-0 text-right text-[0.8125rem] font-semibold text-text-2">
-          {song.key && <span className="block">{song.key}</span>}
-          {song.bpm && <span className="block font-medium">{song.bpm} BPM</span>}
-        </span>
-      )}
+      {song.bpm && <span className="shrink-0 text-[0.8125rem] font-medium text-text-2">{song.bpm} BPM</span>}
+      {song.key && <span className="grid h-9 w-11 flex-none place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{song.key}</span>}
     </>
   )
   return (
-    <li className="rounded-lg border border-line bg-surface">
+    <li className="rounded-lg bg-surface">
       <h2 className="m-0">
         {song.hasLyrics
           ? (
@@ -94,7 +90,7 @@ function SongItem({ song }: { song: Song }) {
           {lyrics.isError && <Notice tone="warn" icon="alert" role="alert" title="No se pudo cargar la letra">Revisa tu conexión e inténtalo de nuevo.</Notice>}
           {lyrics.data?.map((section, index) => (
             <div key={index}>
-              <p className="m-0 text-[0.8125rem] font-semibold text-text-2">{section.name}{section.repeat > 1 && <span className="ml-1.5 font-medium">×{section.repeat}</span>}</p>
+              <p className="m-0 font-display text-base font-extrabold text-accent">{section.name}{section.repeat > 1 && <span className="ml-1.5 font-medium">×{section.repeat}</span>}</p>
               <p className="m-0 text-base leading-[1.65] whitespace-pre-line [overflow-wrap:anywhere]">{section.text}</p>
             </div>
           ))}

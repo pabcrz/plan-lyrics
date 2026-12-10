@@ -67,7 +67,7 @@ function Board({ token, view }: { token: string; view: ProposalView }) {
     <>
       <header className="mb-4 grid gap-1">
         <p className="m-0 text-[0.8125rem] text-text-2">{view.church}</p>
-        <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight">Propuesta de setlist</h1>
+        <h1 className="m-0 font-display text-[2rem] leading-tight font-extrabold">Propuesta de setlist</h1>
         <p className="m-0 text-[0.9375rem] text-text-2 first-letter:uppercase">{`${formatLongDay(view.service.date)}${slotText[view.service.slot]} · ${view.service.title}`}</p>
       </header>
       {closed && <div className="mb-4"><Notice icon="check" title="Tu propuesta ya fue aceptada">El setlist ya está en el servicio. Esta lista queda solo para consulta.</Notice></div>}
@@ -75,7 +75,7 @@ function Board({ token, view }: { token: string; view: ProposalView }) {
       {failure && <div className="mb-4"><Notice tone="warn" icon="alert" role="alert">{failure}</Notice></div>}
 
       <section aria-label="Tu propuesta" className="mb-6 grid gap-2">
-        <h2 className="m-0 text-base font-bold">Tu propuesta</h2>
+        <h2 className="m-0 font-display text-xl font-extrabold">Tu propuesta</h2>
         {picked.length === 0
           ? <p className="m-0 text-[0.9375rem] text-text-2">Aún no eliges ningún canto.</p>
           : (
@@ -83,8 +83,8 @@ function Board({ token, view }: { token: string; view: ProposalView }) {
               {picked.map((id, index) => {
                 const song = byId.get(id)
                 return (
-                  <li key={id} className="flex items-center gap-2 rounded-lg border border-line bg-surface p-2 pl-3">
-                    <span className="w-5 text-[0.8125rem] text-text-3 tabular-nums">{index + 1}</span>
+                  <li key={id} className="flex items-center gap-2 rounded-lg bg-surface p-2 pl-3">
+                    <span className="grid size-8 flex-none place-items-center rounded-full bg-accent-soft font-display text-sm font-extrabold text-accent-soft-text tabular-nums">{index + 1}</span>
                     <span className="min-w-0 flex-1"><b className="block [overflow-wrap:anywhere]">{song?.title ?? 'Canto no disponible'}</b>{song?.author && <span className="block text-[0.8125rem] text-text-2">{song.author}</span>}</span>
                     {!closed && (
                       <>
@@ -103,14 +103,14 @@ function Board({ token, view }: { token: string; view: ProposalView }) {
 
       {!closed && (
         <section aria-label="Cantos" className="grid gap-3">
-          <h2 className="m-0 text-base font-bold">Cantos</h2>
+          <h2 className="m-0 font-display text-xl font-extrabold">Cantos</h2>
           <TextField label="Buscar por título o autor" type="search" autoComplete="off" value={query} onChange={(event) => setQuery(event.target.value)} />
           {catalog.length === 0 && <p className="m-0 text-text-2">{view.songs.length === 0 ? 'Aún no hay cantos para elegir.' : query.trim() ? 'Nada coincide con esa búsqueda.' : 'Ya elegiste todos los cantos.'}</p>}
           <ul className="m-0 grid list-none gap-2 p-0">
             {catalog.map((song) => {
               const why = reason(song, today)
               return (
-                <li key={song.id} className="flex items-center gap-3 rounded-lg border border-line bg-surface p-3">
+                <li key={song.id} className="flex items-center gap-3 rounded-lg bg-surface p-3">
                   <span className="min-w-0 flex-1">
                     <span className="block text-base font-bold [overflow-wrap:anywhere]">{song.title}</span>
                     {song.author && <span className="block text-[0.8125rem] text-text-2 [overflow-wrap:anywhere]">{song.author}</span>}
