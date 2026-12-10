@@ -35,7 +35,7 @@ export function KeyControl({ songId, baseKey, serviceKey }: { songId: string; ba
       {note && <p className="m-0">{`Nota: ${note}`}</p>}
       <div><Button variant="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{baseKey ? 'Tu tono y nota' : 'Tu nota'}</Button></div>
       {open && (
-        <div className="grid gap-2 rounded-md border border-line bg-surface p-3">
+        <div className="grid gap-2 rounded-lg bg-surface p-4">
           {baseKey && (
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="secondary" icon aria-label="Bajar medio tono" onClick={() => move(-1)}><Icon name="minus" /></Button>

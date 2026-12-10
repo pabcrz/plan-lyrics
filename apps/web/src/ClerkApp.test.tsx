@@ -52,9 +52,8 @@ function mount(publishableKey?: string) {
   </QueryClientProvider>)
 }
 
-test('missing key keeps health usable and does not initialize Clerk', async () => {
+test('missing key shows a disabled sign-in and does not initialize Clerk', () => {
   mount()
-  await screen.findByText('API disponible')
   expect(screen.queryByText(/Clerk pendiente/)).toBeNull()
   expect(clerk.provider).not.toHaveBeenCalled()
   expect((screen.getByRole('button', { name: 'Iniciar sesión' }) as HTMLButtonElement).disabled).toBe(true)

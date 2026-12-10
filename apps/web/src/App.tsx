@@ -1,91 +1,72 @@
 import { useState, type ReactNode } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { AppearanceSheet, Button, Icon, type IconName } from './ui'
-import { apiUrl } from './api-url'
+import { AppearanceSheet, Button, Icon } from './ui'
 
-async function checkApi() {
-  const response = await fetch(apiUrl('/api/health'))
-  if (!response.ok) throw new Error('La API no respondió correctamente')
-
-  const body = await response.json()
-  if (body.status !== 'ok' || body.service !== 'plan-lyrics-api') {
-    throw new Error('Respuesta de API inesperada')
-  }
-  return body
-}
-
-const features: ReadonlyArray<{ icon: IconName; title: string; text: string }> = [
-  { icon: 'calendar', title: 'Quién dirige cada domingo', text: 'Crea el mes completo de una vez. Los directores y los equipos se turnan solos, y puedes ajustar cualquier fecha.' },
-  { icon: 'music', title: 'Setlist y letras en un solo lugar', text: 'Ordena los cantos arrastrándolos, anota el tono de cada servicio y guarda la letra por secciones.' },
-  { icon: 'share', title: 'Un enlace, no veinte mensajes', text: 'Comparte el rol del equipo o las letras para la congregación. Cualquiera lo abre sin cuenta.' },
+const SONGS = [
+  { title: 'Salmo 150', author: '', key: 'C' },
+  { title: 'El Dios Que Adoramos', author: 'La Ibi', key: 'G' },
+  { title: 'Quiero Levantar Mis Manos', author: 'Marcos Witt', key: 'A' },
+  { title: 'El Poderoso De Israel', author: '', key: 'Dm' },
 ]
 
-/** Una hoja de servicio de muestra: datos ficticios que enseñan lo que se arma aquí. */
-function SampleSheet() {
-  const songs = [['Hoy volvemos a casa', 'G'], ['Tu fidelidad no cambia', 'D'], ['Santo y digno', 'Em'], ['Con el corazón abierto', 'A']]
+const initials = 'grid place-items-center rounded-full bg-accent-soft text-[0.8125rem] font-extrabold text-accent-soft-text'
+
+/** Un servicio de muestra, en el mismo orden que la pantalla del servicio. Fecha y personas son ficticias. */
+function SampleService() {
   return (
-    <figure aria-label="Ejemplo de setlist" className="m-0 w-full max-w-sm rounded-lg border border-line bg-surface shadow-2">
-      <div className="relative px-5 pt-5 pb-4">
-        <div aria-hidden="true" className="pointer-events-none absolute top-5 right-0 h-[25px] w-[120px] bg-[repeating-linear-gradient(to_bottom,var(--line-strong)_0_1px,transparent_1px_6px)] mask-[linear-gradient(to_right,transparent,#000)]" />
-        <p className="m-0 text-sm font-semibold text-accent">Domingo · 10:00 a. m.</p>
-        <p className="m-0 mt-1 text-2xl leading-tight font-bold tracking-tight">Servicio dominical</p>
-        <p className="m-0 mt-1 text-[0.9375rem] text-text-2">Dirige <b className="font-semibold text-text">Ana Ramírez</b></p>
+    <figure aria-label="Ejemplo de setlist" className="m-0 w-full max-w-[430px] rotate-2 rounded-lg bg-surface pb-5 text-text shadow-3 transition-[rotate] duration-(--t-base) ease-out hover:rotate-0">
+      <div className="grid gap-1 px-6 py-5">
+        <p className="m-0 font-display text-[1.75rem] leading-tight font-extrabold">Servicio dominical</p>
+        <p className="m-0 flex flex-wrap gap-x-3 text-text-2"><span>Domingo 13 de diciembre</span><span>10:00 a. m.</span></p>
+        <div className="mt-3 flex items-center gap-3 leading-snug">
+          <span aria-hidden="true" className={`size-10 ${initials}`}>AR</span>
+          <span><small className="block text-[0.8125rem] text-text-3">Dirige</small><b className="font-semibold">Ana Ramírez</b></span>
+        </div>
       </div>
-      <ol className="m-0 list-none border-t border-line p-0">
-        {songs.map(([title, key], index) => (
-          <li key={title} className="grid min-h-14 grid-cols-[2rem_1fr_auto] items-center gap-2 border-b border-line px-5 last:border-b-0">
-            <span className="text-[0.8125rem] text-text-3 tabular-nums">{index + 1}</span>
-            <span className="text-[0.9375rem] font-semibold">{title}</span>
-            <span className="rounded-sm bg-accent-soft px-2 py-0.5 text-[0.8125rem] font-medium text-accent-soft-text">{key}</span>
+      <p className="m-0 px-6 pb-1.5 font-display text-lg font-extrabold">Setlist</p>
+      <ol className="m-0 list-none p-0 px-3">
+        {SONGS.map((song, index) => (
+          <li key={song.title} className="grid min-h-[68px] grid-cols-[1.25rem_1fr_3.25rem] items-center gap-3 border-t border-line px-3 py-2 leading-snug">
+            <span className="text-sm text-text-3 tabular-nums">{index + 1}</span>
+            <span><b className="block font-semibold">{song.title}</b>{song.author && <small className="block text-[0.8125rem] text-text-2">{song.author}</small>}</span>
+            <span className="grid h-10 place-items-center rounded-md bg-accent-soft font-display text-xl font-extrabold text-accent-soft-text">{song.key}</span>
           </li>
         ))}
       </ol>
-      <figcaption className="px-5 py-3 text-[0.8125rem] text-text-3">Ejemplo con datos ficticios.</figcaption>
     </figure>
   )
 }
 
 /** Página principal: lo que ve quien aún no inició sesión. `authentication` es el botón de entrada (o el aviso de configuración). */
 export function App({ authentication }: { authentication?: ReactNode }) {
-  const api = useQuery({ queryKey: ['local-api-health'], queryFn: checkApi, retry: false })
   const [looking, setLooking] = useState(false)
 
   return (
-    <div className="min-h-dvh">
-      <header className="mx-auto flex min-h-16 max-w-5xl items-center gap-3 px-4">
-        <span className="grid size-9 place-items-center rounded-md bg-accent text-lg font-bold text-on-accent" aria-hidden="true">P</span>
-        <span className="flex-1 text-lg font-bold tracking-tight">Plan &amp; Lyrics</span>
+    <div className="flex min-h-dvh flex-col overflow-x-clip">
+      <header className="mx-auto flex min-h-20 w-full max-w-5xl items-center gap-2 px-5">
+        <span aria-hidden="true" className="size-14 bg-current mask-[url(/icons/symbol-white.svg)] mask-contain" />
+        <span className="flex-1 text-lg font-extrabold tracking-tight">Plan &amp; Lyrics</span>
         <Button variant="quiet" onClick={() => setLooking(true)}><Icon name="palette" />Apariencia</Button>
       </header>
       <AppearanceSheet open={looking} onClose={() => setLooking(false)} />
 
-      <main>
-        <section className="mx-auto grid max-w-5xl gap-10 px-4 pt-8 pb-14 md:grid-cols-[1.1fr_1fr] md:items-center md:pt-16 md:pb-20">
-          <div className="grid content-start gap-5">
-            <h1 className="m-0 max-w-[14ch] text-[2.75rem] leading-[1.02] font-extrabold tracking-tight md:text-6xl">El servicio del domingo, en una sola hoja.</h1>
-            <p className="m-0 max-w-[46ch] text-lg text-text-2">Calendario, directores, setlists y letras para el equipo de alabanza de tu iglesia. Pensado para abrirse en el teléfono.</p>
-            <div className="grid justify-items-start gap-2">{authentication}</div>
-            <p className="m-0 text-sm text-text-3">El acceso es por invitación: entra con el correo con el que te invitaron.</p>
+      <main className="mx-auto grid w-full max-w-5xl flex-1 content-center items-center gap-12 px-5 pt-8 pb-16 md:grid-cols-[1.1fr_1fr]">
+        <div className="grid content-start gap-5">
+          <div>
+            <h1 className="m-0 max-w-[12ch] font-display text-[2.75rem] leading-none font-extrabold text-balance md:text-7xl">¿Qué cantamos este domingo?</h1>
+            <svg aria-hidden="true" viewBox="0 0 440 40" preserveAspectRatio="none" className="draw mt-2.5 block h-10 w-full max-w-[420px] fill-none stroke-(--a-500) stroke-[7]">
+              <path strokeLinecap="round" d="M6 26C80 8 170 8 240 20s100 14 128-2c18-12-6-24-16-8-9 16 24 24 82 6" />
+            </svg>
           </div>
-          <div className="grid justify-items-center md:justify-items-end"><SampleSheet /></div>
-        </section>
-
-        <section aria-label="Qué puedes hacer" className="border-t border-line bg-surface">
-          <ul className="mx-auto m-0 grid max-w-5xl list-none gap-8 p-0 px-4 py-12 md:grid-cols-3">
-            {features.map((feature) => (
-              <li key={feature.title} className="grid content-start gap-2">
-                <span className="grid size-10 place-items-center rounded-md bg-accent-soft text-accent-soft-text"><Icon name={feature.icon} /></span>
-                <h2 className="m-0 mt-1 text-xl font-bold tracking-tight">{feature.title}</h2>
-                <p className="m-0 max-w-[40ch] text-[0.9375rem] text-text-2">{feature.text}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
+          <p className="m-0 max-w-[34ch] text-lg">Aquí ves quién dirige, qué vamos a cantar y en qué tono.</p>
+          <div className="mt-2 grid justify-items-start gap-2">{authentication}</div>
+          <p className="m-0 text-sm text-text-2">Entra con el correo con el que te invitaron.</p>
+          <div className="mt-3 flex items-center">
+            {['AR', 'LM', 'JP', 'SG'].map((name) => <span key={name} aria-hidden="true" className={`-mr-2 size-11 border-3 border-surface ${initials}`}>{name}</span>)}
+            <span className="ml-5 font-semibold">El equipo de este domingo</span>
+          </div>
+        </div>
+        <div className="grid justify-items-center md:justify-items-end"><SampleService /></div>
       </main>
-
-      <footer className="mx-auto max-w-5xl px-4 py-6 text-[0.8125rem] text-text-3">
-        <p role="status" className="m-0">{api.isPending ? 'Comprobando API…' : api.isError ? 'API no disponible' : 'API disponible'}</p>
-      </footer>
     </div>
   )
 }

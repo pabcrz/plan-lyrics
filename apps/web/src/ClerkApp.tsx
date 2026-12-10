@@ -10,7 +10,7 @@ import { App } from './App'
 import { ProductRoutes } from './calendar/ProductRoutes'
 import { usePreferenceSync } from './lyrics/song-preferences'
 
-const signInClass = 'min-h-touch-lg cursor-pointer rounded-md border-0 bg-accent px-6 text-base font-semibold text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55'
+const signInClass = 'min-h-14 cursor-pointer rounded-full border-0 bg-accent px-8 text-base font-extrabold text-on-accent hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-55'
 
 /** Sin una clave válida no hay con qué iniciar sesión: la persona ve el botón apagado y el motivo queda en la consola de quien despliega. */
 function Unconfigured({ reason }: { reason: string }) {

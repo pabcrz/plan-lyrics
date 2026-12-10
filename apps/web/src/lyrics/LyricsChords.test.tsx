@@ -97,16 +97,17 @@ test('transposes by hand, on screen only, from the key being shown', async () =>
   expect(server.writes()).toEqual([])
 })
 
-test('transposes by whole tones when Tono is chosen', async () => {
+test('each tap moves a semitone, so two taps are a whole tone and there is no step to choose', async () => {
   const server = stubLyrics({ sections: chorded, key: 'G', transposed: { 'semitones=2': toA } })
   page()
   await screen.findAllByText('Em')
-  const step = within(screen.getByRole('group', { name: 'Paso' }))
-  expect(step.getByRole('button', { name: 'Semitono' })).toBeInTheDocument()
-  fireEvent.click(step.getByRole('button', { name: 'Tono' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Un tono arriba' }))
+  expect(screen.queryByRole('group', { name: 'Paso' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Volver al tono base' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Medio tono arriba' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Medio tono arriba' }))
   expect(await screen.findAllByText('F#m')).not.toHaveLength(0)
   expect(screen.getByLabelText('Transposición manual')).toHaveTextContent('+2')
+  expect(screen.getByRole('button', { name: 'Volver al tono base' })).toBeInTheDocument()
   expect(asksToTranspose(server)).toBe(false)
 })
 

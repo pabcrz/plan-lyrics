@@ -79,7 +79,7 @@ function Songs({ setlist }: { setlist: Setlist }) {
       <ViewControls prefs={prefs} onChange={setPrefs} hasChords />
       {order.own && (
         <div className="flex flex-wrap items-center gap-x-3">
-          <span className="rounded-sm bg-accent-soft px-2 py-0.5 text-sm font-semibold text-accent-soft-text">Tu orden</span>
+          <span className="rounded-full bg-accent-soft px-3 py-0.5 text-sm font-semibold text-accent-soft-text">Tu orden</span>
           <Button variant="quiet" onClick={() => order.set(null)}>Volver al orden del servicio</Button>
         </div>
       )}
@@ -90,15 +90,15 @@ function Songs({ setlist }: { setlist: Setlist }) {
         </Notice>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" aria-expanded={moving} onClick={() => setMoving(!moving)}>{moving ? 'Listo' : 'Cambiar mi orden'}</Button>
-        <Button variant="secondary" onClick={() => setAdding(true)}><Icon name="plus" width={16} height={16} />Agregar canto</Button>
+        <Button variant="quiet" aria-expanded={moving} onClick={() => setMoving(!moving)}>{moving ? 'Listo' : 'Cambiar mi orden'}</Button>
+        <Button variant="quiet" onClick={() => setAdding(true)}><Icon name="plus" width={16} height={16} />Agregar canto</Button>
       </div>
       <AddMySong open={adding} onClose={() => setAdding(false)} onAdd={(song) => { seedLyrics(client, library, song.songId); order.add(song) }} />
       <p role="status" className="sr-only">{said}</p>
       {moving && (
         <div className="grid gap-2">
           <p className="m-0 text-[0.8125rem] text-text-3">Solo cambia en este dispositivo; el orden del servicio queda igual.</p>
-          <ol aria-label="Mi orden" className="m-0 list-none rounded-md border border-line bg-surface p-0">
+          <ol aria-label="Mi orden" className="m-0 list-none rounded-lg bg-surface p-0">
             {entries.map((entry, index) => (
               <li key={entry.id} className="flex items-center gap-1 border-b border-line py-1 pr-1 pl-3 last:border-b-0">
                 <span className="min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]">{index + 1}. {entryLabel(entry)}</span>
@@ -114,7 +114,7 @@ function Songs({ setlist }: { setlist: Setlist }) {
           if (head.song) return <LiveSong key={head.id} entry={head} prefs={prefs} onRemove={removal(head)} />
           // Un momento con cantos encabeza su bloque: «Ofrenda · 2 cantos».
           const title = songs.length ? `${head.moment} · ${songCount(songs.length)}` : head.moment
-          const heading = <div key={head.id} data-entry={head.id} className="border-y border-line-strong py-3 text-center"><h2 className="m-0 text-base font-semibold text-text-2">{title}</h2></div>
+          const heading = <div key={head.id} data-entry={head.id} className="rounded-full bg-accent px-5 py-2 text-center text-on-accent"><h2 className="m-0 font-display text-lg font-extrabold">{title}</h2></div>
           if (!songs.length) return heading
           return (
             <section key={head.id} aria-label={title ?? undefined} className="grid gap-6">
@@ -137,10 +137,10 @@ function LiveSong({ entry, prefs, onRemove }: { entry: Entry; prefs: ViewPrefs; 
   return (
     <article aria-label={song.title} data-entry={entry.id} className="grid scroll-mt-2 gap-3">
       <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="m-0 text-xl font-bold [overflow-wrap:anywhere]">{song.title}</h2>
-        {key && <span className="text-sm text-text-2">Tono <b className="rounded-sm bg-accent-soft px-2 py-0.5 font-medium text-accent-soft-text">{key}</b></span>}
+        <h2 className="m-0 font-display text-2xl leading-tight font-extrabold [overflow-wrap:anywhere]">{song.title}</h2>
+        {key && <span className="ml-auto flex items-center gap-2 text-sm text-text-2">Tono <b className="grid h-9 w-11 place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{key}</b></span>}
         {onRemove && <>
-          <span className="rounded-sm border border-line-strong px-2 py-0.5 text-[0.8125rem] font-medium text-text-2">Agregado por ti</span>
+          <span className="rounded-full bg-surface px-3 py-0.5 text-[0.8125rem] font-medium text-text-2">Agregado por ti</span>
           <Button variant="quiet" aria-label={`Quitar ${song.title}`} onClick={onRemove}>Quitar</Button>
         </>}
       </div>

@@ -163,7 +163,8 @@ function Settings({ church }: { church: Church }) {
       <TopBar name={church.name} settings />
       <PageHeader title="Ajustes de la iglesia" />
       <form onSubmit={(event) => { event.preventDefault(); void submit() }} noValidate className="grid flex-1 content-start gap-5 p-4">
-        <div className="grid gap-2">
+        {/* Los enlaces se ven como una sola lista, igual que el resto de la app. */}
+        <div className="grid gap-px overflow-hidden rounded-lg bg-line [&>button]:min-h-16 [&>button]:justify-between [&>button]:rounded-none! [&>button]:border-0!">
           <ParticipationsLink />
           <AccessLink />
           <AccountsLink />
@@ -177,7 +178,7 @@ function Settings({ church }: { church: Church }) {
           <div className="grid grid-cols-7 gap-1.5">
             {DAYS.map((label, weekday) => (
               <button key={label} type="button" aria-pressed={form.selected.includes(weekday)} aria-label={DAY_NAMES[weekday]} onClick={() => toggleDay(weekday)}
-                className="min-h-touch-lg cursor-pointer rounded-md border border-line-strong bg-surface px-0 text-sm font-semibold aria-pressed:border-accent aria-pressed:bg-accent-soft">
+                className="min-h-touch-lg cursor-pointer rounded-md border border-transparent bg-surface px-0 text-sm font-semibold aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent">
                 {label}
               </button>
             ))}
@@ -187,8 +188,8 @@ function Settings({ church }: { church: Church }) {
         </fieldset>
 
         {form.selected.map((weekday) => (
-          <section key={weekday} aria-label={`Servicio del ${DAY_NAMES[weekday]}`} className="grid gap-3 rounded-lg border border-line bg-surface p-3">
-            <h2 className="m-0 text-base font-semibold capitalize">{DAY_NAMES[weekday]}</h2>
+          <section key={weekday} aria-label={`Servicio del ${DAY_NAMES[weekday]}`} className="grid gap-3 rounded-lg bg-surface p-4">
+            <h2 className="m-0 font-display text-xl font-extrabold capitalize">{DAY_NAMES[weekday]}</h2>
             {weekday === 0 && (
               <Switch checked={form.sundayDouble} onCheckedChange={toggleDouble} label="Dos servicios los domingos"
                 description="Mañana (antes de las 12:00 p.m.) y tarde (desde las 12:00 p.m.)." />
@@ -222,7 +223,7 @@ function Settings({ church }: { church: Church }) {
         <SongRepeatSetting value={form.songRepeat} services={exampleServices(form)} onChange={(songRepeat) => change((prev) => ({ ...prev, songRepeat }))} />
         <NewSongNotice weeks={form.newSongLeadWeeks} onChange={(newSongLeadWeeks) => change((prev) => ({ ...prev, newSongLeadWeeks }))} />
 
-        <details className="rounded-lg border border-line bg-surface">
+        <details className="rounded-lg bg-surface">
           <summary className="min-h-touch-lg cursor-pointer px-3 py-3 font-semibold">Roles musicales y combinaciones</summary>
           <div className="grid gap-5 px-3 pb-4"><RolesSettings editable /></div>
         </details>
@@ -250,7 +251,7 @@ function Settings({ church }: { church: Church }) {
 /** Cómo rota un rol, con personas inventadas, para decidir si activarlo. */
 function RotationExample() {
   return (
-    <div className="grid gap-2 rounded-lg border border-line bg-surface p-3">
+    <div className="grid gap-2 rounded-lg bg-surface p-4">
       <p className="m-0 text-sm font-semibold">Así funciona la rotación, con un ejemplo</p>
       <p className="m-0 text-[0.8125rem] text-text-2">En el rol «Voces», con Luis, Mariana y Juan en ese orden, cada servicio le toca a uno y, al terminar la lista, vuelve a empezar:</p>
       <ol aria-label="Ejemplo de rotación" className="m-0 grid list-none gap-1 p-0 text-sm">
@@ -322,7 +323,7 @@ function RepeatExample({ rule, services }: { rule: SongRepeat; services: Example
 function SongRepeatSetting({ value, services, onChange }: { value: SongRepeat | null; services: ExampleService[]; onChange: (value: SongRepeat | null) => void }) {
   const set = (patch: Partial<SongRepeat>) => value && onChange({ ...value, ...patch })
   return (
-    <section className="grid gap-3 rounded-lg border border-line bg-surface p-3" aria-label="Repetición de canciones">
+    <section className="grid gap-3 rounded-lg bg-surface p-4" aria-label="Repetición de canciones">
       <Switch checked={value !== null} onCheckedChange={(on) => onChange(on ? { unit: 'WEEKS', amount: 2 } : null)} label="Evitar repetir canciones"
         description={value ? 'Al armar un setlist, las canciones que no cumplen la regla aparecen deshabilitadas y la API tampoco las acepta.' : 'Sin regla: cualquier canción se puede elegir; solo se muestra cuándo se usó por última vez.'} />
       {value && (
@@ -347,7 +348,7 @@ function SongRepeatSetting({ value, services, onChange }: { value: SongRepeat | 
 /** Anticipación de los cantos marcados como nuevos: cuántas semanas antes del servicio se pueden proponer; 0 apaga la regla. */
 function NewSongNotice({ weeks, onChange }: { weeks: number; onChange: (weeks: number) => void }) {
   return (
-    <section className="grid gap-3 rounded-lg border border-line bg-surface p-3" aria-label="Anticipación para cantos nuevos">
+    <section className="grid gap-3 rounded-lg bg-surface p-4" aria-label="Anticipación para cantos nuevos">
       <div className="flex items-center gap-3">
         <span className="flex-1 text-[0.9375rem] font-semibold">Anticipación para cantos nuevos <small className="font-normal text-text-3">({weeks === 1 ? 'semana' : 'semanas'})</small></span>
         <Button variant="secondary" icon aria-label="Menos semanas" disabled={weeks <= 0} onClick={() => onChange(weeks - 1)}><Icon name="minus" /></Button>

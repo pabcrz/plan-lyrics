@@ -42,13 +42,13 @@ function Directory({ church }: { church: Church }) {
     <AppShell church={church} current="people" action={church.canEdit ? { label: 'Agregar persona', onAction: add } : undefined}>
         <main className="grid flex-1 content-start gap-3 p-4">
           <div className="flex items-center gap-3">
-            <h1 className="m-0 flex-1 text-2xl font-bold tracking-tight">Personas</h1>
+            <h1 className="m-0 flex-1 font-display text-[2rem] leading-tight font-extrabold">Personas</h1>
             {church.canEdit && <Button variant="primary" onClick={add} className="max-lg:hidden"><Icon name="plus" />Agregar</Button>}
           </div>
           <div className="relative">
             <Icon name="search" className="pointer-events-none absolute top-3.5 left-3 text-text-3" />
             <input type="search" autoComplete="off" placeholder="Buscar por nombre" aria-label="Buscar personas por nombre"
-              value={query} onChange={(event) => setQuery(event.target.value)} className={`${inputClass} pl-10`} />
+              value={query} onChange={(event) => setQuery(event.target.value)} className={`${inputClass} rounded-full! border-transparent! pl-10`} />
           </div>
           {everyone.length > 0 && (
             <div role="group" aria-label="Filtrar por grupo" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
@@ -56,7 +56,7 @@ function Directory({ church }: { church: Church }) {
                 const count = everyone.filter((person) => inGroup(person, item.value)).length
                 return (
                   <button key={item.value} type="button" aria-pressed={group === item.value} onClick={() => setGroup(item.value)}
-                    className={cx('min-h-11 flex-none cursor-pointer rounded-full border px-3.5 text-sm font-medium whitespace-nowrap', group === item.value ? 'border-accent bg-accent text-on-accent' : 'border-line-strong bg-surface text-text hover:bg-surface-2')}>
+                    className={cx('min-h-11 flex-none cursor-pointer rounded-full border px-3.5 text-sm font-medium whitespace-nowrap', group === item.value ? 'border-accent bg-accent text-on-accent' : 'border-transparent bg-surface text-text hover:bg-surface-2')}>
                     {item.label} <span className={cx('[font-variant-numeric:tabular-nums]', group === item.value ? 'text-on-accent' : 'text-text-3')}>{count}</span>
                   </button>
                 )
@@ -82,17 +82,17 @@ function Directory({ church }: { church: Church }) {
             </p>
           )}
           {found.length > 0 && (
-            <ul className="m-0 list-none overflow-hidden rounded-md border border-line bg-surface p-0">
+            <ul className="m-0 list-none overflow-hidden rounded-lg bg-surface p-0">
               {found.map((person) => (
                 <li key={person.id} className="border-b border-line last:border-b-0">
                   <button type="button" onClick={() => void navigate(`/personas/${encodeURIComponent(person.id)}`)}
-                    className="flex min-h-14 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-3 text-left hover:bg-surface-2">
-                    <Avatar name={person.name} />
+                    className="flex min-h-16 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-4 py-2 text-left hover:bg-surface-2">
+                    <Avatar name={person.name} className="size-10" />
                     <span className="grid flex-1">
                       <b className="text-[0.9375rem] font-semibold">{person.name}{person.isYou && <span className="ml-2 rounded-full border border-line-strong bg-surface-2 px-2 text-[0.8125rem] font-medium text-text-2">Tú</span>}</b>
                       {detail(person) && <small className="text-[0.8125rem] text-text-3">{detail(person)}</small>}
                     </span>
-                    {person.hasAccount && <span className="rounded-full border border-pub-bd bg-pub-bg px-2.5 text-[0.8125rem] font-medium text-pub-fg">Con cuenta</span>}
+                    {person.hasAccount && <span className="rounded-full bg-pub-bg px-2.5 py-0.5 text-[0.8125rem] font-medium text-pub-fg">Con cuenta</span>}
                   </button>
                 </li>
               ))}
@@ -100,7 +100,7 @@ function Directory({ church }: { church: Church }) {
           )}
           {people.data && people.data.length > 0 && found.length === 0 && (
             <div className="grid justify-items-center gap-2 py-6 text-center">
-              <h2 className="m-0 text-lg font-bold">Sin resultados</h2>
+              <h2 className="m-0 font-display text-xl font-extrabold">Sin resultados</h2>
               <p className="m-0 text-text-2">{query.trim() ? `Nadie coincide con «${query.trim()}».` : `Nadie está en ${group === 'play' ? 'el grupo de alabanza' : group === 'direct' ? 'dirección' : 'predicación'} todavía.${church.canEdit ? ' Agrégalas con «Gestionar».' : ''}`}</p>
               {church.canEdit && query.trim() && <Button variant="secondary" onClick={add}>Agregar «{query.trim()}»</Button>}
             </div>

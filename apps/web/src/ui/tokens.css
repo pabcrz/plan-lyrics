@@ -27,7 +27,7 @@
 :root,
 :root[data-mode='light'] {
   color-scheme: light;
-  --bg: oklch(0.975 0.008 var(--h));
+  --bg: oklch(0.965 calc(var(--c) * 0.22) var(--h));
   --surface: oklch(0.995 0.004 var(--h));
   --surface-2: oklch(0.952 0.01 var(--h));
   --line: oklch(0.905 0.012 var(--h));
@@ -76,6 +76,10 @@
   --elev-3: 0 20px 44px -8px oklch(0 0 0 / 0.55);
 }
 
+/* Portada: el trazo bajo el titular se dibuja una vez. */
+.draw path { stroke-dasharray: 900; animation: draw 1.4s 200ms ease-out both; }
+@keyframes draw { from { stroke-dashoffset: 900; } }
+
 /*
  * Tono de una iglesia en la vista «Todas» del inicio: los mismos cálculos del tema (a-100, a-800, a-700; y sus pares del modo oscuro), con el
  * --h/--c del tema elegido para esa iglesia puesto en el elemento. Así cada iglesia se distingue sin salirse de los cinco temas de la aplicación.
@@ -94,6 +98,21 @@
 }
 
 /* Utilidades de Tailwind respaldadas por los tokens (siguen el tema y el modo). */
+/* Tipografías que la persona puede elegir en «Apariencia». Sin atributo se usa la amigable. */
+:root,
+[data-font='amigable'] {
+  --face-sans: 'Figtree', ui-sans-serif, system-ui, sans-serif;
+  --face-display: 'Baloo 2', 'Figtree', ui-sans-serif, system-ui, sans-serif;
+}
+[data-font='clasica'] {
+  --face-sans: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
+  --face-display: 'Lora', ui-serif, Georgia, serif;
+}
+[data-font='legible'] {
+  --face-sans: 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif;
+  --face-display: 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif;
+}
+
 @theme inline {
   --color-*: initial;
   --color-bg: var(--bg);
@@ -118,8 +137,9 @@
   --color-transparent: transparent;
   --color-current: currentColor;
 
-  --font-sans: 'Figtree', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--face-sans);
   --font-lyrics: 'Source Sans 3', 'Figtree', ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--face-display);
   --font-mono: 'Spline Sans Mono', ui-monospace, monospace;
 
   --radius-sm: 6px;
@@ -141,7 +161,7 @@
     margin: 0;
     background: var(--bg);
     color: var(--text);
-    font: 400 16px/1.5 var(--font-sans);
+    font: 400 16px/1.5 var(--face-sans);
     -webkit-font-smoothing: antialiased;
   }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
