@@ -236,6 +236,7 @@ function ServiceRow({ service, profile, church }: { service: Service; profile: P
         {who && <span className="text-sm text-text-2">{who}</span>}
         <Meta when={when} songs={songs} className="mt-1" />
         {service.status === 'CANCELLED' && <StatusChip status="cancelled" className="mt-1.5 w-fit" />}
+        {service.status === 'DRAFT' && <StatusChip status="draft" className="mt-1.5 w-fit" />}
       </span>
     </Link>
   )

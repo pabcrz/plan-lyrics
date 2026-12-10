@@ -5,7 +5,7 @@ import { cx } from '../ui/cx'
 import { Avatar, Button, Icon, Notice, StatusChip, Toast, format12h, from24h } from '../ui'
 import { AppShell } from '../calendar/AppShell'
 import { ChurchGate } from '../calendar/ChurchGate'
-import { ApiError, useApiFetch, useServices, type AgendaService } from '../calendar/api'
+import { ApiError, useApiFetch, useServices, useUpdateService, type AgendaService } from '../calendar/api'
 import { formatLongDay, formatSavedAt, monthOf, todayIn } from '../calendar/dates'
 import type { Church } from '../calendar/model'
 import { saveService } from '../offline-cache'
@@ -13,7 +13,7 @@ import { useOnline } from '../pwa'
 import { PreachingSection } from '../calendar/PreachingSection'
 import { ServiceParticipations } from '../calendar/ServiceParticipations'
 import { AddSheet, EditSheet } from './SetlistSheets'
-import { EditServiceSheet } from './EditServiceSheet'
+import { EditServiceSheet, updateFailure } from './EditServiceSheet'
 import { ProposalSheet } from '../proposal/ProposalSheet'
 import { moveItem, useDragReorder, type Rect } from './reorder'
 import { entryBlocks, entryLabel, referenceOrigin, songCount, useSetlist, useSetlistActions, type Block, type Entry, type NewEntry, type Setlist } from './setlist-api'
@@ -62,6 +62,30 @@ function OfflineCopy({ serviceId, church, preaching }: { serviceId: string; chur
   )
 }
 
+/** Un borrador solo lo ve quien edita; publicarlo lo muestra a todos. */
+function Publish({ serviceId }: { serviceId: string }) {
+  const update = useUpdateService()
+  const [sending, setSending] = useState(false)
+  const [failure, setFailure] = useState('')
+  const publish = async () => {
+    setSending(true)
+    setFailure('')
+    try {
+      await update(serviceId, { status: 'PUBLISHED' })
+    } catch (caught) {
+      setFailure(updateFailure(caught))
+      setSending(false)
+    }
+  }
+  return (
+    <div className="grid w-full gap-1.5">
+      <Button block loading={sending} onClick={() => void publish()}>Publicar</Button>
+      <p className="m-0 text-[0.8125rem] text-text-3">Mientras sea borrador, solo lo ve quien edita servicios.</p>
+      {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
+    </div>
+  )
+}
+
 /** Pantalla del servicio: datos, setlist, participaciones y predicación juntos; qué se puede cambiar lo decide el servidor. */
 function Screen({ church }: { church: Church }) {
   const { serviceId = '' } = useParams()
@@ -99,6 +123,7 @@ function Screen({ church }: { church: Church }) {
             <header className="grid justify-items-start gap-3">
               <div className="grid w-full justify-items-start gap-3 rounded-lg bg-surface p-5 shadow-2">
                 {setlist.service.status === 'CANCELLED' && <StatusChip status="cancelled" />}
+                {setlist.service.status === 'DRAFT' && <StatusChip status="draft" />}
                 {other && <p className="m-0 text-sm font-semibold text-accent">Servicio de {other.churchName}</p>}
                 <div className="grid gap-1">
                   <h1 className="m-0 font-display text-[1.75rem] leading-tight font-extrabold [overflow-wrap:anywhere]">{setlist.service.title}</h1>
@@ -121,6 +146,7 @@ function Screen({ church }: { church: Church }) {
                   </p>
                 )}
               </div>
+              {setlist.canEdit && setlist.service.status === 'DRAFT' && !other && <Publish serviceId={serviceId} />}
               {saved && <p role="status" className="m-0 text-[0.8125rem] font-medium text-pub-fg">Servicio actualizado</p>}
               <div className="flex flex-wrap items-center gap-x-1">
                 {setlist.canEdit && <Button variant="quiet" onClick={() => setEditing(true)}><Icon name="edit" width={16} height={16} />Editar servicio</Button>}

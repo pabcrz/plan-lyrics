@@ -135,7 +135,7 @@ function Form({ church }: { church: Church }) {
     setSending(true)
     try {
       await create({
-        title, date, status: 'PUBLISHED', time,
+        title, date, time,
         ...(director ? { directorId: director.id } : {}),
         ...(preacher ? { preacher: { personId: preacher.id, ...(topic.trim() ? { topic: topic.trim() } : {}) } } : {}),
         ...(slot === 'SINGLE' ? {} : { slot }),

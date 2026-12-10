@@ -42,7 +42,7 @@ type Options = { blocked?: Record<string, string>; blockedWrite?: boolean; servi
 
 /** Servidor ficticio en memoria con las mismas reglas que la API: versión, orden y respuestas completas. */
 function stubSetlist(options: Options = {}) {
-  const state = { version: 4, entries: options.entries ?? initial(), library: [...lib], stale: options.staleOnce ?? false, next: 100 }
+  const state = { version: 4, entries: options.entries ?? initial(), library: [...lib], stale: options.staleOnce ?? false, next: 100, status: 'DRAFT' as Setlist['service']['status'] }
   const calls: Array<{ method: string; url: string; body?: Record<string, unknown> }> = []
   const blockEnd = (momentId: string) => {
     let at = state.entries.findIndex((item) => item.id === momentId) + 1
@@ -50,7 +50,7 @@ function stubSetlist(options: Options = {}) {
     return at
   }
   const snapshot = (): Setlist => ({
-    service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'DRAFT' },
+    service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: state.status },
     version: state.version, canEdit: options.canEdit ?? true, canCreateSongs: options.canCreateSongs ?? false, entries: structuredClone(state.entries),
   })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -80,6 +80,10 @@ function stubSetlist(options: Options = {}) {
       return reply(200, state.library.filter((item) => words.every((word) => fold(`${item.title} ${item.author}`).includes(word))).map((item) => ({ ...item, ...(options.blocked?.[item.id] ? { blockedBy: options.blocked[item.id] } : {}) })))
     }
     if (options.status) return reply(options.status, { error: 'x' })
+    if (url === '/api/services/s1' && method === 'PATCH') {
+      state.status = body?.status as typeof state.status
+      return reply(200, { ...snapshot().service, director: null, songCount: 2 })
+    }
     const entryId = /\/entries\/([^/]+)$/.exec(url)?.[1]
     if (url.endsWith('/setlist') && method === 'GET') return reply(200, snapshot())
     if (url.endsWith('/entries') && method === 'POST') {
@@ -146,7 +150,7 @@ test('shows the service, the numbered entries in order, and what each one carrie
   page()
   expect(await screen.findByRole('heading', { name: 'Servicio dominical' })).toBeTruthy()
   expect(screen.getByText('Domingo 15 de noviembre')).toBeTruthy()
-  expect(screen.queryByText('Borrador')).toBeNull()
+  expect(screen.getByText('Borrador')).toBeTruthy()
   expect(screen.getByText('2 canciones · 1 momento')).toBeTruthy()
   expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio'])
   const first = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')[0]
@@ -836,4 +840,18 @@ test('a download that misses something says so', async () => {
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Disponible sin conexión' }))
   expect(await screen.findByText('No se pudo descargar todo. Revisa tu conexión e inténtalo de nuevo.')).toBeTruthy()
+})
+
+test('a draft says so and whoever edits publishes it; a member never gets the button', async () => {
+  const server = stubSetlist()
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Publicar' }))
+  await waitFor(() => expect(screen.queryByText('Borrador')).toBeNull())
+  expect(server.writes()).toEqual([{ method: 'PATCH', url: '/api/services/s1', body: { status: 'PUBLISHED' } }])
+  expect(screen.queryByRole('button', { name: 'Publicar' })).toBeNull()
+  cleanup()
+  stubSetlist({ canEdit: false })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: 'Publicar' })).toBeNull()
 })
