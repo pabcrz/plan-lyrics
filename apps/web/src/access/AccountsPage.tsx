@@ -20,7 +20,7 @@ export function AccountsPage() {
         {access.isError && (
           <>
             <Notice tone="warn" icon="alert" role="alert" title="No se pudo comprobar tu acceso">Revisa tu conexión e inténtalo de nuevo.</Notice>
-            <Button variant="secondary" onClick={() => void access.refetch()}>Reintentar</Button>
+            <Button variant="quiet" onClick={() => void access.refetch()}>Reintentar</Button>
           </>
         )}
         {access.data && !allowed && <Notice title="Sin permiso para gestionar cuentas">Crear cuentas, invitar y vincular personas lo hacen el superadministrador y los gestores de cuentas que él designa.</Notice>}
@@ -39,17 +39,17 @@ function Manager() {
     <>
       <Invite taken={(accounts.data?.accounts ?? []).flatMap((account) => (account.email ? [account.email.toLowerCase()] : []))} onSent={(email) => setToast(`Invitación enviada a ${email}`)} />
       <section className="grid gap-3" aria-labelledby="accounts-list">
-        <h2 id="accounts-list" className="m-0 text-lg font-bold">Cuentas</h2>
+        <h2 id="accounts-list" className="m-0 font-display text-xl font-extrabold">Cuentas</h2>
         {accounts.isPending && <p role="status">Cargando cuentas…</p>}
         {accounts.isError && (
           <>
             <Notice tone="warn" icon="alert" role="alert" title="No se pudieron cargar las cuentas">Revisa tu conexión e inténtalo de nuevo.</Notice>
-            <Button variant="secondary" onClick={() => void accounts.refetch()}>Reintentar</Button>
+            <Button variant="quiet" onClick={() => void accounts.refetch()}>Reintentar</Button>
           </>
         )}
         {accounts.data && accounts.data.accounts.length === 0 && <Notice title="Aún no hay cuentas">Invita a la primera con su correo.</Notice>}
         {accounts.data && accounts.data.accounts.length > 0 && (
-          <ul className="m-0 list-none overflow-hidden rounded-md border border-line bg-surface p-0">
+          <ul className="m-0 list-none overflow-hidden rounded-lg bg-surface p-0">
             {accounts.data.accounts.map((account) => {
               const body = (
                 <>
@@ -118,7 +118,7 @@ function Invite({ taken, onSent }: { taken: string[]; onSent: (email: string) =>
   }
   return (
     <form onSubmit={(event) => void submit(event)} noValidate className="grid gap-3" aria-label="Invitar a una persona">
-      <h2 className="m-0 text-lg font-bold">Invitar</h2>
+      <h2 className="m-0 font-display text-xl font-extrabold">Invitar</h2>
       <TextField label="Correo electrónico" type="email" inputMode="email" autoComplete="off" maxLength={254} value={email} error={error || undefined}
         help="Se crea la cuenta y recibe la invitación por correo. No se registra nadie por su cuenta."
         onChange={(event) => { setEmail(event.target.value); setError('') }} />
@@ -182,7 +182,7 @@ function AccountForm({ account, data, onDone }: { account: Account; data: Accoun
       <p className="m-0 text-[0.9375rem]"><span className="text-text-3">Correo: </span><b className="[overflow-wrap:anywhere]">{account.email ?? 'Sin correo'}</b></p>
 
       <section className="grid gap-3" aria-labelledby="person-link">
-        <h3 id="person-link" className="m-0 text-base font-bold">Persona</h3>
+        <h3 id="person-link" className="m-0 font-display text-lg font-extrabold">Persona</h3>
         {account.person ? (
           <>
             <p className="m-0 text-[0.9375rem]"><span className="text-text-3">Vinculada a: </span><b>{account.person.name}</b></p>
@@ -195,7 +195,7 @@ function AccountForm({ account, data, onDone }: { account: Account; data: Accoun
               <>
                 <input type="search" autoComplete="off" aria-label="Buscar persona sin cuenta" placeholder="Buscar por nombre" value={query}
                   onChange={(event) => setQuery(event.target.value)} className={inputClass} />
-                <ul className="m-0 max-h-56 list-none overflow-auto rounded-md border border-line bg-surface p-0">
+                <ul className="m-0 max-h-56 list-none overflow-auto rounded-lg bg-surface-2 p-0">
                   {free.map((person) => (
                     <li key={person.id} className="border-b border-line last:border-b-0">
                       <button type="button" aria-pressed={chosen?.id === person.id} onClick={() => setChosen(person)}
@@ -214,7 +214,7 @@ function AccountForm({ account, data, onDone }: { account: Account; data: Accoun
       </section>
 
       <section className="grid gap-3" aria-labelledby="capabilities">
-        <h3 id="capabilities" className="m-0 text-base font-bold">Capacidades globales</h3>
+        <h3 id="capabilities" className="m-0 font-display text-lg font-extrabold">Capacidades globales</h3>
         {data.viewer.owner ? (
           <>
             <Switch checked={flags.accountManager} disabled={sending} onCheckedChange={(on) => void toggle('accountManager', on)} label="Gestor de cuentas"

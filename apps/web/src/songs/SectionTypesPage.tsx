@@ -72,7 +72,7 @@ export function SectionTypesPage() {
         {canEdit && query.isError && (
           <>
             <Notice tone="warn" icon="alert" role="alert" title="No se pudieron cargar los tipos">Revisa tu conexión e inténtalo de nuevo.</Notice>
-            <Button variant="secondary" onClick={() => void query.refetch()}>Reintentar</Button>
+            <Button variant="quiet" onClick={() => void query.refetch()}>Reintentar</Button>
           </>
         )}
         {canEdit && query.data && <Catalog types={query.data} />}
@@ -107,7 +107,7 @@ function Catalog({ types }: { types: SectionType[] }) {
     <>
       <p aria-live="polite" className="sr-only">{said}</p>
       {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
-      <ol aria-label="Tipos de sección" className="m-0 grid list-none gap-1 rounded-lg border border-line bg-surface p-2">
+      <ol aria-label="Tipos de sección" className="m-0 grid list-none gap-1 rounded-lg bg-surface p-2">
         {types.map((type) => {
           const uses = type.uses ?? 0
           const blocked = type.system ? 'Verso y Coro no se pueden quitar' : uses > 0 ? `Está en ${sections(uses)}` : ''
@@ -128,8 +128,8 @@ function Catalog({ types }: { types: SectionType[] }) {
         })}
       </ol>
       <p className="m-0 text-[0.8125rem] text-text-3">Verso y Coro no se pueden quitar; un tipo que usa alguna sección, tampoco.</p>
-      <section aria-labelledby="new-type" className="grid gap-3 rounded-lg border border-line bg-surface p-4">
-        <h2 id="new-type" className="m-0 text-lg font-bold">Agregar tipo</h2>
+      <section aria-labelledby="new-type" className="grid gap-3 rounded-lg bg-surface p-4">
+        <h2 id="new-type" className="m-0 font-display text-xl font-extrabold">Agregar tipo</h2>
         <TypeForm catalog={types} submit="Agregar tipo" onSave={async (body) => { await actions.create(body); setSaid(`${body.name} agregado`) }} />
       </section>
       <Sheet open={editing !== null} onClose={() => setEditing(null)} title={editing ? `Editar «${editing.name}»` : ''}>
