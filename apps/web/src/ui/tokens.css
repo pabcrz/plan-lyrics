@@ -104,6 +104,10 @@
   --face-sans: 'Figtree', ui-sans-serif, system-ui, sans-serif;
   --face-display: 'Baloo 2', 'Figtree', ui-sans-serif, system-ui, sans-serif;
 }
+[data-font='original'] {
+  --face-sans: 'Figtree', ui-sans-serif, system-ui, sans-serif;
+  --face-display: 'Figtree', ui-sans-serif, system-ui, sans-serif;
+}
 [data-font='clasica'] {
   --face-sans: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
   --face-display: 'Lora', ui-serif, Georgia, serif;

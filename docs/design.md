@@ -59,7 +59,7 @@ Tokens semánticos: `--bg`, `--surface`, `--surface-2`, `--line`, `--line-strong
 | Editor de canciones y direcciones | Spline Sans Mono |
 | Titulares de la portada pública, Inicio, el servicio, Canciones, la letra, el modo en vivo, Personas, las pantallas de «Más» y las páginas públicas | Baloo 2 |
 
-Baloo 2 se usa solo en titulares, fechas destacadas y tonos. En «Apariencia» cada persona elige la tipografía: «Amigable» (Baloo 2 y Figtree, la predeterminada), «Clásica» (Lora y Source Sans 3) o «Legible» (Atkinson Hyperlegible Next); las letras de los cantos no cambian. Las tarjetas llevan las cuatro esquinas iguales. Los mockups de `docs/design/` conservan la tipografía anterior (Bricolage Grotesque) como referencia histórica.
+Baloo 2 se usa solo en titulares, fechas destacadas y tonos. En «Apariencia» cada persona elige la tipografía: «Amigable» (Baloo 2 y Figtree, la predeterminada), «Clásica» (Lora y Source Sans 3), «Legible» (Atkinson Hyperlegible Next) u «Original» (Figtree también en los titulares, como antes del rediseño); las letras de los cantos no cambian. Las tarjetas llevan las cuatro esquinas iguales. Los mockups de `docs/design/` conservan la tipografía anterior (Bricolage Grotesque) como referencia histórica.
 
 Pendiente: autoalojar las fuentes en lugar de cargarlas desde Google Fonts.
 
