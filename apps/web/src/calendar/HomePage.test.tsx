@@ -373,7 +373,7 @@ test('without network, picking another church changes nothing and does not claim
   await screen.findByRole('link', { name: /Culto norte/ })
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
   fireEvent.click(screen.getByRole('button', { name: 'Iglesia de Cristo' }))
-  expect(localStorage.getItem('plan-lyrics.activeChurch')).toBeNull()
+  expect(localStorage.getItem('plan-lyrics.activeChurch')).toBe('church-a')
   expect(screen.queryByText(/Ahora trabajas en/)).toBeNull()
   vi.restoreAllMocks()
 })

@@ -79,7 +79,10 @@ test('shows errors next to the field and sends nothing when invalid', async () =
   fireEvent.click(day('viernes'))
   fireEvent.click(day('domingo'))
   fireEvent.click(save())
-  expect((await screen.findByRole('alert')).textContent).toBe('Elige al menos un día de servicio.')
+  // El campo puede quedar muy arriba: el motivo se repite junto a Guardar.
+  expect((await screen.findAllByRole('alert')).map((alert) => alert.textContent)).toEqual([
+    'Elige al menos un día de servicio.', 'No se guardaron los cambios. Escribe el nombre de la iglesia. Elige al menos un día de servicio.',
+  ])
   expect(puts(calls)).toHaveLength(0)
 })
 
