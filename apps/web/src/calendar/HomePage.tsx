@@ -4,6 +4,7 @@ import { Button, Icon, Notice, Sheet, StatusChip, Toast } from '../ui'
 import { cx } from '../ui/cx'
 import { AppShell, NewSheet } from './AppShell'
 import { ChurchGate } from './ChurchGate'
+import { Avatar } from '../ui/PersonPicker'
 import { DaySheet } from './DaySheet'
 import { MonthGrid, closedOn } from './MonthGrid'
 import { useAgenda, useClosedDates, useMyChurches, useServices, useSwitchChurch, type AgendaService } from './api'
@@ -77,10 +78,15 @@ function Home({ church }: { church: Church }) {
     else if (!switchTo(id)) return
     notice.announce()
   }
+  // El siguiente servicio encabeza la pantalla; solo en el mes en curso de una iglesia y si no está cancelado.
+  const first = !united && current && !showPast && !loading && !error ? items[0] : undefined
+  const next = first?.kind === 'service' && first.service.status !== 'CANCELLED' ? first.service : undefined
+  const rest = next ? items.slice(1) : items
+  const heading = united ? 'Esta semana y la siguiente' : next ? (rest.length > 0 ? 'Después' : '') : current ? 'Próximos servicios' : `Servicios de ${monthTitle(month).split(' ')[0].toLowerCase()}`
   const weekEnd = allWindowEnd(today)
   const agendaShown = (agenda.data ?? []).filter((item) => item.date <= weekEnd)
   const calendar = (
-    <section aria-label="Calendario" className="rounded-lg border border-line bg-surface lg:sticky lg:top-4">
+    <section aria-label="Calendario" className="rounded-lg bg-surface lg:sticky lg:top-4">
       <div className="flex items-center gap-1 py-1 pr-2 pl-1">
         <button type="button" aria-expanded={expanded} aria-controls="calendar-body" onClick={() => setExpanded(!expanded)}
           className="flex min-h-12 flex-1 cursor-pointer items-center gap-3 rounded-md border-0 bg-transparent px-3 text-left font-semibold hover:bg-surface-2">
@@ -111,7 +117,7 @@ function Home({ church }: { church: Church }) {
     <AppShell church={church} current="home" wide action={church.canEdit ? { label: 'Nuevo servicio', onAction: () => setCreating(true) } : undefined}>
       <main className={cx('grid flex-1 grid-cols-[minmax(0,1fr)] content-start gap-3 p-4 lg:gap-x-6 lg:px-6', !united && 'lg:grid-cols-[minmax(0,1fr)_340px]')}>
         <div className="flex items-center gap-3 lg:col-start-1">
-          <h1 className="m-0 flex-1 text-2xl font-bold tracking-tight">Inicio</h1>
+          <h1 className="m-0 flex-1 font-display text-[2rem] leading-tight font-extrabold">{next ? nextTitle(next.date, today) : 'Inicio'}</h1>
         </div>
         {several && (
           <div className="grid min-w-0 gap-2 lg:col-start-1">
@@ -120,9 +126,9 @@ function Home({ church }: { church: Church }) {
             <ChurchColorNotice />
           </div>
         )}
-        {!united && <div className="lg:col-start-2 lg:row-span-4 lg:row-start-1">{calendar}</div>}
-        <div className="flex items-center gap-2 lg:col-start-1">
-          <h2 className="m-0 flex-1 text-base font-semibold text-text-2">{united ? 'Esta semana y la siguiente' : current ? 'Próximos servicios' : `Servicios de ${monthTitle(month).split(' ')[0].toLowerCase()}`}</h2>
+        {next && <div className="lg:col-start-1"><NextService service={next} profile={profile} /></div>}
+        <div className="mt-1 flex items-center gap-2 lg:col-start-1">
+          <h2 className="m-0 flex-1 font-display text-lg font-extrabold">{heading}</h2>
           {!united && past.length > 0 && <Button variant="quiet" onClick={() => setShowPast(!showPast)}>{showPast ? 'Ocultar anteriores' : `Ver anteriores (${past.length})`}</Button>}
         </div>
         <div className="lg:col-start-1">
@@ -130,7 +136,7 @@ function Home({ church }: { church: Church }) {
             agenda.isError && !agenda.data ? <Notice tone="warn" icon="alert" role="alert" title="No se pudieron cargar los servicios">Revisa tu conexión e inténtalo de nuevo.</Notice>
               : !agenda.data ? <p role="status" className="m-0 text-text-2">Cargando servicios…</p>
                 : agendaShown.length === 0 ? <p className="m-0 py-6 text-center text-text-2">No hay servicios esta semana ni la siguiente en tus iglesias.</p>
-                  : <ul className="m-0 grid list-none gap-3 p-0">{agendaShown.map((item: AgendaService) => <li key={item.id}><ServiceCard service={item} profile="full" church={{ id: item.churchId, name: item.churchName, tone: colors.style(item.churchId), open: () => { if (navigator.onLine) switchTo(item.churchId) } }} /></li>)}</ul>
+                  : <ul className={list}>{agendaShown.map((item: AgendaService) => <li key={item.id}><ServiceRow service={item} profile="full" church={{ id: item.churchId, name: item.churchName, tone: colors.style(item.churchId), open: () => { if (navigator.onLine) switchTo(item.churchId) } }} /></li>)}</ul>
           ) : error ? (
             <Notice tone="warn" icon="alert" role="alert" title="No se pudieron cargar los servicios">Revisa tu conexión e inténtalo de nuevo.</Notice>
           ) : loading ? (
@@ -141,16 +147,17 @@ function Home({ church }: { church: Church }) {
               <p className="m-0 text-text-2">{church.canEdit ? 'Crea uno para que el equipo lo vea aquí.' : 'Cuando se programe uno, aparecerá aquí.'}</p>
               {church.canEdit && <Button variant="secondary" onClick={() => void navigate('/servicios/nuevo')}>Crear servicio</Button>}
             </div>
-          ) : (
-            <ul className="m-0 grid list-none gap-3 p-0">
-              {items.map((item) => (
+          ) : rest.length > 0 && (
+            <ul className={list}>
+              {rest.map((item) => (
                 <li key={item.kind === 'service' ? item.service.id : `closed-${item.date}`}>
-                  {item.kind === 'service' ? <ServiceCard service={item.service} profile={profile} /> : <ClosedCard item={item.closed} onOpen={() => setOpenDate(item.date)} />}
+                  {item.kind === 'service' ? <ServiceRow service={item.service} profile={profile} /> : <ClosedRow item={item.closed} onOpen={() => setOpenDate(item.date)} />}
                 </li>
               ))}
             </ul>
           )}
         </div>
+        {!united && <div className="lg:col-start-2 lg:row-span-5 lg:row-start-1">{calendar}</div>}
       </main>
       <NewSheet open={creating} onClose={() => setCreating(false)} />
       {toast !== '' && <div className="px-4 pb-2"><Toast message={toast} onDismiss={() => setToast('')} /></div>}
@@ -162,43 +169,85 @@ function Home({ church }: { church: Church }) {
   )
 }
 
-/** Día y mes en un bloque; el nombre completo del día va en el texto accesible de la tarjeta. */
+const list = 'm-0 list-none divide-y divide-line overflow-hidden rounded-lg bg-surface p-0'
+
+/** «Hoy», «Este domingo» dentro de la semana; más adelante, «Lo que sigue». */
+function nextTitle(date: string, today: string) {
+  const days = (Date.parse(date) - Date.parse(today)) / 86_400_000
+  if (days === 0) return 'Hoy'
+  return days < 7 ? `Este ${formatLongDay(date).split(/[ ,]/)[0].toLowerCase()}` : 'Lo que sigue'
+}
+
+/** Día y mes en un bloque; el nombre completo del día va en el texto accesible de la fila. */
 function DateTile({ date, muted = false, tone }: { date: string; muted?: boolean; tone?: React.CSSProperties }) {
   // En «Todas» la fecha toma el tono de su iglesia (uno de los temas de la aplicación); en el resto, el acento de siempre.
   const look = muted ? 'bg-surface-2 text-text-2' : tone ? 'tone bg-[var(--tone-bg)] text-[var(--tone-fg)]' : 'bg-accent-soft text-accent-soft-text'
   return (
-    <span aria-hidden="true" style={tone} className={`grid h-16 w-14 flex-none content-center justify-items-center rounded-md leading-tight ${look}`}>
-      <b className="text-2xl">{Number(date.slice(8))}</b>
+    <span aria-hidden="true" style={tone} className={`grid h-14 w-12 flex-none content-center justify-items-center rounded-md leading-none ${look}`}>
+      <b className="font-display text-[1.35rem] font-extrabold">{Number(date.slice(8))}</b>
       <span className="text-xs font-semibold">{formatDay(date).split(' ').pop()}</span>
     </span>
   )
 }
 
-function ServiceCard({ service, profile, church }: { service: Service; profile: Profile; church?: { id: string; name: string; tone: React.CSSProperties; open: () => void } }) {
-  // Lo que se resalta depende de quién mira: administración ve todo, la alabanza ve quién dirige y el setlist, la predicación ve el tema y quién predica.
-  const { headline, details } = serviceSummary(service, profile)
+/** Hora a la izquierda y setlist a la derecha, cada uno con su icono. */
+function Meta({ when, songs, className }: { when: string; songs: string | null; className?: string }) {
   return (
-    <Link to={`/servicios/${service.id}`} onClick={church?.open} aria-label={`${headline}, ${formatLongDay(service.date)}${church ? `, ${church.name}` : ''}`}
-      className="flex items-center gap-4 rounded-lg border border-line bg-surface p-4 text-text no-underline shadow-1 hover:border-line-strong hover:bg-surface-2">
-      <DateTile date={service.date} tone={church?.tone} />
-      <span className="grid min-w-0 flex-1 content-start gap-0.5">
-        {church && <span className="tone text-sm font-semibold text-[var(--tone-ink)]" style={church.tone}>{church.name}</span>}
-        <b className="text-[1.0625rem] leading-snug [overflow-wrap:anywhere]">{headline}</b>
-        {details.map((line) => <span key={line} className="text-sm text-text-2">{line}</span>)}
-        {service.status === 'CANCELLED' && <StatusChip status="cancelled" className="mt-1.5 w-fit" />}
+    <span className={cx('flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-text-2', className)}>
+      <span className="flex items-center gap-1.5"><Icon name="clock" width={15} height={15} /><span className="tabular-nums">{when}</span></span>
+      {songs && <span className="flex items-center gap-1.5"><Icon name="music" width={15} height={15} /><span>{songs}</span></span>}
+    </span>
+  )
+}
+
+const label = (headline: string, date: string, church?: string) => `${headline}, ${formatLongDay(date)}${church ? `, ${church}` : ''}`
+
+function NextService({ service, profile }: { service: Service; profile: Profile }) {
+  const { headline, who, when, songs } = serviceSummary(service, profile)
+  const date = formatLongDay(service.date)
+  return (
+    <Link to={`/servicios/${service.id}`} aria-label={label(headline, service.date)}
+      className="grid gap-3 rounded-lg bg-surface p-5 text-text no-underline shadow-2 hover:bg-surface-2">
+      <span className="grid gap-0.5">
+        <b className="font-display text-2xl leading-tight font-extrabold [overflow-wrap:anywhere]">{headline}</b>
+        <span className="text-text-2">{date.charAt(0).toUpperCase() + date.slice(1)}</span>
       </span>
-      <Icon name="right" className="flex-none text-text-3" />
+      {who && (
+        <span className="flex items-center gap-3">
+          {service.director && profile !== 'preacher' && <Avatar name={service.director.name} />}
+          <span className="font-semibold">{who}</span>
+        </span>
+      )}
+      <Meta when={when} songs={songs} className="border-t border-line pt-3 pr-3" />
     </Link>
   )
 }
 
-function ClosedCard({ item, onOpen }: { item: ClosedDate; onOpen: () => void }) {
+function ServiceRow({ service, profile, church }: { service: Service; profile: Profile; church?: { id: string; name: string; tone: React.CSSProperties; open: () => void } }) {
+  // Lo que se resalta depende de quién mira: administración ve todo, la alabanza ve quién dirige y el setlist, la predicación ve el tema y quién predica.
+  const { headline, who, when, songs } = serviceSummary(service, profile)
+  return (
+    <Link to={`/servicios/${service.id}`} onClick={church?.open} aria-label={label(headline, service.date, church?.name)}
+      className="flex items-start gap-3.5 px-4 py-3.5 text-text no-underline hover:bg-surface-2">
+      <DateTile date={service.date} tone={church?.tone} />
+      <span className="grid min-w-0 flex-1 gap-0.5">
+        {church && <span className="tone text-sm font-semibold text-[var(--tone-ink)]" style={church.tone}>{church.name}</span>}
+        <b className="leading-snug [overflow-wrap:anywhere]">{headline}</b>
+        {who && <span className="text-sm text-text-2">{who}</span>}
+        <Meta when={when} songs={songs} className="mt-1" />
+        {service.status === 'CANCELLED' && <StatusChip status="cancelled" className="mt-1.5 w-fit" />}
+      </span>
+    </Link>
+  )
+}
+
+function ClosedRow({ item, onOpen }: { item: ClosedDate; onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen} aria-label={`No hay culto, ${formatLongDay(item.date)}${item.reason ? `, ${item.reason}` : ''}`}
-      className="flex w-full cursor-pointer items-center gap-4 rounded-lg border border-dashed border-line-strong bg-transparent p-4 text-left text-text">
+      className="flex w-full cursor-pointer items-center gap-3.5 border-0 bg-transparent px-4 py-3.5 text-left text-text hover:bg-surface-2">
       <DateTile date={item.date} muted />
       <span className="grid gap-0.5">
-        <b className="text-[1.0625rem]">No hay culto</b>
+        <b>No hay culto</b>
         {item.reason && <span className="text-sm text-text-2">{item.reason}</span>}
       </span>
     </button>

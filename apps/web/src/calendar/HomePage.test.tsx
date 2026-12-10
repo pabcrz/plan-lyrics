@@ -27,11 +27,22 @@ test('lists the upcoming services as cards with date, time and director, soonest
   // Sin estados que gestionar: ningún servicio muestra «Borrador» ni «Publicado».
   expect(within(card).queryByText('Borrador')).toBeNull()
   expect(within(card).getByText(/4 canciones en el setlist/)).toBeTruthy()
-  expect(screen.getByText('Próximos servicios')).toBeTruthy()
+  expect(screen.getByText('Después')).toBeTruthy()
   expect(screen.getAllByRole('link', { name: /,/ }).map((item) => item.getAttribute('aria-label'))).toEqual([
     expect.stringContaining('Servicio de viernes'), expect.stringContaining('Viernes cancelado'),
   ])
   expect(screen.queryByText('Servicio pasado')).toBeNull()
+})
+
+test('the next service leads the screen with its hour and setlist, and the calendar goes after the list', async () => {
+  stubApi({ services })
+  mount(<HomePage />)
+  expect(await screen.findByRole('heading', { level: 1, name: 'Hoy' })).toBeTruthy()
+  const next = screen.getByRole('link', { name: /Servicio de viernes/ })
+  expect(within(next).getByText('4 canciones en el setlist')).toBeTruthy()
+  const later = screen.getByRole('link', { name: /Viernes cancelado/ })
+  expect(within(later).getByText('Sin hora fija')).toBeTruthy()
+  expect(later.compareDocumentPosition(screen.getByRole('region', { name: 'Calendario' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test('the month grid is collapsed by default, marks every state in text, and opens with the title', async () => {
@@ -58,7 +69,7 @@ test('navigates between months, loads each from the API, and shows that month in
   expect(await screen.findByRole('link', { name: /Servicio de diciembre/ })).toBeTruthy()
   expect(calls.map((call) => call.url)).toContain('/api/services?month=2026-12')
   fireEvent.click(screen.getByRole('button', { name: 'Hoy' }))
-  expect(await screen.findByText('Próximos servicios')).toBeTruthy()
+  expect(await screen.findByText('Después')).toBeTruthy()
 })
 
 test('a card and a day with a service lead to the service screen', async () => {
@@ -288,7 +299,7 @@ test('the last choice is remembered: a single church opens straight into its mon
   homeAll.refresh()
   stubApi({ services, myChurches: two, agenda })
   mount(<HomePage />)
-  expect(await screen.findByText('Próximos servicios')).toBeTruthy()
+  expect(await screen.findByText('Después')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Betel' }).getAttribute('aria-pressed')).toBe('true')
   expect(screen.getByRole('button', { name: 'Todas' }).getAttribute('aria-pressed')).toBe('false')
 })
@@ -315,7 +326,7 @@ test('the colors exist only in «Todas»: picking one church brings the usual lo
   homeAll.refresh()
   stubApi({ services, myChurches: two, agenda })
   mount(<HomePage />)
-  await screen.findByText('Próximos servicios')
+  await screen.findByText('Después')
   expect(screen.queryByRole('button', { name: 'Colores de las iglesias' })).toBeNull()
   expect(document.querySelector('.tone:not([data-church-badge])')).toBeNull()
 })
@@ -348,7 +359,8 @@ test('who administers sees the card complete: topic, who directs, who preaches, 
   mount(<HomePage />)
   const card = await screen.findByRole('link', { name: /El día de reposo/ })
   expect(within(card).getByText('Dirige Ana Ramírez · Predica Fernando Maya')).toBeTruthy()
-  expect(within(card).getByText(/7:30 p\.m\. · 6 canciones en el setlist/)).toBeTruthy()
+  expect(within(card).getByText('7:30 p.m.')).toBeTruthy()
+  expect(within(card).getByText('6 canciones en el setlist')).toBeTruthy()
 })
 
 test('a member of the worship group only sees who directs, when and the setlist', async () => {
