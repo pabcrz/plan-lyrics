@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Button, Icon, Notice, format12h, from24h } from '../ui'
+import { Button, Icon, Notice, TextSize, format12h, from24h } from '../ui'
 import { formatLongDay } from '../calendar/dates'
 import { compareSlots } from '../calendar/model'
 import { Notes } from '../calendar/PreachingSection'
@@ -33,15 +33,15 @@ function useDiscreet(title: string) {
 /** La letra publicada de una canción, plegada para que el setlist siga leyéndose de un vistazo. */
 function Lyrics({ sections }: { sections: PublicSection[] }) {
   return (
-    <details className="mt-1 rounded-md bg-surface-2 px-3 py-2">
-      <summary className="min-h-touch cursor-pointer py-2 text-[0.8125rem] font-semibold text-accent">Ver letra</summary>
+    <details className="col-span-2 mt-1">
+      <summary className="min-h-touch cursor-pointer py-3 text-[0.8125rem] font-semibold text-accent">Ver letra</summary>
       <div className="grid gap-3 pb-2">
         {sections.map((section, index) => (
           <div key={index}>
-            <p className="m-0 text-[0.8125rem] font-semibold text-text-2">
+            <p className="m-0 font-display text-base font-extrabold text-accent">
               {section.name}{section.repeat > 1 && <span className="ml-1.5 font-medium">×{section.repeat}</span>}
             </p>
-            <p className="m-0 text-base leading-[1.65] whitespace-pre-line [overflow-wrap:anywhere]">{section.text}</p>
+            <p className="m-0 text-lyrics leading-[1.65] whitespace-pre-line [overflow-wrap:anywhere]">{section.text}</p>
           </div>
         ))}
       </div>
@@ -53,15 +53,15 @@ function SongRow({ song, number }: { song: PublicSong; number: number }) {
   return (
     <li className="grid grid-cols-[1.75rem_1fr] gap-2 border-t border-line py-2.5 text-[0.9375rem] first:border-t-0 first:pt-0 last:pb-0">
       <span className="text-[0.8125rem] leading-[1.4rem] text-text-3 tabular-nums">{number}</span>
-      <div className="min-w-0">
-        {/* Arriba el título y el tono; abajo el autor y el BPM. Así cada canto ocupa lo mismo aunque el título sea largo. */}
-        <div className="flex items-start gap-2">
-          <span className="min-w-0 flex-1 leading-snug font-semibold [overflow-wrap:anywhere]">{song.title}</span>
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] content-start items-center gap-x-2">
+        {/* Arriba el título; abajo el autor y el BPM; el tono ocupa las dos líneas a la derecha. */}
+        <div className="contents">
+          <span className="col-start-1 min-w-0 leading-snug font-semibold [overflow-wrap:anywhere]">{song.title}</span>
           {/* Mismo ancho para todos los tonos: forman una columna que se lee de un vistazo. Lleva el acento de quien lo abre. */}
-          {song.key && <span className="w-10 flex-none rounded-sm bg-accent-soft py-0.5 text-center text-[0.8125rem] font-medium text-accent-soft-text">{song.key}</span>}
+          {song.key && <span className="col-start-2 row-span-2 row-start-1 grid h-9 w-11 place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{song.key}</span>}
         </div>
         {(song.author || song.bpm != null) && (
-          <div className="mt-0.5 flex flex-wrap gap-x-3 text-[0.8125rem] text-text-2">
+          <div className="col-start-1 mt-0.5 flex flex-wrap gap-x-3 text-[0.8125rem] text-text-2">
             {song.author && <span>{song.author}</span>}
             {song.bpm != null && <span className="tabular-nums">{song.bpm} BPM</span>}
           </div>
@@ -78,9 +78,9 @@ function ServiceCard({ service, congregation }: { service: PublicService; congre
   const numbers = new Map((service.setlist ?? []).filter((entry) => entry.kind === 'SONG').map((entry, index) => [entry, index + 1]))
   const preaching = service.preaching
   return (
-    <li className="grid gap-3 rounded-lg border border-line bg-surface p-4">
+    <li className="grid gap-3 rounded-lg bg-surface p-5 shadow-2">
       <div>
-        <h3 className="m-0 text-base font-semibold first-letter:uppercase">{formatLongDay(service.date)}</h3>
+        <h3 className="m-0 font-display text-xl leading-tight font-extrabold first-letter:uppercase">{formatLongDay(service.date)}</h3>
         <p className="m-0 text-[0.8125rem] text-text-2">
           {[service.time ? format12h(from24h(service.time)) : null, slotText[service.slot] || null].filter(Boolean).join(' · ')}
         </p>
@@ -95,9 +95,9 @@ function ServiceCard({ service, congregation }: { service: PublicService; congre
               : (
                 <li key={index} className="grid gap-2 border-t border-line py-2.5 text-[0.9375rem] first:border-t-0 first:pt-0 last:pb-0">
                   {/* Un momento sin número; si lleva cantos, los encierra en su bloque. */}
-                  <span className="inline-flex items-center gap-1.5 text-text-2"><Icon name="clock" width={15} height={15} />{songs.length ? `${head.name} · ${songCount(songs.length)}` : head.name}</span>
+                  <span className="inline-flex items-center gap-1.5 font-display text-lg font-extrabold"><Icon name="clock" width={16} height={16} className="text-accent" />{songs.length ? `${head.name} · ${songCount(songs.length)}` : head.name}</span>
                   {songs.length > 0 && (
-                    <ol aria-label={`Cantos de ${head.name}`} className="m-0 grid list-none rounded-md border border-line p-0 px-3 py-2.5">
+                    <ol aria-label={`Cantos de ${head.name}`} className="m-0 grid list-none rounded-lg bg-surface-2 p-0 px-3 py-2.5">
                       {songs.map((song, inner) => song.kind === 'SONG' && <SongRow key={inner} song={song} number={numbers.get(song)!} />)}
                     </ol>
                   )}
@@ -115,7 +115,7 @@ function ServiceCard({ service, congregation }: { service: PublicService; congre
                 {preaching.topic && <p className="m-0 font-semibold">{preaching.topic}</p>}
                 {!!preaching.passages?.length && (
                   <ul aria-label="Citas" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-                    {preaching.passages.map((passage) => <li key={passage} className="rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 text-[0.8125rem]">{passage}</li>)}
+                    {preaching.passages.map((passage) => <li key={passage} className="rounded-full bg-surface-2 px-2.5 py-0.5 text-[0.8125rem]">{passage}</li>)}
                   </ul>
                 )}
                 {preaching.notes && <div><h4 className="m-0 mb-1 text-[0.8125rem] font-semibold text-text-2">Puntos a considerar</h4><Notes notes={preaching.notes} /></div>}
@@ -187,14 +187,18 @@ export function PublicLinkPage() {
         <div className="grid gap-4">
           <header>
             <p className="m-0 text-sm font-semibold text-text-2">{data.church}</p>
-            <h1 className="m-0 text-2xl leading-tight font-bold tracking-tight">{heading(data.version)}</h1>
+            <h1 className="m-0 font-display text-[2rem] leading-tight font-extrabold">{heading(data.version)}</h1>
             <p className="m-0 mt-1 text-[0.8125rem] text-text-3">Solo lectura · disponible hasta el {formatFull(data.activeUntil)}</p>
           </header>
           {copy && <Notice icon="info" title="Copia guardada en este dispositivo">No se pudo consultar el enlace; esto es lo último que guardaste.</Notice>}
           {!copy && (kept
             ? <Button variant="quiet" onClick={() => { clearSaved(token); setKept(false) }}><Icon name="check" />Guardado en este dispositivo · Quitar</Button>
-            : <Button variant="secondary" onClick={() => { const ok = writeSaved(token, data); setKept(ok); setKeepFailed(!ok) }}>Guardar para leer sin conexión</Button>)}
+            : <Button variant="quiet" onClick={() => { const ok = writeSaved(token, data); setKept(ok); setKeepFailed(!ok) }}>Guardar para leer sin conexión</Button>)}
           {keepFailed && <Notice tone="warn" icon="alert" role="alert">No se pudo guardar: el dispositivo no tiene espacio o bloqueó el almacenamiento.</Notice>}
+          {/* Solo cuando el enlace trae letra que agrandar. */}
+          {data.services.some((service) => service.setlist?.some((entry) => entry.kind === 'SONG' && entry.lyrics)) && (
+            <div className="flex items-center justify-between gap-3 text-sm text-text-2">Tamaño de la letra<TextSize className="w-32" /></div>
+          )}
           {rows.length === 0
             ? <Notice title="Sin servicios por ahora">Cuando haya fechas, aparecerán aquí.</Notice>
             : <ul className="m-0 grid list-none gap-3 p-0">{rows.map((row) => row.node)}</ul>}

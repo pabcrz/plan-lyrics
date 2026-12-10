@@ -155,6 +155,10 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Letra y acordes crecen con el ajuste «A− / A+» de cada quien. */
+@utility text-lyrics { font-size: calc(1.0625rem * var(--lyrics-scale, 1)); }
+@utility text-chord { font-size: calc(0.875rem * var(--lyrics-scale, 1)); }
+
 @layer base {
   html { background: var(--bg); }
   body {

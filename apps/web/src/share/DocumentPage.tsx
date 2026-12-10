@@ -213,7 +213,7 @@ function PrintSong({ entry, chords }: { entry: Entry; chords: boolean }) {
   const { query, stored, lyrics } = useShownLyrics(song.id, entry.key ?? undefined)
   const key = entry.key ?? stored?.key
   return (
-    <article aria-label={song.title} className="grid gap-2 pt-2">
+    <article aria-label={song.title} className="grid gap-2 pt-2 [--lyrics-scale:0.94]">
       <header className="break-after-avoid">
         <h4 className="m-0 text-lg font-bold">{song.title}{key && <span className="ml-2 text-sm font-medium text-[#555]">Tono {key}</span>}</h4>
         {song.author && <p className="m-0 text-[0.8125rem] text-[#555]">{song.author}</p>}

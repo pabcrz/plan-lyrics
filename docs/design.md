@@ -57,7 +57,7 @@ Tokens semánticos: `--bg`, `--surface`, `--surface-2`, `--line`, `--line-strong
 | Títulos y texto de interfaz | Figtree |
 | Letra y acordes de las canciones | Source Sans 3 |
 | Editor de canciones y direcciones | Spline Sans Mono |
-| Titulares de la portada pública, Inicio, el servicio, Canciones, la letra, el modo en vivo, Personas y las pantallas de «Más» | Baloo 2 |
+| Titulares de la portada pública, Inicio, el servicio, Canciones, la letra, el modo en vivo, Personas, las pantallas de «Más» y las páginas públicas | Baloo 2 |
 
 Baloo 2 se usa solo en titulares, fechas destacadas y tonos. En «Apariencia» cada persona elige la tipografía: «Amigable» (Baloo 2 y Figtree, la predeterminada), «Clásica» (Lora y Source Sans 3) o «Legible» (Atkinson Hyperlegible Next); las letras de los cantos no cambian. Las tarjetas llevan las cuatro esquinas iguales. Los mockups de `docs/design/` conservan la tipografía anterior (Bricolage Grotesque) como referencia histórica.
 
@@ -155,6 +155,16 @@ Se llega desde «Preparar setlist» en el detalle del servicio. Una sola vista c
 - **Las demás vistas:** el enlace público (en todas sus versiones), el modo en vivo y el setlist en imagen muestran el mismo bloque: el momento encabeza sus cantos con «Ofrenda · 2 cantos», los cantos siguen con número corrido y los momentos sin número. En el enlace público, el bloque conserva la fila de siempre (tono de ancho fijo con fondo de acento y una línea entre cantos) dentro de un recuadro. Un momento sin cantos se muestra solo con su nombre; en la imagen no aparece.
 - **Aviso fijo:** tonos, BPM y notas son internos y no aparecen en la vista pública.
 - **Supuesto de diseño:** una canción no se repite en el mismo setlist; un momento sí.
+
+### Modo en vivo
+
+- **Un canto abierto a la vez:** al abrir otro se cierra el anterior y su título queda arriba, sin acomodar la pantalla. Abierto es solo una línea delgada fija con el nombre y el tono; al final de la letra, «Sigue: …» abre el siguiente.
+- **Barra fija abajo:** canto anterior y siguiente, el canto actual (abre «Ir a un canto»), «Acordes», «Extendida», el tamaño de la letra y «Tono» (tu tono y tu nota del canto abierto).
+- **Sin perder el lugar:** al cambiar acordes, versión o tamaño, la sección que se estaba leyendo se queda donde estaba.
+
+### Tamaño de la letra
+
+«A−» y «A+» agrandan letra y acordes en cinco pasos. Está en el modo en vivo, la letra de una canción y las páginas públicas (enlace compartido, lista de cantos y cancionero); se recuerda en el dispositivo. Los documentos impresos no cambian.
 
 ### Letra de una canción
 
