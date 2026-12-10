@@ -1,4 +1,4 @@
-import { useEffect, useRef, type TouchEvent } from 'react'
+import { useEffect, useRef, type ReactNode, type TouchEvent } from 'react'
 import { TextSize } from '../ui'
 import type { PublicSection, PublicSong } from './share-api'
 
@@ -34,8 +34,10 @@ function Part({ section, verse }: { section: PublicSection; verse: string | null
 }
 
 /** Un canto como una página del himnario: siempre empieza arriba y se pasa con los botones o deslizando el dedo. */
-export function HymnSong({ entry, previous, next, onGo, onIndex }: {
+export function HymnSong({ entry, previous, next, onGo, onIndex, pending }: {
   entry: HymnEntry; previous?: HymnEntry; next?: HymnEntry; onGo: (id: string) => void; onIndex: () => void
+  /** Lo que se muestra mientras la letra no está. */
+  pending?: ReactNode
 }) {
   const { song, number } = entry
   useEffect(() => { document.documentElement.scrollTop = 0 }, [entry.id])
@@ -69,7 +71,8 @@ export function HymnSong({ entry, previous, next, onGo, onIndex }: {
             {song.bpm != null && <span>{song.bpm} BPM</span>}
           </p>
         </header>
-        {song.lyrics!.map((section, index) => {
+        {!song.lyrics && pending}
+        {song.lyrics?.map((section, index) => {
           const found = /^(?:verso|estrofa)\s*(\d*)$/i.exec(section.name)
           if (found) verses++
           return <Part key={index} section={section} verse={found ? found[1] || String(verses) : null} />
