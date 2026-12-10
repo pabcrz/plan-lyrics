@@ -50,7 +50,7 @@ Los temas intercambiables no son prioridad. Pendiente: verificar contraste de Í
 
 Tokens semánticos: `--bg`, `--surface`, `--surface-2`, `--line`, `--line-strong`, `--text`, `--text-2`, `--text-3`, `--accent`, `--on-accent`, `--accent-soft`, `--focus`. Modo claro y oscuro por `data-mode`.
 
-En modo claro la base es blanca y el color del tema va en tarjetas, etiquetas y acciones; la barra de navegación es del mismo blanco que el fondo. El modo oscuro tiñe fondo y superficies.
+En modo claro todo es blanco: las tarjetas, buscadores y filtros se dibujan con un borde del color del tema, que también va en etiquetas y acciones; la barra de navegación es del mismo blanco que el fondo. El modo oscuro tiñe fondo y superficies.
 
 ### Tipografía
 
