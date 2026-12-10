@@ -137,7 +137,8 @@ function Settings({ church }: { church: Church }) {
     const problems = validate(current)
     setErrors(problems)
     setFailure('')
-    if (Object.keys(problems).length > 0) return
+    // El campo con error puede quedar fuera de la vista: el motivo se repite junto a Guardar.
+    if (Object.keys(problems).length > 0) return setFailure(`No se guardaron los cambios. ${Object.values(problems).join(' ')}`)
     setSending(true)
     try {
       const result = await save(current)
