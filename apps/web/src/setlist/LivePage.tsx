@@ -82,7 +82,7 @@ function Songs({ setlist }: { setlist: Setlist }) {
 
   const song = (entry: Entry) => (
     <LiveSong key={entry.id} entry={entry} prefs={prefs} open={entry.id === currentId} onOpen={() => open(entry.id)}
-      next={songs[songs.indexOf(entry) + 1]} onNext={open} onRemove={removal(entry)} />
+      onRemove={removal(entry)} />
   )
   const change = (next: Partial<ViewPrefs>) => keepPlace(() => setPrefs(next))
   const tool = 'min-h-touch flex-1 cursor-pointer rounded-full border-0 px-2 text-sm font-bold'
@@ -185,8 +185,8 @@ function Tone({ entry }: { entry: Entry }) {
 }
 
 /** Un canto del servicio: título, tono y, si está abierto, sus secciones en el orden de este servicio. */
-function LiveSong({ entry, prefs, open, onOpen, next, onNext, onRemove }: {
-  entry: Entry; prefs: ViewPrefs; open: boolean; onOpen: () => void; next?: Entry; onNext: (id: string) => void; onRemove?: () => void
+function LiveSong({ entry, prefs, open, onOpen, onRemove }: {
+  entry: Entry; prefs: ViewPrefs; open: boolean; onOpen: () => void; onRemove?: () => void
 }) {
   const song = entry.song!
   const mine = useSongPreferences().get(song.id)
@@ -194,15 +194,17 @@ function LiveSong({ entry, prefs, open, onOpen, next, onNext, onRemove }: {
   const key = (preferred ? mine?.key : entry.key) ?? stored?.key
   return (
     <article aria-label={song.title} data-entry={entry.id} data-open={open || undefined} className="grid scroll-mt-0 gap-3">
-      {/* Abierto es solo una línea que se queda arriba: la barra de abajo ya dice en qué canto va. */}
-      <div className={cx('flex items-center gap-3', open ? 'sticky top-0 z-[5] -mx-4 border-b border-line bg-bg px-5' : 'rounded-lg bg-surface py-1 pr-3 pl-4')}>
-        <h2 className="m-0 min-w-0 flex-1">
-          <button type="button" aria-expanded={open} onClick={onOpen}
-            className={cx('min-h-touch w-full cursor-pointer border-0 bg-transparent p-0 text-left font-display leading-tight font-extrabold text-text [overflow-wrap:anywhere]', open ? 'text-base' : 'text-xl')}>
-            {song.title}
-          </button>
-        </h2>
-        {key && <b className={cx('font-display text-base font-extrabold', open ? 'text-accent' : 'grid h-9 w-11 flex-none place-items-center rounded-md bg-accent-soft text-accent-soft-text')}>{key}</b>}
+      {/* El abierto es la única tarjeta y se queda arriba; los demás son renglones. El fondo tapa la letra que pasa por detrás. */}
+      <div className={cx(open && 'sticky top-0 z-[5] -mx-4 bg-bg px-4 py-1.5')}>
+        <div className={cx('flex items-center gap-3', open ? 'rounded-lg bg-surface py-1 pr-3 pl-4' : 'border-b border-line px-1')}>
+          <h2 className="m-0 min-w-0 flex-1">
+            <button type="button" aria-expanded={open} onClick={onOpen}
+              className={cx('min-h-touch w-full cursor-pointer border-0 bg-transparent p-0 text-left font-display leading-tight text-text [overflow-wrap:anywhere]', open ? 'text-xl font-extrabold' : 'text-base font-bold')}>
+              {song.title}
+            </button>
+          </h2>
+          {key && <b className={cx('font-display text-base font-extrabold', open ? 'grid h-9 w-11 flex-none place-items-center rounded-md bg-accent-soft text-accent-soft-text' : 'pr-2 text-accent')}>{key}</b>}
+        </div>
       </div>
       {onRemove && (
         <div className="flex items-center gap-3">
@@ -220,11 +222,6 @@ function LiveSong({ entry, prefs, open, onOpen, next, onNext, onRemove }: {
         {lyrics && (lyrics.sections.length === 0
           ? <p className="m-0 text-sm text-text-2">Este canto todavía no tiene letra.</p>
           : <SongSections lyrics={withOrder(lyrics, entry.order)} prefs={prefs} label={`Secciones de ${song.title}`} />)}
-        {next && (
-          <button type="button" onClick={() => onNext(next.id)} className="min-h-14 cursor-pointer rounded-lg border-0 bg-accent-soft px-4 font-bold text-accent-soft-text">
-            Sigue: {next.song!.title}
-          </button>
-        )}
       </div>
     </article>
   )

@@ -167,7 +167,7 @@ Se llega desde «Preparar setlist» en el detalle del servicio. Una sola vista c
 
 ### Modo en vivo
 
-- **Un canto abierto a la vez:** al abrir otro se cierra el anterior y su título queda arriba, sin acomodar la pantalla. Abierto es solo una línea delgada fija con el nombre y el tono; al final de la letra, «Sigue: …» abre el siguiente.
+- **Un canto abierto a la vez:** al abrir otro se cierra el anterior y su título queda arriba, sin acomodar la pantalla. El abierto es la única tarjeta, con el nombre en grande y el tono resaltado, y se queda fija arriba; los demás son renglones sencillos. Al terminar la letra sigue la lista: tocar un canto lo abre.
 - **Barra fija abajo:** canto anterior y siguiente, el canto actual (abre «Ir a un canto»), «Acordes», «Extendida», el tamaño de la letra y «Tono» (tu tono y tu nota del canto abierto).
 - **Sin perder el lugar:** al cambiar acordes, versión o tamaño, la sección que se estaba leyendo se queda donde estaba.
 

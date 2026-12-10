@@ -371,6 +371,13 @@ test('the bottom bar moves between songs and jumps to any of them', async () => 
   expect(bar().getByRole('button', { name: 'Canto siguiente' })).toBeDisabled()
 })
 
+test('the next song is not offered again under the lyrics: the list and the bar are enough', async () => {
+  stub()
+  page()
+  await screen.findByText('Coro segundo')
+  expect(screen.queryByRole('button', { name: /^Sigue:/ })).not.toBeInTheDocument()
+})
+
 test('chords and the extended version are switched from the bar', async () => {
   stub([song('a', 'Primer canto', { order: [{ ref: 'coro', times: 2 }] })])
   page()
