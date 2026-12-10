@@ -40,6 +40,8 @@ test('the chosen typeface is applied to <html> and kept, and an unknown one fall
   saveAppearance({ ...readAppearance(), font: 'clasica' })
   expect(document.documentElement.dataset.font).toBe('clasica')
   expect(readAppearance().font).toBe('clasica')
+  saveAppearance({ ...readAppearance(), font: 'original' })
+  expect(readAppearance().font).toBe('original')
   localStorage.setItem('plan-lyrics.appearance', '{"font":"comic"}')
   expect(readAppearance().font).toBe('amigable')
 })

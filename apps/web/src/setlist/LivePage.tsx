@@ -28,7 +28,7 @@ function Screen() {
   const query = useSetlist(serviceId)
   useWakeLock()
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[480px] lg:max-w-[720px] flex-col">
+    <div className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
       <PageHeader title={query.data?.service.title ?? 'Modo en vivo'} backLabel="Volver al setlist" back={`/servicios/${encodeURIComponent(serviceId)}`} />
       <main className="flex flex-1 flex-col">
         {query.isPending && <p role="status" className="m-0 p-4 text-text-2">Cargando el servicio…</p>}
@@ -141,7 +141,7 @@ function Songs({ setlist }: { setlist: Setlist }) {
       </div>
       </div>
       {current && (
-        <nav aria-label="Controles en vivo" className="sticky bottom-0 z-10 grid gap-1.5 rounded-t-lg bg-surface px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] shadow-3">
+        <nav aria-label="Controles en vivo" className="sticky bottom-0 z-10 grid gap-1.5 rounded-t-lg bg-nav px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] shadow-3">
           <div className="flex items-center gap-2">
             <button type="button" aria-label="Canto anterior" disabled={at === 0} onClick={() => open(songs[at - 1]!.id)} className={round}><Icon name="right" className="-scale-x-100" /></button>
             <button type="button" aria-label={`Ir a un canto, ahora ${current.song!.title}`} onClick={() => setSheet('songs')} className="min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 text-text">

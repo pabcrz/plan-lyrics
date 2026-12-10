@@ -315,7 +315,7 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
       )}
       {canEdit && <InternalNotice />}
       {notice && (
-        <div className="fixed inset-x-0 bottom-24 z-40 mx-auto max-w-[480px] lg:max-w-[720px] px-4">
+        <div className="fixed inset-x-0 bottom-24 z-40 mx-auto max-w-[480px] sm:max-w-[720px] px-4">
           <Toast message={notice.message} onUndo={notice.restore} onDismiss={() => setNotice(null)} />
         </div>
       )}

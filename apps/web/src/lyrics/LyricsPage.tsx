@@ -93,7 +93,7 @@ export function LyricsPage() {
   const ordered = lyrics && withOrder(lyrics, order)
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[480px] lg:max-w-[720px] flex-col">
+    <div className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
       {/* Atrás regresa a donde se abrió la letra, sin apilar otra pantalla. */}
       <EditHeader title="Letra" onBack={() => goBack(back)} />
       <main className="flex-1 pb-4">

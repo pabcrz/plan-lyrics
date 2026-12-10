@@ -116,7 +116,7 @@ export function ChurchGate({ children }: { children: (church: Church) => ReactNo
   // Con 409 la copia guardada no sirve: ninguna otra petición pasará hasta elegir iglesia.
   if (church.data && status !== 409) return <>{children(church.data)}</>
   return (
-    <main className="mx-auto min-h-dvh max-w-[480px] lg:max-w-[720px]">
+    <main className="mx-auto min-h-dvh max-w-[480px] sm:max-w-[720px]">
       <TopBar />
       <div className="grid gap-4 p-4">
         {church.isPending && <p role="status">Cargando tu iglesia…</p>}

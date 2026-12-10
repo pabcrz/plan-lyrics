@@ -22,7 +22,7 @@ export function ChurchesPage() {
   const mine = churches.data?.filter((item) => item.role) ?? []
   const others = churches.data?.filter((item) => !item.role) ?? []
   return (
-    <main className="mx-auto min-h-dvh max-w-[480px] lg:max-w-[720px]">
+    <main className="mx-auto min-h-dvh max-w-[480px] sm:max-w-[720px]">
       <TopBar />
       <PageHeader title="Iglesias" />
       <div className="grid gap-5 p-4">

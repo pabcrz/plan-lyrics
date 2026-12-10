@@ -63,7 +63,7 @@ export function SectionTypesPage() {
   const canEdit = Boolean(access.data?.canCreate)
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col lg:max-w-[720px]">
+    <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col sm:max-w-[720px]">
       <PageHeader title="Tipos de sección" back="/canciones" backLabel="Volver a canciones" />
       <main className="grid content-start gap-4 p-4">
         <p className="m-0 text-[0.9375rem] text-text-2">Con ellos se nombran las secciones de cada letra («Verso 1», «Coro»), en este orden en el selector.</p>
