@@ -118,7 +118,7 @@ function SongDetails({ songId, lyrics, back }: { songId: string; lyrics: Lyrics;
       <div className="lg:hidden"><EditHeader title="Editar canción" onBack={() => (dirty ? ask(back) : back())} /></div>
       <main className="flex-1 pb-4">
         <form noValidate onSubmit={(event) => { event.preventDefault(); void save() }} className="grid gap-4 p-4 lg:pt-6">
-          <h2 className="m-0 hidden text-xl font-bold lg:block">Editar canción</h2>
+          <h2 className="m-0 hidden font-display text-2xl font-extrabold lg:block">Editar canción</h2>
           <TextField label="Título" value={title} maxLength={120} autoComplete="off" error={errors.title} onChange={(event) => setTitle(event.target.value)} />
           <TextField label="Autor (opcional)" value={author} maxLength={120} autoComplete="off" onChange={(event) => setAuthor(event.target.value)} />
           <TextField label="BPM (opcional)" value={bpm} inputMode="numeric" maxLength={3} autoComplete="off" placeholder="Por ejemplo, 72" error={errors.bpm}
@@ -130,7 +130,7 @@ function SongDetails({ songId, lyrics, back }: { songId: string; lyrics: Lyrics;
         </form>
 
         <section aria-labelledby="song-lyrics" className="grid gap-3 border-t border-line px-4 pt-4">
-          <h2 id="song-lyrics" className="m-0 text-lg font-bold">Letra</h2>
+          <h2 id="song-lyrics" className="m-0 font-display text-xl font-extrabold">Letra</h2>
           {hasLyrics
             ? <SongSections lyrics={lyrics} prefs={prefs} label="Letra de la canción" />
             : <p className="m-0 text-[0.9375rem] text-text-2">Aún no tiene letra. Escríbela por secciones con «Escribir letra».</p>}
@@ -205,7 +205,7 @@ function Unified({ song, lyrics, loadedAt }: { song: Song; lyrics: Lyrics; loade
       onDirty: panel?.setDirty,
       fields: (
         <div className="grid gap-4 p-4 lg:pt-6">
-          <h2 className="m-0 text-xl font-bold">Editar canción</h2>
+          <h2 className="m-0 font-display text-xl font-extrabold">Editar canción</h2>
           <TextField label="Título" value={title} maxLength={120} autoComplete="off" error={errors.title} onChange={(event) => setTitle(event.target.value)} />
           <div className="grid grid-cols-[1fr_8rem] items-start gap-3">
             <TextField label="Autor (opcional)" value={author} maxLength={120} autoComplete="off" onChange={(event) => setAuthor(event.target.value)} />

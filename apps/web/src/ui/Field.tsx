@@ -29,7 +29,7 @@ export function Field({
   const describedBy = [error ? errorId : null, help ? helpId : null].filter(Boolean).join(' ')
   return (
     <div className="grid gap-1.5">
-      <label htmlFor={id} className="text-sm font-semibold">
+      <label htmlFor={id} className="text-[0.9375rem] font-bold">
         {label}
       </label>
       {children({
