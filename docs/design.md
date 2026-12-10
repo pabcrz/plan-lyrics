@@ -167,8 +167,12 @@ Se llega desde «Preparar setlist» en el detalle del servicio. Una sola vista c
 
 ### Modo en vivo
 
-- **Un canto abierto a la vez:** al abrir otro se cierra el anterior y su título queda arriba, sin acomodar la pantalla. El abierto es la única tarjeta, con el nombre en grande y el tono resaltado, y se queda fija arriba; los demás son renglones sencillos. Al terminar la letra sigue la lista: tocar un canto lo abre.
-- **Barra fija abajo:** canto anterior y siguiente, el canto actual (abre «Ir a un canto»), «Acordes», «Extendida», el tamaño de la letra y «Tono» (tu tono y tu nota del canto abierto).
+- **Un canto por pantalla:** solo se ve el canto actual, siempre desde arriba, y su título con el tono se queda fijo mientras se lee. Subir y bajar es para leer; para cambiar de canto están las flechas o deslizar el dedo a los lados.
+- **El setlist, a un toque:** el título de la barra abre «Ir a un canto», con los momentos, «Cambiar mi orden» y «Agregar canto».
+- **Barra fija abajo:** solo canto anterior, siguiente y el canto actual (abre el setlist).
+- **Tono a la mano:** un botón flotante «Tono», encima de la barra, abre tu tono y tu nota del canto abierto.
+- **Capo:** si tu tono es distinto al del servicio (o al base), bajo el título dice en cuál debe sonar y en qué traste va el capo: «Suena en C · Capo 3». Más allá del séptimo traste solo dice el tono.
+- **Ajustes:** el botón de arriba a la derecha guarda lo que se configura una vez: acordes, letra extendida y tamaño de la letra.
 - **Sin perder el lugar:** al cambiar acordes, versión o tamaño, la sección que se estaba leyendo se queda donde estaba.
 
 ### Enlace público como himnario
