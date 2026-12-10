@@ -140,6 +140,7 @@
   --font-sans: var(--face-sans);
   --font-lyrics: 'Source Sans 3', 'Figtree', ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--face-display);
+  --font-hymn: 'Lora', Georgia, serif;
   --font-mono: 'Spline Sans Mono', ui-monospace, monospace;
 
   --radius-sm: 6px;
@@ -157,6 +158,7 @@
 
 /* Letra y acordes crecen con el ajuste «A− / A+» de cada quien. */
 @utility text-lyrics { font-size: calc(1.0625rem * var(--lyrics-scale, 1)); }
+@utility text-hymn { font-size: calc(1.1875rem * var(--lyrics-scale, 1)); line-height: 1.65; }
 @utility text-chord { font-size: calc(0.875rem * var(--lyrics-scale, 1)); }
 
 @layer base {
