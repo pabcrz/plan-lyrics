@@ -136,6 +136,16 @@ Salidas: `Initial owner created.` (éxito) y los códigos de [persistencia local
 5. Comprueba la [verificación](#7-verificación-posterior).
 6. Devuelve el *merge commit* a `develop` con un PR `main` → `develop`, para que el siguiente release no arrastre esa diferencia.
 
+## 6 bis. Copiar los cantos de otro entorno (opcional)
+
+Para llenar producción con los cantos que ya existen en desarrollo, sin arrastrar servicios, setlists ni personas:
+
+```bash
+SOURCE_DATABASE_URL='<cadena de develop>' DATABASE_URL='<cadena de prod>' pnpm --filter @plan-lyrics/api db:copy-songs
+```
+
+Sin `--aplicar` solo simula y muestra conteos. Con `--aplicar` crea los cantos que producción no tiene, con su letra, secciones, tono, orden y las marcas «Publicable» y «Canto nuevo». Los cantos que ya existen (mismo título y autor) no se tocan. No imprime letras.
+
 ## 7. Verificación posterior
 
 Sustituye `WEB` por el origen que usa la gente (`https://www.tu-dominio.com`). Ninguna de estas comprobaciones requiere secretos.
