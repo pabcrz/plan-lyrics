@@ -84,8 +84,8 @@ test('the same name in another church does not block, and does not link the othe
 })
 
 test('reads one person with account state, upcoming services and sharing, hiding other churches', async () => {
-  await db.service.create({ data: { churchId: 'church-a', directorId: 'person-no-account', title: 'Culto', date: new Date('2026-11-20T00:00:00Z') } })
-  await db.service.create({ data: { churchId: 'church-a', directorId: 'person-no-account', title: 'Pasado', date: new Date('2026-11-06T00:00:00Z') } })
+  await db.service.create({ data: { churchId: 'church-a', directorId: 'person-no-account', title: 'Culto', date: new Date('2026-11-20T00:00:00Z'), status: 'PUBLISHED' } })
+  await db.service.create({ data: { churchId: 'church-a', directorId: 'person-no-account', title: 'Pasado', date: new Date('2026-11-06T00:00:00Z'), status: 'PUBLISHED' } })
   const shared = await (await call('member', 'GET', '/api/people/person-no-account')).json()
   expect(shared).toEqual({ id: 'person-no-account', name: 'Fixture Participant', phone: null, email: null, roleIds: [], canDirect: true, canPreach: true, canPlay: false, hasAccount: false, isYou: false, sharedWithOtherChurches: true, upcomingServices: 1 })
   const own = await (await call('member', 'GET', '/api/people/person-a')).json()
@@ -145,7 +145,7 @@ test('removing from one church keeps the shared person in the other', async () =
 })
 
 test('a person with upcoming services can be removed; the count tells the administrator beforehand', async () => {
-  await db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Futuro', date: new Date('2026-11-27T00:00:00Z') } })
+  await db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Futuro', date: new Date('2026-11-27T00:00:00Z'), status: 'PUBLISHED' } })
   expect((await call('admin', 'GET', '/api/people/person-a').then(r => r.json())).upcomingServices).toBe(1)
   expect((await call('admin', 'DELETE', '/api/people/person-a')).status).toBe(204)
   expect(await db.service.count({ where: { directorId: 'person-a' } })).toBe(1)

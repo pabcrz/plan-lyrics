@@ -29,7 +29,7 @@ function call(subject: string | undefined, method: string, path: string, body?: 
   })
 }
 const newService = (churchId = 'church-a', directorId = 'person-a', date = '2026-11-15') =>
-  db.service.create({ data: { churchId, directorId, title: 'Servicio de ejemplo', date: new Date(`${date}T00:00:00Z`) } })
+  db.service.create({ data: { churchId, directorId, status: 'PUBLISHED', title: 'Servicio de ejemplo', date: new Date(`${date}T00:00:00Z`) } })
 const newSong = (title: string, author: string) => db.song.create({ data: { title, author, titleKey: nameKey(title), authorKey: nameKey(author) } })
 const base = (serviceId: string) => `/api/services/${serviceId}/setlist`
 type Entry = { id: string; kind: string; song: { id: string; title: string; author: string; bpm: number | null } | null; moment: string | null; momentId: string | null; key: string | null; link: string | null }

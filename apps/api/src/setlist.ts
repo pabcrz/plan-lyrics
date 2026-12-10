@@ -5,6 +5,7 @@ import { guarded } from './active-guard.js'
 import { MAX_ENTRIES, POSITION_OFFSET, addEntryBody, blockEnd, entryPatch, intactBlocks, looseSpot, orderBody, placeAt, sameIds } from './setlist-rules.js'
 import { keptOrder } from './lyrics-rules.js'
 import { canEditLibrary } from './songs.js'
+import { visibleTo } from './service-rules.js'
 import { blockedSongs } from './song-rules.js'
 import type { Active } from './services.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
@@ -16,7 +17,7 @@ const entrySelect = { id: true, moment: true, momentId: true, key: true, link: t
 /** The setlist as the client sees it: the array order is the order, and the version guards reordering. */
 export async function readSetlist(db: Pick<PrismaClient, 'service'>, church: Active, serviceId: string, canCreateSongs: boolean) {
   const service = await db.service.findFirst({
-    where: { id: serviceId, churchId: church.churchId },
+    where: { id: serviceId, churchId: church.churchId, ...visibleTo(church) },
     select: { id: true, title: true, date: true, slot: true, time: true, status: true, setlistVersion: true, setlist: { orderBy: { position: 'asc' }, select: entrySelect } },
   })
   if (!service) return null
