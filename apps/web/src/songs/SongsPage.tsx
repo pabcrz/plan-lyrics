@@ -103,7 +103,7 @@ function Library({ church }: { church: Church }) {
   return (
     <AppShell church={church} current="songs" wide focus={panel} action={canCreate ? { label: 'Nueva canción', onAction: add } : undefined}>
         <div className="flex flex-1 lg:h-dvh lg:min-h-0 lg:flex-none">
-          <main className={cx('flex-1 auto-rows-max content-start gap-3 p-4 lg:max-w-[400px] lg:flex-none lg:basis-[400px] lg:overflow-y-auto lg:border-r lg:border-line', panel ? 'hidden lg:grid' : 'grid')}>
+          <main className={cx('flex-1 auto-rows-max content-start gap-3 p-4 lg:max-w-[400px] lg:flex-none lg:basis-[400px] lg:relative lg:overflow-y-auto lg:border-r lg:border-line', panel ? 'hidden lg:grid' : 'grid')}>
             <div className="flex items-center gap-3">
               <h1 className="m-0 flex-1 font-display text-[2rem] leading-tight font-extrabold">Canciones</h1>
               {canCreate && <Button variant="primary" onClick={add} className="max-lg:hidden"><Icon name="plus" />Nueva</Button>}
@@ -169,7 +169,7 @@ function Library({ church }: { church: Church }) {
               </div>
             )}
           </main>
-          <section aria-label="Canción" className={cx('min-w-0 flex-1 lg:overflow-y-auto', panel ? 'block' : 'hidden lg:grid lg:place-items-center')}>
+          <section aria-label="Canción" className={cx('min-w-0 flex-1 lg:relative lg:overflow-y-auto', panel ? 'block' : 'hidden lg:grid lg:place-items-center')}>
             {panel ? <Outlet context={{ setDirty } satisfies PanelContext} /> : (
               <div className="grid justify-items-center gap-2 p-6 text-center text-text-2">
                 <span className="grid size-14 place-items-center rounded-full bg-accent-soft text-accent-soft-text"><Icon name="music" /></span>
