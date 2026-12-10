@@ -167,20 +167,58 @@ test('the congregation view is headed «Setlist» and shows only the setlist and
   expect(screen.getByText('Predicador por confirmar.')).toBeTruthy()
 })
 
-test('the congregation view shows the published lyrics of a song, and a song without author has no parentheses', async () => {
-  serve(200, view({ version: 'CONGREGATION', services: [{
-    date: '2026-12-04', slot: 'SINGLE',
-    setlist: [
-      { kind: 'SONG', title: 'Canción de ejemplo', author: 'Autora Uno', lyrics: [{ name: 'Coro 2', text: 'Línea uno\nLínea dos', repeat: 2 }] },
-      { kind: 'SONG', title: 'Himno sin autor', author: '' },
-    ],
-  }] }))
+const withLyrics = () => view({ version: 'CONGREGATION', services: [{
+  date: '2026-12-04', slot: 'SINGLE',
+  setlist: [
+    { kind: 'SONG', title: 'Canción de ejemplo', author: 'Autora Uno', lyrics: [
+      { name: 'Verso 1', text: 'Estrofa inventada', repeat: 1 },
+      { name: 'Coro', text: 'Línea uno\nLínea dos', repeat: 2 },
+      { name: 'Puente', text: '// Ya viene marcada //', repeat: 2 },
+      { name: 'Final', text: 'Última línea', repeat: 5 },
+    ] },
+    { kind: 'SONG', title: 'Himno sin letra', author: '' },
+    { kind: 'SONG', title: 'Himno ficticio', author: '', lyrics: [{ name: 'Coro', text: 'Otro coro', repeat: 3 }] },
+  ],
+}] })
+
+test('like a hymnal, each song with lyrics opens its own page; one without lyrics is only listed', async () => {
+  serve(200, withLyrics())
   open()
-  expect(await screen.findByText('Ver letra')).toBeTruthy()
-  expect(screen.getAllByText('Ver letra')).toHaveLength(1)
-  expect(screen.getByText('Coro 2')).toBeTruthy()
-  expect(screen.getByText(/Línea uno/).textContent).toContain('Línea dos')
-  expect(screen.queryByText('()')).toBeNull()
+  fireEvent.click(await screen.findByRole('button', { name: 'Canción de ejemplo' }))
+  expect(screen.getByRole('heading', { level: 1, name: 'Canción de ejemplo' })).toBeTruthy()
+  expect(screen.getByText('Autora Uno')).toBeTruthy()
+  expect(screen.getByText('Estrofa inventada')).toBeTruthy()
+  expect(screen.queryByRole('list', { name: 'Setlist' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Letra más grande' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Índice' }))
+  expect(screen.getByRole('list', { name: 'Setlist' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Himno sin letra' })).toBeNull()
+  expect(screen.queryByText('Estrofa inventada')).toBeNull()
+})
+
+test('repeats are drawn with slashes, without doubling the ones already written in the lyrics', async () => {
+  serve(200, withLyrics())
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Canción de ejemplo' }))
+  const part = (text: RegExp) => screen.getByText(text).closest('p')!.textContent
+  expect(part(/Estrofa inventada/)).toBe('Estrofa inventada')
+  expect(part(/Línea uno/)).toBe('// Línea uno\nLínea dos // Se canta 2 veces')
+  expect(part(/Ya viene marcada/)).toBe('// Ya viene marcada //')
+  expect(part(/Última línea/)).toBe('// Última línea // ×5 Se canta 5 veces')
+})
+
+test('the next and previous buttons turn the page between the songs that have lyrics', async () => {
+  serve(200, withLyrics())
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'Canción de ejemplo' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Siguiente: Himno ficticio' }))
+  expect(screen.getByRole('heading', { level: 1, name: 'Himno ficticio' })).toBeTruthy()
+  expect(screen.getByText(/Otro coro/).closest('p')!.textContent).toBe('/// Otro coro /// Se canta 3 veces')
+  expect(screen.queryByRole('button', { name: /^Siguiente/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Anterior: Canción de ejemplo' }))
+  expect(screen.getByRole('heading', { level: 1, name: 'Canción de ejemplo' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Índice' }))
+  expect(screen.getByRole('list', { name: 'Setlist' })).toBeTruthy()
 })
 
 test('a person without account saves the link and reads it again when it cannot be reached', async () => {

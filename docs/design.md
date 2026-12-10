@@ -162,6 +162,12 @@ Se llega desde «Preparar setlist» en el detalle del servicio. Una sola vista c
 - **Barra fija abajo:** canto anterior y siguiente, el canto actual (abre «Ir a un canto»), «Acordes», «Extendida», el tamaño de la letra y «Tono» (tu tono y tu nota del canto abierto).
 - **Sin perder el lugar:** al cambiar acordes, versión o tamaño, la sección que se estaba leyendo se queda donde estaba.
 
+### Enlace público como himnario
+
+- **Índice:** cada servicio lista sus cantos con número grande, título y momento. Con varias fechas, arriba hay un acceso a cada una. Un canto sin letra publicada se lista, pero no se abre.
+- **Un canto por página:** siempre empieza arriba. Se pasa con «Anterior» y «Siguiente» o deslizando el dedo; «Índice» o el botón «atrás» del teléfono regresan a la lista.
+- **Para cantar:** letra en Lora, sangrada y con el mismo peso en todas las partes. A la izquierda van el número del verso o el nombre de la parte («Coro», «Puente»), del mismo tamaño. Las repeticiones se dibujan «// … //» («///» si son tres); la letra guardada no cambia, y si ya trae las marcas no se duplican.
+
 ### Tamaño de la letra
 
 «A−» y «A+» agrandan letra y acordes en cinco pasos. Está en el modo en vivo, la letra de una canción y las páginas públicas (enlace compartido, lista de cantos y cancionero); se recuerda en el dispositivo. Los documentos impresos no cambian.
