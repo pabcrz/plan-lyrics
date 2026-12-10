@@ -14,7 +14,7 @@ const NONE: Flags = { canPlay: false, canDirect: false, canPreach: false, roleId
 export function AllPeoplePage() {
   const access = useAccess()
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[480px] flex-col lg:max-w-[720px]">
+    <main className="mx-auto flex min-h-dvh max-w-[480px] flex-col sm:max-w-[720px]">
       <TopBar />
       <PageHeader title="Todas las personas" />
       <div className="grid flex-1 content-start gap-4 p-4">
@@ -22,7 +22,7 @@ export function AllPeoplePage() {
         {access.isError && (
           <>
             <Notice tone="warn" icon="alert" role="alert" title="No se pudo comprobar tu acceso">Revisa tu conexión e inténtalo de nuevo.</Notice>
-            <Button variant="secondary" onClick={() => void access.refetch()}>Reintentar</Button>
+            <Button variant="quiet" onClick={() => void access.refetch()}>Reintentar</Button>
           </>
         )}
         {access.data && !access.data.owner && <Notice title="Sin permiso">Ver y asignar a todas las personas lo hace el superadministrador.</Notice>}
@@ -60,12 +60,12 @@ function Directory() {
       {(people.isError || churches.isError) && (
         <>
           <Notice tone="warn" icon="alert" role="alert" title="No se pudieron cargar las personas">Revisa tu conexión e inténtalo de nuevo.</Notice>
-          <Button variant="secondary" onClick={() => { void people.refetch(); void churches.refetch() }}>Reintentar</Button>
+          <Button variant="quiet" onClick={() => { void people.refetch(); void churches.refetch() }}>Reintentar</Button>
         </>
       )}
       {people.data && everyone.length === 0 && <Notice title="Aún no hay personas">Agrega a la primera con «Agregar persona»: puede quedar sin iglesia y asignarla después.</Notice>}
       {found.length > 0 && (
-        <ul className="m-0 list-none overflow-hidden rounded-md border border-line bg-surface p-0">
+        <ul className="m-0 list-none overflow-hidden rounded-lg bg-surface p-0">
           {found.map((person) => (
             <li key={person.id} className="border-b border-line last:border-b-0">
               <button type="button" onClick={() => setOpen(person.id)}
@@ -142,7 +142,7 @@ function PersonSheet({ person, churches, onClose }: { person: PlatformPerson; ch
       <div className="grid gap-6">
         <Personal person={person} />
         <section className="grid gap-3" aria-labelledby="churches">
-          <h2 id="churches" className="m-0 text-lg font-bold">Iglesias</h2>
+          <h2 id="churches" className="m-0 font-display text-xl font-extrabold">Iglesias</h2>
           {churches.length === 0 && <p className="m-0 text-text-2">Aún no hay iglesias.</p>}
           {churches.map((church) => <ChurchRow key={church.id} person={person} church={church} />)}
         </section>
@@ -189,7 +189,7 @@ function Personal({ person }: { person: PlatformPerson }) {
 
   return (
     <section className="grid gap-3" aria-labelledby="personal">
-      <h2 id="personal" className="m-0 text-lg font-bold">Datos generales</h2>
+      <h2 id="personal" className="m-0 font-display text-xl font-extrabold">Datos generales</h2>
       <TextField label="Nombre completo" value={name} maxLength={120} autoComplete="off" error={nameError || undefined} onChange={(event) => { setName(event.target.value); setNameError(''); setDone(false) }} />
       <PhoneField value={phone} error={phoneProblem || undefined} onChange={(digits) => { setPhone(digits); setPhoneProblem(''); setDone(false) }} />
       <TextField label="Correo (opcional)" type="email" inputMode="email" autoComplete="off" maxLength={254} value={email} onChange={(event) => { setEmail(event.target.value); setDone(false) }} />
@@ -239,7 +239,7 @@ function ChurchRow({ person, church }: { person: PlatformPerson; church: Platfor
   }
 
   return (
-    <section aria-label={`Iglesia ${church.name}`} className="grid gap-3 rounded-lg border border-line p-3">
+    <section aria-label={`Iglesia ${church.name}`} className="grid gap-3 rounded-lg bg-surface p-4">
       <Switch checked={shown} disabled={sending} onCheckedChange={(next) => void change(next)} label={`En ${church.name}`} />
       {shown && (
         <>

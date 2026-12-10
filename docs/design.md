@@ -19,7 +19,7 @@ Mockups HTML autocontenidos, sin build, con datos ficticios. Se abren directamen
 | Pantalla | [pantallas/setlist.html](design/pantallas/setlist.html) | Setlist del servicio: canciones y momentos ordenados, tonalidad y enlace de referencia. |
 | Pantalla | [pantallas/compartir.html](design/pantallas/compartir.html) | Compartir: enlaces del ministerio (crear, revocar, reactivar), setlist en imagen, lista mensual de dirección y PDF de predicaciones. |
 | Pantalla | [pantallas/letras.html](design/pantallas/letras.html) | Letra de una canción: vista por secciones para cualquier integrante y edición (tipo, etiqueta, repeticiones, texto, orden, publicable) para editores de biblioteca, con confirmación al guardar una letra publicada y aviso de conflicto de versión. |
-| Pantalla | [pantallas/inicio.html](design/pantallas/inicio.html) | Inicio: calendario del mes (plegable en móvil, fijo a la derecha en escritorio) y debajo los servicios como tarjetas con fecha, hora, dirección y estado; tocar una tarjeta o un día con servicio abre la pantalla del servicio; «Ver anteriores» muestra los servicios de este mes que ya pasaron. Sin sección «Calendario» aparte. Menú igual para todos los roles: Inicio, Canciones, Personas y «Más» (solo si hay algo dentro) en móvil; barra lateral con «Nuevo servicio» en escritorio (≥1024 px), presente en todas las pantallas, también en las secundarias (Ajustes, Compartir, Participaciones, formularios…), donde marca la sección a la que pertenecen. La acción principal vive en el encabezado, no en la barra. |
+| Pantalla | [pantallas/inicio.html](design/pantallas/inicio.html) | Inicio: el siguiente servicio en una tarjeta destacada (titulada «Hoy», «Este domingo»…) y los demás en una sola lista, cada uno con dirección, hora y setlist; el calendario del mes va debajo (plegable en móvil, fijo a la derecha en escritorio); tocar un servicio o un día con servicio abre la pantalla del servicio; «Ver anteriores» muestra los servicios de este mes que ya pasaron. Sin sección «Calendario» aparte. Menú igual para todos los roles: Inicio, Canciones, Personas y «Más» (solo si hay algo dentro) en móvil; barra lateral con «Nuevo servicio» en escritorio (≥1024 px), presente en todas las pantallas, también en las secundarias (Ajustes, Compartir, Participaciones, formularios…), donde marca la sección a la que pertenecen. La acción principal vive en el encabezado, no en la barra. |
 | Pantalla | [pantallas/servicio.html](design/pantallas/servicio.html) | Servicio: estado, título, fecha, hora y dirección, con el setlist (canciones y momentos), las participaciones y la predicación en una sola pantalla; quien edita puede agregar, reordenar y cambiar. Sustituye al detalle en hoja y a la pantalla de setlist. |
 | Pantalla | [pantallas/canciones.html](design/pantallas/canciones.html) | Biblioteca de canciones: lista con búsqueda por título o autor para cualquier integrante (cada fila muestra arriba el título y el tono base, si la letra lo tiene, en una columna fija a la derecha; abajo el autor y, con un reloj, el tiempo desde el último uso («7 días», «ayer» o «Sin usar»; al ordenar por uso, «7 días, 3 veces»), que los lectores de pantalla oyen completo («Usada hace 7 días»); la búsqueda sigue escrita al regresar de una canción y otro «atrás» la limpia) y alta de canción (título y autor) para editores de biblioteca; abrir una canción lleva a su letra. Cuarta pestaña «Canciones» en la barra inferior. En escritorio (≥1024 px) la biblioteca se divide (la navegación es la barra lateral de todas las secciones): lista con búsqueda a la izquierda y panel de la canción a la derecha: nueva, o edición con título, autor (opcional), BPM y el editor de la letra con un solo «Guardar», y eliminar. En el teléfono, Letra → Editar canción (título, autor, BPM, tonalidad base y la letra para leer, con una sola acción abajo) → Editar letra y acordes; atrás baja un nivel cada vez. |
 | Pantalla | [pantallas/acordes.html](design/pantallas/acordes.html) | Acordes: letra con acordes sobre cada sílaba en el tono del servicio o el base, transposición solo en pantalla, edición de acordes y de la tonalidad base, y selector de tono del setlist limitado al modo de la canción. |
@@ -45,10 +45,19 @@ Un único par `--h` (tono) y `--c` (intensidad) gobierna el acento y el tinte de
 | Salvia | 178 | 0.085 | Opcional (fue el predeterminado). |
 | Índigo | 272 | 0.15 | Opcional. |
 | Ocre | 62 | 0.105 | Opcional. |
+| Granate | 15 | 0.13 | Opcional. |
+| Morado | 310 | 0.14 | Opcional. |
+| Rosa | 350 | 0.15 | Opcional. |
+| Terracota | 38 | 0.13 | Opcional. |
+| Bosque | 145 | 0.10 | Opcional. |
+| Turquesa | 205 | 0.10 | Opcional. |
+| Grafito | 260 | 0.025 | Opcional. |
 
-Los temas intercambiables no son prioridad. Pendiente: verificar contraste de Índigo y Ocre en modo oscuro antes de ofrecerlos.
+En todos, el contraste de botones, texto de acento y etiquetas supera 4.5:1 en modo claro y oscuro.
 
 Tokens semánticos: `--bg`, `--surface`, `--surface-2`, `--line`, `--line-strong`, `--text`, `--text-2`, `--text-3`, `--accent`, `--on-accent`, `--accent-soft`, `--focus`. Modo claro y oscuro por `data-mode`.
+
+En modo claro todo es blanco: las tarjetas, buscadores y filtros se dibujan con un borde del color del tema, que también va en etiquetas y acciones; la barra de navegación es del mismo blanco que el fondo. El modo oscuro tiñe fondo y superficies.
 
 ### Tipografía
 
@@ -57,8 +66,9 @@ Tokens semánticos: `--bg`, `--surface`, `--surface-2`, `--line`, `--line-strong
 | Títulos y texto de interfaz | Figtree |
 | Letra y acordes de las canciones | Source Sans 3 |
 | Editor de canciones y direcciones | Spline Sans Mono |
+| Titulares de la portada pública, Inicio, el servicio, Canciones, la letra, el modo en vivo, Personas, las pantallas de «Más» y las páginas públicas | Baloo 2 |
 
-Tres familias como máximo. Los mockups de `docs/design/` conservan la tipografía anterior (Bricolage Grotesque) como referencia histórica.
+Baloo 2 se usa solo en titulares, fechas destacadas y tonos. En «Apariencia» cada persona elige la tipografía: «Amigable» (Baloo 2 y Figtree, la predeterminada), «Clásica» (Lora y Source Sans 3), «Legible» (Atkinson Hyperlegible Next) u «Original» (Figtree también en los titulares, como antes del rediseño); las letras de los cantos no cambian. Las tarjetas llevan las cuatro esquinas iguales. Los mockups de `docs/design/` conservan la tipografía anterior (Bricolage Grotesque) como referencia histórica.
 
 Pendiente: autoalojar las fuentes en lugar de cargarlas desde Google Fonts.
 
@@ -146,7 +156,7 @@ Configuración por iglesia de los roles musicales, las personas habituales y las
 Se llega desde «Preparar setlist» en el detalle del servicio. Una sola vista con el servicio como contexto.
 
 - **Lista:** canciones sueltas y momentos en el orden en que ocurren. Los cantos llevan número corrido en todo el setlist; los momentos no llevan número y se distinguen con fondo tenue e ícono, no solo por color. Cada canción muestra arriba el título y la tonalidad, y abajo el autor, su BPM si la biblioteca lo tiene (si no, nada) y, si lo tiene, el origen del enlace (YouTube o Spotify); así todas las filas tienen la misma forma aunque el título sea largo. Las asas no están siempre a la vista: el botón «Reordenar» (junto a «Agregar», solo para quien edita y con más de una entrada) las muestra y se vuelve «Listo» para ocultarlas, de modo que un dedo que se desplaza por la lista no mueve nada sin querer. Con ellas a la vista, se reordena arrastrando el asa de cada fila (la fila sigue al dedo, las demás se apartan y la lista se desplaza sola cerca de los bordes); con teclado, las flechas arriba y abajo sobre el asa, con aviso de la nueva posición. Tocar una fila abre su edición. Resumen de canciones y momentos arriba.
-- **Momentos con cantos:** cada momento es un bloque con borde que encierra sus cantos. El encabezado dice el nombre y cuántos lleva: «Ofrenda · 2 cantos», «Oración · 1 canto» o «Anuncios · Sin cantos». Quien edita tiene dentro del bloque «Agregar canto», que abre la misma búsqueda y alta de la biblioteca y deja el canto al final del bloque. Al arrastrar, un momento se lleva todo su bloque y un canto solo se mueve dentro de su nivel (dentro de su momento o entre los elementos sueltos); con teclado, las flechas siguen la misma regla. Arrastrar nunca cambia a qué momento pertenece un canto.
+- **Momentos con cantos:** una línea de tiempo une, en orden, los momentos y los cantos sueltos (cada canto suelto lleva su propia tarjeta); el punto va hueco si el momento no tiene cantos. Cada momento es un título con sus cantos en una tarjeta debajo. «Agregar canto o momento» va al final del setlist. El encabezado dice el nombre y cuántos lleva: «Ofrenda · 2 cantos», «Oración · 1 canto» o «Anuncios · Sin cantos». Quien edita tiene dentro del bloque «Agregar canto», que abre la misma búsqueda y alta de la biblioteca y deja el canto al final del bloque. Al arrastrar, un momento se lleva todo su bloque y un canto solo se mueve dentro de su nivel (dentro de su momento o entre los elementos sueltos); con teclado, las flechas siguen la misma regla. Arrastrar nunca cambia a qué momento pertenece un canto.
 - **Agregar:** hoja con dos pestañas. *Canción* busca en la biblioteca compartida y marca «Ya está» las ya incluidas; *Momento* ofrece los comunes (Oración, Ofrenda, Anuncios, Lectura bíblica, Predicación, Santa cena) y uno libre.
 - **Editar canción:** tonalidad contextual (doce notas, mayor o menor) y enlace manual de referencia, validado como YouTube o Spotify. Muestra el tono habitual y el BPM de la biblioteca solo como información; la canción no se edita aquí.
 - **Momento de una canción:** en la edición de una canción, el selector «Momento» (Ninguno o cada momento del setlist) la mete al final de un bloque o la saca; al salir queda suelta justo después del bloque. Solo aparece si el setlist tiene momentos.
@@ -154,6 +164,23 @@ Se llega desde «Preparar setlist» en el detalle del servicio. Una sola vista c
 - **Las demás vistas:** el enlace público (en todas sus versiones), el modo en vivo y el setlist en imagen muestran el mismo bloque: el momento encabeza sus cantos con «Ofrenda · 2 cantos», los cantos siguen con número corrido y los momentos sin número. En el enlace público, el bloque conserva la fila de siempre (tono de ancho fijo con fondo de acento y una línea entre cantos) dentro de un recuadro. Un momento sin cantos se muestra solo con su nombre; en la imagen no aparece.
 - **Aviso fijo:** tonos, BPM y notas son internos y no aparecen en la vista pública.
 - **Supuesto de diseño:** una canción no se repite en el mismo setlist; un momento sí.
+
+### Modo en vivo
+
+- **Un canto abierto a la vez:** al abrir otro se cierra el anterior y su título queda arriba, sin acomodar la pantalla. Abierto es solo una línea delgada fija con el nombre y el tono; al final de la letra, «Sigue: …» abre el siguiente.
+- **Barra fija abajo:** canto anterior y siguiente, el canto actual (abre «Ir a un canto»), «Acordes», «Extendida», el tamaño de la letra y «Tono» (tu tono y tu nota del canto abierto).
+- **Sin perder el lugar:** al cambiar acordes, versión o tamaño, la sección que se estaba leyendo se queda donde estaba.
+
+### Enlace público como himnario
+
+- **Índice:** cada servicio lista sus cantos con número grande, título y momento. Con varias fechas, arriba hay un acceso a cada una. Un canto sin letra publicada se lista, pero no se abre.
+- **Lista de cantos y cancionero:** usan el mismo índice y las mismas páginas. El número de cada canto es su lugar en la lista completa y buscar no lo cambia. «Guardar como PDF» del cancionero imprime todas las letras seguidas.
+- **Un canto por página:** siempre empieza arriba. Se pasa con «Anterior» y «Siguiente» o deslizando el dedo; «Índice» o el botón «atrás» del teléfono regresan a la lista.
+- **Para cantar:** letra en Lora, sangrada y con el mismo peso en todas las partes. A la izquierda van el número del verso o el nombre de la parte («Coro», «Puente»), del mismo tamaño. Las repeticiones se dibujan «// … //» («///» si son tres); la letra guardada no cambia, y si ya trae las marcas no se duplican.
+
+### Tamaño de la letra
+
+«A−» y «A+» agrandan letra y acordes en cinco pasos. Está en el modo en vivo, la letra de una canción y las páginas públicas (enlace compartido, lista de cantos y cancionero); se recuerda en el dispositivo. Los documentos impresos no cambian.
 
 ### Letra de una canción
 
@@ -170,7 +197,7 @@ Se llega desde la edición de una canción del setlist («Ver letra»); aún no 
 
 Amplía la pantalla de letra; los datos y reglas están en [acordes](acordes.md). Mockup: [acordes.html](design/pantallas/acordes.html).
 
-- **Ver:** cada acorde va sobre la sílaba donde cae (tipografía de datos, color de acento); la línea se parte en tramos «acorde + texto» para que la alineación no dependa de una fuente monoespaciada. Encima, una tarjeta con la tonalidad **base** y la **actual**, y un control «Transponer solo en pantalla» (medio tono arriba o abajo, con la distancia en el centro). Al llegar desde un setlist se muestra el tono de ese servicio si es del mismo modo que la base; si no, el base, y una línea lo dice. Nada se guarda.
+- **Ver:** cada acorde va sobre la sílaba donde cae (tipografía de datos, color de acento); la línea se parte en tramos «acorde + texto» para que la alineación no dependa de una fuente monoespaciada. Encima, una sola fila para transponer solo en pantalla: botón de bajar, la tonalidad **actual** en grande (con la **base** y la distancia debajo) y botón de subir; cada toque es medio tono y «Volver al tono base» aparece solo si se movió. Al llegar desde un setlist se muestra el tono de ese servicio si es del mismo modo que la base; si no, el base, y una línea lo dice. Nada se guarda.
 - **Editar acordes:** solo editor de biblioteca o superadministrador. Tonalidad base (modo y nota, tocar de nuevo la quita) y, por sección, cada línea con sus acordes como botones sobre la sílaba y un botón «+» para agregar uno. La hoja «Acorde» tiene el texto del acorde, la posición en la línea (un carácter por toque) con vista previa en vivo, «Listo», «Quitar acorde» y «Cancelar».
 - **Avisos:** acorde inválido (junto al campo, dice qué se acepta); versión desactualizada (409, igual que en la letra) y acordes que se perderían (409 `chords_would_be_lost`, con la lista de secciones afectadas; no se guardó nada).
 - **Setlist:** la hoja de una entrada solo ofrece tonalidades del mismo modo que la base de la canción y muestra una vista previa corta transpuesta.

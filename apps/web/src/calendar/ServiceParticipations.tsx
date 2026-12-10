@@ -41,13 +41,13 @@ export function ServiceParticipations({ service, canEdit }: { service: Service; 
 
   return (
     <section aria-labelledby="participations" className="grid gap-2">
-      <h3 id="participations" className="m-0 text-sm font-semibold text-text-2">Participaciones</h3>
+      <h3 id="participations" className="m-0 font-display text-xl font-extrabold">Participaciones</h3>
       {assignments.isPending && <p role="status" className="m-0 text-[0.8125rem] text-text-3">Cargando participaciones…</p>}
       {assignments.error && !assignments.data && <Notice tone="warn" icon="alert" role="alert">No se pudieron cargar las participaciones.</Notice>}
       {assignments.data && (
         <>
           {assignments.data.assignments.length === 0 && <p className="m-0 text-[0.8125rem] text-text-3">Este servicio no tiene participaciones cargadas.</p>}
-          <ul aria-labelledby="participations" className="m-0 grid list-none gap-2 p-0">
+          <ul aria-labelledby="participations" className="m-0 list-none divide-y divide-line overflow-hidden rounded-lg bg-surface p-0 empty:hidden">
             {assignments.data.assignments.map((row) => {
               const body = (
                 <>
@@ -59,7 +59,7 @@ export function ServiceParticipations({ service, canEdit }: { service: Service; 
                 </>
               )
               return (
-                <li key={row.id} className="rounded-md border border-line bg-surface">
+                <li key={row.id}>
                   {editable ? (
                     <button type="button" aria-label={`${row.roleName}: ${row.person?.name ?? 'pendiente'}. Cambiar`} onClick={() => { setDone(''); setChanging(row) }}
                       className="flex min-h-14 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-3 py-2">{body}</button>

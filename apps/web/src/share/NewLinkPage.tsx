@@ -22,7 +22,7 @@ const failureText = (error: unknown) => {
 
 export function NewLinkPage() {
   return <ChurchGate>{(church) => (church.canEdit ? <Form church={church} /> : (
-    <main className="mx-auto max-w-[480px] lg:max-w-[720px]">
+    <main className="mx-auto max-w-[480px] sm:max-w-[720px]">
       <TopBar name={church.name} />
       <PageHeader title="Enlace del ministerio" back="/compartir" backLabel="Volver a compartir" />
       <div className="p-4"><Notice title="Solo para quien edita">Crear enlaces requiere administrar o editar servicios en tu iglesia.</Notice></div>
@@ -71,14 +71,14 @@ function Form({ church }: { church: Church }) {
 
   const versions = (['PRAISE', 'PREACHING', 'FULL'] as const).filter((item) => item !== 'PREACHING' || church.usesPreaching)
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[480px] lg:max-w-[720px] flex-col">
+    <div className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
       <TopBar name={church.name} settings={church.canConfigure} />
       <PageHeader title={congregation ? 'Enlace para congregantes' : 'Enlace del ministerio'} back="/compartir" backLabel="Volver a compartir" />
       <form onSubmit={(event) => { event.preventDefault(); if (summary) void submit() }} noValidate className="grid flex-1 content-start gap-5 p-4">
         <p className="m-0 text-text-2">{congregation ? 'Solo lectura, sin iniciar sesión. Para compartir con toda la congregación.' : 'Solo lectura. Lo ve quien lo reciba, sin iniciar sesión.'}</p>
 
         <fieldset className="m-0 grid gap-3 border-0 p-0">
-          <legend className="mb-1.5 text-sm font-semibold">Qué cubre</legend>
+          <legend className="mb-2 font-display text-xl font-extrabold">Qué cubre</legend>
           <Segmented label="Alcance" value={kind} onChange={(value) => { setKind(value); setFailure('') }}
             options={[{ value: 'service', label: 'Un servicio' }, { value: 'range', label: 'Rango de fechas' }]} />
           {kind === 'service' ? (
@@ -105,11 +105,11 @@ function Form({ church }: { church: Church }) {
         )}
 
         {!congregation && <fieldset className="m-0 grid gap-2 border-0 p-0">
-          <legend className="mb-1.5 text-sm font-semibold">Versión</legend>
+          <legend className="mb-2 font-display text-xl font-extrabold">Versión</legend>
           <div role="radiogroup" aria-label="Versión" className="grid gap-2">
             {versions.map((item) => (
               <button key={item} type="button" role="radio" aria-checked={version === item} onClick={() => { setVersion(item); setFailure('') }}
-                className="flex min-h-14 cursor-pointer items-center gap-3 rounded-md border border-line-strong bg-surface px-3 py-2 text-left aria-checked:border-accent aria-checked:bg-accent-soft">
+                className="flex min-h-16 cursor-pointer items-center gap-3 rounded-lg border-2 border-transparent bg-surface px-4 py-2 text-left aria-checked:border-accent aria-checked:bg-accent-soft">
                 <span className="flex-1 font-semibold">{versionLabel[item]}<small className="block font-normal text-text-3">{versionHelp[item]}</small></span>
                 <span aria-hidden="true" className={`size-5 rounded-full border-2 ${version === item ? 'border-accent bg-accent shadow-[inset_0_0_0_3px_var(--surface)]' : 'border-line-strong'}`} />
               </button>
@@ -118,7 +118,7 @@ function Form({ church }: { church: Church }) {
         </fieldset>}
 
         {!congregation && <fieldset className="m-0 grid gap-3 border-0 p-0">
-          <legend className="mb-1.5 text-sm font-semibold">Qué incluye</legend>
+          <legend className="mb-2 font-display text-xl font-extrabold">Qué incluye</legend>
           {showKeys && <Switch checked={blocks.keys} onCheckedChange={(on) => set('keys', on)} label="Tonos y BPM" description="Por defecto no se muestran; actívalos, por ejemplo, para un músico." />}
           {showNotes && <Switch checked={blocks.notes} onCheckedChange={(on) => set('notes', on)} label="Notas de predicación" description="Los puntos a considerar de cada tema." />}
           <Switch checked={blocks.people} onCheckedChange={(on) => set('people', on)} label="Quién dirige y predica" description="Los nombres de cada fecha." />

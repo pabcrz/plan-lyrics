@@ -229,7 +229,7 @@ test('a member only reads: no handle, no add button, and the entry opens read-on
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
   expect(screen.queryByRole('button', { name: /Mover/ })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Agregar' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Agregar canto o momento' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Ver Canción de ejemplo' }))
   const sheet = await screen.findByRole('dialog')
   const link = within(sheet).getByRole('link', { name: /Abrir en YouTube/ })
@@ -242,7 +242,7 @@ test('a member only reads: no handle, no add button, and the entry opens read-on
 test('adds a song from the library by title or author, marking the ones already included', async () => {
   const server = stubSetlist()
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto o momento' }))
   const sheet = await screen.findByRole('dialog', { name: 'Agregar al setlist' })
   expect(await within(sheet).findByRole('button', { name: /^Agregar Tema inventado, Autora Tres/ })).toBeTruthy()
   // Dos canciones con el mismo título se distinguen por su autor.
@@ -260,7 +260,7 @@ test('adds a song from the library by title or author, marking the ones already 
 test('a person who cannot edit the library is told so when nothing matches, and gets no quick add', async () => {
   stubSetlist({ canCreateSongs: false })
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto o momento' }))
   const sheet = await screen.findByRole('dialog')
   expect(within(sheet).queryByRole('button', { name: 'Agregar canción nueva' })).toBeNull()
   fireEvent.change(await within(sheet).findByRole('searchbox'), { target: { value: 'inexistente' } })
@@ -270,7 +270,7 @@ test('a person who cannot edit the library is told so when nothing matches, and 
 test('a library editor creates a song with title and author and adds it to the setlist', async () => {
   const server = stubSetlist({ canCreateSongs: true })
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto o momento' }))
   const sheet = await screen.findByRole('dialog')
   fireEvent.change(await within(sheet).findByRole('searchbox'), { target: { value: 'Canto nuevo' } })
   fireEvent.click(within(sheet).getByRole('button', { name: 'Agregar canción nueva' }))
@@ -297,7 +297,7 @@ test('a library editor creates a song with title and author and adds it to the s
 test('quick add reports a song that already exists with the same title and author', async () => {
   const server = stubSetlist({ canCreateSongs: true, createSong: { status: 409, body: { error: 'Song exists' } } })
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto o momento' }))
   const sheet = await screen.findByRole('dialog')
   fireEvent.click(await within(sheet).findByRole('button', { name: 'Agregar canción nueva' }))
   fireEvent.change(within(sheet).getByLabelText('Título'), { target: { value: 'Tema inventado' } })
@@ -310,7 +310,7 @@ test('quick add reports a song that already exists with the same title and autho
 test('adds a common moment, or a free one that needs a name', async () => {
   const server = stubSetlist({ entries: [] })
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto o momento' }))
   const sheet = await screen.findByRole('dialog')
   fireEvent.click(within(sheet).getByRole('button', { name: 'Momento' }))
   fireEvent.click(within(sheet).getByRole('button', { name: 'Agregar' }))
@@ -318,7 +318,7 @@ test('adds a common moment, or a free one that needs a name', async () => {
   fireEvent.change(within(sheet).getByLabelText('Otro momento'), { target: { value: 'bautismos' } })
   fireEvent.click(within(sheet).getByRole('button', { name: 'Agregar' }))
   await waitFor(() => expect(titles()).toEqual(['Bautismos']))
-  fireEvent.click(screen.getByRole('button', { name: 'Agregar' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar canto o momento' }))
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Momento' }))
   fireEvent.click(screen.getByRole('button', { name: 'Ofrenda' }))
   await waitFor(() => expect(titles()).toEqual(['Bautismos', 'Ofrenda']))
@@ -543,7 +543,7 @@ test('a service created with only its preaching says «Sin director» and lets e
 test('with the strict repetition rule the picker shows what cannot go in this service as unavailable, with the reason', async () => {
   const server = stubSetlist({ blocked: { l2: '2026-11-08' } })
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto o momento' }))
   const sheet = await screen.findByRole('dialog', { name: 'Agregar al setlist' })
   const blocked = await within(sheet).findByRole('button', { name: /No disponible: la regla de repetición/ }) as HTMLButtonElement
   expect(blocked.disabled).toBe(true)
@@ -557,7 +557,7 @@ test('with the strict repetition rule the picker shows what cannot go in this se
 test('the server refusing a song by the repetition rule is explained', async () => {
   stubSetlist({ blockedWrite: true })
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto o momento' }))
   const sheet = await screen.findByRole('dialog', { name: 'Agregar al setlist' })
   fireEvent.click(await within(sheet).findByRole('button', { name: /^Agregar Tema inventado/ }))
   expect((await screen.findByRole('alert')).textContent).toContain('no puede repetirse todavía')

@@ -17,7 +17,7 @@ export function NewPersonPage() {
 
 function ReadOnly({ church }: { church: Church }) {
   return (
-    <main className="mx-auto max-w-[480px] lg:max-w-[720px]">
+    <main className="mx-auto max-w-[480px] sm:max-w-[720px]">
       <TopBar name={church.name} />
       <PageHeader title="Persona nueva" back="/personas" backLabel="Volver a personas" />
       <div className="p-4"><Notice title="Solo lectura">Agregar personas requiere ser editor o administrador de tu iglesia.</Notice></div>
@@ -71,12 +71,12 @@ function Form({ church }: { church: Church }) {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[480px] lg:max-w-[720px] flex-col">
+    <main className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
       <TopBar name={church.name} settings={church.canConfigure} />
       <PageHeader title="Persona nueva" back="/personas" backLabel="Volver a personas" />
       <form onSubmit={(event) => void submit(event)} noValidate className="grid flex-1 content-start gap-4 p-4">
         <div>
-          <h2 className="m-0 text-xl font-bold">Agregar a {church.name}</h2>
+          <h2 className="m-0 font-display text-xl font-extrabold">Agregar a {church.name}</h2>
           <p className="m-0 mt-1 text-[0.9375rem] text-text-2">No necesita una cuenta de acceso para figurar en los servicios.</p>
         </div>
         <TextField label="Nombre completo" value={name} maxLength={120} autoComplete="off"
@@ -97,7 +97,7 @@ function Form({ church }: { church: Church }) {
         {jobs.canPlay && church.canConfigure && roles.data?.length === 0 && <p className="m-0 text-[0.8125rem] text-text-3">Crea los roles en Ajustes para poder asignarlos.</p>}
         <p className="m-0 text-[0.8125rem] text-text-3">El nombre, el teléfono y el correo son información general: se ven en todas las iglesias donde participe. Sus roles y turnos se configuran en cada iglesia.</p>
         {church.canConfigure && (
-          <div className="grid gap-3 rounded-lg border border-line p-3">
+          <div className="grid gap-3 rounded-lg bg-surface p-4">
             <Switch checked={inviting} onCheckedChange={setInviting} disabled={created !== null} label="Invitar a la app"
               description="Crea su cuenta, le envía la invitación al correo de arriba y le da su rol en esta iglesia." />
             {inviting && (

@@ -169,6 +169,25 @@ unset DIRECT_URL
 - El archivo contiene datos reales de personas: guárdalo **fuera del repositorio**, en un lugar privado, y nunca lo subas a Git.
 - Un respaldo que no se ha probado no es un respaldo. Restáuralo al menos una vez en una base vacía y desechable (por ejemplo, un proyecto de Neon temporal): `pg_restore --no-owner -d "<cadena de la base vacía>" plan-lyrics-AAAA-MM-DD.dump`.
 
+## 9. Copiar los cantos de otro entorno (opcional)
+
+Sirve para llenar un entorno con los cantos de otro (por ejemplo, producción con los de pruebas) sin arrastrar servicios, setlists ni personas. Copia **todos** los cantos del origen, incluidos los de prueba: revisa antes esa biblioteca.
+
+1. **Respaldo** de la base de destino ([paso 8](#8-respaldos)) antes de escribir.
+2. **Simulacro.** No escribe nada. El destino es `DATABASE_URL`:
+
+   ```bash
+   IFS= read -r -s -p 'Cadena del origen: ' SOURCE_DATABASE_URL; printf '\n'
+   IFS= read -r -s -p 'Cadena del destino: ' DATABASE_URL; printf '\n'
+   export SOURCE_DATABASE_URL DATABASE_URL
+   pnpm --filter @plan-lyrics/api db:copy-songs
+   ```
+
+   Comprueba que el `Origen` y el `Destino` que imprime son los que esperas (si están al revés, copiaría en sentido contrario) y que los conteos tienen sentido.
+3. **Aplicar.** Repite el mismo comando con `--aplicar` y, al terminar, `unset SOURCE_DATABASE_URL DATABASE_URL`.
+
+Crea solo los cantos que el destino no tiene (mismo título y autor); los que ya existen no se tocan. Copia la letra con sus secciones, el tono, el orden y las marcas «Publicable» y «Canto nuevo», y crea los tipos de sección que falten. No imprime letras. No es transaccional: si se interrumpe, repite el comando; retoma lo que falte sin duplicar.
+
 ## Problemas frecuentes
 
 | Síntoma | Causa probable |

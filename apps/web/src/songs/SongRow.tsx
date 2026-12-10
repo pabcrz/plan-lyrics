@@ -18,23 +18,22 @@ export function usageShort(song: Song, count = false): string {
   return count ? `${ago}, ${uses} ${uses === 1 ? 'vez' : 'veces'}` : ago
 }
 
-/** Lo que dice una fila de canción: arriba el título y el tono base; abajo el autor y cuándo la usó esta iglesia. El tono y el uso se alinean a la derecha, así el chip no se mueve con el largo del texto. */
+/** Lo que dice una fila de canción: a la izquierda el título y, debajo, el autor y cuándo la usó esta iglesia; el tono base, a la derecha en una columna fija. */
 export function SongRowBody({ song, count = false, blocked = false }: { song: Song; count?: boolean; blocked?: boolean }) {
   return (
-    <span className="min-w-0 flex-1">
-      <span className="flex items-start gap-3">
-        <b className="min-w-0 flex-1 text-[0.9375rem] leading-tight [overflow-wrap:anywhere]">{song.title}</b>
-        {song.key && <span className="w-10 flex-none rounded-sm bg-accent-soft py-0.5 text-center text-[0.8125rem] font-medium text-accent-soft-text">{song.key}</span>}
-      </span>
-      <span className="mt-1 flex items-baseline gap-3 text-[0.8125rem] leading-tight">
-        {song.author ? <small className="min-w-0 flex-1 text-[length:inherit] text-text-2 [overflow-wrap:anywhere]">{song.author}</small> : <span className="flex-1" />}
-        <span title={usageText(song, count)} className={`flex flex-none items-center gap-1 text-[length:inherit] [font-variant-numeric:tabular-nums] ${song.lastUsed ? 'text-text-2' : 'text-text-3'}`}>
+    // El tono va antes del autor en el documento (así se lee en voz alta) y la rejilla lo coloca a la derecha.
+    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-1">
+      <b className="col-start-1 text-[0.9375rem] leading-tight font-semibold [overflow-wrap:anywhere]">{song.title}</b>
+      {song.key && <span className="col-start-2 row-span-2 row-start-1 grid h-9 w-11 place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{song.key}</span>}
+      <span className="col-start-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.8125rem] leading-tight">
+        {song.author && <small className="min-w-0 text-[length:inherit] text-text-2 [overflow-wrap:anywhere]">{song.author}</small>}
+        <span title={usageText(song, count)} className={`flex flex-none items-center gap-1 [font-variant-numeric:tabular-nums] ${song.lastUsed ? 'text-text-2' : 'text-text-3'}`}>
           <Icon name="clock" width={13} height={13}/>
           {song.lastUsed ? <><span aria-hidden="true">{usageShort(song, count)}</span><span className="sr-only">{usageText(song, count)}</span></> : 'Sin usar'}
         </span>
       </span>
       {blocked && song.blockedBy && (
-        <small className="mt-1 flex items-center gap-1 text-[0.8125rem] font-medium text-text-2"><Icon name="lock" width={14} height={14} />No disponible: usada el {formatDay(song.blockedBy)}</small>
+        <small className="col-span-2 flex items-center gap-1 text-[0.8125rem] font-medium text-text-2"><Icon name="lock" width={14} height={14} />No disponible: usada el {formatDay(song.blockedBy)}</small>
       )}
     </span>
   )

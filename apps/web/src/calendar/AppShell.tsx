@@ -18,8 +18,8 @@ export const sections = (church: Pick<Church, 'usesPreaching'>): ReadonlyArray<S
   church.usesPreaching ? [BASE[0]!, BASE[1]!, { id: 'preaching', label: 'Predicaciones', icon: 'mic', path: '/predicaciones' }, BASE[2]!] : BASE
 /** Secciones secundarias («Más»): el mismo menú para todos los roles; solo cambia lo que cada quien puede abrir. */
 export const extras = (church: Pick<Church, 'canEdit' | 'canConfigure'>) => [
-  ...(church.canEdit ? [{ label: 'Compartir', path: '/compartir' }] : []),
-  ...(church.canConfigure ? [{ label: 'Participaciones', path: '/participaciones' }, { label: 'Ajustes', path: '/ajustes' }] : []),
+  ...(church.canEdit ? [{ label: 'Compartir', icon: 'link' as const, path: '/compartir' }] : []),
+  ...(church.canConfigure ? [{ label: 'Participaciones', icon: 'users' as const, path: '/participaciones' }, { label: 'Ajustes', icon: 'settings' as const, path: '/ajustes' }] : []),
 ]
 
 /** Hoja «Nuevo»: servicio individual o lote mensual. */
@@ -27,14 +27,14 @@ export function NewSheet({ open, onClose }: { open: boolean; onClose: () => void
   const navigate = useNavigate()
   const option = (label: string, hint: string, path: string) => (
     <button type="button" onClick={() => { onClose(); leave(() => void navigate(path)) }}
-      className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 border-0 border-b border-line bg-transparent px-4 text-left last:border-b-0 hover:bg-surface-2">
+      className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 border-0 border-b border-line bg-transparent px-4 text-left last:border-b-0 hover:bg-accent-soft">
       <span className="font-semibold">{label}<small className="block font-normal text-text-3">{hint}</small></span>
       <Icon name="right" />
     </button>
   )
   return (
     <Sheet open={open} onClose={onClose} title="Nuevo">
-      <div className="overflow-hidden rounded-lg border border-line">
+      <div className="overflow-hidden rounded-lg bg-surface-2">
         {option('Servicio individual', 'Una fecha, con su director.', '/servicios/nuevo')}
         {option('Lote mensual', 'Varios servicios de un mes con una lista de directores.', '/servicios/lote')}
       </div>
@@ -55,7 +55,7 @@ export function AppShell({ church, current, wide = false, focus = false, action,
   const [more, setMore] = useState(false)
   const extra = extras(church)
   return (
-    <div className={cx('mx-auto flex min-h-dvh w-full min-w-0 flex-col max-w-[480px]', wide ? 'lg:max-w-[1040px]' : 'lg:max-w-[880px]')}>
+    <div className={cx('mx-auto flex min-h-dvh w-full min-w-0 flex-col max-w-[480px] sm:max-w-[720px]', wide ? 'lg:max-w-[1040px]' : 'lg:max-w-[880px]')}>
       <div className="lg:hidden">{!focus && <TopBar name={church.name} />}</div>
       {children}
       <div className={cx('sticky bottom-0 lg:hidden', focus && 'hidden')}>
@@ -67,11 +67,11 @@ export function AppShell({ church, current, wide = false, focus = false, action,
         <Tabbar label="Principal" current={current} items={[...sections(church), ...(extra.length > 0 ? [{ id: 'more', label: 'Más', icon: 'more' as const }] : [])]}
           onSelect={(id) => (id === 'more' ? setMore(true) : leave(() => void navigate(sections(church).find((section) => section.id === id)?.path ?? '/')))} />
         <Sheet open={more} onClose={() => setMore(false)} title="Más">
-          <div className="overflow-hidden rounded-lg border border-line">
+          <div className="overflow-hidden rounded-lg bg-surface-2">
             {extra.map((item) => (
               <button key={item.path} type="button" onClick={() => { setMore(false); leave(() => void navigate(item.path)) }}
-                className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 border-0 border-b border-line bg-transparent px-4 text-left font-semibold last:border-b-0 hover:bg-surface-2">
-                {item.label}<Icon name="right" />
+                className="flex min-h-16 w-full cursor-pointer items-center gap-3 border-0 border-b border-line bg-transparent px-4 text-left font-semibold last:border-b-0 hover:bg-accent-soft">
+                <Icon name={item.icon} className="text-accent" /><span className="flex-1">{item.label}</span><Icon name="right" className="text-text-3" />
               </button>
             ))}
           </div>

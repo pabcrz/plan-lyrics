@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
+import { cx } from '../ui/cx'
 import { Avatar, Button, Icon, Notice, StatusChip, Toast, format12h, from24h } from '../ui'
 import { AppShell } from '../calendar/AppShell'
 import { ChurchGate } from '../calendar/ChurchGate'
@@ -51,7 +52,7 @@ function OfflineCopy({ serviceId, church, preaching }: { serviceId: string; chur
   }
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <Button variant="secondary" disabled={!online} loading={state === 'saving'} onClick={() => void download()}>
+      <Button variant="quiet" disabled={!online} loading={state === 'saving'} onClick={() => void download()}>
         <Icon name="download" width={16} height={16} />{state === 'saved' ? 'Actualizar copia' : 'Disponible sin conexión'}
       </Button>
       <p role="status" className="m-0 text-[0.8125rem] text-text-2">
@@ -95,43 +96,44 @@ function Screen({ church }: { church: Church }) {
         )}
         {setlist && (
           <>
-            <header className="grid justify-items-start gap-2">
-              <div className="flex w-full items-center justify-between gap-3">
+            <header className="grid justify-items-start gap-3">
+              <div className="grid w-full justify-items-start gap-3 rounded-lg bg-surface p-5 shadow-2">
                 {setlist.service.status === 'CANCELLED' && <StatusChip status="cancelled" />}
-                {setlist.canEdit && (
-                  <span className="flex gap-2">
-                    {setlist.service.status !== 'CANCELLED' && !other && <Button variant="secondary" onClick={() => setProposing(true)}><Icon name="link" width={16} height={16} />Propuesta del director</Button>}
-                    <Button variant="secondary" onClick={() => setEditing(true)}><Icon name="edit" width={16} height={16} />Editar servicio</Button>
-                  </span>
+                {other && <p className="m-0 text-sm font-semibold text-accent">Servicio de {other.churchName}</p>}
+                <div className="grid gap-1">
+                  <h1 className="m-0 font-display text-[1.75rem] leading-tight font-extrabold [overflow-wrap:anywhere]">{setlist.service.title}</h1>
+                  <p className="m-0 text-text-2">{capitalize(formatLongDay(setlist.service.date).replace(',', ''))}</p>
+                  <p className="m-0 flex items-center gap-1.5 text-text-2">
+                    <Icon name="clock" width={15} height={15} />
+                    <span className="tabular-nums">{setlist.service.time ? format12h(from24h(setlist.service.time)) : 'Sin hora fija'}{slotText[setlist.service.slot]}</span>
+                  </p>
+                </div>
+                {service?.director && (
+                  <div className="flex w-full items-center gap-3 border-t border-line pt-3">
+                    <Avatar name={service.director.name} className="size-10" />
+                    <span className="leading-snug"><small className="block text-[0.8125rem] text-text-3">Dirige</small><b className="font-semibold">{service.director.name}</b></span>
+                  </div>
+                )}
+                {service && !service.director && (
+                  <p className="m-0 flex w-full flex-wrap items-center gap-x-3 border-t border-line pt-3 text-[0.9375rem] text-text-2">
+                    <span>Sin director</span>
+                    {setlist.canEdit && <Button variant="secondary" onClick={() => setEditing(true)}>Asignar director</Button>}
+                  </p>
                 )}
               </div>
-              {other && <p className="m-0 text-sm font-semibold text-accent">Servicio de {other.churchName}</p>}
               {saved && <p role="status" className="m-0 text-[0.8125rem] font-medium text-pub-fg">Servicio actualizado</p>}
-              <OfflineCopy serviceId={serviceId} church={other?.churchId} preaching={other ? Boolean(other.preaching) : church.usesPreaching} />
-              <h1 className="m-0 text-[1.75rem] leading-[1.1] font-bold tracking-tight">{setlist.service.title}</h1>
-              <p className="m-0 flex flex-wrap gap-x-3 text-[0.9375rem] text-text-2">
-                <span>{capitalize(formatLongDay(setlist.service.date).replace(',', ''))}</span>
-                <span>{setlist.service.time ? format12h(from24h(setlist.service.time)) : 'Sin hora fija'}{slotText[setlist.service.slot]}</span>
-              </p>
-              {service?.director && (
-                <div className="flex items-center gap-3">
-                  <Avatar name={service.director.name} />
-                  <span><small className="block text-[0.8125rem] text-text-3">Dirige</small><b className="font-semibold">{service.director.name}</b></span>
-                </div>
-              )}
-              {service && !service.director && (
-                <p className="m-0 flex flex-wrap items-center gap-x-3 text-[0.9375rem] text-text-2">
-                  <span>Sin director</span>
-                  {setlist.canEdit && <Button variant="secondary" onClick={() => setEditing(true)}>Asignar director</Button>}
-                </p>
-              )}
+              <div className="flex flex-wrap items-center gap-x-1">
+                {setlist.canEdit && <Button variant="quiet" onClick={() => setEditing(true)}><Icon name="edit" width={16} height={16} />Editar servicio</Button>}
+                {setlist.canEdit && setlist.service.status !== 'CANCELLED' && !other && <Button variant="quiet" onClick={() => setProposing(true)}><Icon name="link" width={16} height={16} />Propuesta del director</Button>}
+                <OfflineCopy serviceId={serviceId} church={other?.churchId} preaching={other ? Boolean(other.preaching) : church.usesPreaching} />
+              </div>
             </header>
-            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
               <SetlistSection key={serviceId} setlist={setlist} />
               {service && (
-                <div className="grid gap-4">
-                  <div className="rounded-lg border border-line bg-surface p-4"><ServiceParticipations service={service} canEdit={setlist.canEdit} /></div>
-                  {(other ? Boolean(other.preaching) : church.usesPreaching) && <div className="rounded-lg border border-line bg-surface p-4"><PreachingSection service={service} canEdit={setlist.canEdit} /></div>}
+                <div className="grid gap-6">
+                  <div><ServiceParticipations service={service} canEdit={setlist.canEdit} /></div>
+                  {(other ? Boolean(other.preaching) : church.usesPreaching) && <div><PreachingSection service={service} canEdit={setlist.canEdit} /></div>}
                 </div>
               )}
             </div>
@@ -211,13 +213,15 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
     const label = entryLabel(entry)
     return (
       <li key={entry.id} ref={rowRef(entry.id)} style={position.style}
-        className={`relative grid min-h-[68px] items-center gap-1 border-b border-line py-0 pl-3 transition-transform duration-(--t-fast) ease-out last:border-b-0 ${sorting ? 'grid-cols-[28px_1fr_44px] pr-1' : 'grid-cols-[28px_1fr] pr-3'} ${position.dragging ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface'}`}>
+        className={cx('relative grid min-h-[68px] items-center gap-1 py-0 pl-3 transition-transform duration-(--t-fast) ease-out',
+          position.loose ? `mb-5 ml-7 rounded-lg last:mb-0 ${line} before:top-9 before:-bottom-[50px] before:-left-[22px] after:top-[27px] after:-left-7 ${dot(true)}` : 'border-b border-line last:border-b-0',
+          sorting ? 'grid-cols-[28px_1fr_44px] pr-1' : 'grid-cols-[28px_1fr] pr-3', position.dragging ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface')}>
         <span className="text-center text-[0.8125rem] text-text-3 tabular-nums">{numbers.get(entry.id)}</span>
         <button type="button" onClick={() => setSheet({ kind: 'edit', id: entry.id })} aria-label={`${canEdit ? 'Editar' : 'Ver'} ${label}`}
           className="block min-h-14 w-full min-w-0 cursor-pointer rounded-md border-0 bg-transparent px-2 py-2 text-left hover:bg-surface-2">
           <span className="flex items-start gap-2">
             <b className="min-w-0 flex-1 text-[0.9375rem] leading-tight font-semibold [overflow-wrap:anywhere]">{label}</b>
-            {entry.key ? <span className="w-10 flex-none rounded-sm bg-accent-soft py-0.5 text-center text-[0.8125rem] font-medium text-accent-soft-text">{entry.key}</span> : <span className="flex-none text-[0.8125rem] text-text-3">Sin tonalidad</span>}
+            {entry.key ? <span className="-mb-4 grid h-9 w-11 flex-none place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{entry.key}</span> : <span className="flex-none text-[0.8125rem] text-text-3">Sin tonalidad</span>}
           </span>
           <small className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-text-2">
             {entry.song?.author && <span>{entry.song.author}</span>}
@@ -268,16 +272,15 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
   const editing = sheet?.kind === 'edit' ? entries.find((entry) => entry.id === sheet.id) : undefined
 
   return (
-    <section aria-labelledby="setlist-title" className="grid content-start gap-3 rounded-lg border border-line bg-surface p-4">
+    <section aria-labelledby="setlist-title" className="grid content-start gap-3">
       <div className="flex items-center gap-3">
-        <h2 id="setlist-title" className="m-0 flex-1 text-[1.0625rem] font-bold">
-          Setlist<small aria-live="polite" className="block font-body text-[0.8125rem] font-normal text-text-3">{summary}</small>
+        <h2 id="setlist-title" className="m-0 flex-1 font-display text-xl leading-tight font-extrabold">
+          Setlist<small aria-live="polite" className="block font-sans text-[0.8125rem] font-normal text-text-3">{summary}</small>
         </h2>
-        {canEdit && entries.length > 1 && <Button variant={sorting ? 'primary' : 'secondary'} aria-pressed={sorting} onClick={() => setOrdering(!ordering)}>{sorting ? 'Listo' : 'Reordenar'}</Button>}
-        {canEdit && <Button variant="secondary" onClick={() => setSheet({ kind: 'add' })}><Icon name="plus" width={18} height={18} />Agregar</Button>}
+        {canEdit && entries.length > 1 && <Button variant={sorting ? 'primary' : 'quiet'} aria-pressed={sorting} onClick={() => setOrdering(!ordering)}>{sorting ? 'Listo' : 'Reordenar'}</Button>}
       </div>
       {entries.length > 0 && (
-        <Link to={`/servicios/${encodeURIComponent(service.id)}/en-vivo`} className="flex min-h-touch-lg items-center justify-center gap-2 rounded-md border border-accent font-semibold text-accent no-underline hover:bg-accent-soft">
+        <Link to={`/servicios/${encodeURIComponent(service.id)}/en-vivo`} className="flex min-h-14 items-center justify-center gap-2 rounded-full bg-accent font-extrabold text-on-accent no-underline hover:bg-accent-hover">
           <Icon name="music" width={18} height={18} />Modo en vivo
         </Link>
       )}
@@ -291,9 +294,9 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
           </div>
         ) : (
           <>
-            <ul aria-label="Setlist" className="m-0 list-none overflow-hidden rounded-md border border-line p-0">
+            <ul aria-label="Setlist" className="m-0 list-none p-0">
               {blocks.map((item, index) => item.head.kind === 'SONG'
-                ? songRow(item.head, { index, count: blocks.length, dragging: drag?.from === index, style: rowStyle(index), grip: gripProps(index) })
+                ? songRow(item.head, { index, count: blocks.length, dragging: drag?.from === index, style: rowStyle(index), grip: gripProps(index), loose: true })
                 : (
                   <MomentBlock key={item.head.id} block={item} canEdit={canEdit} dragging={drag?.from === index} style={rowStyle(index)} rowRef={rowRef(item.head.id)}
                     sorting={sorting} grip={sorting && <Grip label={entryLabel(item.head)} index={index} count={blocks.length} gripRef={gripRef(item.head.id)} props={gripProps(index)} />}
@@ -304,9 +307,15 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
             {sorting && <p className="m-0 text-[0.8125rem] text-text-3">Arrastra el asa para reordenar. Con teclado, usa las flechas arriba y abajo sobre el asa.</p>}
           </>
         )}
+      {canEdit && (
+        <button type="button" onClick={() => setSheet({ kind: 'add' })}
+          className="mt-2 flex min-h-touch-lg cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-line-strong bg-transparent font-bold text-accent hover:bg-accent-soft">
+          <Icon name="plus" width={18} height={18} />Agregar canto o momento
+        </button>
+      )}
       {canEdit && <InternalNotice />}
       {notice && (
-        <div className="fixed inset-x-0 bottom-24 z-40 mx-auto max-w-[480px] lg:max-w-[720px] px-4">
+        <div className="fixed inset-x-0 bottom-24 z-40 mx-auto max-w-[480px] sm:max-w-[720px] px-4">
           <Toast message={notice.message} onUndo={notice.restore} onDismiss={() => setNotice(null)} />
         </div>
       )}
@@ -335,7 +344,11 @@ function Grip({ label, index, count, gripRef, props }: { label: string; index: n
   )
 }
 
-type SongRowPosition = { index: number; count: number; dragging: boolean; style?: CSSProperties; grip: GripProps }
+type SongRowPosition = { index: number; count: number; dragging: boolean; style?: CSSProperties; grip: GripProps; /** Canto sin momento: lleva su propia tarjeta sobre la línea. */ loose?: boolean }
+
+/* El culto es una secuencia: una línea une, en orden, los momentos y los cantos sueltos. El punto va hueco si el momento no tiene cantos. */
+const line = "before:absolute before:w-0.5 before:bg-line-strong before:content-[''] last:before:hidden after:absolute after:size-3.5 after:rounded-full after:content-['']"
+const dot = (filled: boolean) => (filled ? 'after:bg-accent' : 'after:border-[3px] after:border-line-strong after:bg-bg')
 
 /** Un momento con sus cantos: se arrastra entero, y sus cantos se reordenan solo dentro de él. */
 function MomentBlock({ block, canEdit, sorting, dragging, style, rowRef, grip, rectOf, onOpen, onAdd, onMove, songRow }: {
@@ -350,20 +363,19 @@ function MomentBlock({ block, canEdit, sorting, dragging, style, rowRef, grip, r
     onMove,
   })
   return (
-    <li ref={rowRef} style={style} className={`relative border-b border-line transition-transform duration-(--t-fast) ease-out last:border-b-0 ${dragging ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface-2'}`}>
-      <div className={`grid min-h-[56px] items-center gap-1 pl-3 ${sorting ? 'grid-cols-[28px_1fr_44px] pr-1' : 'grid-cols-[28px_1fr] pr-3'}`}>
-        <span aria-hidden="true" className="grid place-items-center text-text-3"><Icon name="clock" width={15} height={15} /></span>
+    <li ref={rowRef} style={style} className={cx(`relative mb-5 pl-7 transition-transform duration-(--t-fast) ease-out last:mb-0 ${line} before:top-7 before:-bottom-[50px] before:left-1.5 after:top-[15px] after:left-0`, dot(block.songs.length > 0), dragging && 'z-10 rounded-lg bg-accent-soft shadow-2')}>
+      <div className={`grid min-h-11 items-center gap-1 ${sorting ? 'grid-cols-[1fr_44px]' : 'grid-cols-1'}`}>
         <button type="button" onClick={onOpen} aria-label={`${canEdit ? 'Editar' : 'Ver'} ${name}`}
-          className="block min-h-12 w-full min-w-0 cursor-pointer rounded-md border-0 bg-transparent px-2 py-2 text-left text-[0.9375rem] leading-tight hover:bg-surface hover:text-text [overflow-wrap:anywhere]">
-          <b className="font-semibold">{name}</b><span className="text-text-2">{` · ${songCount(block.songs.length)}`}</span>
+          className="flex min-h-11 w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded-md border-0 bg-transparent p-0 text-left leading-tight hover:text-accent [overflow-wrap:anywhere]">
+          <b className="font-display text-lg font-extrabold">{name}</b><span className="flex-none text-sm text-text-2"><span className="sr-only"> · </span>{songCount(block.songs.length)}</span>
         </button>
         {grip}
       </div>
-      <ul aria-label={`Cantos de ${name}`} className="mx-2 mb-2 list-none overflow-hidden rounded-md border border-line p-0 empty:hidden">
+      <ul aria-label={`Cantos de ${name}`} className="m-0 mt-1 list-none overflow-hidden rounded-lg border-2 border-transparent bg-surface p-0 empty:hidden">
         {block.songs.map((entry, index) => songRow(entry, { index, count: block.songs.length, dragging: inner.drag?.from === index, style: inner.rowStyle(index), grip: inner.gripProps(index) }))}
       </ul>
       {canEdit && (
-        <div className="px-2 pb-2">
+        <div>
           <Button variant="quiet" onClick={onAdd} aria-label={`Agregar canto a ${name}`}><Icon name="plus" width={16} height={16} />Agregar canto</Button>
         </div>
       )}

@@ -70,7 +70,7 @@ export function PageHeader({ title, back = '/', backLabel = 'Volver al inicio' }
   return (
     <div className="flex min-h-14 items-center gap-1 border-b border-line px-2">
       <Button variant="quiet" icon aria-label={backLabel} onClick={() => void navigate(back)}><Icon name="right" className="-scale-x-100" /></Button>
-      <h1 className="m-0 text-lg font-bold">{title}</h1>
+      <h1 className="m-0 font-display text-xl font-extrabold">{title}</h1>
     </div>
   )
 }
@@ -116,7 +116,7 @@ export function ChurchGate({ children }: { children: (church: Church) => ReactNo
   // Con 409 la copia guardada no sirve: ninguna otra petición pasará hasta elegir iglesia.
   if (church.data && status !== 409) return <>{children(church.data)}</>
   return (
-    <main className="mx-auto min-h-dvh max-w-[480px] lg:max-w-[720px]">
+    <main className="mx-auto min-h-dvh max-w-[480px] sm:max-w-[720px]">
       <TopBar />
       <div className="grid gap-4 p-4">
         {church.isPending && <p role="status">Cargando tu iglesia…</p>}

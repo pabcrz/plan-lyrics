@@ -44,7 +44,7 @@ function LibraryCopy() {
     : saved ? `Biblioteca guardada · ${formatSavedAt(saved.savedAt)} · ${count} ${count === 1 ? 'canto' : 'cantos'}` : ''
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <Button variant="secondary" disabled={!online} loading={download.isPending} onClick={() => download.mutate()}>
+      <Button variant="quiet" disabled={!online} loading={download.isPending} onClick={() => download.mutate()}>
         <Icon name="download" width={16} height={16} />{saved ? 'Actualizar biblioteca' : 'Descargar biblioteca'}
       </Button>
       <p role="status" className="m-0 text-[0.8125rem] text-text-2">{status}</p>
@@ -103,25 +103,25 @@ function Library({ church }: { church: Church }) {
   return (
     <AppShell church={church} current="songs" wide focus={panel} action={canCreate ? { label: 'Nueva canción', onAction: add } : undefined}>
         <div className="flex flex-1 lg:h-dvh lg:min-h-0 lg:flex-none">
-          <main className={cx('flex-1 auto-rows-max content-start gap-3 p-4 lg:max-w-[400px] lg:flex-none lg:basis-[400px] lg:overflow-y-auto lg:border-r lg:border-line', panel ? 'hidden lg:grid' : 'grid')}>
+          <main className={cx('flex-1 auto-rows-max content-start gap-3 p-4 lg:max-w-[400px] lg:flex-none lg:basis-[400px] lg:relative lg:overflow-y-auto lg:border-r lg:border-line', panel ? 'hidden lg:grid' : 'grid')}>
             <div className="flex items-center gap-3">
-              <h1 className="m-0 flex-1 text-2xl font-bold tracking-tight">Canciones</h1>
+              <h1 className="m-0 flex-1 font-display text-[2rem] leading-tight font-extrabold">Canciones</h1>
               {canCreate && <Button variant="primary" onClick={add} className="max-lg:hidden"><Icon name="plus" />Nueva</Button>}
             </div>
             <div className="relative">
               <Icon name="search" className="pointer-events-none absolute top-3.5 left-3 text-text-3" />
               <input type="search" autoComplete="off" placeholder="Buscar por título o autor" aria-label="Buscar canciones"
-                value={text} onChange={(event) => type(event.target.value)} className={`${inputClass} pl-10`} />
+                value={text} onChange={(event) => type(event.target.value)} className={`${inputClass} rounded-full! border-transparent! pl-10`} />
             </div>
-            <div role="group" aria-label="Ordenar canciones" className="flex items-center gap-1.5">
+            <div role="group" aria-label="Ordenar canciones" className="flex flex-wrap items-center gap-1 sm:gap-1.5">
               {ORDERS.map((item) => (
                 <button key={item.value} type="button" aria-pressed={order === item.value} onClick={() => setOrder(item.value)}
-                  className={cx('min-h-11 cursor-pointer rounded-full border px-3.5 text-sm font-medium whitespace-nowrap', order === item.value ? 'border-accent bg-accent text-on-accent' : 'border-line-strong bg-surface text-text hover:bg-surface-2')}>
+                  className={cx('min-h-11 cursor-pointer rounded-full border px-2.5 sm:px-3.5 text-sm font-medium whitespace-nowrap', order === item.value ? 'border-accent bg-accent text-on-accent' : 'border-transparent bg-surface text-text hover:bg-surface-2')}>
                   {item.label}
                 </button>
               ))}
               <button type="button" aria-pressed={inverted} aria-label="Invertir orden" title="Invertir orden" onClick={() => setInverted(!inverted)}
-                className={cx('ml-auto grid size-11 flex-none cursor-pointer place-items-center rounded-full border', inverted ? 'border-accent bg-accent-soft text-accent-soft-text' : 'border-line-strong bg-surface text-text hover:bg-surface-2')}>
+                className={cx('ml-auto grid size-11 flex-none cursor-pointer place-items-center rounded-full border', inverted ? 'border-accent bg-accent-soft text-accent-soft-text' : 'border-transparent bg-surface text-text hover:bg-surface-2')}>
                 <Icon name="down" width={18} height={18} className={cx('transition-transform duration-(--t-base) motion-reduce:transition-none', inverted && 'rotate-180')} />
               </button>
             </div>
@@ -147,7 +147,7 @@ function Library({ church }: { church: Church }) {
               </div>
             )}
             {rows.length > 0 && (
-              <ul className="m-0 list-none overflow-hidden rounded-md border border-line bg-surface p-0">
+              <ul className="m-0 list-none overflow-hidden rounded-lg bg-surface p-0">
                 {rows.map((song) => (
                   <li key={song.id} className={cx('flex items-center border-b border-line last:border-b-0', editing === song.id && 'bg-accent-soft')}>
                     {/* Escritorio con permiso: elegir abre el panel que edita la canción y su letra; en móvil abre la letra. */}
@@ -169,11 +169,11 @@ function Library({ church }: { church: Church }) {
               </div>
             )}
           </main>
-          <section aria-label="Canción" className={cx('min-w-0 flex-1 lg:overflow-y-auto', panel ? 'block' : 'hidden lg:grid lg:place-items-center')}>
+          <section aria-label="Canción" className={cx('min-w-0 flex-1 lg:relative lg:overflow-y-auto', panel ? 'block' : 'hidden lg:grid lg:place-items-center')}>
             {panel ? <Outlet context={{ setDirty } satisfies PanelContext} /> : (
               <div className="grid justify-items-center gap-2 p-6 text-center text-text-2">
                 <span className="grid size-14 place-items-center rounded-full bg-accent-soft text-accent-soft-text"><Icon name="music" /></span>
-                <h2 className="m-0 text-lg font-bold text-text">Elige una canción</h2>
+                <h2 className="m-0 font-display text-xl font-extrabold text-text">Elige una canción</h2>
                 <p className="m-0">{canCreate ? 'O toca «Nueva» para agregar una a la biblioteca.' : 'Se abre su letra.'}</p>
               </div>
             )}

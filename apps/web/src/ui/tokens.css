@@ -22,14 +22,22 @@
 :root[data-accent='ocre'] { --h: 62; --c: 0.105; }
 :root[data-accent='salvia'] { --h: 178; --c: 0.085; }
 :root[data-accent='granate'] { --h: 15; --c: 0.13; }
+:root[data-accent='morado'] { --h: 310; --c: 0.14; }
+:root[data-accent='rosa'] { --h: 350; --c: 0.15; }
+:root[data-accent='terracota'] { --h: 38; --c: 0.13; }
+:root[data-accent='bosque'] { --h: 145; --c: 0.1; }
+:root[data-accent='turquesa'] { --h: 205; --c: 0.1; }
+:root[data-accent='grafito'] { --h: 260; --c: 0.025; }
 
 /* Semánticos — modo claro (predeterminado) */
 :root,
 :root[data-mode='light'] {
   color-scheme: light;
-  --bg: oklch(0.975 0.008 var(--h));
-  --surface: oklch(0.995 0.004 var(--h));
-  --surface-2: oklch(0.952 0.01 var(--h));
+  /* Todo blanco; el color del tema va en el borde de las tarjetas y en los acentos. */
+  --bg: oklch(0.997 0.002 var(--h));
+  --surface: oklch(0.997 0.002 var(--h));
+  --surface-2: oklch(0.96 0.005 var(--h));
+  --nav: var(--bg);
   --line: oklch(0.905 0.012 var(--h));
   --line-strong: oklch(0.8 0.016 var(--h));
   --text: oklch(0.22 0.03 var(--h));
@@ -38,7 +46,7 @@
   --accent: var(--a-600);
   --accent-hover: var(--a-700);
   --on-accent: oklch(0.99 0.005 var(--h));
-  --accent-soft: var(--a-100);
+  --accent-soft: oklch(0.95 calc(var(--c) * 0.2) var(--h));
   --accent-soft-text: var(--a-800);
   --focus: var(--a-500);
   --st-draft-bg: var(--surface-2); --st-draft-fg: oklch(0.42 0.02 var(--h)); --st-draft-bd: var(--line-strong);
@@ -56,6 +64,7 @@
   --bg: oklch(0.185 0.02 var(--h));
   --surface: oklch(0.225 0.022 var(--h));
   --surface-2: oklch(0.27 0.024 var(--h));
+  --nav: var(--surface);
   --line: oklch(0.32 0.024 var(--h));
   --line-strong: oklch(0.43 0.026 var(--h));
   --text: oklch(0.96 0.008 var(--h));
@@ -77,6 +86,24 @@
 }
 
 /*
+ * En claro, tarjetas, buscadores y filtros son blancos sobre blanco: los dibuja un borde del color del tema.
+ * Va como sombra interior para no mover el contenido; el modo oscuro no cambia.
+ */
+:root[data-mode='light'] :is(.rounded-lg, .rounded-full:not(.border), [class*='border-transparent']).bg-surface:not([aria-pressed='true'], [aria-checked='true'], [aria-current]) {
+  box-shadow: inset 0 0 0 2px var(--a-100), var(--elev-1);
+}
+:root[data-mode='light'] .rounded-lg.border.bg-surface:not(.border-dashed) { border-color: var(--a-100); }
+/* Si ya hay un borde transparente, se pinta ese: la sombra interior dejaba un hueco y se veían dos líneas. */
+:root[data-mode='light'] [class*='border-transparent'].bg-surface.bg-surface:not(input, [aria-pressed='true'], [aria-checked='true'], [aria-current]) {
+  border-color: var(--a-100);
+  box-shadow: var(--elev-1);
+}
+
+/* Portada: el trazo bajo el titular se dibuja una vez. */
+.draw path { stroke-dasharray: 900; animation: draw 1.4s 200ms ease-out both; }
+@keyframes draw { from { stroke-dashoffset: 900; } }
+
+/*
  * Tono de una iglesia en la vista «Todas» del inicio: los mismos cálculos del tema (a-100, a-800, a-700; y sus pares del modo oscuro), con el
  * --h/--c del tema elegido para esa iglesia puesto en el elemento. Así cada iglesia se distingue sin salirse de los cinco temas de la aplicación.
  */
@@ -94,9 +121,29 @@
 }
 
 /* Utilidades de Tailwind respaldadas por los tokens (siguen el tema y el modo). */
+/* Tipografías que la persona puede elegir en «Apariencia». Sin atributo se usa la amigable. */
+:root,
+[data-font='amigable'] {
+  --face-sans: 'Figtree', ui-sans-serif, system-ui, sans-serif;
+  --face-display: 'Baloo 2', 'Figtree', ui-sans-serif, system-ui, sans-serif;
+}
+[data-font='original'] {
+  --face-sans: 'Figtree', ui-sans-serif, system-ui, sans-serif;
+  --face-display: 'Figtree', ui-sans-serif, system-ui, sans-serif;
+}
+[data-font='clasica'] {
+  --face-sans: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
+  --face-display: 'Lora', ui-serif, Georgia, serif;
+}
+[data-font='legible'] {
+  --face-sans: 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif;
+  --face-display: 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif;
+}
+
 @theme inline {
   --color-*: initial;
   --color-bg: var(--bg);
+  --color-nav: var(--nav);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-line: var(--line);
@@ -118,8 +165,10 @@
   --color-transparent: transparent;
   --color-current: currentColor;
 
-  --font-sans: 'Figtree', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--face-sans);
   --font-lyrics: 'Source Sans 3', 'Figtree', ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--face-display);
+  --font-hymn: 'Lora', Georgia, serif;
   --font-mono: 'Spline Sans Mono', ui-monospace, monospace;
 
   --radius-sm: 6px;
@@ -135,13 +184,18 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Letra y acordes crecen con el ajuste «A− / A+» de cada quien. */
+@utility text-lyrics { font-size: calc(1.0625rem * var(--lyrics-scale, 1)); }
+@utility text-hymn { font-size: calc(1.1875rem * var(--lyrics-scale, 1)); line-height: 1.65; }
+@utility text-chord { font-size: calc(0.875rem * var(--lyrics-scale, 1)); }
+
 @layer base {
   html { background: var(--bg); }
   body {
     margin: 0;
     background: var(--bg);
     color: var(--text);
-    font: 400 16px/1.5 var(--font-sans);
+    font: 400 16px/1.5 var(--face-sans);
     -webkit-font-smoothing: antialiased;
   }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }

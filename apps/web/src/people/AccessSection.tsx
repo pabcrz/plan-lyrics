@@ -36,7 +36,7 @@ export function AccessSection({ church, person, unsavedEmail = false, onEditEmai
 
   return (
     <section className="grid gap-3" aria-labelledby="account">
-      <h2 id="account" className="m-0 text-lg font-bold">Acceso a la app</h2>
+      <h2 id="account" className="m-0 font-display text-xl font-extrabold">Acceso a la app</h2>
       {!church.canConfigure ? (
         <p className="m-0 text-[0.9375rem]"><span className="text-text-3">Estado: </span><b>{person.hasAccount ? 'Con cuenta' : 'Sin cuenta'}</b>. Quien administra {church.name} da el acceso.</p>
       ) : member ? (
@@ -48,7 +48,7 @@ export function AccessSection({ church, person, unsavedEmail = false, onEditEmai
         <>
           {needsEmail ? (
             address ? (
-              <div className="grid gap-1 rounded-md bg-surface-2 p-3">
+              <div className="grid gap-1 rounded-lg bg-surface-2 p-4">
                 <p className="m-0 text-[0.8125rem] text-text-3">La invitación se envía al correo de su información personal</p>
                 <p className="m-0 flex flex-wrap items-center gap-x-3 text-[0.9375rem]"><b className="[overflow-wrap:anywhere]">{address}</b>
                   <Button variant="quiet" onClick={onEditEmail}>Cambiar correo</Button></p>

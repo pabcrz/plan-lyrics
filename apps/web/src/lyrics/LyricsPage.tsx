@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { Button, Icon, Notice, Segmented } from '../ui'
+import { Button, Icon, Notice } from '../ui'
 import { useGoBack } from '../calendar/go-back'
 import { EditHeader } from './LyricsEditPage'
 import { ApiError } from '../calendar/api'
@@ -15,19 +15,18 @@ import { useViewPrefs, withOrder } from './view-prefs'
 export function LyricsHeader({ title, lyrics, meta }: { title?: string; lyrics?: Pick<Lyrics, 'published'>; meta?: { author?: string; baseKey?: string | null; bpm?: number | null } }) {
   const shown = meta && (meta.author || meta.baseKey || meta.bpm != null)
   return (
-    <div className="relative px-4 pt-2 pb-4">
-      <div aria-hidden="true" className="pointer-events-none absolute top-2 right-0 h-[25px] w-[100px] bg-[repeating-linear-gradient(to_bottom,var(--line-strong)_0_1px,transparent_1px_6px)] mask-[linear-gradient(to_right,transparent,#000)]" />
+    <div className="px-4 pt-3 pb-4">
       {lyrics && (
         lyrics.published
           ? <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-pub-bd bg-pub-bg py-0 pr-3 pl-2 text-[0.8125rem] font-medium text-pub-fg"><Icon name="check" width={14} height={14} />Publicada</span>
           : <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-dashed border-line-strong bg-draft-bg py-0 pr-3 pl-2 text-[0.8125rem] font-medium text-draft-fg"><Icon name="dash" width={14} height={14} />Sin publicar</span>
       )}
-      <h1 className="mt-3 mb-1.5 text-[1.625rem] leading-[1.1] font-bold tracking-tight [overflow-wrap:anywhere]">{title ?? 'Letra de la canción'}</h1>
+      <h1 className="mt-3 mb-1.5 font-display text-[1.75rem] leading-tight font-extrabold [overflow-wrap:anywhere]">{title ?? 'Letra de la canción'}</h1>
       {/* Autor, tono base y BPM, solo lo que la canción tiene; el tono base se ve aunque no haya acordes. */}
       {shown && (
         <p data-testid="song-meta" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.9375rem] text-text-2">
           {meta.author && <span>{meta.author}</span>}
-          {meta.baseKey && <span className="w-10 rounded-sm bg-accent-soft py-0.5 text-center text-[0.8125rem] font-medium text-accent-soft-text">{meta.baseKey}</span>}
+          {meta.baseKey && <span className="grid h-9 w-11 place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{meta.baseKey}</span>}
           {meta.bpm != null && <span className="text-[0.8125rem] tabular-nums">{meta.bpm} BPM</span>}
         </p>
       )}
@@ -48,35 +47,35 @@ export function LyricsLoadFailure({ error, onRetry }: { error: unknown; onRetry:
   )
 }
 
-/** Tonalidad base y actual, y el control para mover los acordes solo en pantalla (nada se guarda). */
+/** Una sola fila para mover el tono: bajar, el tono que se ve y subir. Cada toque es medio tono y nada se guarda. */
 function KeyBar({ base, now, serviceKey, offset, onOffset, note }: {
   base: string | null; now: string | null; serviceKey?: string; offset: number; onOffset: (value: number) => void; note?: string
 }) {
-  // Cada toque mueve un semitono o un tono (dos semitonos); el desplazamiento siempre se cuenta en semitonos.
-  const [step, setStep] = useState<'1' | '2'>('1')
-  const by = Number(step)
-  const unit = by === 1 ? 'Medio tono' : 'Un tono'
+  const step = (by: 1 | -1, label: string, icon: 'plus' | 'minus') => (
+    <button type="button" aria-label={label} disabled={Math.abs(offset + by) > 11} onClick={() => onOffset(offset + by)}
+      className="grid size-14 cursor-pointer place-items-center rounded-full border-0 bg-accent text-on-accent hover:bg-accent-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40">
+      <Icon name={icon} />
+    </button>
+  )
   return (
-    <div role="group" aria-label="Tonalidad" className="mx-4 mb-3 grid gap-3 rounded-lg border border-line bg-surface px-4 py-3">
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 text-sm text-text-2">
-        <span>Base <b className="text-[0.9375rem] font-medium text-text">{base ?? 'sin definir'}</b></span>
-        {now && <span>Ahora <b className="rounded-sm bg-accent-soft px-2 py-0.5 text-[0.9375rem] font-medium text-accent-soft-text">{now}</b></span>}
-      </div>
-      <p className="m-0 text-[0.8125rem] text-text-3">
-        {offset !== 0 ? 'Transposición manual solo en pantalla; no se guarda.' : note ?? (serviceKey ? 'Tono de este servicio. La letra guardada no cambia.' : 'Tono base de la canción.')}
-      </p>
-      <div role="group" aria-label="Transponer solo en pantalla" className="grid gap-1.5">
-        <span className="text-sm font-semibold" aria-hidden="true">Transponer solo en pantalla</span>
-        <Segmented label="Paso" value={step} onChange={setStep} options={[{ value: '1', label: 'Semitono' }, { value: '2', label: 'Tono' }]} />
-        <div className="grid min-h-touch-lg grid-cols-[44px_1fr_44px] items-center rounded-md border border-line-strong bg-surface">
-          <button type="button" aria-label={`${unit} abajo`} disabled={offset - by < -11} onClick={() => onOffset(offset - by)}
-            className="grid min-h-touch-lg cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="minus" /></button>
-          <output aria-label="Transposición manual" className="text-center text-[0.9375rem] font-semibold">{offset > 0 ? `+${offset}` : offset}</output>
-          <button type="button" aria-label={`${unit} arriba`} disabled={offset + by > 11} onClick={() => onOffset(offset + by)}
-            className="grid min-h-touch-lg cursor-pointer place-items-center rounded-md border-0 bg-transparent hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-40"><Icon name="plus" /></button>
+    <div role="group" aria-label="Tonalidad" className="mx-4 mb-3 grid gap-1 rounded-lg bg-surface p-3">
+      <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
+        {step(-1, 'Medio tono abajo', 'minus')}
+        <div className="grid justify-items-center leading-tight">
+          <span className="text-[0.8125rem] text-text-2">Ahora <b className="block text-center font-display text-3xl leading-none font-extrabold text-text">{now ?? '–'}</b></span>
+          <span className="text-[0.8125rem] text-text-3">
+            Base {base ?? 'sin definir'}
+            <output aria-label="Transposición manual" className={offset === 0 ? 'sr-only' : 'ml-2 font-semibold text-accent'}>{offset > 0 ? `+${offset}` : offset}</output>
+          </span>
         </div>
-        {offset !== 0 && <Button variant="quiet" onClick={() => onOffset(0)}>{serviceKey ? 'Volver al tono del servicio' : 'Volver al tono base'}</Button>}
+        {step(1, 'Medio tono arriba', 'plus')}
       </div>
+      {offset !== 0 && <Button variant="quiet" onClick={() => onOffset(0)}>{serviceKey ? 'Volver al tono del servicio' : 'Volver al tono base'}</Button>}
+      {(offset !== 0 || note || serviceKey) && (
+        <p className="m-0 text-center text-[0.8125rem] text-text-3">
+          {offset !== 0 ? 'Solo en tu pantalla; no se guarda.' : note ?? 'Tono de este servicio.'}
+        </p>
+      )}
     </div>
   )
 }
@@ -94,7 +93,7 @@ export function LyricsPage() {
   const ordered = lyrics && withOrder(lyrics, order)
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[480px] lg:max-w-[720px] flex-col">
+    <div className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
       {/* Atrás regresa a donde se abrió la letra, sin apilar otra pantalla. */}
       <EditHeader title="Letra" onBack={() => goBack(back)} />
       <main className="flex-1 pb-4">
@@ -106,9 +105,9 @@ export function LyricsPage() {
             <div className="mx-4 mb-3"><KeyControl songId={songId} baseKey={stored.key} serviceKey={serviceKey} /></div>
             {hasChords && prefs.chords && <KeyBar base={stored.key} now={lyrics.key} serviceKey={service ? serviceKey : undefined} offset={offset} onOffset={setOffset} note={unusable} />}
             {lyrics.sections.length === 0 ? (
-              <div className="mx-4 mb-4 grid justify-items-center gap-2 rounded-lg border border-line bg-surface px-4 py-8 text-center">
+              <div className="mx-4 mb-4 grid justify-items-center gap-2 rounded-lg bg-surface px-4 py-8 text-center">
                 <span className="mb-1 grid size-14 place-items-center rounded-full bg-accent-soft text-accent-soft-text"><Icon name="music" width={26} height={26} /></span>
-                <h2 className="m-0 text-lg font-bold">Esta canción aún no tiene letra</h2>
+                <h2 className="m-0 font-display text-xl font-extrabold">Esta canción aún no tiene letra</h2>
                 <p className="m-0 text-sm text-text-2">{lyrics.canEdit ? 'Escríbela por secciones: intro, estrofas, coro, puente y cierre.' : 'Quien edita la biblioteca todavía no la ha escrito.'}</p>
               </div>
             ) : (

@@ -22,7 +22,7 @@ export function ServiceFormPage() {
 
 function ReadOnly() {
   return (
-    <main className="mx-auto max-w-[480px] lg:max-w-[720px]">
+    <main className="mx-auto max-w-[480px] sm:max-w-[720px]">
       <TopBar />
       <PageHeader title="Nuevo servicio" />
       <div className="p-4"><Notice title="Solo lectura">Crear servicios requiere ser editor o administrador de tu iglesia.</Notice></div>
@@ -152,12 +152,12 @@ function Form({ church }: { church: Church }) {
   const initialTime = time ?? (slot === 'AFTERNOON' ? '17:00' : slot === 'MORNING' ? '09:00' : '10:00')
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[480px] lg:max-w-[720px] flex-col">
+    <main className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
       <TopBar name={church.name} settings={church.canConfigure} />
       <PageHeader title="Nuevo servicio" />
       <form onSubmit={(event) => void submit(event)} noValidate className="grid flex-1 content-start gap-5 p-4">
         <fieldset className="m-0 grid gap-2 border-0 p-0">
-          <legend className="mb-1.5 text-sm font-semibold">Fecha</legend>
+          <legend className="mb-2 font-display text-xl font-extrabold">Fecha</legend>
           {error && <Notice tone="warn" icon="alert" role="alert">No se pudo comprobar qué fechas están ocupadas.</Notice>}
           <div className="grid grid-cols-2 gap-2">
             {options.map((option) => {
@@ -166,14 +166,14 @@ function Form({ church }: { church: Church }) {
               const habitual = church.days.filter((day) => day.weekday === weekdayOf(option))
               return (
                 <button key={option} type="button" disabled={loading || busy} aria-pressed={choice === option} onClick={() => pickDate(option, option)}
-                  className={`grid min-h-16 cursor-pointer content-center justify-items-start rounded-md border px-3 text-left aria-pressed:border-accent aria-pressed:bg-accent-soft ${busy ? 'cursor-not-allowed border-dashed border-line-strong text-text-3 line-through' : 'border-line-strong bg-surface'}`}>
+                  className={`grid min-h-16 cursor-pointer content-center justify-items-start rounded-lg border-2 px-4 text-left aria-pressed:border-accent aria-pressed:bg-accent-soft ${busy ? 'cursor-not-allowed border-dashed border-line-strong text-text-3 line-through' : 'border-transparent bg-surface'}`}>
                   <span className="font-semibold">{formatDay(option)}</span>
                   <span className="text-[0.8125rem] text-text-2">{off ? 'No hay culto' : busy ? 'Completo' : habitual.map((day) => format12h(from24h(day.time))).join(' · ')}</span>
                 </button>
               )
             })}
             <button type="button" aria-pressed={choice === 'other'} onClick={() => { setChoice('other'); setOther(''); setSlot(''); prefill('', '') }}
-              className="min-h-16 cursor-pointer rounded-md border border-line-strong bg-surface px-3 text-left font-semibold aria-pressed:border-accent aria-pressed:bg-accent-soft">
+              className="min-h-16 cursor-pointer rounded-lg border-2 border-transparent bg-surface px-4 text-left font-semibold aria-pressed:border-accent aria-pressed:bg-accent-soft">
               Otra fecha
               <span className="block text-[0.8125rem] font-normal text-text-2">Servicio especial</span>
             </button>

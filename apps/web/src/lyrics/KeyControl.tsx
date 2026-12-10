@@ -7,7 +7,7 @@ import { sameMode, transposeKeyName } from './transpose'
  * Tu tono y tu nota de un canto: se guardan en tu cuenta y se ven en todos los servicios. Sin tono base no hay a dónde
  * mover los acordes, así que solo se ofrece la nota.
  */
-export function KeyControl({ songId, baseKey, serviceKey }: { songId: string; baseKey: string | null; serviceKey?: string | null }) {
+export function KeyControl({ songId, baseKey, serviceKey, expanded = false }: { songId: string; baseKey: string | null; serviceKey?: string | null; expanded?: boolean }) {
   const mine = useSongPreferences().get(songId)
   const save = useSetSongPreference()
   const [open, setOpen] = useState(false)
@@ -33,9 +33,9 @@ export function KeyControl({ songId, baseKey, serviceKey }: { songId: string; ba
       {baseKey && <p className="m-0">{['Tono base ' + baseKey, serviceKey && `Servicio ${serviceKey}`, own && `Tu tono ${own}`].filter(Boolean).join(' · ')}</p>}
       {mine?.key && baseKey && !own && <p className="m-0 text-[0.8125rem] text-text-3">{`Tu tono (${mine.key}) no es del mismo modo que el tono base (${baseKey}); se muestra ${service ? 'el tono del servicio' : 'el tono base'}.`}</p>}
       {note && <p className="m-0">{`Nota: ${note}`}</p>}
-      <div><Button variant="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{baseKey ? 'Tu tono y nota' : 'Tu nota'}</Button></div>
-      {open && (
-        <div className="grid gap-2 rounded-md border border-line bg-surface p-3">
+      {!expanded && <div><Button variant="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{baseKey ? 'Tu tono y nota' : 'Tu nota'}</Button></div>}
+      {(expanded || open) && (
+        <div className="grid gap-2 rounded-lg bg-surface p-4">
           {baseKey && (
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="secondary" icon aria-label="Bajar medio tono" onClick={() => move(-1)}><Icon name="minus" /></Button>

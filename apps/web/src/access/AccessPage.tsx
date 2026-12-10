@@ -15,7 +15,7 @@ export function AccessPage() {
 
 function ReadOnly({ church }: { church: Church }) {
   return (
-    <main className="mx-auto min-h-dvh max-w-[480px] lg:max-w-[720px]">
+    <main className="mx-auto min-h-dvh max-w-[480px] sm:max-w-[720px]">
       <TopBar name={church.name} />
       <PageHeader title="Accesos" back="/ajustes" backLabel="Volver a ajustes" />
       <div className="p-4">
@@ -32,7 +32,7 @@ function Members({ church }: { church: Church }) {
   const [toast, setToast] = useState('')
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[480px] lg:max-w-[720px] flex-col">
+    <main className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
       <TopBar name={church.name} settings />
       <PageHeader title="Accesos" back="/ajustes" backLabel="Volver a ajustes" />
       <div className="grid flex-1 content-start gap-4 p-4">
@@ -41,16 +41,16 @@ function Members({ church }: { church: Church }) {
         {list.isError && (
           <>
             <Notice tone="warn" icon="alert" role="alert" title="No se pudo cargar la lista de accesos">Revisa tu conexión e inténtalo de nuevo.</Notice>
-            <Button variant="secondary" onClick={() => void list.refetch()}>Reintentar</Button>
+            <Button variant="quiet" onClick={() => void list.refetch()}>Reintentar</Button>
           </>
         )}
         {list.data && (
           <>
             <div className="flex items-center gap-3">
-              <h2 className="m-0 flex-1 text-lg font-bold">Miembros</h2>
+              <h2 className="m-0 flex-1 font-display text-xl font-extrabold">Miembros</h2>
               <Button variant="primary" onClick={() => setAdding(true)}><Icon name="plus" />Agregar miembro</Button>
             </div>
-            <ul className="m-0 list-none overflow-hidden rounded-md border border-line bg-surface p-0">
+            <ul className="m-0 list-none overflow-hidden rounded-lg bg-surface p-0">
               {list.data.members.map((member) => (
                 <li key={member.userId} className="border-b border-line last:border-b-0">
                   {member.protected ? (
@@ -163,7 +163,7 @@ function GrantForm({ church, candidates, onDone }: { church: Church; candidates:
   return (
     <div className="grid gap-3">
       <p className="m-0 text-[0.9375rem] text-text-2">Personas de {church.name} con cuenta y sin acceso todavía.</p>
-      <ul className="m-0 list-none overflow-hidden rounded-md border border-line bg-surface p-0">
+      <ul className="m-0 list-none overflow-hidden rounded-lg bg-surface p-0">
         {candidates.map((candidate) => (
           <li key={candidate.personId} className="border-b border-line last:border-b-0">
             <button type="button" aria-pressed={chosen?.personId === candidate.personId} onClick={() => setChosen(candidate)}

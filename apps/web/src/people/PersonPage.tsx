@@ -19,7 +19,7 @@ function Loader({ church }: { church: Church }) {
   const person = usePerson(personId)
   const missing = person.error instanceof ApiError && person.error.status === 404
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[480px] lg:max-w-[720px] flex-col">
+    <main className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
       <TopBar name={church.name} settings={church.canConfigure} />
       <PageHeader title="Persona" back="/personas" backLabel="Volver a personas" />
       {person.isPending && <p role="status" className="p-4">Cargando persona…</p>}
@@ -45,7 +45,7 @@ function Contact({ name, phone, isYou }: { name: string; phone: string; isYou: b
       <div className="flex items-center gap-3">
         <Avatar name={name} className="size-12 text-base" />
         <div className="grid gap-1">
-          <h1 className="m-0 text-xl font-bold tracking-tight">{name}</h1>
+          <h1 className="m-0 font-display text-2xl leading-tight font-extrabold">{name}</h1>
           {isYou && <YouBadge />}
         </div>
       </div>
@@ -141,14 +141,14 @@ function Record({ church, person }: { church: Church; person: PersonDetail }) {
         <div className="flex items-center gap-3">
           <Avatar name={saved.name} className="size-12 text-base" />
           <div className="grid gap-1">
-            <h1 className="m-0 text-xl font-bold tracking-tight">{saved.name}</h1>
+            <h1 className="m-0 font-display text-2xl leading-tight font-extrabold">{saved.name}</h1>
             {person.isYou && <YouBadge />}
             {person.hasAccount && <span className="w-fit rounded-full border border-pub-bd bg-pub-bg px-2.5 text-[0.8125rem] font-medium text-pub-fg">Con cuenta</span>}
           </div>
         </div>
 
         <section className="grid gap-3" aria-labelledby="personal">
-          <h2 id="personal" className="m-0 text-lg font-bold">Información personal</h2>
+          <h2 id="personal" className="m-0 font-display text-xl font-extrabold">Información personal</h2>
           {edit ? (
             <>
               <TextField label="Nombre completo" value={name} maxLength={120} autoComplete="off" error={nameError || undefined}
@@ -240,7 +240,7 @@ function RolesSection({ church, person }: { church: Church; person: PersonDetail
 
   return (
     <section className="grid gap-3" aria-labelledby="roles">
-      <h2 id="roles" className="m-0 text-lg font-bold">Roles en {church.name}</h2>
+      <h2 id="roles" className="m-0 font-display text-xl font-extrabold">Roles en {church.name}</h2>
       {roles.isPending && <p role="status" className="m-0 text-[0.9375rem] text-text-2">Cargando roles…</p>}
       {roles.isError && <Notice tone="warn" icon="alert" role="alert">No se pudieron cargar los roles.</Notice>}
       {roles.data && catalog.length === 0 && <p className="m-0 text-[0.9375rem] text-text-2">La iglesia aún no tiene roles musicales.</p>}
@@ -280,7 +280,7 @@ function JobsSection({ church, person }: { church: Church; person: PersonDetail 
   }
   return (
     <section className="grid gap-2" aria-labelledby="jobs">
-      <h2 id="jobs" className="m-0 text-lg font-bold">Grupos en {church.name}</h2>
+      <h2 id="jobs" className="m-0 font-display text-xl font-extrabold">Grupos en {church.name}</h2>
       {church.canEdit ? <PersonRoles value={jobs} onChange={(next) => void change(next)} showPreach={church.usesPreaching} />
         : <p className="m-0 text-[0.9375rem]"><span className="text-text-3">Grupos: </span><b>{rolesText(jobs, church.usesPreaching) || 'Ninguno'}</b></p>}
       {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}

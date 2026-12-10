@@ -28,7 +28,7 @@ export function EditHeader({ title, onBack }: { title: string; onBack: () => voi
   return (
     <div className="flex min-h-14 items-center gap-1 border-b border-line px-2">
       <Button variant="quiet" icon aria-label="Volver" onClick={onBack}><Icon name="right" className="-scale-x-100" /></Button>
-      <h1 className="m-0 text-lg font-bold">{title}</h1>
+      <h1 className="m-0 font-display text-xl font-extrabold">{title}</h1>
     </div>
   )
 }
@@ -44,7 +44,7 @@ export function LyricsEditPage() {
 
   if (lyrics?.canEdit) return <Editor key={query.dataUpdatedAt} songId={songId} lyrics={lyrics} title={nav.title ?? lyrics.title} back={nav.back} serviceKey={nav.key} serviceOrder={nav.order} />
   return (
-    <div className="mx-auto min-h-dvh max-w-[480px] lg:max-w-[720px]">
+    <div className="mx-auto min-h-dvh max-w-[480px] sm:max-w-[720px]">
       <EditHeader title="Editar letra" onBack={() => goBack(viewPath, { title: nav.title, back: nav.back, key: nav.key, order: nav.order })} />
       <main className="grid gap-4 p-4">
         {query.isPending && <p role="status" className="m-0 text-text-2">Cargando la letra…</p>}
@@ -192,7 +192,7 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
   useLeaveGuard(dirty && !song ? ask : null)
 
   return (
-    <div className={song ? 'mx-auto flex min-h-full max-w-[720px] flex-col' : 'mx-auto flex min-h-dvh max-w-[480px] lg:max-w-[720px] flex-col'}>
+    <div className={song ? 'mx-auto flex min-h-full max-w-[720px] flex-col' : 'mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col'}>
       {song ? song.fields : <EditHeader title="Editar letra" onBack={() => (dirty ? ask(leave) : leave())} />}
       <main className="flex-1 pb-4">
         <LyricsHeader title={title} lyrics={lyrics} />

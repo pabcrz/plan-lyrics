@@ -45,10 +45,10 @@ export function RolesSettings({ editable }: { editable: boolean }) {
   return (
     <>
       <section aria-labelledby="roles-title" className="grid gap-2">
-        <h2 id="roles-title" className="m-0 text-sm font-semibold">Roles musicales</h2>
+        <h2 id="roles-title" className="m-0 font-display text-xl font-extrabold">Roles musicales</h2>
         <p className="m-0 text-[0.8125rem] text-text-3">Dirigir es un rol fijo del servicio y no se configura aquí. Los cambios de roles se aplican al momento.</p>
         {catalog.length > 0 ? (
-          <ul aria-labelledby="roles-title" className="m-0 grid list-none rounded-lg border border-line bg-surface p-0">
+          <ul aria-labelledby="roles-title" className="m-0 grid list-none rounded-lg bg-surface p-0">
             {catalog.map((role) => (
               <li key={role.id} className="flex min-h-[52px] items-center gap-2 border-b border-line pl-3 last:border-b-0">
                 <span className="flex-1 font-semibold">{role.name}</span>
@@ -61,16 +61,16 @@ export function RolesSettings({ editable }: { editable: boolean }) {
         ) : (
           <p className="m-0 text-[0.8125rem] text-text-3">Esta iglesia no tiene roles musicales.</p>
         )}
-        {editable && <Button variant="secondary" block onClick={() => setDialog({ kind: 'role' })}><Icon name="plus" />Agregar rol</Button>}
+        {editable && <Button variant="quiet" block onClick={() => setDialog({ kind: 'role' })}><Icon name="plus" />Agregar rol</Button>}
       </section>
 
       <section aria-labelledby="combos-title" className="grid gap-2">
-        <h2 id="combos-title" className="m-0 text-sm font-semibold">Roles que no se pueden combinar</h2>
+        <h2 id="combos-title" className="m-0 font-display text-xl font-extrabold">Roles que no se pueden combinar</h2>
         <p className="m-0 text-[0.8125rem] text-text-3">
           Una persona puede tener varios roles en un mismo servicio. Estas combinaciones no se permiten. La predicación no es un rol musical y no entra aquí.
         </p>
         {rows.length > 0 ? (
-          <ul aria-labelledby="combos-title" className="m-0 grid list-none rounded-lg border border-line bg-surface p-0">
+          <ul aria-labelledby="combos-title" className="m-0 grid list-none rounded-lg bg-surface p-0">
             {rows.map(({ row, names }) => (
               <li key={row.id} className="flex min-h-[52px] items-center gap-2 border-b border-line pl-3 last:border-b-0">
                 <span className="flex-1 font-semibold">
@@ -87,7 +87,7 @@ export function RolesSettings({ editable }: { editable: boolean }) {
         ) : (
           <p className="m-0 text-[0.8125rem] text-text-3">Sin restricciones: una persona puede combinar cualquier rol.</p>
         )}
-        {editable && <Button variant="secondary" block onClick={() => setDialog({ kind: 'restriction' })}><Icon name="plus" />Agregar restricción</Button>}
+        {editable && <Button variant="quiet" block onClick={() => setDialog({ kind: 'restriction' })}><Icon name="plus" />Agregar restricción</Button>}
       </section>
       {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
 

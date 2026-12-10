@@ -36,7 +36,7 @@ export function BatchPage() {
 
 function ReadOnly() {
   return (
-    <main className="mx-auto max-w-[480px] lg:max-w-[720px]">
+    <main className="mx-auto max-w-[480px] sm:max-w-[720px]">
       <TopBar />
       <Header title="Lote mensual" back="/" label="Volver al calendario" />
       <div className="p-4"><Notice title="Solo lectura">Crear servicios requiere ser editor o administrador de tu iglesia.</Notice></div>
@@ -49,7 +49,7 @@ function Header({ title, back, label, step, onBack }: { title: string; back?: st
   return (
     <div className="flex min-h-14 items-center gap-1 border-b border-line px-2">
       <Button variant="quiet" icon aria-label={label} onClick={() => (onBack ? onBack() : void navigate(back ?? '/'))}><Icon name="right" className="-scale-x-100" /></Button>
-      <h1 className="m-0 flex-1 text-lg font-bold">{title}</h1>
+      <h1 className="m-0 flex-1 font-display text-xl font-extrabold">{title}</h1>
       {step && <span className="px-3 text-xs text-text-3" aria-label={`Paso ${step}`}>{step}</span>}
     </div>
   )
@@ -242,7 +242,7 @@ function Batch({ church }: { church: Church }) {
   const stepNumber = step === 'period' ? `1/${total}` : step === 'directors' ? `2/${total}` : step === 'preachers' ? `3/${total}` : step === 'review' ? `${total}/${total}` : undefined
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[480px] lg:max-w-[720px] flex-col">
+    <main className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
       <TopBar name={church.name} settings={church.canConfigure} />
       <Header title="Lote mensual" label={back ? (step === 'directors' ? 'Volver al período' : step === 'preachers' ? 'Volver a directores' : usesPreaching ? 'Volver a predicadores' : 'Volver a directores') : 'Volver al calendario'} step={stepNumber} onBack={back} />
       <div className="grid flex-1 content-start gap-5 p-4">
@@ -258,22 +258,22 @@ function Batch({ church }: { church: Church }) {
         {step === 'period' && (
           <>
             <p className="m-0 text-[0.9375rem] text-text-2">Elige el mes y hasta 3 días de la semana. Después armas la lista de directores.</p>
-            <div role="radiogroup" aria-label="Mes" className="grid overflow-hidden rounded-lg border border-line bg-surface">
+            <div role="radiogroup" aria-label="Mes" className="grid gap-2">
               {months.map((item, index) => (
                 <button key={item} type="button" role="radio" aria-checked={item === month} onClick={() => { setMonth(item); setList(null) }}
-                  className="flex min-h-14 cursor-pointer items-center justify-between gap-3 border-0 border-b border-line bg-transparent px-4 text-left last:border-b-0 aria-checked:bg-accent-soft">
+                  className="flex min-h-16 cursor-pointer items-center justify-between gap-3 rounded-lg border-2 border-transparent bg-surface px-4 text-left aria-checked:border-accent aria-checked:bg-accent-soft">
                   <span className="font-semibold">{monthTitle(item)}<small className="block font-normal text-text-3">{index === 0 ? 'Desde hoy, inclusive' : 'Todas las fechas del mes'}</small></span>
                   {item === month && <Icon name="check" />}
                 </button>
               ))}
             </div>
             <fieldset className="m-0 grid gap-2 border-0 p-0">
-              <legend className="mb-1.5 text-sm font-semibold">Días de la semana</legend>
+              <legend className="mb-2 font-display text-xl font-extrabold">Días de la semana</legend>
               <div className="grid grid-cols-7 gap-1.5">
                 {WEEKDAYS.map((name, weekday) => (
                   <button key={name} type="button" aria-label={name} aria-pressed={weekdays.includes(weekday)} disabled={weekdays.length >= 3 && !weekdays.includes(weekday)}
                     onClick={() => toggleWeekday(weekday)}
-                    className="min-h-12 cursor-pointer rounded-md border border-line-strong bg-surface font-semibold uppercase aria-pressed:border-accent aria-pressed:bg-accent-soft disabled:cursor-not-allowed disabled:text-text-3">
+                    className="min-h-12 cursor-pointer rounded-lg border-2 border-transparent bg-surface font-bold uppercase aria-pressed:border-accent aria-pressed:bg-accent-soft disabled:cursor-not-allowed disabled:text-text-3">
                     {name.charAt(0)}
                   </button>
                 ))}
@@ -294,9 +294,9 @@ function Batch({ church }: { church: Church }) {
               {directors.length > 0 ? `${Object.keys(plan).length} de ${free.length} ${free.length === 1 ? 'fecha con director' : 'fechas con director'}.` : 'Agrega al menos un director para continuar.'}
             </p>
             <section aria-label="Lista de directores, en orden" className="grid gap-2">
-              <h2 className="m-0 text-sm font-semibold">Lista, en orden</h2>
+              <h2 className="m-0 font-display text-xl font-extrabold">Lista, en orden</h2>
               {directors.length > 0 ? (
-                <ol className="m-0 grid list-none overflow-hidden rounded-lg border border-line bg-surface p-0">
+                <ol className="m-0 grid list-none overflow-hidden rounded-lg bg-surface p-0">
                   {directors.map((person, index) => (
                     <li key={person.id} className="flex min-h-14 items-center gap-2 border-b border-line px-3 last:border-b-0">
                       <span aria-hidden="true" className="w-5 text-xs text-text-3">{index + 1}</span>
@@ -311,7 +311,7 @@ function Batch({ church }: { church: Church }) {
               <Button variant="secondary" block onClick={() => setPanel({ kind: 'picker', target: 'add' })}>Agregar director</Button>
               {people.isError && <Notice tone="warn" icon="alert" role="alert">No se pudo cargar el directorio.</Notice>}
             </section>
-            <div className="grid gap-4 rounded-lg border border-line bg-surface p-4">
+            <div className="grid gap-4 rounded-lg bg-surface p-4">
               <Switch checked={repeat} onCheckedChange={setRepeat} label="Repetir la lista hasta cubrir todas las fechas"
                 description={directors.length === 0 ? undefined : repeat
                   ? (directors.length < free.length ? `Con ${count(directors.length, 'persona', 'personas')} y ${free.length} fechas, la fecha ${directors.length + 1} la toma ${nameOf(plan[entryKey(free[directors.length]!)] ?? '')}.` : 'La lista alcanza para todas las fechas.')
@@ -322,8 +322,8 @@ function Batch({ church }: { church: Church }) {
                     : 'Quien cerró el lote anterior ya no está en la lista; empieza el primero.'} />
             </div>
             <section aria-label="Así quedan las fechas" className="grid gap-2">
-              <h2 className="m-0 text-sm font-semibold">Así quedan las fechas</h2>
-              <ul className="m-0 grid list-none overflow-hidden rounded-lg border border-line bg-surface p-0">
+              <h2 className="m-0 font-display text-xl font-extrabold">Así quedan las fechas</h2>
+              <ul className="m-0 grid list-none overflow-hidden rounded-lg bg-surface p-0">
                 {entries.map((entry) => (
                   <Row key={entryKey(entry)} date={label(entry)} value={entry.lock ? <Locked entry={entry} /> : (plan[entryKey(entry)] ? nameOf(plan[entryKey(entry)]!) : 'Sin programar')} muted={Boolean(entry.lock) || !plan[entryKey(entry)]} />
                 ))}
@@ -339,9 +339,9 @@ function Batch({ church }: { church: Church }) {
               Opcional. {preachers.length > 0 ? `${Object.keys(preacherPlan).length} de ${free.length} ${free.length === 1 ? 'fecha con predicador' : 'fechas con predicador'}.` : 'Agrega predicadores o sigue sin ellos; la predicación se puede cargar después en cada servicio.'}
             </p>
             <section aria-label="Lista de predicadores, en orden" className="grid gap-2">
-              <h2 className="m-0 text-sm font-semibold">Turnos, en orden</h2>
+              <h2 className="m-0 font-display text-xl font-extrabold">Turnos, en orden</h2>
               {preachers.length > 0 ? (
-                <ol className="m-0 grid list-none overflow-hidden rounded-lg border border-line bg-surface p-0">
+                <ol className="m-0 grid list-none overflow-hidden rounded-lg bg-surface p-0">
                   {preachers.map((person, index) => (
                     <li key={`${person.id}/${index}`} className="flex min-h-14 items-center gap-2 border-b border-line px-3 last:border-b-0">
                       <span aria-hidden="true" className="w-5 text-xs text-text-3">{index + 1}</span>
@@ -356,15 +356,15 @@ function Batch({ church }: { church: Church }) {
               <Button variant="secondary" block onClick={() => setPanel({ kind: 'picker', target: 'add', role: 'preacher' })}>Agregar predicador</Button>
               <p className="m-0 text-[0.8125rem] text-text-3">Una persona puede tener varios turnos seguidos: agrégala las veces que haga falta. No se exige una rotación estricta.</p>
             </section>
-            <div className="grid gap-4 rounded-lg border border-line bg-surface p-4">
+            <div className="grid gap-4 rounded-lg bg-surface p-4">
               <Switch checked={repeatPreachers} onCheckedChange={setRepeatPreachers} label="Repetir la lista de predicadores hasta cubrir todas las fechas"
                 description={preachers.length === 0 ? undefined : repeatPreachers
                   ? (preachers.length < free.length ? `Con ${count(preachers.length, 'turno', 'turnos')} y ${free.length} fechas, la fecha ${preachers.length + 1} la toma ${nameOf(preacherPlan[entryKey(free[preachers.length]!)] ?? '')}.` : 'La lista alcanza para todas las fechas.')
                   : (preachers.length < free.length ? `Solo se asignan las primeras ${preachers.length} fechas; el resto queda sin predicador.` : 'La lista alcanza para todas las fechas.')} />
             </div>
             <section aria-label="Predicadores por fecha" className="grid gap-2">
-              <h2 className="m-0 text-sm font-semibold">Así quedan las fechas</h2>
-              <ul className="m-0 grid list-none overflow-hidden rounded-lg border border-line bg-surface p-0">
+              <h2 className="m-0 font-display text-xl font-extrabold">Así quedan las fechas</h2>
+              <ul className="m-0 grid list-none overflow-hidden rounded-lg bg-surface p-0">
                 {entries.map((entry) => (
                   <Row key={entryKey(entry)} date={label(entry)} value={entry.lock ? <Locked entry={entry} /> : (preacherPlan[entryKey(entry)] ? nameOf(preacherPlan[entryKey(entry)]!) : 'Sin predicador')} muted={Boolean(entry.lock) || !preacherPlan[entryKey(entry)]} />
                 ))}
@@ -381,7 +381,7 @@ function Batch({ church }: { church: Church }) {
             {included.length < free.length
               ? <Notice tone="warn" icon="info" role="status" title={`Se crearán ${included.length} de ${free.length} servicios`}>{pending.length > 0 && review.removed.length === 0 ? `En las primeras ${included.length} fechas, en el orden ingresado.` : 'Las demás fechas quedan sin programar.'}</Notice>
               : <Notice icon="check" role="status" title={`Se crearán ${included.length} de ${free.length} servicios`}>Uno por cada fecha disponible.</Notice>}
-            <ul className="m-0 grid list-none overflow-hidden rounded-lg border border-line bg-surface p-0">
+            <ul className="m-0 grid list-none overflow-hidden rounded-lg bg-surface p-0">
               {free.map((entry) => {
                 const key = entryKey(entry)
                 const director = review.assignment[key]
@@ -420,10 +420,10 @@ function Batch({ church }: { church: Church }) {
           <>
             <div role="status" className="grid justify-items-center gap-1 text-center">
               <span className="grid size-12 place-items-center rounded-full bg-accent-soft text-accent"><Icon name="check" /></span>
-              <h2 className="m-0 text-xl font-bold">{count(created.length, 'servicio creado', 'servicios creados')}</h2>
+              <h2 className="m-0 font-display text-xl font-extrabold">{count(created.length, 'servicio creado', 'servicios creados')}</h2>
               <p className="m-0 text-[0.9375rem] text-text-2">Quedaron como borrador. {church.usesRotation ? 'Las participaciones habituales y la rotación se cargaron solas' : 'Las participaciones habituales se cargaron solas'}; el setlist se arma después.</p>
             </div>
-            <ul className="m-0 grid list-none overflow-hidden rounded-lg border border-line bg-surface p-0">
+            <ul className="m-0 grid list-none overflow-hidden rounded-lg bg-surface p-0">
               {created.map((service) => <Row key={`${service.date}/${service.slot}`} date={`${formatDay(service.date)}${service.slot === 'SINGLE' ? '' : ` · ${slotName[service.slot]}`}${service.time ? ` · ${timeText(service.time)}` : ''}`} value={service.director?.name ?? 'Sin director'} />)}
             </ul>
             {pending.length > 0 && <Notice icon="info" title="Sin programar">{pending.map((entry) => formatDay(entry.date) + (entry.slot === 'SINGLE' ? '' : ` · ${slotName[entry.slot]}`)).join(', ')}. Quedan para resolver después.</Notice>}
@@ -492,12 +492,12 @@ function Availability({ pending, failed, entries, weekdays, month }: { pending: 
   const free = entries.filter((entry) => !entry.lock)
   return (
     <section aria-label="Fechas del período" className="grid gap-2">
-      <h2 className="m-0 text-sm font-semibold">
+      <h2 className="m-0 font-display text-xl font-extrabold">
         {free.length === 0 ? 'Sin fechas disponibles' : `${count(free.length, 'fecha disponible', 'fechas disponibles')} · ${joinWords(weekdays.map(plural))}`}
       </h2>
       {free.length === 0 && <p className="m-0 text-sm text-text-2">No hay {joinWords(weekdays.map(plural))} libres en {monthTitle(month)}. Prueba con otro mes o día.</p>}
       {entries.length > 0 && (
-        <ul className="m-0 grid list-none overflow-hidden rounded-lg border border-line bg-surface p-0">
+        <ul className="m-0 grid list-none overflow-hidden rounded-lg bg-surface p-0">
           {entries.map((entry) => (
             <Row key={entryKey(entry)} date={`${formatDay(entry.date)}${entry.slot === 'SINGLE' ? '' : ` · ${slotName[entry.slot]}`}`}
               value={entry.lock ? <Locked entry={entry} /> : 'Libre'} muted={Boolean(entry.lock)} />
@@ -525,8 +525,8 @@ function DayFields({ weekday, double, value, issue, onChange }: { weekday: numbe
   const morning = double && wheel?.field === 'time'
   const afternoon = double && wheel?.field === 'time2'
   return (
-    <fieldset className="m-0 grid gap-3 rounded-lg border border-line bg-surface p-4">
-      <legend className="px-1 text-sm font-semibold">{double ? 'Domingo · dos servicios' : name}</legend>
+    <fieldset className="m-0 grid gap-3 rounded-lg bg-surface p-4">
+      <legend className="px-1 font-display text-lg font-extrabold">{double ? 'Domingo · dos servicios' : name}</legend>
       <div className={double ? 'grid grid-cols-2 gap-3' : ''}>
         {hour('time', double ? 'Hora de la mañana' : `Hora (${WEEKDAYS[weekday]})`)}
         {double && hour('time2', 'Hora de la tarde')}
