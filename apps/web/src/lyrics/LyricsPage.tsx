@@ -15,19 +15,18 @@ import { useViewPrefs, withOrder } from './view-prefs'
 export function LyricsHeader({ title, lyrics, meta }: { title?: string; lyrics?: Pick<Lyrics, 'published'>; meta?: { author?: string; baseKey?: string | null; bpm?: number | null } }) {
   const shown = meta && (meta.author || meta.baseKey || meta.bpm != null)
   return (
-    <div className="relative px-4 pt-2 pb-4">
-      <div aria-hidden="true" className="pointer-events-none absolute top-2 right-0 h-[25px] w-[100px] bg-[repeating-linear-gradient(to_bottom,var(--line-strong)_0_1px,transparent_1px_6px)] mask-[linear-gradient(to_right,transparent,#000)]" />
+    <div className="px-4 pt-3 pb-4">
       {lyrics && (
         lyrics.published
           ? <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-pub-bd bg-pub-bg py-0 pr-3 pl-2 text-[0.8125rem] font-medium text-pub-fg"><Icon name="check" width={14} height={14} />Publicada</span>
           : <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-dashed border-line-strong bg-draft-bg py-0 pr-3 pl-2 text-[0.8125rem] font-medium text-draft-fg"><Icon name="dash" width={14} height={14} />Sin publicar</span>
       )}
-      <h1 className="mt-3 mb-1.5 text-[1.625rem] leading-[1.1] font-bold tracking-tight [overflow-wrap:anywhere]">{title ?? 'Letra de la canción'}</h1>
+      <h1 className="mt-3 mb-1.5 font-display text-[1.75rem] leading-tight font-extrabold [overflow-wrap:anywhere]">{title ?? 'Letra de la canción'}</h1>
       {/* Autor, tono base y BPM, solo lo que la canción tiene; el tono base se ve aunque no haya acordes. */}
       {shown && (
         <p data-testid="song-meta" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.9375rem] text-text-2">
           {meta.author && <span>{meta.author}</span>}
-          {meta.baseKey && <span className="w-10 rounded-sm bg-accent-soft py-0.5 text-center text-[0.8125rem] font-medium text-accent-soft-text">{meta.baseKey}</span>}
+          {meta.baseKey && <span className="grid h-9 w-11 place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{meta.baseKey}</span>}
           {meta.bpm != null && <span className="text-[0.8125rem] tabular-nums">{meta.bpm} BPM</span>}
         </p>
       )}
@@ -57,7 +56,7 @@ function KeyBar({ base, now, serviceKey, offset, onOffset, note }: {
   const by = Number(step)
   const unit = by === 1 ? 'Medio tono' : 'Un tono'
   return (
-    <div role="group" aria-label="Tonalidad" className="mx-4 mb-3 grid gap-3 rounded-lg border border-line bg-surface px-4 py-3">
+    <div role="group" aria-label="Tonalidad" className="mx-4 mb-3 grid gap-3 rounded-lg bg-surface p-4">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 text-sm text-text-2">
         <span>Base <b className="text-[0.9375rem] font-medium text-text">{base ?? 'sin definir'}</b></span>
         {now && <span>Ahora <b className="rounded-sm bg-accent-soft px-2 py-0.5 text-[0.9375rem] font-medium text-accent-soft-text">{now}</b></span>}
@@ -106,9 +105,9 @@ export function LyricsPage() {
             <div className="mx-4 mb-3"><KeyControl songId={songId} baseKey={stored.key} serviceKey={serviceKey} /></div>
             {hasChords && prefs.chords && <KeyBar base={stored.key} now={lyrics.key} serviceKey={service ? serviceKey : undefined} offset={offset} onOffset={setOffset} note={unusable} />}
             {lyrics.sections.length === 0 ? (
-              <div className="mx-4 mb-4 grid justify-items-center gap-2 rounded-lg border border-line bg-surface px-4 py-8 text-center">
+              <div className="mx-4 mb-4 grid justify-items-center gap-2 rounded-lg bg-surface px-4 py-8 text-center">
                 <span className="mb-1 grid size-14 place-items-center rounded-full bg-accent-soft text-accent-soft-text"><Icon name="music" width={26} height={26} /></span>
-                <h2 className="m-0 text-lg font-bold">Esta canción aún no tiene letra</h2>
+                <h2 className="m-0 font-display text-xl font-extrabold">Esta canción aún no tiene letra</h2>
                 <p className="m-0 text-sm text-text-2">{lyrics.canEdit ? 'Escríbela por secciones: intro, estrofas, coro, puente y cierre.' : 'Quien edita la biblioteca todavía no la ha escrito.'}</p>
               </div>
             ) : (
