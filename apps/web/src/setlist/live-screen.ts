@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 /** La pantalla no se apaga mientras se toca, si el dispositivo lo permite. */
@@ -16,35 +16,16 @@ export function useWakeLock() {
   }, [])
 }
 
-/**
- * Qué canto está abierto: solo uno a la vez. Se recuerda para volver a él al regresar, y al abrir otro su
- * título queda arriba sin que la persona tenga que acomodar la pantalla.
- * `ready` indica que lo que cambia la altura de la página ya llegó.
- */
-export function useOpenSong(serviceId: string, ids: string[], list: RefObject<HTMLElement | null>, ready: boolean) {
+/** Qué canto se ve: uno por pantalla, siempre desde arriba. Se recuerda para volver a él al regresar. */
+export function useOpenSong(serviceId: string, ids: string[]) {
   const key = `plan-lyrics.live-at.${serviceId}`
   const [chosen, setChosen] = useState(() => sessionStorage.getItem(key))
   const current = chosen && ids.includes(chosen) ? chosen : ids[0]
-  const restored = useRef(false)
-  const pin = useRef(false)
-  const show = () => Array.from(list.current?.querySelectorAll<HTMLElement>('[data-entry]') ?? []).find((item) => item.dataset.entry === current)?.scrollIntoView?.()
-
-  useLayoutEffect(() => {
-    if (!pin.current) return
-    pin.current = false
-    show()
-  })
-  useEffect(() => {
-    if (!ready || restored.current) return
-    restored.current = true
-    // La pantalla anterior pudo quedar desplazada: sin un canto al cual volver, se empieza arriba.
-    if (current !== ids[0]) show()
-    else document.documentElement.scrollTop = 0
-  })
+  // La pantalla anterior pudo quedar desplazada.
+  useLayoutEffect(() => { document.documentElement.scrollTop = 0 }, [current])
 
   const open = (id: string) => {
     sessionStorage.setItem(key, id)
-    pin.current = true
     setChosen(id)
   }
   return [current, open] as const

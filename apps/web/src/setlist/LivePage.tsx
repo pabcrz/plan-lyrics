@@ -1,16 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
-import { useIsFetching, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router'
 import { Button, Icon, Notice, Sheet, TextSize } from '../ui'
 import { cx } from '../ui/cx'
+import { useSwipe } from '../ui/use-swipe'
 import { ChurchGate, PageHeader } from '../calendar/ChurchGate'
-import { key as lyricsKey } from '../lyrics/lyrics-api'
 import { useShownLyrics } from '../lyrics/shown-lyrics'
 import { KeyControl } from '../lyrics/KeyControl'
 import { useSongPreferences } from '../lyrics/song-preferences'
 import { SongSections } from '../lyrics/SongSections'
 import { useViewPrefs, withOrder, type ViewPrefs } from '../lyrics/view-prefs'
-import { useOnline } from '../pwa'
 import { seedLyrics, useOfflineLibrary } from '../songs/offline-library'
 import { AddMySong } from './AddMySong'
 import { keepPlace, useOpenSong, useWakeLock } from './live-screen'
@@ -22,7 +21,7 @@ export function LivePage() {
   return <ChurchGate>{() => <Screen />}</ChurchGate>
 }
 
-/** Modo en vivo: todo el servicio de corrido, para tocarlo sin entrar y salir de cada canto. Lo ve quien ve el setlist. */
+/** Modo en vivo: un canto por pantalla, con el setlist a un toque. Lo ve quien ve el setlist. */
 function Screen() {
   const { serviceId = '' } = useParams()
   const query = useSetlist(serviceId)
@@ -57,18 +56,16 @@ function Songs({ setlist }: { setlist: Setlist }) {
   const [moving, setMoving] = useState(false)
   const [sheet, setSheet] = useState<'songs' | 'tone' | null>(null)
   const [said, setSaid] = useState('')
-  const list = useRef<HTMLDivElement>(null)
-  // Se vuelve a la posición cuando las letras ya ocupan su lugar; sin red, con lo que haya.
-  useIsFetching({ queryKey: ['lyrics'] })
   const client = useQueryClient()
-  const online = useOnline()
   // Sin red, la letra de lo agregado sale de la biblioteca descargada.
   useEffect(() => { for (const song of order.added) seedLyrics(client, library, song.songId) })
-  const loaded = entries.every((entry) => !entry.song || (client.getQueryState(lyricsKey(entry.song.id))?.status ?? 'pending') !== 'pending')
   const songs = entryBlocks(entries).flatMap(({ head, songs }) => (head.song ? [head] : songs))
-  const [currentId, open] = useOpenSong(id, songs.map((entry) => entry.id), list, loaded || !online)
+  const [currentId, open] = useOpenSong(id, songs.map((entry) => entry.id))
   const at = songs.findIndex((entry) => entry.id === currentId)
   const current = songs[at]
+  const next = songs[at + 1]
+  const previous = songs[at - 1]
+  const swipe = useSwipe(next && (() => open(next.id)), previous && (() => open(previous.id)))
 
   function move(from: number, to: number) {
     order.set(moveItem(order.ids, from, to))
@@ -80,37 +77,31 @@ function Songs({ setlist }: { setlist: Setlist }) {
 
   if (entries.length === 0) return <p className="m-0 p-4">El setlist está vacío.</p>
 
-  const song = (entry: Entry) => (
-    <LiveSong key={entry.id} entry={entry} prefs={prefs} open={entry.id === currentId} onOpen={() => open(entry.id)}
-      onRemove={removal(entry)} />
-  )
   const change = (next: Partial<ViewPrefs>) => keepPlace(() => setPrefs(next))
   const tool = 'min-h-touch flex-1 cursor-pointer rounded-full border-0 px-2 text-sm font-bold'
   const pressed = (on: boolean) => cx(tool, on ? 'bg-accent-soft text-accent-soft-text' : 'bg-surface-2 text-text')
   const round = 'grid size-12 flex-none cursor-pointer place-items-center rounded-full border-0 bg-accent text-on-accent disabled:cursor-default disabled:opacity-35'
-  return (
-    <>
-      {/* El aire de abajo deja que hasta el último canto pueda quedar arriba. */}
-      <div className="grid flex-1 content-start gap-4 p-4 pb-[60vh]">
+  const row = (entry: Entry) => (
+    <button key={entry.id} data-row type="button" aria-current={entry.id === currentId || undefined} onClick={() => { setSheet(null); open(entry.id) }}
+      className={cx('min-h-14 w-full cursor-pointer rounded-lg border-0 px-4 text-left font-display text-lg font-extrabold', entry.id === currentId ? 'bg-accent-soft text-accent-soft-text' : 'bg-surface-2 text-text')}>
+      {songs.indexOf(entry) + 1}. {entry.song!.title}
+    </button>
+  )
+  // El setlist completo: elegir un canto, cambiar mi orden o agregar uno.
+  const setlistPanel = (
+    <div className="grid gap-3">
       {order.own && (
         <div className="flex flex-wrap items-center gap-x-3">
           <span className="rounded-full bg-accent-soft px-3 py-0.5 text-sm font-semibold text-accent-soft-text">Tu orden</span>
           <Button variant="quiet" onClick={() => order.set(null)}>Volver al orden del servicio</Button>
         </div>
       )}
-      {order.outdated && (
-        <Notice tone="warn" icon="alert" role="status">
-          <span className="block">El orden del servicio cambió.</span>
-          <Button variant="secondary" onClick={() => order.set(null)}>Usar el del servicio</Button>
-        </Notice>
-      )}
       <div className="flex flex-wrap gap-2">
         <Button variant="quiet" aria-expanded={moving} onClick={() => setMoving(!moving)}>{moving ? 'Listo' : 'Cambiar mi orden'}</Button>
-        <Button variant="quiet" onClick={() => setAdding(true)}><Icon name="plus" width={16} height={16} />Agregar canto</Button>
+        <Button variant="quiet" onClick={() => { setSheet(null); setAdding(true) }}><Icon name="plus" width={16} height={16} />Agregar canto</Button>
       </div>
-      <AddMySong open={adding} onClose={() => setAdding(false)} onAdd={(song) => { seedLyrics(client, library, song.songId); order.add(song) }} />
       <p role="status" className="sr-only">{said}</p>
-      {moving && (
+      {moving ? (
         <div className="grid gap-2">
           <p className="m-0 text-[0.8125rem] text-text-3">Solo cambia en este dispositivo; el orden del servicio queda igual.</p>
           <ol aria-label="Mi orden" className="m-0 list-none rounded-lg bg-surface p-0">
@@ -123,29 +114,44 @@ function Songs({ setlist }: { setlist: Setlist }) {
             ))}
           </ol>
         </div>
+      ) : (
+        <div className="grid gap-2">
+          {entryBlocks(entries).map(({ head, songs }) => {
+            if (head.song) return row(head)
+            // Un momento con cantos encabeza su bloque: «Ofrenda · 2 cantos».
+            const title = songs.length ? `${head.moment} · ${songCount(songs.length)}` : head.moment
+            const heading = <div key={head.id} className="flex items-center gap-3 px-1 pt-3 after:h-0.5 after:flex-1 after:rounded-full after:bg-line"><h3 data-row className="m-0 font-display text-base font-extrabold text-text-2">{title}</h3></div>
+            if (!songs.length) return heading
+            return (
+              <section key={head.id} aria-label={title ?? undefined} className="grid gap-2">
+                {heading}
+                {songs.map(row)}
+              </section>
+            )
+          })}
+        </div>
       )}
-      <div ref={list} className="grid gap-3">
-        {entryBlocks(entries).map(({ head, songs }) => {
-          if (head.song) return song(head)
-          // Un momento con cantos encabeza su bloque: «Ofrenda · 2 cantos».
-          const title = songs.length ? `${head.moment} · ${songCount(songs.length)}` : head.moment
-          const heading = <div key={head.id} data-entry={head.id} className="flex items-center gap-3 px-1 pt-3 after:h-0.5 after:flex-1 after:rounded-full after:bg-line"><h2 className="m-0 font-display text-base font-extrabold text-text-2">{title}</h2></div>
-          if (!songs.length) return heading
-          return (
-            <section key={head.id} aria-label={title ?? undefined} className="grid gap-3">
-              {heading}
-              {songs.map(song)}
-            </section>
-          )
-        })}
+    </div>
+  )
+  return (
+    <>
+      <div className="grid flex-1 content-start gap-4 p-4" {...swipe}>
+        {order.outdated && (
+          <Notice tone="warn" icon="alert" role="status">
+            <span className="block">El orden del servicio cambió.</span>
+            <Button variant="secondary" onClick={() => order.set(null)}>Usar el del servicio</Button>
+          </Notice>
+        )}
+        {/* Todos quedan montados: así cada letra se carga y se puede tocar sin red. Sin cantos, se muestra el setlist. */}
+        {current ? songs.map((entry) => <LiveSong key={entry.id} entry={entry} prefs={prefs} open={entry.id === currentId} onRemove={removal(entry)} />) : setlistPanel}
       </div>
-      </div>
+      <AddMySong open={adding} onClose={() => { setAdding(false); setSheet('songs') }} onAdd={(song) => { seedLyrics(client, library, song.songId); order.add(song) }} />
       {current && (
         <nav aria-label="Controles en vivo" className="sticky bottom-0 z-10 grid gap-1.5 rounded-t-lg bg-nav px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] shadow-3">
           <div className="flex items-center gap-2">
             <button type="button" aria-label="Canto anterior" disabled={at === 0} onClick={() => open(songs[at - 1]!.id)} className={round}><Icon name="right" className="-scale-x-100" /></button>
             <button type="button" aria-label={`Ir a un canto, ahora ${current.song!.title}`} onClick={() => setSheet('songs')} className="min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 text-text">
-              <span className="block text-xs text-text-2">Canto {at + 1} de {songs.length}</span>
+              <span className="block text-xs text-text-2">Canto {at + 1} de {songs.length} · Ver lista</span>
               <span className="block truncate font-display text-lg leading-tight font-extrabold">{current.song!.title}</span>
             </button>
             <button type="button" aria-label="Canto siguiente" disabled={at === songs.length - 1} onClick={() => open(songs[at + 1]!.id)} className={round}><Icon name="right" /></button>
@@ -158,17 +164,8 @@ function Songs({ setlist }: { setlist: Setlist }) {
           </div>
         </nav>
       )}
-      <Sheet open={sheet === 'songs'} onClose={() => setSheet(null)} title="Ir a un canto">
-        <ol className="m-0 grid list-none gap-2 p-0">
-          {songs.map((entry, index) => (
-            <li key={entry.id}>
-              <button type="button" aria-current={entry.id === currentId || undefined} onClick={() => { setSheet(null); open(entry.id) }}
-                className={cx('min-h-14 w-full cursor-pointer rounded-lg border-0 px-4 text-left font-display text-lg font-extrabold', entry.id === currentId ? 'bg-accent-soft text-accent-soft-text' : 'bg-surface-2 text-text')}>
-                {index + 1}. {entry.song!.title}
-              </button>
-            </li>
-          ))}
-        </ol>
+      <Sheet open={sheet === 'songs'} onClose={() => { setSheet(null); setMoving(false) }} title="Ir a un canto">
+        {setlistPanel}
       </Sheet>
       <Sheet open={sheet === 'tone'} onClose={() => setSheet(null)} title={current?.song!.title ?? 'Tono'}>
         {current && <Tone entry={current} />}
@@ -184,26 +181,21 @@ function Tone({ entry }: { entry: Entry }) {
   return <KeyControl songId={song.id} baseKey={stored.key} serviceKey={entry.key} expanded />
 }
 
-/** Un canto del servicio: título, tono y, si está abierto, sus secciones en el orden de este servicio. */
-function LiveSong({ entry, prefs, open, onOpen, onRemove }: {
-  entry: Entry; prefs: ViewPrefs; open: boolean; onOpen: () => void; onRemove?: () => void
+/** Un canto del servicio: título, tono y sus secciones en el orden de este servicio. Solo se ve el abierto. */
+function LiveSong({ entry, prefs, open, onRemove }: {
+  entry: Entry; prefs: ViewPrefs; open: boolean; onRemove?: () => void
 }) {
   const song = entry.song!
   const mine = useSongPreferences().get(song.id)
   const { query, stored, lyrics, online, unusable, hasChords, preferred } = useShownLyrics(song.id, entry.key ?? undefined, 0, mine?.key ?? undefined)
   const key = (preferred ? mine?.key : entry.key) ?? stored?.key
   return (
-    <article aria-label={song.title} data-entry={entry.id} data-open={open || undefined} className="grid scroll-mt-0 gap-3">
-      {/* El abierto es la única tarjeta y se queda arriba; los demás son renglones. El fondo tapa la letra que pasa por detrás. */}
-      <div className={cx(open && 'sticky top-0 z-[5] -mx-4 bg-bg px-4 py-1.5')}>
-        <div className={cx('flex items-center gap-3', open ? 'rounded-lg bg-surface py-1 pr-3 pl-4' : 'border-b border-line px-1')}>
-          <h2 className="m-0 min-w-0 flex-1">
-            <button type="button" aria-expanded={open} onClick={onOpen}
-              className={cx('min-h-touch w-full cursor-pointer border-0 bg-transparent p-0 text-left font-display leading-tight text-text [overflow-wrap:anywhere]', open ? 'text-xl font-extrabold' : 'text-base font-bold')}>
-              {song.title}
-            </button>
-          </h2>
-          {key && <b className={cx('font-display text-base font-extrabold', open ? 'grid h-9 w-11 flex-none place-items-center rounded-md bg-accent-soft text-accent-soft-text' : 'pr-2 text-accent')}>{key}</b>}
+    <article aria-label={song.title} data-open={open || undefined} hidden={!open} className="grid gap-3 [&[hidden]]:hidden">
+      {/* El título se queda arriba mientras se lee. El fondo tapa la letra que pasa por detrás. */}
+      <div className="sticky top-0 z-[5] -mx-4 bg-bg px-4 py-1.5">
+        <div className="flex items-center gap-3 rounded-lg bg-surface py-1 pr-3 pl-4">
+          <h2 className="m-0 flex min-h-touch min-w-0 flex-1 items-center font-display text-xl leading-tight font-extrabold [overflow-wrap:anywhere]">{song.title}</h2>
+          {key && <b className="grid h-9 w-11 flex-none place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{key}</b>}
         </div>
       </div>
       {onRemove && (
@@ -212,8 +204,7 @@ function LiveSong({ entry, prefs, open, onOpen, onRemove }: {
           <Button variant="quiet" aria-label={`Quitar ${song.title}`} onClick={onRemove}>Quitar</Button>
         </div>
       )}
-      {/* Cerrado solo se esconde: la letra se sigue cargando y queda lista para tocar sin red. */}
-      <div hidden={!open} className="grid gap-3 [&[hidden]]:hidden">
+      <div className="grid gap-3">
         {mine?.note && <p className="m-0 text-sm text-text-2">{`Nota: ${mine.note}`}</p>}
         {!stored && (query.isError
           ? <Notice tone="warn" icon="alert" role="alert">No se pudo cargar la letra.</Notice>
