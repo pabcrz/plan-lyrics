@@ -54,14 +54,14 @@ export function PreachingSection({ service, canEdit }: { service: Service; canEd
 
   return (
     <section aria-labelledby="preaching" className="grid gap-2">
-      <h3 id="preaching" className="m-0 text-sm font-semibold text-text-2">Predicación</h3>
+      <h3 id="preaching" className="m-0 font-display text-xl font-extrabold">Predicación</h3>
       {preaching.isPending && <p role="status" className="m-0 text-[0.8125rem] text-text-3">Cargando predicación…</p>}
       {preaching.error && !data && <Notice tone="warn" icon="alert" role="alert">No se pudo cargar la predicación.</Notice>}
       {data && (
         <>
           {empty && <p className="m-0 text-[0.8125rem] text-text-3">Este servicio no tiene predicación cargada.</p>}
           {!empty && (
-            <div className="grid gap-3 rounded-md border border-line bg-surface p-3">
+            <div className="grid gap-3 rounded-lg bg-surface p-4">
               <div className="flex items-center gap-3">
                 {data.preacher ? <Avatar name={data.preacher.name} /> : null}
                 <span>
