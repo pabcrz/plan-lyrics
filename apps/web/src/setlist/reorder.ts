@@ -47,34 +47,41 @@ const FOOTER = 96 // el pie con «Agregar al setlist» tapa el borde inferior
  * las demás se apartan y la página se desplaza sola cerca de los bordes. Escape cancela el arrastre.
  * `onMove(from, to)` se llama una sola vez, al soltar o al pulsar una flecha.
  */
-export function useDragReorder({ count, rowRects, onMove }: { count: number; rowRects: () => Rect[]; onMove: (from: number, to: number) => void }) {
+export function useDragReorder({ count, rowRects, onMove, scroller }: {
+  count: number; rowRects: () => Rect[]; onMove: (from: number, to: number) => void
+  /** Quién se desplaza si la lista no está sobre la página (una hoja con su propio desplazamiento). */
+  scroller?: () => HTMLElement | null
+}) {
   const [drag, setDrag] = useState<DragState | null>(null)
   const session = useRef<Session | null>(null)
   const moveRef = useRef(onMove)
   const rectsRef = useRef(rowRects)
+  const scrollerRef = useRef(scroller)
   useEffect(() => {
     moveRef.current = onMove
     rectsRef.current = rowRects
+    scrollerRef.current = scroller
   })
+  const scrolled = useCallback(() => scrollerRef.current?.()?.scrollTop ?? window.scrollY, [])
 
   const refresh = useCallback(() => {
     const active = session.current
     if (!active) return
-    const dy = clampDelta(active.rows, active.from, active.y - active.y0 + (window.scrollY - active.scroll0))
+    const dy = clampDelta(active.rows, active.from, active.y - active.y0 + (scrolled() - active.scroll0))
     setDrag({ from: active.from, to: targetIndex(active.rows, active.from, dy), dy, height: active.rows[active.from].height })
-  }, [])
+  }, [scrolled])
 
   const finish = useCallback((commit: boolean) => {
     const active = session.current
     if (!active) return
     session.current = null
-    const dy = clampDelta(active.rows, active.from, active.y - active.y0 + (window.scrollY - active.scroll0))
+    const dy = clampDelta(active.rows, active.from, active.y - active.y0 + (scrolled() - active.scroll0))
     const to = targetIndex(active.rows, active.from, dy)
     setDrag(null)
     if (commit && to !== active.from) moveRef.current(active.from, to)
-  }, [])
+  }, [scrolled])
 
-  // Cerca del borde de la ventana la página se desplaza sola mientras se mantiene el arrastre.
+  // Cerca del borde, la página (o la hoja) se desplaza sola mientras se mantiene el arrastre.
   const dragging = drag !== null
   useEffect(() => {
     if (!dragging || typeof requestAnimationFrame !== 'function') return
@@ -82,10 +89,13 @@ export function useDragReorder({ count, rowRects, onMove }: { count: number; row
     const tick = () => {
       const active = session.current
       if (active) {
-        const bottom = window.innerHeight - FOOTER
-        const speed = active.y < EDGE ? -Math.ceil((EDGE - active.y) / 6) : active.y > bottom ? Math.ceil((active.y - bottom) / 6) : 0
+        const sheet = scrollerRef.current?.()
+        const box = sheet?.getBoundingClientRect()
+        const top = (box?.top ?? 0) + EDGE
+        const bottom = box ? box.bottom - EDGE : window.innerHeight - FOOTER
+        const speed = active.y < top ? -Math.ceil((top - active.y) / 6) : active.y > bottom ? Math.ceil((active.y - bottom) / 6) : 0
         if (speed) {
-          window.scrollBy(0, Math.max(-14, Math.min(14, speed)))
+          ;(sheet ?? window).scrollBy(0, Math.max(-14, Math.min(14, speed)))
           refresh()
         }
       }
@@ -108,7 +118,7 @@ export function useDragReorder({ count, rowRects, onMove }: { count: number; row
       if (event.pointerType === 'mouse' && event.button !== 0) return
       event.preventDefault()
       try { event.currentTarget.setPointerCapture?.(event.pointerId) } catch { /* el puntero ya terminó */ }
-      session.current = { from: index, rows: rectsRef.current(), y0: event.clientY, y: event.clientY, scroll0: window.scrollY }
+      session.current = { from: index, rows: rectsRef.current(), y0: event.clientY, y: event.clientY, scroll0: scrolled() }
       refresh()
     },
     onPointerMove(event: PointerEvent<HTMLElement>) {

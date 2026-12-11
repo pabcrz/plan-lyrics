@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router'
 import { Button, Icon, Notice, Sheet, Switch, TextSize } from '../ui'
@@ -16,7 +16,7 @@ import { seedLyrics, useOfflineLibrary } from '../songs/offline-library'
 import { AddMySong } from './AddMySong'
 import { keepPlace, useOpenSong, useWakeLock } from './live-screen'
 import { useMyOrder } from './my-order'
-import { moveItem } from './reorder'
+import { moveItem, useDragReorder, type Rect } from './reorder'
 import { entryBlocks, entryLabel, songCount, useSetlist, type Entry, type Setlist } from './setlist-api'
 
 export function LivePage() {
@@ -28,12 +28,9 @@ function Screen() {
   const { serviceId = '' } = useParams()
   const query = useSetlist(serviceId)
   useWakeLock()
-  const [settings, setSettings] = useState(false)
   return (
     <div className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
-      {/* Lo que se configura una vez vive aquí arriba, lejos del dedo que pasa de canto. */}
-      <PageHeader title={query.data?.service.title ?? 'Modo en vivo'} backLabel="Volver al setlist" back={`/servicios/${encodeURIComponent(serviceId)}`}
-        action={query.data && <button type="button" onClick={() => setSettings(true)} className="min-h-touch cursor-pointer rounded-full border-0 bg-surface-2 px-4 text-sm font-bold text-text">Ajustes</button>} />
+      <PageHeader title={query.data?.service.title ?? 'Modo en vivo'} backLabel="Volver al setlist" back={`/servicios/${encodeURIComponent(serviceId)}`} />
       <main className="flex flex-1 flex-col">
         {query.isPending && <p role="status" className="m-0 p-4 text-text-2">Cargando el servicio…</p>}
         {query.isError && !query.data && (
@@ -42,13 +39,13 @@ function Screen() {
             <Button variant="secondary" onClick={() => void query.refetch()}>Reintentar</Button>
           </div>
         )}
-        {query.data && <Songs key={serviceId} setlist={query.data} settings={settings} onCloseSettings={() => setSettings(false)} />}
+        {query.data && <Songs key={serviceId} setlist={query.data} />}
       </main>
     </div>
   )
 }
 
-function Songs({ setlist, settings, onCloseSettings }: { setlist: Setlist; settings: boolean; onCloseSettings: () => void }) {
+function Songs({ setlist }: { setlist: Setlist }) {
   const { id } = setlist.service
   const byId = new Map(setlist.entries.map((entry) => [entry.id, entry]))
   const order = useMyOrder(id, [...byId.keys()], setlist.entries.flatMap((entry) => (entry.song ? [entry.song.id] : [])))
@@ -59,7 +56,8 @@ function Songs({ setlist, settings, onCloseSettings }: { setlist: Setlist; setti
   const library = useOfflineLibrary().data
   const [prefs, setPrefs] = useViewPrefs()
   const [moving, setMoving] = useState(false)
-  const [sheet, setSheet] = useState<'songs' | 'tone' | null>(null)
+  const [sheet, setSheet] = useState<'songs' | null>(null)
+  const [settings, setSettings] = useState(false)
   const [said, setSaid] = useState('')
   const client = useQueryClient()
   // Sin red, la letra de lo agregado sale de la biblioteca descargada.
@@ -107,15 +105,7 @@ function Songs({ setlist, settings, onCloseSettings }: { setlist: Setlist; setti
       {moving ? (
         <div className="grid gap-2">
           <p className="m-0 text-[0.8125rem] text-text-3">Solo cambia en este dispositivo; el orden del servicio queda igual.</p>
-          <ol aria-label="Mi orden" className="m-0 list-none rounded-lg bg-surface p-0">
-            {entries.map((entry, index) => (
-              <li key={entry.id} className="flex items-center gap-1 border-b border-line py-1 pr-1 pl-3 last:border-b-0">
-                <span className="min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]">{index + 1}. {entryLabel(entry)}</span>
-                <Button variant="quiet" icon aria-label={`Subir ${entryLabel(entry)}`} disabled={index === 0} onClick={() => move(index, index - 1)}><Icon name="down" className="rotate-180" /></Button>
-                <Button variant="quiet" icon aria-label={`Bajar ${entryLabel(entry)}`} disabled={index === entries.length - 1} onClick={() => move(index, index + 1)}><Icon name="down" /></Button>
-              </li>
-            ))}
-          </ol>
+          <MyOrder entries={entries} onMove={move} />
         </div>
       ) : (
         <div className="grid gap-2">
@@ -138,7 +128,7 @@ function Songs({ setlist, settings, onCloseSettings }: { setlist: Setlist; setti
   )
   return (
     <>
-      {/* El aire de abajo evita que el botón de tono tape el final de la letra. */}
+      {/* El aire de abajo evita que el botón de ajustes tape el final de la letra. */}
       <div className="grid flex-1 content-start gap-4 p-4 pb-20" {...swipe}>
         {order.outdated && (
           <Notice tone="warn" icon="alert" role="status">
@@ -152,7 +142,13 @@ function Songs({ setlist, settings, onCloseSettings }: { setlist: Setlist; setti
       <AddMySong open={adding} onClose={() => { setAdding(false); setSheet('songs') }} onAdd={(song) => { seedLyrics(client, library, song.songId); order.add(song) }} />
       {current && (
         <nav aria-label="Controles en vivo" className="sticky bottom-0 z-10 rounded-t-lg bg-nav px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] shadow-3">
-          <button type="button" onClick={() => setSheet('tone')} className="absolute right-3 bottom-full mb-3 min-h-touch cursor-pointer rounded-full border-0 bg-accent-soft px-5 font-display text-base font-extrabold text-accent-soft-text shadow-3">Tono</button>
+          <SettingsPopup open={settings} onOpenChange={setSettings}>
+            {/* El tono va primero; sin acordes a la vista no hay qué transponer. */}
+            {prefs.chords && <Tone key={current.id} entry={current} />}
+            <Switch label="Acordes" checked={prefs.chords} onCheckedChange={(chords) => change({ chords })} />
+            <Switch label="Letra extendida" description="La canción completa, con cada repetición." checked={prefs.full} onCheckedChange={(full) => change({ full })} />
+            <div className="flex items-center justify-between gap-3 text-[0.9375rem] font-semibold">Tamaño de la letra<TextSize around={keepPlace} className="w-32" /></div>
+          </SettingsPopup>
           <div className="flex items-center gap-2">
             <button type="button" aria-label="Canto anterior" disabled={at === 0} onClick={() => open(songs[at - 1]!.id)} className={round}><Icon name="right" className="-scale-x-100" /></button>
             <button type="button" aria-label={`Ir a un canto, ahora ${current.song!.title}`} onClick={() => setSheet('songs')} className="min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 text-text">
@@ -166,16 +162,78 @@ function Songs({ setlist, settings, onCloseSettings }: { setlist: Setlist; setti
       <Sheet open={sheet === 'songs'} onClose={() => { setSheet(null); setMoving(false) }} title="Ir a un canto">
         {setlistPanel}
       </Sheet>
-      <Sheet open={settings} onClose={onCloseSettings} title="Ajustes">
-        <div className="grid divide-y divide-line [&>*]:py-3">
-          <Switch label="Acordes" checked={prefs.chords} onCheckedChange={(chords) => change({ chords })} />
-          <Switch label="Letra extendida" description="La canción completa, con cada repetición." checked={prefs.full} onCheckedChange={(full) => change({ full })} />
-          <div className="flex items-center justify-between gap-3 text-[0.9375rem] font-semibold">Tamaño de la letra<TextSize around={keepPlace} className="w-32" /></div>
-        </div>
-      </Sheet>
-      <Sheet open={sheet === 'tone'} onClose={() => setSheet(null)} title={current?.song!.title ?? 'Tono'}>
-        {current && <Tone entry={current} />}
-      </Sheet>
+    </>
+  )
+}
+
+/** Mi orden: se cambia arrastrando cada fila desde su asa (o con las flechas del teclado). */
+function MyOrder({ entries, onMove }: { entries: Entry[]; onMove: (from: number, to: number) => void }) {
+  const list = useRef<HTMLOListElement>(null)
+  const focusAfter = useRef<string | null>(null)
+  const { drag, gripProps, rowStyle } = useDragReorder({
+    count: entries.length,
+    rowRects: () => Array.from(list.current!.children, (row): Rect => {
+      const box = row.getBoundingClientRect()
+      return { top: box.top + window.scrollY, height: box.height }
+    }),
+    scroller: () => list.current?.closest<HTMLElement>('[role="dialog"]') ?? null,
+    onMove(from, to) {
+      focusAfter.current = entries[from]!.id
+      onMove(from, to)
+    },
+  })
+  // La fila movida cambia de lugar en el DOM: el foco vuelve a su asa.
+  useEffect(() => {
+    if (!focusAfter.current) return
+    list.current?.querySelector<HTMLElement>(`[data-grip="${CSS.escape(focusAfter.current)}"]`)?.focus()
+    focusAfter.current = null
+  })
+  return (
+    <ol ref={list} aria-label="Mi orden" className="m-0 grid list-none gap-2 p-0">
+      {entries.map((entry, index) => (
+        <li key={entry.id} style={rowStyle(index)}
+          className={cx('relative flex min-h-14 items-center gap-2 rounded-lg py-1 pr-1 pl-4 transition-transform duration-(--t-fast) ease-out', drag?.from === index ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface-2')}>
+          <span className="min-w-0 flex-1 font-semibold [overflow-wrap:anywhere]">{index + 1}. {entryLabel(entry)}</span>
+          <button type="button" data-grip={entry.id} {...gripProps(index)}
+            aria-label={`Mover ${entryLabel(entry)}. Posición ${index + 1} de ${entries.length}. Usa las flechas arriba y abajo.`}
+            className="grid size-12 flex-none cursor-grab touch-none place-items-center rounded-md border-0 bg-transparent text-text-2">
+            <Icon name="grip" />
+          </button>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** Botón flotante «Ajustes»: despliega sus opciones sobre la letra, que se sigue viendo mientras se ajusta. */
+function SettingsPopup({ open, onOpenChange, children }: { open: boolean; onOpenChange: (open: boolean) => void; children: React.ReactNode }) {
+  const button = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const close = () => { onOpenChange(false); button.current?.focus() }
+  useEffect(() => {
+    if (!open) return
+    panel.current?.focus()
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      onOpenChange(false)
+      button.current?.focus()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [open, onOpenChange])
+  return (
+    <>
+      {open && <div data-testid="settings-backdrop" role="presentation" className="fixed inset-0 z-10" onClick={close} />}
+      <div className="absolute right-3 bottom-full z-20 mb-3 flex flex-col items-end gap-2">
+        {open && (
+          <div ref={panel} role="dialog" aria-label="Ajustes" tabIndex={-1}
+            className="grid max-h-[65dvh] w-[min(21rem,calc(100vw-1.5rem))] divide-y divide-line overflow-y-auto overscroll-contain rounded-lg bg-surface px-4 py-1 shadow-3 outline-none [&>*]:py-3">
+            {children}
+          </div>
+        )}
+        <button ref={button} type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => onOpenChange(!open)}
+          className="min-h-touch cursor-pointer rounded-full border-0 bg-accent-soft px-5 font-display text-base font-extrabold text-accent-soft-text shadow-3">Ajustes</button>
+      </div>
     </>
   )
 }

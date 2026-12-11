@@ -59,8 +59,11 @@ const page = () => render(
   </QueryClientProvider>,
 )
 const bar = () => within(screen.getByRole('navigation', { name: 'Controles en vivo' }))
-/** El tono y la nota del canto abierto viven en la hoja «Tono» de la barra. */
-const openTone = () => { fireEvent.click(bar().getByRole('button', { name: 'Tono' })); return within(screen.getByRole('dialog')) }
+/** El botón flotante «Ajustes» despliega el tono del canto abierto y cómo se ve la letra. */
+const openSettings = () => { fireEvent.click(bar().getByRole('button', { name: 'Ajustes' })); return within(screen.getByRole('dialog', { name: 'Ajustes' })) }
+/** En «Cambiar mi orden», cada fila tiene un asa; con teclado se mueve con las flechas. */
+const grip = (name: string) => screen.getByRole('button', { name: new RegExp(`^Mover ${name}\\.`) })
+const moveUp = (name: string) => fireEvent.keyDown(grip(name), { key: 'ArrowUp' })
 /** El setlist completo vive en la hoja que abre el título de la barra. */
 const openList = async () => { fireEvent.click(await screen.findByRole('button', { name: /^Ir a un canto/ })); return within(screen.getByRole('dialog')) }
 const listed = () => Array.from(screen.getByRole('dialog').querySelectorAll('[data-row]'), (row) => row.textContent!.replace(/^\d+\. /, ''))
@@ -98,7 +101,7 @@ test('anyone reorders only for themself: it stays on the device and nothing is s
   page()
   await openList()
   fireEvent.click(screen.getByRole('button', { name: 'Cambiar mi orden' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Subir Segundo canto' }))
+  moveUp('Segundo canto')
   fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
   expect(listed()).toEqual(['Primer canto', 'Segundo canto', 'Ofrenda', 'Canto sin letra'])
   expect(screen.getByText('Tu orden')).toBeInTheDocument()
@@ -208,7 +211,7 @@ test('your key is remembered per song and shown in every service', async () => {
   page()
   const first = await screen.findByRole('article', { name: 'Primer canto' })
   expect(await within(first).findByText('Nota: capo 1')).toBeInTheDocument()
-  expect(await openTone().findByText('Tono base G · Servicio B · Tu tono A')).toBeInTheDocument()
+  expect(await openSettings().findByText('Tono base G · Servicio B · Tu tono A')).toBeInTheDocument()
   // Tu tono manda sobre el del servicio: el título y el acorde van en A.
   await waitFor(() => expect(within(first).getAllByText('A')).toHaveLength(2))
   expect(within(first).queryByText('B')).not.toBeInTheDocument()
@@ -219,7 +222,7 @@ test('changing your key without network applies at once and is sent when the net
   page()
   const first = await screen.findByRole('article', { name: 'Primer canto' })
   await within(first).findByText('Estrofa inventado')
-  const tone = openTone()
+  const tone = openSettings()
   await tone.findByText('Tono base G')
   const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
   fireEvent(window, new Event('offline'))
@@ -258,7 +261,7 @@ test('a saved key of another mode is not applied and the screen says why', async
   stub([song('a', 'Primer canto', { key: 'A' })], preference('Em'))
   page()
   const first = await screen.findByRole('article', { name: 'Primer canto' })
-  expect(await openTone().findByText('Tu tono (Em) no es del mismo modo que el tono base (G); se muestra el tono del servicio.')).toBeInTheDocument()
+  expect(await openSettings().findByText('Tu tono (Em) no es del mismo modo que el tono base (G); se muestra el tono del servicio.')).toBeInTheDocument()
   await waitFor(() => expect(within(first).getAllByText('A')).toHaveLength(2))
   expect(within(first).queryByText('Em')).not.toBeInTheDocument()
 })
@@ -267,7 +270,7 @@ test('a song without a base key offers only the note', async () => {
   const server = stub([song('a', 'Primer canto')], { '/api/songs/c-a/lyrics': { ...lyricsOf('inventado', '[G]Estrofa inventado'), key: null } })
   page()
   const first = await screen.findByRole('article', { name: 'Primer canto' })
-  const tone = openTone()
+  const tone = openSettings()
   const input = await tone.findByRole('textbox', { name: 'Nota personal' })
   expect(tone.queryByRole('button', { name: 'Subir medio tono' })).not.toBeInTheDocument()
   fireEvent.change(input, { target: { value: '  capo 2 ' } })
@@ -317,7 +320,7 @@ test('added songs stay on this device and can be moved and removed', async () =>
   expect(await article('Canto sorpresa')).toBeInTheDocument()
   await openList()
   fireEvent.click(screen.getByRole('button', { name: 'Cambiar mi orden' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Subir Canto sorpresa' }))
+  moveUp('Canto sorpresa')
   fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
   expect(listed()).toEqual(['Canto sorpresa', 'Primer canto'])
   fireEvent.click(screen.getByRole('button', { name: 'Quitar Canto sorpresa' }))
@@ -419,19 +422,54 @@ test('the next song is not offered again under the lyrics: the list and the bar 
   expect(screen.queryByRole('button', { name: /^Sigue:/ })).not.toBeInTheDocument()
 })
 
-test('chords, the extended version and the text size are tucked into «Ajustes»; only the key stays at hand', async () => {
+test('the floating «Ajustes» button unfolds the key first, then how the lyrics look', async () => {
   stub([song('a', 'Primer canto', { order: [{ ref: 'coro', times: 2 }] })])
   page()
   await screen.findByText('Coro inventado')
   expect(screen.queryByRole('switch')).not.toBeInTheDocument()
-  expect(bar().getByRole('button', { name: 'Tono' })).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Ajustes' }))
-  const settings = within(screen.getByRole('dialog', { name: 'Ajustes' }))
+  expect(screen.getAllByRole('button', { name: 'Ajustes' })).toHaveLength(1)
+  const settings = openSettings()
+  const up = await settings.findByRole('button', { name: 'Subir medio tono' })
+  const chords = settings.getByRole('switch', { name: 'Acordes' })
+  expect(up.compareDocumentPosition(chords) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   fireEvent.click(settings.getByRole('switch', { name: 'Letra extendida' }))
   expect(screen.getAllByText('Coro inventado')).toHaveLength(2)
-  const chords = settings.getByRole('switch', { name: 'Acordes' })
-  expect(chords).toBeChecked()
+  expect(settings.getByText('Tamaño de la letra')).toBeInTheDocument()
+  // Sin acordes no hay nada que transponer.
   fireEvent.click(chords)
   expect(chords).not.toBeChecked()
-  expect(settings.getByText('Tamaño de la letra')).toBeInTheDocument()
+  expect(settings.queryByRole('button', { name: 'Subir medio tono' })).not.toBeInTheDocument()
+  fireEvent.click(chords)
+  expect(settings.getByRole('button', { name: 'Subir medio tono' })).toBeInTheDocument()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(bar().getByRole('button', { name: 'Ajustes' })).toHaveFocus()
+})
+
+test('touching outside closes «Ajustes»', async () => {
+  stub()
+  page()
+  await screen.findByRole('article', { name: 'Primer canto' })
+  openSettings()
+  fireEvent.click(screen.getByTestId('settings-backdrop'))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+test('my order is changed by dragging a row; there are no up and down buttons', async () => {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const list = this.parentElement
+    const top = this.tagName === 'LI' && list?.getAttribute('aria-label') === 'Mi orden' ? Array.from(list.children).indexOf(this) * 60 : 0
+    return { top, height: this.tagName === 'LI' ? 60 : 0, bottom: top + 60, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) } as DOMRect
+  })
+  stub()
+  page()
+  await openList()
+  fireEvent.click(screen.getByRole('button', { name: 'Cambiar mi orden' }))
+  expect(screen.queryByRole('button', { name: /^(Subir|Bajar) / })).not.toBeInTheDocument()
+  const handle = grip('Primer canto')
+  fireEvent.pointerDown(handle, { pointerId: 1, pointerType: 'touch', button: 0, clientY: 30 })
+  fireEvent.pointerMove(handle, { pointerId: 1, pointerType: 'touch', clientY: 30 + 130 })
+  fireEvent.pointerUp(handle, { pointerId: 1, pointerType: 'touch' })
+  fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
+  expect(listed()).toEqual(['Ofrenda', 'Segundo canto', 'Primer canto', 'Canto sin letra'])
 })

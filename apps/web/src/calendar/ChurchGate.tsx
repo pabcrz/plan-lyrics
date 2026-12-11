@@ -65,13 +65,12 @@ export function TopBar({ name, settings, share }: { name?: string; settings?: bo
 }
 
 /** Encabezado de una pantalla secundaria; vuelve al inicio salvo que se indique otro destino. */
-export function PageHeader({ title, back = '/', backLabel = 'Volver al inicio', action }: { title: string; back?: string; backLabel?: string; action?: React.ReactNode }) {
+export function PageHeader({ title, back = '/', backLabel = 'Volver al inicio' }: { title: string; back?: string; backLabel?: string }) {
   const navigate = useNavigate()
   return (
     <div className="flex min-h-14 items-center gap-1 border-b border-line px-2">
       <Button variant="quiet" icon aria-label={backLabel} onClick={() => void navigate(back)}><Icon name="right" className="-scale-x-100" /></Button>
       <h1 className="m-0 font-display text-xl font-extrabold">{title}</h1>
-      {action && <div className="ml-auto">{action}</div>}
     </div>
   )
 }
