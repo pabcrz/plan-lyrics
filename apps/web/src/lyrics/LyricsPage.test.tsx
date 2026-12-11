@@ -150,6 +150,17 @@ test('the chords can be hidden; whoever only sings starts without them', async (
   await waitFor(() => expect(screen.getByRole('switch', { name: 'Ver acordes' })).toHaveAttribute('aria-checked', 'false'))
 })
 
+test.each([
+  [['Batería', 'Voces'], 'false'],
+  [['Proyección'], 'false'],
+  [['Voces', 'Guitarra'], 'true'],
+])('with the roles %j the chords switch starts as %s', async (myRoles, checked) => {
+  stubLyrics({ sections: chorded, key: 'G', myRoles })
+  page()
+  const chords = await screen.findByRole('switch', { name: 'Ver acordes' })
+  await waitFor(() => expect(chords).toHaveAttribute('aria-checked', checked))
+})
+
 const referenced = chorded.map((section, index) => ({ ...section, ref: ['intro', 'estrofa', 'coro'][index] }))
 
 test('opened from a service with its own order, shows the song that way; what no longer exists falls back', async () => {

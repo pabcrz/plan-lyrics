@@ -34,8 +34,9 @@ export function KeyControl({ songId, baseKey, serviceKey, expanded = false }: { 
       {mine?.key && baseKey && !own && <p className="m-0 text-[0.8125rem] text-text-3">{`Tu tono (${mine.key}) no es del mismo modo que el tono base (${baseKey}); se muestra ${service ? 'el tono del servicio' : 'el tono base'}.`}</p>}
       {note && <p className="m-0">{`Nota: ${note}`}</p>}
       {!expanded && <div><Button variant="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{baseKey ? 'Tu tono y nota' : 'Tu nota'}</Button></div>}
+      {/* Desplegado ya vive dentro de un panel: otra tarjeta sería un marco dentro de otro. */}
       {(expanded || open) && (
-        <div className="grid gap-2 rounded-lg bg-surface p-4">
+        <div className={expanded ? 'grid gap-2' : 'grid gap-2 rounded-lg bg-surface p-4'}>
           {baseKey && (
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="secondary" icon aria-label="Bajar medio tono" onClick={() => move(-1)}><Icon name="minus" /></Button>
