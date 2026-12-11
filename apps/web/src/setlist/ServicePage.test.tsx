@@ -38,11 +38,11 @@ const initial = () => [
 ]
 
 type Lyr = { key: string | null; sections: Array<{ type: string; typeName: string; label: string | null; text: string; chordPro: string | null; repeat: number }> }
-type Options = { blocked?: Record<string, string>; blockedWrite?: boolean; services?: unknown[]; lyrics?: Record<string, Lyr>; moved?: Record<string, Lyr & { semitones: number }>; canEdit?: boolean; canCreateSongs?: boolean; entries?: Entry[]; access?: Setlist['access']; usesPreaching?: boolean; status?: number; staleOnce?: boolean; createSong?: { status: number; body?: unknown } }
+type Options = { serviceStatus?: Setlist['service']['status']; blocked?: Record<string, string>; blockedWrite?: boolean; services?: unknown[]; lyrics?: Record<string, Lyr>; moved?: Record<string, Lyr & { semitones: number }>; canEdit?: boolean; canCreateSongs?: boolean; entries?: Entry[]; access?: Setlist['access']; usesPreaching?: boolean; status?: number; staleOnce?: boolean; createSong?: { status: number; body?: unknown } }
 
 /** Servidor ficticio en memoria con las mismas reglas que la API: versión, orden y respuestas completas. */
 function stubSetlist(options: Options = {}) {
-  const state = { version: 4, entries: options.entries ?? initial(), library: [...lib], stale: options.staleOnce ?? false, next: 100, status: 'DRAFT' as Setlist['service']['status'] }
+  const state = { version: 4, entries: options.entries ?? initial(), library: [...lib], stale: options.staleOnce ?? false, next: 100, status: options.serviceStatus ?? 'DRAFT' as Setlist['service']['status'] }
   const calls: Array<{ method: string; url: string; body?: Record<string, unknown> }> = []
   const blockEnd = (momentId: string) => {
     let at = state.entries.findIndex((item) => item.id === momentId) + 1
@@ -223,6 +223,30 @@ test('the entry «Propuesta del director» is for whoever edits, and opens its s
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
   expect(screen.queryByRole('button', { name: 'Propuesta del director' })).toBeNull()
+})
+
+test('a published service with songs only offers the director proposal inside «Editar servicio»', async () => {
+  stubSetlist({ serviceStatus: 'PUBLISHED' })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: 'Propuesta del director' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Editar servicio' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Habilitar propuesta del director' }))
+  expect(await screen.findByRole('dialog', { name: 'Propuesta del director' })).toBeTruthy()
+  cleanup()
+  stubSetlist({ serviceStatus: 'PUBLISHED', entries: [] })
+  page()
+  expect(await screen.findByRole('button', { name: 'Propuesta del director' })).toBeTruthy()
+})
+
+test('the offered moments are only «Ofrenda», plus a free one', async () => {
+  stubSetlist({ entries: [] })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: /^Agregar/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Momento' }))
+  expect(screen.getByRole('button', { name: 'Ofrenda' })).toBeTruthy()
+  for (const gone of ['Oración', 'Anuncios', 'Lectura bíblica', 'Predicación', 'Santa cena']) expect(screen.queryByRole('button', { name: gone })).toBeNull()
+  expect(screen.getByLabelText('Otro momento')).toBeTruthy()
 })
 
 test('shows an empty setlist, a missing service and a load failure with retry', async () => {

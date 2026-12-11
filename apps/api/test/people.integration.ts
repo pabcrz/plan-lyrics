@@ -201,13 +201,6 @@ test('only the worship group holds musical roles: the group is chosen per church
     expect((await listed('?role=play')).map(person => person.id)).toEqual(['person-a'])
     expect((await listed()).find(person => person.id === 'person-a')).toMatchObject({ canPlay: true, roleIds: [role.id] })
     expect((await call('member', 'GET', '/api/people?role=otro')).status).toBe(400)
-    // Still habitual in the role: leaving the group is refused and nothing changes.
-    await db.rolePlan.create({ data: { roleId: role.id, churchId: 'church-a', habitualIds: ['person-a'] } })
-    const blocked = await call('editor', 'PATCH', '/api/people/person-a', { canPlay: false })
-    expect(blocked.status).toBe(409)
-    expect(await blocked.json()).toEqual({ error: 'In use' })
-    expect((await listed('?role=play')).map(person => person.id)).toEqual(['person-a'])
-    await db.rolePlan.delete({ where: { roleId: role.id } })
     // Free to leave: the roles go with it.
     expect(await (await call('editor', 'PATCH', '/api/people/person-a', { canPlay: false })).json()).toMatchObject({ canPlay: false, roleIds: [] })
     expect((await listed('?role=play'))).toEqual([])

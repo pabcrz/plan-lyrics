@@ -142,14 +142,12 @@ Destino de la pestaña «Personas». Tres vistas: lista, ficha y alta. Aplica la
 
 ### Participaciones
 
-Configuración por iglesia de los roles musicales, las personas habituales y las rotaciones. Dos vistas: lista de roles y detalle de un rol.
+Configuración por iglesia de los roles musicales y su equipo. Dos vistas: lista de roles y detalle de un rol.
 
-- **Roles:** en orden alfabético (Batería, Guitarra, Piano, Voces), cada uno con su resumen. «Agregar rol» pide un nombre y rechaza duplicados; «Eliminar rol» confirma y ofrece «Deshacer».
-- **Habitual:** personas que entran en cada servicio sin turnos. Voces admite varias; los demás roles, una sola.
-- **Rotación:** un interruptor la activa. La modalidad se elige con un control de dos opciones: **Por día** (una secuencia por cada día de servicio de la iglesia, independientes entre sí) o **Entre todos** (una sola secuencia). Cada secuencia es una lista numerada que se reordena con subir/bajar y se agrega con el selector de personas; el orden manda, y el primero de la lista es quien toma el primer turno.
-- **Próximos servicios:** vista previa calculada con la configuración actual; marca el turno de rotación y las personas habituales. Aclara que no cambia los servicios ya creados.
-- **Selector de personas:** no ofrece a quien ya está en el mismo rol como habitual o en rotación.
-- **Supuestos de diseño:** un solo habitual salvo en Voces; el primer turno lo toma la primera persona de la lista en la primera fecha de servicio futura. Sin resolver: qué ocurre al eliminar un rol con asignaciones previas, y la coincidencia de una persona en dos roles del mismo servicio (la vista previa no la detecta).
+- **Roles:** en orden alfabético (Batería, Guitarra, Piano, Voces), cada uno con su resumen. «Agregar rol» pide un nombre y rechaza duplicados.
+- **Equipo:** lo que se carga en cada servicio nuevo. Con una sola persona, siempre entra.
+- **Van todos / Se turnan:** con dos o más personas, un control de dos opciones. «Se turnan» asigna una por servicio, en orden alfabético.
+- **Próximos servicios:** vista previa de quién quedaría asignado. Aclara que no cambia los servicios ya creados.
 
 ### Setlist del servicio
 
@@ -157,7 +155,7 @@ Se llega desde «Preparar setlist» en el detalle del servicio. Una sola vista c
 
 - **Lista:** canciones sueltas y momentos en el orden en que ocurren. Los cantos llevan número corrido en todo el setlist; los momentos no llevan número y se distinguen con fondo tenue e ícono, no solo por color. Cada canción muestra arriba el título y la tonalidad, y abajo el autor, su BPM si la biblioteca lo tiene (si no, nada) y, si lo tiene, el origen del enlace (YouTube o Spotify); así todas las filas tienen la misma forma aunque el título sea largo. Las asas no están siempre a la vista: el botón «Reordenar» (junto a «Agregar», solo para quien edita y con más de una entrada) las muestra y se vuelve «Listo» para ocultarlas, de modo que un dedo que se desplaza por la lista no mueve nada sin querer. Con ellas a la vista, se reordena arrastrando el asa de cada fila (la fila sigue al dedo, las demás se apartan y la lista se desplaza sola cerca de los bordes); con teclado, las flechas arriba y abajo sobre el asa, con aviso de la nueva posición. Tocar una fila abre su edición. Resumen de canciones y momentos arriba.
 - **Momentos con cantos:** una línea de tiempo une, en orden, los momentos y los cantos sueltos (cada canto suelto lleva su propia tarjeta); el punto va hueco si el momento no tiene cantos. Cada momento es un título con sus cantos en una tarjeta debajo. «Agregar canto o momento» va al final del setlist. El encabezado dice el nombre y cuántos lleva: «Ofrenda · 2 cantos», «Oración · 1 canto» o «Anuncios · Sin cantos». Quien edita tiene dentro del bloque «Agregar canto», que abre la misma búsqueda y alta de la biblioteca y deja el canto al final del bloque. Al arrastrar, un momento se lleva todo su bloque y un canto solo se mueve dentro de su nivel (dentro de su momento o entre los elementos sueltos); con teclado, las flechas siguen la misma regla. Arrastrar nunca cambia a qué momento pertenece un canto.
-- **Agregar:** hoja con dos pestañas. *Canción* busca en la biblioteca compartida y marca «Ya está» las ya incluidas; *Momento* ofrece los comunes (Oración, Ofrenda, Anuncios, Lectura bíblica, Predicación, Santa cena) y uno libre.
+- **Agregar:** hoja con dos pestañas. *Canción* busca en la biblioteca compartida y marca «Ya está» las ya incluidas; *Momento* ofrece Ofrenda y uno libre; la predicación es una sección propia del servicio, no un momento.
 - **Editar canción:** tonalidad contextual (doce notas, mayor o menor) y enlace manual de referencia del servicio, validado como YouTube, YouTube Music o Spotify; si está vacío se ofrecen los enlaces de la canción. Muestra el tono habitual y el BPM de la biblioteca solo como información; la canción no se edita aquí.
 - **Momento de una canción:** en la edición de una canción, el selector «Momento» (Ninguno o cada momento del setlist) la mete al final de un bloque o la saca; al salir queda suelta justo después del bloque. Solo aparece si el setlist tiene momentos.
 - **Quitar:** desde la edición, con «Deshacer», que repone todo como estaba: un canto vuelve a su lugar exacto (dentro de su momento, si tenía) y un momento vuelve con sus cantos dentro. Al quitar un momento con cantos, la hoja avisa que sus cantos quedan en el setlist, sueltos y en el mismo lugar.

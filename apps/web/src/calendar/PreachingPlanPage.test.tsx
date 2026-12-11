@@ -31,15 +31,19 @@ test('lists the month with who preaches and the topic, and says what is still mi
   expect(screen.getByText('Sin predicador')).toBeTruthy()
   expect(screen.getByText('Sin tema')).toBeTruthy()
   expect(calls.some((call) => call.url === '/api/preaching?month=2026-11')).toBe(true)
+  // El tema encabeza la fila; el título del servicio no se repite debajo.
+  expect(screen.getByRole('button', { name: /La gracia/ }).textContent).toBe('vie 13 novLa graciaLuis Herrera')
 })
 
 test('a row opens its preaching section for editing, and «Nueva predicación» goes to the service form', async () => {
   stubApi({ church: withPreaching, services, preaching: { s1: section() }, directory: [detail(luis)] })
   page()
   fireEvent.click(await screen.findByRole('button', { name: /Luis Herrera/ }))
-  const dialog = within(await screen.findByRole('dialog', { name: 'Servicio de viernes' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'vie 13 nov' }))
   expect(await dialog.findByRole('heading', { name: 'Predicación' })).toBeTruthy()
   expect(await dialog.findByRole('button', { name: /Editar/ })).toBeTruthy()
+  // Solo el nombre del predicador, sin círculo de iniciales.
+  expect(dialog.queryByText('LH')).toBeNull()
   fireEvent.keyDown(document, { key: 'Escape' })
   fireEvent.click(screen.getByRole('button', { name: 'Nueva predicación' }))
   expect(await screen.findByText('Formulario')).toBeTruthy()

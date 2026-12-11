@@ -1,5 +1,5 @@
 import { useState, type ReactNode, type TextareaHTMLAttributes } from 'react'
-import { Avatar, Button, Field, Icon, Notice, Sheet, TextField, inputClass } from '../ui'
+import { Button, Field, Icon, Notice, Sheet, TextField, inputClass } from '../ui'
 import { ApiError, usePeople } from './api'
 import { formatDaySlot, todayIn } from './dates'
 import type { Service } from './model'
@@ -62,13 +62,10 @@ export function PreachingSection({ service, canEdit }: { service: Service; canEd
           {empty && <p className="m-0 text-[0.8125rem] text-text-3">Este servicio no tiene predicación cargada.</p>}
           {!empty && (
             <div className="grid gap-3 rounded-lg bg-surface p-4">
-              <div className="flex items-center gap-3">
-                {data.preacher ? <Avatar name={data.preacher.name} /> : null}
-                <span>
-                  <small className="block text-[0.8125rem] text-text-3">Predicador</small>
-                  {data.preacher ? <b className="font-semibold">{data.preacher.name}</b> : <span className="text-text-3">Sin predicador</span>}
-                </span>
-              </div>
+              <p className="m-0">
+                <small className="block text-[0.8125rem] text-text-3">Predicador</small>
+                {data.preacher ? <b className="font-semibold">{data.preacher.name}</b> : <span className="text-text-3">Sin predicador</span>}
+              </p>
               {data.topic && <p className="m-0"><small className="block text-[0.8125rem] text-text-3">Tema</small><b className="font-semibold">{data.topic}</b></p>}
               {data.passages.length > 0 && (
                 <div>
@@ -139,7 +136,6 @@ function EditBody({ service, data, onClose, onDone }: { service: Service; data: 
       <div className="grid gap-2">
         <span className="text-sm font-semibold">Predicador</span>
         <div className="flex min-h-14 items-center gap-3 rounded-lg bg-surface px-3">
-          {preacherName ? <Avatar name={preacherName} /> : null}
           <span className="flex-1 font-semibold">{preacherName ?? <span className="font-normal text-text-3">Sin predicador</span>}</span>
           <Button variant="quiet" onClick={() => setChoosing(!choosing)}>{choosing ? 'Cerrar lista' : preacherName ? 'Cambiar' : 'Elegir'}</Button>
         </div>

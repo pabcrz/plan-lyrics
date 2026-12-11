@@ -1,34 +1,24 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { Avatar, Button, Icon, Notice, Segmented, Sheet, Switch, TextField } from '../ui'
+import { useNavigate, useParams } from 'react-router'
+import { Avatar, Button, Icon, Notice, Segmented, Sheet } from '../ui'
 import { ChurchGate, PageHeader, TopBar } from './ChurchGate'
 import { ApiError, usePeople, usePersonActions } from './api'
-import { formatDay, todayIn } from './dates'
-import type { Church } from './model'
-import { PeopleSheet, PersonList } from './PeopleSheet'
-import type { Person } from './model'
-import { toBody, useParticipations, useSaveParticipation, type Mode, type RoleParticipation, type Sequence, type Who } from './participations-api'
+import { formatDay } from './dates'
+import type { Church, Person } from './model'
+import { PersonList } from './PeopleSheet'
+import { useParticipations, useSaveParticipation, type RoleParticipation } from './participations-api'
 import { NewRoleSheet, RemoveRoleSheet } from './RoleSheets'
 import { useRoleActions } from './roles-api'
 
-const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
-const DAY_SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
 const count = (n: number) => `${n} ${n === 1 ? 'persona' : 'personas'}`
 const card = 'overflow-hidden rounded-lg bg-surface'
 const heading = 'm-0 font-display text-xl font-extrabold'
 
-/** Resumen de una línea por cosa configurada, como en la lista de roles del diseño. */
-function summary(role: RoleParticipation, usesRotation: boolean) {
-  const lines: string[] = []
-  if (role.habitual.length > 0) lines.push(`Habitual: ${role.habitual.map((person) => person.name.split(' ')[0]).join(', ')}`)
-  const { enabled, mode, sequences } = role.rotation
-  if (!usesRotation) return lines
-  if (enabled && mode === 'SHARED') lines.push(`Rotación entre todos · ${count(sequences.find((sequence) => sequence.weekday === null)?.people.length ?? 0)}`)
-  else if (enabled) {
-    const days = sequences.filter((sequence) => sequence.weekday !== null && sequence.people.length > 0).map((sequence) => DAY_SHORT[sequence.weekday!])
-    lines.push(`Rotación por día · ${days.length > 0 ? days.join(', ') : 'sin personas'}`)
-  }
-  return lines
+/** Resumen de una línea para la lista de roles. */
+function summary({ team, takeTurns }: RoleParticipation) {
+  const names = team.map((person) => person.name.split(' ')[0]).join(', ')
+  if (team.length === 1) return `Siempre: ${names}`
+  return `${takeTurns ? 'Se turnan' : 'Van todos'}: ${names}`
 }
 
 /** Dicen quién toca en las próximas fechas: solo para quien edita los servicios. */
@@ -66,7 +56,7 @@ function RolesList({ church }: { church: Church }) {
   const [adding, setAdding] = useState(false)
   return (
     <Shell church={church} title="Participaciones" back="/ajustes" backLabel="Volver a ajustes">
-      <p className="m-0 text-sm text-text-2">Quién toca de forma habitual y cómo rotan los turnos en cada rol. Se cargan al crear un servicio.</p>
+      <p className="m-0 text-sm text-text-2">Quién entra en cada rol al crear un servicio: todo el equipo, o una persona por turno.</p>
       {roles.isPending && <p role="status" className="m-0 text-sm text-text-3">Cargando roles…</p>}
       {roles.error && <Notice tone="warn" icon="alert" role="alert">No se pudieron cargar las participaciones. Inténtalo de nuevo más tarde.</Notice>}
       {roles.data && (
@@ -74,15 +64,14 @@ function RolesList({ church }: { church: Church }) {
           {roles.data.length === 0 && <p className="m-0 text-sm text-text-3">Esta iglesia no tiene roles musicales.</p>}
           <ul aria-label="Roles" className={`m-0 grid list-none p-0 ${roles.data.length > 0 ? card : ''}`}>
             {roles.data.map((role) => {
-              const lines = summary(role, church.usesRotation)
               return (
                 <li key={role.roleId} className="border-b border-line last:border-b-0">
                   <button type="button" onClick={() => void navigate(`/participaciones/${encodeURIComponent(role.roleId)}`)}
                     className="flex min-h-16 w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-4 py-3 text-left hover:bg-surface-2">
                     <span className="flex-1">
                       <b className="block font-display text-lg leading-tight font-extrabold">{role.name}</b>
-                      {lines.length > 0 ? lines.map((line) => <small key={line} className="block text-[0.8125rem] text-text-2">{line}</small>)
-                        : <small className="block text-[0.8125rem] text-text-3">Sin configurar</small>}
+                      {role.team.length > 0 ? <small className="block text-[0.8125rem] text-text-2">{summary(role)}</small>
+                        : <small className="block text-[0.8125rem] text-text-3">Sin equipo</small>}
                     </span>
                     <Icon name="right" className="text-text-3" />
                   </button>
@@ -102,17 +91,12 @@ function RolesList({ church }: { church: Church }) {
   )
 }
 
-type Target = { kind: 'habitual' } | { kind: 'sequence'; weekday: number | null }
-const sameKey = (a: number | null, b: number | null) => a === b
-
 function RoleDetail({ church, roleId }: { church: Church; roleId: string }) {
   const roles = useParticipations()
   const people = usePeople(true)
   const save = useSaveParticipation()
   const navigate = useNavigate()
   const { removeRole } = useRoleActions()
-  const [params] = useSearchParams()
-  const [picking, setPicking] = useState<Target | null>(null)
   const [removing, setRemoving] = useState(false)
   const [teamOpen, setTeamOpen] = useState(false)
   const [failure, setFailure] = useState('')
@@ -129,68 +113,17 @@ function RoleDetail({ church, roleId }: { church: Church; roleId: string }) {
     )
   }
 
-  const { rotation } = role
-  const sequenceOf = (weekday: number | null): Sequence => rotation.sequences.find((sequence) => sameKey(sequence.weekday, weekday)) ?? { weekday, people: [] }
-  const serviceWeekdays = [...new Set(church.days.map((day) => day.weekday))].sort((a, b) => a - b)
-  const inRotation = (id: string) => rotation.sequences.some((sequence) => sequence.people.some((person) => person.id === id))
-  const withSequence = (weekday: number | null, change: (list: Who[]) => Who[]): RoleParticipation => {
-    const next = { ...sequenceOf(weekday), people: change(sequenceOf(weekday).people) }
-    const others = rotation.sequences.filter((sequence) => !sameKey(sequence.weekday, weekday))
-    return { ...role, rotation: { ...rotation, sequences: [...others, next] } }
-  }
-
-  async function apply(next: RoleParticipation) {
+  async function choose(takeTurns: boolean) {
+    if (busy || takeTurns === role!.takeTurns) return
     setBusy(true)
     setFailure('')
     try {
-      await save(roleId, toBody(next))
+      await save(roleId, takeTurns)
     } catch (caught) {
-      setFailure(caught instanceof ApiError && caught.status === 403 ? 'No tienes permiso para cambiar las participaciones.' : 'No se pudo guardar el cambio. Revisa que la persona siga en el directorio e inténtalo de nuevo.')
+      setFailure(caught instanceof ApiError && caught.status === 403 ? 'No tienes permiso para cambiar las participaciones.' : 'No se pudo guardar el cambio. Inténtalo de nuevo.')
     } finally { setBusy(false) }
   }
-  const move = (weekday: number | null, from: number, to: number) => apply(withSequence(weekday, (list) => {
-    const copy = [...list]
-    ;[copy[from], copy[to]] = [copy[to]!, copy[from]!]
-    return copy
-  }))
-
-  const team = (people.data ?? []).filter((person) => person.roleIds.includes(role.roleId))
-  // Quien ya está en la otra lista del mismo rol no se ofrece: habitual y rotación son excluyentes.
-  const candidates = (people.data ?? []).filter((person) => {
-    if (!picking || !person.roleIds.includes(role.roleId)) return false
-    if (picking.kind === 'habitual') return !role.habitual.some((item) => item.id === person.id) && !inRotation(person.id)
-    return !role.habitual.some((item) => item.id === person.id) && !sequenceOf(picking.weekday).people.some((item) => item.id === person.id)
-  })
-  const pick = (person: Who) => {
-    if (!picking) return
-    void apply(picking.kind === 'habitual' ? { ...role, habitual: [...role.habitual, person] } : withSequence(picking.weekday, (list) => [...list, person]))
-    setPicking(null)
-  }
-  const sheetTitle = picking?.kind === 'habitual' ? `Habitual de ${role.name.toLowerCase()}` : `Rotación de ${role.name.toLowerCase()}`
-  const sheetHelp = picking?.kind === 'habitual' ? 'Entra en cada servicio sin turnos.'
-    : picking?.kind === 'sequence' && picking.weekday !== null ? `Se añade al final de la secuencia del ${DAY_NAMES[picking.weekday]!.toLowerCase()}.` : 'Se añade al final de la secuencia.'
-
-  const rotationCard = (weekday: number | null, title: string) => {
-    const list = sequenceOf(weekday).people
-    return (
-      <section key={title} aria-label={`Rotación · ${title}`} className={card}>
-        <div className="flex items-baseline justify-between border-b border-line px-3 py-2">
-          <h3 className="m-0 font-display text-lg font-extrabold text-accent">{title}</h3>
-          <small className="text-[0.8125rem] text-text-3">{list.length > 0 ? count(list.length) : 'Sin turnos'}</small>
-        </div>
-        <div className="grid gap-1 p-2">
-          {list.length === 0 && <p className="m-0 px-1 text-[0.8125rem] text-text-3">{weekday === null ? 'Nadie en esta secuencia.' : 'Nadie en esta secuencia: este día solo lleva habituales.'}</p>}
-          {list.map((person, index) => (
-            <PersonRow key={person.id} person={person} number={index + 1} editable={editable} busy={busy}
-              onUp={index > 0 ? () => void move(weekday, index, index - 1) : undefined}
-              onDown={index < list.length - 1 ? () => void move(weekday, index, index + 1) : undefined}
-              onRemove={() => void apply(withSequence(weekday, (items) => items.filter((item) => item.id !== person.id)))} />
-          ))}
-          {editable && <AddButton onClick={() => setPicking({ kind: 'sequence', weekday })}>Agregar a la rotación</AddButton>}
-        </div>
-      </section>
-    )
-  }
+  const { team, takeTurns } = role
 
   return (
     <Shell church={church} title={role.name} back="/participaciones" backLabel="Volver a participaciones">
@@ -201,62 +134,19 @@ function RoleDetail({ church, roleId }: { church: Church; roleId: string }) {
       <section aria-labelledby="team" className="grid gap-2">
         <h2 id="team" className={heading}>Equipo</h2>
         <div className={`${card} flex items-center gap-3 p-3`}>
-          <span className="flex-1 text-[0.9375rem]">{team.length === 0 ? 'Aún no hay nadie en el equipo.' : `${count(team.length)} en el equipo de ${role.name.toLowerCase()}.`}</span>
+          <span className="flex-1 text-[0.9375rem]">
+            {team.length === 0 ? 'Aún no hay nadie en el equipo.' : `${count(team.length)} en el equipo de ${role.name.toLowerCase()}.`}
+            {team.length > 1 && <small className="block text-[0.8125rem] text-text-2">{team.map((person) => person.name).join(', ')}</small>}
+          </span>
           {church.canConfigure && <Button variant="quiet" onClick={() => setTeamOpen(true)}>Administrar equipo</Button>}
         </div>
-        <p className="m-0 text-[0.8125rem] text-text-3">Solo el equipo aparece al elegir quién ocupa este rol; dirigir es aparte.</p>
+        {team.length === 1 && <p className="m-0 text-[0.9375rem] text-text-2">{team[0]!.name} entra en todos los servicios nuevos.</p>}
+        {team.length > 1 && (editable ? (
+          <Segmented label="En cada servicio" value={takeTurns ? 'turns' : 'all'} onChange={(value) => void choose(value === 'turns')}
+            options={[{ value: 'all', label: 'Van todos' }, { value: 'turns', label: 'Se turnan' }]} />
+        ) : <p className="m-0 text-sm font-semibold">En cada servicio: {takeTurns ? 'se turnan' : 'van todos'}.</p>)}
+        {team.length > 1 && <p className="m-0 text-[0.8125rem] text-text-3">{takeTurns ? 'Una persona por servicio, en orden alfabético y volviendo a empezar.' : 'Todo el equipo entra en cada servicio nuevo.'}</p>}
       </section>
-
-      <section aria-labelledby="habitual" className="grid gap-2">
-        <h2 id="habitual" className={heading}>Habitual</h2>
-        <div className={`${card} grid gap-1 p-2`}>
-          {role.habitual.length === 0 && <p className="m-0 px-1 text-[0.8125rem] text-text-3">Nadie fijo en este rol.</p>}
-          {role.habitual.map((person) => (
-            <PersonRow key={person.id} person={person} editable={editable} busy={busy}
-              onRemove={() => void apply({ ...role, habitual: role.habitual.filter((item) => item.id !== person.id) })} />
-          ))}
-          {editable && <AddButton onClick={() => setPicking({ kind: 'habitual' })}>{role.habitual.length > 0 ? 'Agregar otra persona' : 'Elegir persona'}</AddButton>}
-        </div>
-        <p className="m-0 text-[0.8125rem] text-text-3">Los habituales entran en todos los servicios nuevos. Puede haber varios, por ejemplo varias voces.</p>
-      </section>
-
-      {church.usesRotation ? (
-        <section aria-labelledby="rotation" className="grid gap-3">
-          <h2 id="rotation" className={heading}>Rotación</h2>
-          <div className={`${card} p-3`}>
-            <Switch checked={rotation.enabled} disabled={!editable || busy} label="Rotar turnos"
-              description="Una persona distinta cada servicio, en orden y de forma cíclica."
-              onCheckedChange={(on) => void apply({ ...role, rotation: { ...rotation, enabled: on, startsOn: on ? (params.get('desde') ?? todayIn()) : rotation.startsOn } })} />
-          </div>
-          {rotation.enabled && (
-            <>
-              <div className="grid gap-1.5">
-                {editable ? (
-                  <Segmented<Mode> label="Modalidad" value={rotation.mode} onChange={(mode) => void apply({ ...role, rotation: { ...rotation, mode } })}
-                    options={[{ value: 'BY_DAY', label: 'Por día' }, { value: 'SHARED', label: 'Entre todos' }]} />
-                ) : (
-                  <p className="m-0 text-sm font-semibold">Modalidad: {rotation.mode === 'BY_DAY' ? 'por día' : 'entre todos'}</p>
-                )}
-                <p className="m-0 text-[0.8125rem] text-text-3">
-                  {rotation.mode === 'BY_DAY' ? 'Cada día de la semana tiene su propia secuencia: un domingo no adelanta los turnos del viernes.' : 'Una sola secuencia para todos los servicios, sin importar el día.'}
-                </p>
-              </div>
-              <TextField label="Primer turno desde" type="date" value={rotation.startsOn ?? ''} disabled={!editable || busy}
-                help="Fecha de referencia: los servicios anteriores no reciben turno. Cambiarla reinicia la rotación desde la primera persona."
-                onChange={(event) => { if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value)) void apply({ ...role, rotation: { ...rotation, startsOn: event.target.value } }) }} />
-              {rotation.mode === 'SHARED' ? rotationCard(null, 'Todos los servicios') : serviceWeekdays.map((weekday) => rotationCard(weekday, DAY_NAMES[weekday]!))}
-            </>
-          )}
-        </section>
-      ) : (
-        <section aria-labelledby="rotation" className="grid gap-2">
-          <h2 id="rotation" className={heading}>Rotación</h2>
-          <p className="m-0 text-[0.9375rem] text-text-2">
-            La rotación está desactivada en esta iglesia: los servicios nuevos solo llevan a los habituales. {church.canConfigure ? <Link className="font-semibold underline" to="/ajustes">Actívala en Ajustes</Link> : 'Quien administra la iglesia puede activarla en Ajustes.'}
-            {role.rotation.enabled && ' La rotación que ya configuraste se conserva para cuando la actives.'}
-          </p>
-        </section>
-      )}
 
       <section aria-labelledby="preview" className="grid gap-2">
         <h2 id="preview" className={heading}>Próximos servicios</h2>
@@ -265,12 +155,7 @@ function RoleDetail({ church, roleId }: { church: Church; roleId: string }) {
           {role.preview.map((row) => (
             <li key={`${row.date}-${row.slot}`} className="grid grid-cols-[88px_1fr] gap-2 border-b border-line px-3 py-2 text-sm last:border-b-0">
               <b className="font-semibold">{formatDay(row.date)}{row.slot === 'MORNING' ? ' · mañana' : row.slot === 'AFTERNOON' ? ' · tarde' : ''}</b>
-              <span>
-                {row.rotation && <><strong>{row.rotation.name}</strong> <span className="ml-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent-soft-text">Turno</span></>}
-                {row.rotation && row.habitual.length > 0 && ' · '}
-                {row.habitual.map((person) => person.name).join(', ')}
-                {!row.rotation && row.habitual.length === 0 && <span className="text-text-3">Sin asignar</span>}
-              </span>
+              {row.people.length > 0 ? <span>{row.people.map((person) => person.name).join(', ')}</span> : <span className="text-text-3">Sin asignar</span>}
             </li>
           ))}
         </ul>
@@ -278,46 +163,16 @@ function RoleDetail({ church, roleId }: { church: Church; roleId: string }) {
 
       {church.canConfigure && <Button variant="danger" block onClick={() => setRemoving(true)}>Eliminar rol</Button>}
 
-      <TeamSheet open={teamOpen} onClose={() => setTeamOpen(false)} roleId={role.roleId} roleName={role.name} everyone={people.data ?? []}
-        locked={(id) => role.habitual.some((item) => item.id === id) || inRotation(id)} />
-      <PeopleSheet open={picking !== null} title={sheetTitle} subtitle={sheetHelp} people={candidates} onPick={pick} onClose={() => setPicking(null)} />
+      <TeamSheet open={teamOpen} onClose={() => setTeamOpen(false)} roleId={role.roleId} roleName={role.name} everyone={people.data ?? []} />
       <RemoveRoleSheet role={removing ? { id: role.roleId, name: role.name } : null} onClose={() => setRemoving(false)}
         onRemove={async (id, confirmed) => { await removeRole(id, confirmed); void navigate('/participaciones') }} />
     </Shell>
   )
 }
 
-function AddButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return (
-    <button type="button" onClick={onClick}
-      className="flex min-h-touch-lg w-full cursor-pointer items-center justify-between rounded-md border border-dashed border-line-strong bg-transparent px-3 text-[0.9375rem] font-semibold text-accent hover:bg-accent-soft">
-      <span>{children}</span><Icon name="plus" />
-    </button>
-  )
-}
-
-function PersonRow({ person, number, editable, busy, onUp, onDown, onRemove }: {
-  person: Who; number?: number; editable: boolean; busy: boolean; onUp?: () => void; onDown?: () => void; onRemove: () => void
-}) {
-  return (
-    <div className="flex min-h-touch-lg items-center gap-2 px-1">
-      {number !== undefined && <span className="w-5 text-center text-sm text-text-3">{number}</span>}
-      <Avatar name={person.name} />
-      <span className="flex-1 text-[0.9375rem] font-medium">{person.name}</span>
-      {editable && number !== undefined && (
-        <>
-          <Button variant="quiet" icon aria-label={`Subir a ${person.name}`} disabled={!onUp || busy} onClick={onUp}><Icon name="down" className="rotate-180" /></Button>
-          <Button variant="quiet" icon aria-label={`Bajar a ${person.name}`} disabled={!onDown || busy} onClick={onDown}><Icon name="down" /></Button>
-        </>
-      )}
-      {editable && <Button variant="quiet" icon aria-label={`Quitar a ${person.name}`} disabled={busy} onClick={onRemove}><Icon name="x" /></Button>}
-    </div>
-  )
-}
-
 /** Quién forma el equipo de un rol: alta y baja desde aquí en lugar de entrar a la ficha de cada persona. Solo lo abre quien administra. */
-function TeamSheet({ open, onClose, roleId, roleName, everyone, locked }: {
-  open: boolean; onClose: () => void; roleId: string; roleName: string; everyone: ReadonlyArray<Person>; locked: (personId: string) => boolean
+function TeamSheet({ open, onClose, roleId, roleName, everyone }: {
+  open: boolean; onClose: () => void; roleId: string; roleName: string; everyone: ReadonlyArray<Person>
 }) {
   const { setRoles } = usePersonActions()
   const [adding, setAdding] = useState(false)
@@ -352,9 +207,7 @@ function TeamSheet({ open, onClose, roleId, roleName, everyone, locked }: {
                     <Avatar name={person.name} />
                     <b className="flex-1 text-[0.9375rem] font-semibold">{person.name}</b>
                     <Button variant="quiet" icon aria-label={`Quitar a ${person.name} del equipo`} disabled={busy}
-                      onClick={() => locked(person.id)
-                        ? setFailure(`${person.name} es habitual o rota en este rol: quítala primero de ahí.`)
-                        : void change(person, person.roleIds.filter((id) => id !== roleId), 'No se pudo quitar del equipo. Inténtalo de nuevo.')}><Icon name="x" /></Button>
+                      onClick={() => void change(person, person.roleIds.filter((id) => id !== roleId), 'No se pudo quitar del equipo. Inténtalo de nuevo.')}><Icon name="x" /></Button>
                   </li>
                 ))}
               </ul>

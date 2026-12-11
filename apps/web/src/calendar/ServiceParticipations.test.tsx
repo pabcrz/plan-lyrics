@@ -159,10 +159,10 @@ test('a person is added to a role of this service only', async () => {
   expect([changes(calls)[0].url, JSON.parse(String(changes(calls)[0].init?.body))]).toEqual(['/api/services/s1/assignments', { roleId: 'r-piano', personId: 'p3' }])
 })
 
-test('changing a service offers to set up the rotation of that role from this date', async () => {
+test('changing a service offers to set up that role', async () => {
   const { sheet } = await openService()
   fireEvent.click(sheet.getByRole('button', { name: 'Voces: Luis Herrera. Cambiar' }))
-  const link = within(screen.getByRole('dialog', { name: 'Voces' })).getByRole('button', { name: 'Configurar la rotación de Voces' })
+  const link = within(screen.getByRole('dialog', { name: 'Voces' })).getByRole('button', { name: 'Configurar el rol Voces' })
   expect(link).toBeTruthy()
 })
 

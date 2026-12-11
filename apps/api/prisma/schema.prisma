@@ -484,6 +484,9 @@ model SetlistEntry {
 model RolePlan {
   roleId String @id
   churchId String
+  // With two or more people in the role's team: false = they all go to every service, true = one per service in turn.
+  takeTurns Boolean @default(false)
+  // shortcut: habitualIds, rotationOn, mode and startsOn are no longer read (kept so nothing is lost), drop them once the team model is settled.
   // Habitual people in the order they were chosen.
   habitualIds String[]
   // Rotation switch and mode. Turning it off, or changing the mode, keeps every sequence so nothing is lost.

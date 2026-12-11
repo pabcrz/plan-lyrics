@@ -102,7 +102,7 @@ function Batch({ church }: { church: Church }) {
   const previousLast = continues && previous?.lastDirectorId ? previous.lastDirectorId : null
   const hasPrevious = Boolean(previous && previous.directorIds.length > 0)
   const plan = assignmentFor(entries, directors.map((person) => person.id), { repeat, previousLast })
-  const loaded = church.usesRotation ? 'Las participaciones habituales y la rotación se cargan solas' : 'Las participaciones habituales se cargan solas'
+  const loaded = 'Las participaciones se cargan solas'
   // Misma regla de reparto que la dirección, sin continuidad desde el lote anterior (producto no la define para predicación).
   const preacherPlan = assignmentFor(entries, preachers.map((person) => person.id), { repeat: repeatPreachers, previousLast: null })
 
@@ -421,7 +421,7 @@ function Batch({ church }: { church: Church }) {
             <div role="status" className="grid justify-items-center gap-1 text-center">
               <span className="grid size-12 place-items-center rounded-full bg-accent-soft text-accent"><Icon name="check" /></span>
               <h2 className="m-0 font-display text-xl font-extrabold">{count(created.length, 'servicio creado', 'servicios creados')}</h2>
-              <p className="m-0 text-[0.9375rem] text-text-2">Quedaron como borrador. {church.usesRotation ? 'Las participaciones habituales y la rotación se cargaron solas' : 'Las participaciones habituales se cargaron solas'}; el setlist se arma después.</p>
+              <p className="m-0 text-[0.9375rem] text-text-2">Quedaron como borrador. Las participaciones se cargaron solas; el setlist se arma después.</p>
             </div>
             <ul className="m-0 grid list-none overflow-hidden rounded-lg bg-surface p-0">
               {created.map((service) => <Row key={`${service.date}/${service.slot}`} date={`${formatDay(service.date)}${service.slot === 'SINGLE' ? '' : ` · ${slotName[service.slot]}`}${service.time ? ` · ${timeText(service.time)}` : ''}`} value={service.director?.name ?? 'Sin director'} />)}

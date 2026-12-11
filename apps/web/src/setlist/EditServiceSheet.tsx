@@ -23,8 +23,8 @@ export function updateFailure(error: unknown) {
 }
 
 /** Corrige fecha, hora y dirección de un servicio; solo se envía lo que cambió. El nombre es solo la fecha y se regenera al cambiarla. */
-export function EditServiceSheet({ church, service, directorId, onClose, onSaved, onDeleted }: {
-  church: Pick<Church, 'sundayDouble'>; service: Current; directorId: string | undefined; onClose: () => void; onSaved: () => void; onDeleted: () => void
+export function EditServiceSheet({ church, service, directorId, onClose, onSaved, onDeleted, onPropose }: {
+  church: Pick<Church, 'sundayDouble'>; service: Current; directorId: string | undefined; onClose: () => void; onSaved: () => void; onDeleted: () => void; onPropose?: () => void
 }) {
   const people = usePeople(true, 'direct')
   const update = useUpdateService()
@@ -107,6 +107,7 @@ export function EditServiceSheet({ church, service, directorId, onClose, onSaved
         {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
         <Button type="submit" block loading={sending} disabled={!dirty || !valid}>Guardar cambios</Button>
         <Button variant="quiet" block onClick={onClose}>Cancelar</Button>
+        {onPropose && <Button variant="quiet" block onClick={onPropose}>Habilitar propuesta del director</Button>}
         {confirming ? (
           <Notice tone="warn" icon="alert" role="alert" title="¿Eliminar este servicio?">
             Se borran también su lista de canciones, sus participaciones y su predicación. No se puede deshacer.

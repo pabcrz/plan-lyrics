@@ -86,17 +86,6 @@ test('refuses roles without the worship group, roles of another church, and unkn
   expect(await db.churchPerson.count({ where: { personId: carlos.id } })).toBe(0)
 })
 
-test('leaving the worship group is refused while the person is still habitual in one of their roles', async () => {
-  const carlos = await create('Prueba Carlos')
-  await db.musicalRole.create({ data: { id: 'prueba-batería', churchId: 'church-a', name: 'Prueba Batería', nameKey: 'prueba bateria' } })
-  await call('owner', 'PUT', `/api/platform/people/${carlos.id}/churches/church-a`, { ...flags, canPlay: true, roleIds: ['prueba-batería'] })
-  await db.rolePlan.create({ data: { churchId: 'church-a', roleId: 'prueba-batería', habitualIds: [carlos.id] } })
-  const refused = await call('owner', 'PUT', `/api/platform/people/${carlos.id}/churches/church-a`, flags)
-  expect(refused.status).toBe(409)
-  expect(await refused.json()).toMatchObject({ error: 'In use' })
-  expect((await db.churchPerson.findUnique({ where: { churchId_personId: { churchId: 'church-a', personId: carlos.id } } }))?.canPlay).toBe(true)
-})
-
 test('lists every church with its musical roles', async () => {
   await db.musicalRole.create({ data: { id: 'prueba-batería', churchId: 'church-a', name: 'Prueba Batería', nameKey: 'prueba bateria' } })
   const churches = await (await call('owner', 'GET', '/api/platform/churches')).json() as Array<{ id: string; name: string; usesPreaching: boolean; roles: Array<{ id: string }> }>
