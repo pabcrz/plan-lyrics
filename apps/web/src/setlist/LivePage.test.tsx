@@ -266,12 +266,49 @@ test('a saved key of another mode is not applied and the screen says why', async
   expect(within(first).queryByText('Em')).not.toBeInTheDocument()
 })
 
+test.each([
+  ['G', null, 'Tono base G'],
+  ['G', 'G', 'Tono base G'],
+  ['B', 'B', 'Tono base G · Servicio B'],
+  ['B', 'G', 'Tono base G · Servicio B · Tu tono G'],
+])('with the service in %s and my key %s, the key line says «%s»', async (service, mine, line) => {
+  stub([song('a', 'Primer canto', { key: service })], preference(mine))
+  page()
+  await screen.findByRole('article', { name: 'Primer canto' })
+  const settings = openSettings()
+  expect(await settings.findByText(line)).toBeInTheDocument()
+})
+
+test('the note does not depend on the chords: it is there with them off', async () => {
+  stub([song('a', 'Primer canto')])
+  page()
+  const first = await screen.findByRole('article', { name: 'Primer canto' })
+  await within(first).findByText('Estrofa inventado')
+  // Sin red, la nota queda pendiente en el dispositivo y se ve de inmediato.
+  goOffline()
+  const settings = openSettings()
+  fireEvent.click(settings.getByRole('switch', { name: 'Acordes' }))
+  expect(settings.queryByRole('button', { name: 'Subir medio tono' })).not.toBeInTheDocument()
+  // El campo no está a la vista hasta pedirlo.
+  expect(settings.queryByRole('textbox')).not.toBeInTheDocument()
+  fireEvent.click(settings.getByRole('button', { name: 'Agregar nota' }))
+  const input = settings.getByRole('textbox', { name: 'Nota personal' })
+  expect(input).toHaveFocus()
+  fireEvent.change(input, { target: { value: 'entrar suave' } })
+  fireEvent.click(settings.getByRole('button', { name: 'Guardar nota' }))
+  expect(await within(first).findByText('Nota: entrar suave')).toBeInTheDocument()
+  expect(settings.queryByRole('textbox')).not.toBeInTheDocument()
+  expect(settings.getByRole('button', { name: 'Editar nota' })).toBeInTheDocument()
+  expect(localStorage.getItem('plan-lyrics.pending-preferences')).toContain('entrar suave')
+})
+
 test('a song without a base key offers only the note', async () => {
   const server = stub([song('a', 'Primer canto')], { '/api/songs/c-a/lyrics': { ...lyricsOf('inventado', '[G]Estrofa inventado'), key: null } })
   page()
   const first = await screen.findByRole('article', { name: 'Primer canto' })
   const tone = openSettings()
-  const input = await tone.findByRole('textbox', { name: 'Nota personal' })
+  fireEvent.click(await tone.findByRole('button', { name: 'Agregar nota' }))
+  const input = tone.getByRole('textbox', { name: 'Nota personal' })
   expect(tone.queryByRole('button', { name: 'Subir medio tono' })).not.toBeInTheDocument()
   fireEvent.change(input, { target: { value: '  capo 2 ' } })
   fireEvent.click(tone.getByRole('button', { name: 'Guardar nota' }))
