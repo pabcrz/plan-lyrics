@@ -81,7 +81,7 @@ test('publishing tells each person once, and later changes only whom they affect
   expect(sent).toEqual([])
   expect(await pending()).toBe('publish')
 
-  expect(await press()).toEqual({ sent: 1, missed: [{ name: 'Persona sin cuenta', text: 'Viernes 13: tocas Piano aviso' }] })
+  expect(await press()).toEqual({ sent: 1, missed: [{ name: 'Persona sin cuenta', text: 'Viernes 13: tocas Piano aviso', open: 'public' }] })
   expect(sent).toEqual([{ endpoint: endpoint('phone'), body: 'Viernes 13: diriges y tocas Batería aviso', url: `/servicios/${service.id}?iglesia=church-a` }])
   expect((await db.service.findUniqueOrThrow({ where: { id: service.id } })).status).toBe('PUBLISHED')
   expect((await db.pushSubscription.findMany()).map(row => row.endpoint)).toEqual([endpoint('phone')])
@@ -98,8 +98,12 @@ test('publishing tells each person once, and later changes only whom they affect
   // A list change tells the whole team.
   sent.length = 0
   await db.setlistEntry.create({ data: { serviceId: service.id, position: 0, moment: 'Oración' } })
-  expect(await press()).toEqual({ sent: 1, missed: [{ name: 'Persona sin cuenta', text: 'Viernes 13: cambió la lista' }] })
+  expect(await press()).toEqual({ sent: 1, missed: [{ name: 'Persona sin cuenta', text: 'Viernes 13: cambió la lista', open: 'public' }] })
   expect(sent.map(row => row.body)).toEqual(['Viernes 13: cambió la lista'])
+
+  // Whoever leaves the service gets no link to it.
+  await db.assignment.deleteMany({ where: { serviceId: service.id, roleName: 'Piano aviso' } })
+  expect(await press()).toEqual({ sent: 0, missed: [{ name: 'Persona sin cuenta', text: 'Viernes 13: ya no participas', open: null }] })
 })
 
 test('a published service nobody was told about offers to tell the team; a past one tells nobody', async () => {

@@ -84,8 +84,13 @@ function stubSetlist(options: Options = {}) {
     if (url === '/api/services/s1/notice') {
       if (method === 'GET') return reply(200, { pending: state.status === 'DRAFT' ? 'publish' : null })
       state.status = 'PUBLISHED'
-      return reply(200, { sent: 2, missed: [{ name: 'Marta Soto', text: 'Domingo 15: cantas' }] })
+      return reply(200, { sent: 2, missed: [
+        { name: 'Marta Soto', text: 'Domingo 15: cantas', open: 'app' },
+        { name: 'Raúl Paz', text: 'Domingo 15: tocas Bajo', open: 'public' },
+        { name: 'Eva Ríos', text: 'Domingo 15: ya no participas', open: null },
+      ] })
     }
+    if (url === '/api/share-links' && method === 'POST') return reply(201, { path: '/m/enlace-ficticio' })
     if (url === '/api/services/s1' && method === 'PATCH') {
       state.status = body?.status as typeof state.status
       return reply(200, { ...snapshot().service, director: null, songCount: 2 })
@@ -853,9 +858,16 @@ test('a draft says so and whoever edits publishes it; a member never gets the bu
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Publicar y avisar' }))
   await waitFor(() => expect(screen.queryByText('Borrador')).toBeNull())
-  expect(server.writes()).toEqual([{ method: 'POST', url: '/api/services/s1/notice', body: undefined }])
+  expect(await screen.findByText('Avisamos a 2 personas')).toBeTruthy()
+  expect(server.writes()).toEqual([
+    { method: 'POST', url: '/api/services/s1/notice', body: undefined },
+    { method: 'POST', url: '/api/share-links', body: { version: 'PRAISE', scope: { kind: 'service', serviceId: 's1' }, blocks: { keys: true, people: true } } },
+  ])
   expect(screen.queryByRole('button', { name: 'Publicar y avisar' })).toBeNull()
-  expect(screen.getByText('Avisamos a 2 personas')).toBeTruthy()
+  const message = (name: string) => decodeURIComponent(screen.getByRole('link', { name: `Avisar a ${name} por WhatsApp` }).getAttribute('href')!)
+  // Sin cuenta la app le pediría iniciar sesión: va el enlace público. Quien salió del servicio no recibe enlace.
+  expect(message('Raúl Paz')).toMatch(/Raúl Paz, Domingo 15: tocas Bajo\. http:\/\/[^ ]+\/m\/enlace-ficticio$/)
+  expect(message('Eva Ríos')).toBe('https://wa.me/?text=Eva Ríos, Domingo 15: ya no participas.')
   expect(screen.getByRole('link', { name: 'Avisar a Marta Soto por WhatsApp' }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\/\?text=Marta%20Soto%2C%20Domingo%2015%3A%20cantas\./)
   expect(decodeURIComponent(screen.getByRole('link', { name: 'Avisar a Marta Soto por WhatsApp' }).getAttribute('href')!)).toMatch(/\/servicios\/s1\?iglesia=/)
   cleanup()

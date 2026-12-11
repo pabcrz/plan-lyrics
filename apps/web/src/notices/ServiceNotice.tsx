@@ -7,7 +7,8 @@ import { updateFailure } from '../setlist/EditServiceSheet'
 import { useSetlist } from '../setlist/setlist-api'
 
 type Pending = 'publish' | 'first' | 'changes' | null
-type Result = { sent: number; missed: Array<{ name: string; text: string }> }
+type Missed = { name: string; text: string; open: 'app' | 'public' | null }
+type Result = { sent: number; missed: Missed[] }
 
 const label = { publish: 'Publicar y avisar', first: 'Avisar al equipo', changes: 'Avisar cambios' } as const
 
@@ -23,20 +24,31 @@ export function ServiceNotice({ serviceId, churchId, draft }: { serviceId: strin
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState('')
   const [result, setResult] = useState<Result | null>(null)
+  const [publicPath, setPublicPath] = useState('')
   const pending = draft ? 'publish' : query.data?.pending === 'publish' ? null : query.data?.pending ?? null
 
   const send = async () => {
     setSending(true)
     setFailure('')
     try {
-      setResult(await api<Result>(path, { method: 'POST' }))
+      const sent = await api<Result>(path, { method: 'POST' })
+      // A quien no tiene cuenta la app le pediría iniciar sesión: se le manda el setlist con un enlace público.
+      if (sent.missed.some((person) => person.open === 'public')) {
+        const link = await api<{ path: string }>('/api/share-links', { method: 'POST', body: { version: 'PRAISE', scope: { kind: 'service', serviceId }, blocks: { keys: true, people: true } } }).catch(() => null)
+        setPublicPath(link?.path ?? '')
+      }
+      setResult(sent)
     } catch (caught) {
       setFailure(updateFailure(caught))
     }
     await Promise.all(['notice', 'services', 'setlist', 'agenda'].map((key) => client.invalidateQueries({ queryKey: [key] })))
     setSending(false)
   }
-  const whatsapp = (name: string, text: string) => `https://wa.me/?text=${encodeURIComponent(`${name}, ${text}. ${window.location.origin}/servicios/${serviceId}?iglesia=${churchId}`)}`
+  // Sin enlace público (no se pudo crear) o si ya no participa, va solo el mensaje.
+  const whatsapp = ({ name, text, open }: Missed) => {
+    const to = open === 'app' ? `/servicios/${serviceId}?iglesia=${churchId}` : open === 'public' ? publicPath : ''
+    return `https://wa.me/?text=${encodeURIComponent(`${name}, ${text}.${to ? ` ${window.location.origin}${to}` : ''}`)}`
+  }
 
   if (!pending && !result && !failure) return null
   return (
@@ -51,7 +63,7 @@ export function ServiceNotice({ serviceId, churchId, draft }: { serviceId: strin
             {result.missed.map((person) => (
               <li key={person.name} className="flex min-h-touch items-center justify-between gap-3">
                 <span className="min-w-0">{person.name}</span>
-                <a href={whatsapp(person.name, person.text)} target="_blank" rel="noreferrer" aria-label={`Avisar a ${person.name} por WhatsApp`} className="flex-none font-semibold">WhatsApp</a>
+                <a href={whatsapp(person)} target="_blank" rel="noreferrer" aria-label={`Avisar a ${person.name} por WhatsApp`} className="flex-none font-semibold">WhatsApp</a>
               </li>
             ))}
           </ul>

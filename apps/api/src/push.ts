@@ -142,23 +142,25 @@ export function pushRoutes(config: SessionConfig, db: PrismaClient | undefined, 
     const notice = await db.$transaction(async tx => {
       if (!await lockService(tx, church.churchId, serviceId)) return null
       const read = await readNotice(tx, church.churchId, serviceId, todayInZone(now()))
-      if (!read?.pending) return { messages: new Map<string, string>(), people: [] }
+      if (!read?.pending) return { messages: new Map<string, string>(), people: [], team: {} as Record<string, string> }
       const people = await tx.churchPerson.findMany({
         where: { churchId: church.churchId, personId: { in: [...read.messages.keys()] } },
         select: { personId: true, person: { select: { name: true, user: { select: { pushSubscriptions: { select: { endpoint: true, p256dh: true, auth: true } } } } } } },
         orderBy: { person: { name: 'asc' } },
       })
       await tx.service.update({ where: { id: serviceId }, data: { status: 'PUBLISHED', notified: read.now satisfies Prisma.InputJsonValue }, select: { id: true } })
-      return { messages: read.messages, people }
+      return { messages: read.messages, people, team: read.now.team }
     })
     if (!notice) return c.json({ error: 'Not found' }, 404)
     const results = await Promise.all(notice.people.map(async ({ personId, person }) => {
       const text = notice.messages.get(personId)!
       const payload = JSON.stringify({ body: text, url: noticeUrl(serviceId, church.churchId) })
       const outcomes = push ? await deliver(db, push, person.user?.pushSubscriptions ?? [], payload) : []
-      return { name: person.name, text, reached: outcomes.includes('ok') }
+      // What can be sent to them by hand: the app needs an account, and whoever left the service gets no link.
+      const open = !(personId in notice.team) ? null : person.user ? 'app' as const : 'public' as const
+      return { name: person.name, text, open, reached: outcomes.includes('ok') }
     }))
-    return c.json({ sent: results.filter(row => row.reached).length, missed: results.filter(row => !row.reached).map(({ name, text }) => ({ name, text })) })
+    return c.json({ sent: results.filter(row => row.reached).length, missed: results.filter(row => !row.reached).map(({ name, text, open }) => ({ name, text, open })) })
   }))
 
   return routes

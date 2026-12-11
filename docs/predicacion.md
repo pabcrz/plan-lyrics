@@ -10,7 +10,7 @@ Parte de la etapa 1, opcional por iglesia (ver [Predicación](producto.md#predic
 
 | Ruta | Quién | Notas |
 | --- | --- | --- |
-| `GET /api/services/:serviceId/preaching` | Cualquier miembro | `{serviceId, preacher:{id,name}\|null, topic, passages:[…], canSeeNotes, notes?}`. Un servicio sin sección responde la sección vacía. `notes` **solo aparece** si `canSeeNotes` es `true`. |
+| `GET /api/services/:serviceId/preaching` | Quien edita, y el integrante que [participa en el servicio](servicios-calendario.md#quién-ve-qué) | `{serviceId, preacher:{id,name}\|null, topic, passages:[…], canSeeNotes, notes?}`. Un servicio sin sección responde la sección vacía. `notes` **solo aparece** si `canSeeNotes` es `true`. Quien solo participa en la alabanza recibe la sección vacía. |
 | `PUT /api/services/:serviceId/preaching` | Administrador o editor | Reemplaza la sección entera: `{preacherId:string\|null, topic, passages:string[], notes}` (los cuatro campos). Responde como el `GET`. Es también el **cambio por fecha** del predicador. Una sección vacía (sin predicador, tema, citas ni notas) no se guarda. |
 | `POST /api/services` | Administrador o editor | Puede crear la sección junto con el servicio (`preacher: {personId, topic?}`), con o sin director. Ver [servicios y calendario](servicios-calendario.md). |
 | `POST /api/preaching/swap` | Administrador o editor | **Intercambio entre dos fechas**: `{first, second}` son dos servicios (ids) con predicador distinto. Solo se intercambian los predicadores: cada fecha conserva tema, citas y notas. `{swapped:[first, second]}`. |
