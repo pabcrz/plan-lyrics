@@ -5,12 +5,11 @@ import { Button, Icon, Notice, Sheet, StatusChip, Toast } from '../ui'
 import { cx } from '../ui/cx'
 import { AppShell, NewSheet } from './AppShell'
 import { ChurchGate } from './ChurchGate'
-import { Avatar } from '../ui/PersonPicker'
 import { DaySheet } from './DaySheet'
 import { MonthGrid, closedOn } from './MonthGrid'
 import { useAgenda, useClosedDates, useMyChurches, useServices, useSwitchChurch, type AgendaService } from './api'
 import { formatDay, formatLongDay, monthOf, monthTitle, shiftMonth, todayIn } from './dates'
-import { serviceSummary, type Profile } from './service-summary'
+import { NO_TOPIC, serviceSummary, type Person, type Profile, type Summary } from './service-summary'
 import { ChurchFilter, SwitchNotice, useSwitchNotice } from './ChurchFilter'
 import { ChurchColorNotice } from './church-identity'
 import { useChurchColors } from './church-colors'
@@ -125,7 +124,7 @@ function Home({ church }: { church: Church }) {
             <ChurchColorNotice />
           </div>
         )}
-        {next && <div className="lg:col-start-1"><NextService service={next} profile={profile} /></div>}
+        {next && <div className="lg:col-start-1"><NextService service={next} profile={profile} usesPreaching={church.usesPreaching} /></div>}
         <div className="empty:hidden lg:col-start-1"><PushToggle /></div>
         <div className="mt-1 flex items-center gap-2 lg:col-start-1">
           <h2 className="m-0 flex-1 font-display text-lg font-extrabold">{heading}</h2>
@@ -151,7 +150,7 @@ function Home({ church }: { church: Church }) {
             <ul className={list}>
               {rest.map((item) => (
                 <li key={item.kind === 'service' ? item.service.id : `closed-${item.date}`}>
-                  {item.kind === 'service' ? <ServiceRow service={item.service} profile={profile} /> : <ClosedRow item={item.closed} onOpen={() => setOpenDate(item.date)} />}
+                  {item.kind === 'service' ? <ServiceRow service={item.service} profile={profile} usesPreaching={church.usesPreaching} /> : <ClosedRow item={item.closed} onOpen={() => setOpenDate(item.date)} />}
                 </li>
               ))}
             </ul>
@@ -178,14 +177,16 @@ function nextTitle(date: string, today: string) {
   return days < 7 ? `Este ${formatLongDay(date).split(/[ ,]/)[0].toLowerCase()}` : 'Lo que sigue'
 }
 
-/** Día y mes en un bloque; el nombre completo del día va en el texto accesible de la fila. */
+/** Día de la semana, número y mes en un bloque; la fecha completa va en el texto accesible de la fila. */
 function DateTile({ date, muted = false, tone }: { date: string; muted?: boolean; tone?: React.CSSProperties }) {
   // En «Todas» la fecha toma el tono de su iglesia (uno de los temas de la aplicación); en el resto, el acento de siempre.
   const look = muted ? 'bg-surface-2 text-text-2' : tone ? 'tone bg-[var(--tone-bg)] text-[var(--tone-fg)]' : 'bg-accent-soft text-accent-soft-text'
+  const [weekday, , month] = formatDay(date).split(' ')
   return (
-    <span aria-hidden="true" style={tone} className={`grid h-14 w-12 flex-none content-center justify-items-center rounded-md leading-none ${look}`}>
+    <span aria-hidden="true" style={tone} className={`grid h-16 w-12 flex-none content-center justify-items-center rounded-md leading-none ${look}`}>
+      <span className="text-xs font-semibold">{weekday}</span>
       <b className="font-display text-[1.35rem] font-extrabold">{Number(date.slice(8))}</b>
-      <span className="text-xs font-semibold">{formatDay(date).split(' ').pop()}</span>
+      <span className="text-xs font-semibold">{month}</span>
     </span>
   )
 }
@@ -200,41 +201,55 @@ function Meta({ when, songs, className }: { when: string; songs: string | null; 
   )
 }
 
-const label = (headline: string, date: string, church?: string) => `${headline}, ${formatLongDay(date)}${church ? `, ${church}` : ''}`
+const label = ({ headline, people }: Summary, date: string, church?: string) =>
+  [headline, ...people.map(({ role, name }) => `${role}: ${name}`), formatLongDay(date), church].filter(Boolean).join(', ')
 
-function NextService({ service, profile }: { service: Service; profile: Profile }) {
-  const { headline, who, when, songs } = serviceSummary(service, profile)
+/** Quién hace qué, una línea por persona: el papel en tono suave y el nombre resaltado. */
+function People({ people, className }: { people: Person[]; className?: string }) {
+  return (
+    <span className={cx('grid min-w-0 gap-0.5 [overflow-wrap:anywhere]', className)}>
+      {people.map(({ role, name }) => (
+        <span key={role}><span className="text-text-2">{role}:</span> <span className="font-semibold">{name}</span></span>
+      ))}
+    </span>
+  )
+}
+
+function NextService({ service, profile, usesPreaching }: { service: Service; profile: Profile; usesPreaching: boolean }) {
+  const summary = serviceSummary(service, profile, usesPreaching)
+  const { headline, topic, people, when, songs } = summary
   const date = formatLongDay(service.date)
   return (
-    <Link to={`/servicios/${service.id}`} aria-label={label(headline, service.date)}
+    <Link to={`/servicios/${service.id}`} aria-label={label(summary, service.date)}
       className="grid gap-3 rounded-lg bg-surface p-5 text-text no-underline shadow-2 hover:bg-surface-2">
-      <span className="grid gap-0.5">
-        <b className="font-display text-2xl leading-tight font-extrabold [overflow-wrap:anywhere]">{headline}</b>
-        <span className="text-text-2">{date.charAt(0).toUpperCase() + date.slice(1)}</span>
-        {service.status === 'DRAFT' && <StatusChip status="draft" className="mt-1.5 w-fit" />}
-      </span>
-      {who && (
-        <span className="flex items-center gap-3">
-          {service.director && profile !== 'preacher' && <Avatar name={service.director.name} />}
-          <span className="font-semibold">{who}</span>
+      <span className="text-text-2">{date.charAt(0).toUpperCase() + date.slice(1)}</span>
+      {headline && (
+        <span className="grid gap-0.5 [overflow-wrap:anywhere]">
+          <b className={cx('font-display text-2xl leading-tight font-extrabold', headline === NO_TOPIC && 'text-text-2')}>{headline}</b>
+          {topic && <span className="text-text-2">{topic}</span>}
         </span>
       )}
+      <People people={people} />
+      {service.status === 'DRAFT' && <StatusChip status="draft" className="w-fit" />}
       <Meta when={when} songs={songs} className="border-t border-line pt-3 pr-3" />
     </Link>
   )
 }
 
-function ServiceRow({ service, profile, church }: { service: Service; profile: Profile; church?: { id: string; name: string; tone: React.CSSProperties; open: () => void } }) {
+function ServiceRow({ service, profile, usesPreaching, church }: { service: Service; profile: Profile; usesPreaching?: boolean; church?: { id: string; name: string; tone: React.CSSProperties; open: () => void } }) {
   // Lo que se resalta depende de quién mira: administración ve todo, la alabanza ve quién dirige y el setlist, la predicación ve el tema y quién predica.
-  const { headline, who, when, songs } = serviceSummary(service, profile)
+  // shortcut: en «Todas» no se sabe si cada iglesia usa predicación, así que «Sin tema» solo sale si ya hay algo guardado; para cambiarlo, la agenda tendría que decirlo.
+  const summary = serviceSummary(service, profile, usesPreaching)
+  const { headline, topic, people, when, songs } = summary
   return (
-    <Link to={`/servicios/${service.id}`} onClick={church?.open} aria-label={label(headline, service.date, church?.name)}
+    <Link to={`/servicios/${service.id}`} onClick={church?.open} aria-label={label(summary, service.date, church?.name)}
       className="flex items-start gap-3.5 px-4 py-3.5 text-text no-underline hover:bg-surface-2">
       <DateTile date={service.date} tone={church?.tone} />
       <span className="grid min-w-0 flex-1 gap-0.5">
         {church && <span className="tone text-sm font-semibold text-[var(--tone-ink)]" style={church.tone}>{church.name}</span>}
-        <b className="leading-snug [overflow-wrap:anywhere]">{headline}</b>
-        {who && <span className="text-sm text-text-2">{who}</span>}
+        {headline && <b className={cx('leading-snug [overflow-wrap:anywhere]', headline === NO_TOPIC && 'text-text-2')}>{headline}</b>}
+        {topic && <span className="text-sm text-text-2">{topic}</span>}
+        <People people={people} className="text-sm" />
         <Meta when={when} songs={songs} className="mt-1" />
         {service.status === 'CANCELLED' && <StatusChip status="cancelled" className="mt-1.5 w-fit" />}
         {service.status === 'DRAFT' && <StatusChip status="draft" className="mt-1.5 w-fit" />}

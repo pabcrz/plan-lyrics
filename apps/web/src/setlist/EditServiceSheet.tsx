@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Button, Field, Notice, Segmented, Sheet, inputClass } from '../ui'
+import { Button, Field, Notice, Segmented, Sheet, TextField, inputClass } from '../ui'
 import { ApiError, usePeople, useUpdateService, useDeleteService, type ServicePatch } from '../calendar/api'
 import { weekdayOf } from '../calendar/dates'
 import { PersonList } from '../calendar/PeopleSheet'
-import { serviceTitle } from '../calendar/service-title'
+import { serviceTitle, specialName } from '../calendar/service-title'
 import type { Church, Service, Status } from '../calendar/model'
 
 type Current = { id: string; title: string; date: string; slot: Service['slot']; time: string | null; status: Status }
@@ -22,7 +22,7 @@ export function updateFailure(error: unknown) {
   return 'No se pudo guardar. Inténtalo de nuevo.'
 }
 
-/** Corrige fecha, hora y dirección de un servicio; solo se envía lo que cambió. El nombre es solo la fecha y se regenera al cambiarla. */
+/** Corrige fecha, hora, nombre especial y dirección de un servicio; solo se envía lo que cambió. Sin nombre especial, el título se regenera al cambiar la fecha. */
 export function EditServiceSheet({ church, service, directorId, onClose, onSaved, onDeleted, onPropose }: {
   church: Pick<Church, 'sundayDouble'>; service: Current; directorId: string | undefined; onClose: () => void; onSaved: () => void; onDeleted: () => void; onPropose?: () => void
 }) {
@@ -34,14 +34,16 @@ export function EditServiceSheet({ church, service, directorId, onClose, onSaved
   const [time, setTime] = useState(service.time ?? '')
   const [slot, setSlot] = useState<'MORNING' | 'AFTERNOON'>(service.slot === 'AFTERNOON' ? 'AFTERNOON' : 'MORNING')
   const [director, setDirector] = useState(directorId ?? '')
+  const [name, setName] = useState(specialName(service.title))
   const [failure, setFailure] = useState('')
   const [sending, setSending] = useState(false)
 
   const doubleDay = church.sundayDouble && /^\d{4}-\d{2}-\d{2}$/.test(date) && weekdayOf(date) === 0
   const slotNow = doubleDay ? slot : service.slot
-  const title = /^\d{4}-\d{2}-\d{2}$/.test(date) ? serviceTitle({ date, slot: slotNow }) : service.title
+  const title = name.trim() || (/^\d{4}-\d{2}-\d{2}$/.test(date) ? serviceTitle({ date, slot: slotNow }) : service.title)
+  const retitled = name.trim() !== specialName(service.title) || date !== service.date || slotNow !== service.slot
   const patch: ServicePatch = {
-    ...(date !== service.date || slotNow !== service.slot ? (title !== service.title ? { title } : {}) : {}),
+    ...(retitled && title !== service.title ? { title } : {}),
     ...(date !== service.date ? { date } : {}),
     ...(time !== (service.time ?? '') ? { time: time || null } : {}),
     ...(doubleDay && (service.slot === 'SINGLE' || slot !== service.slot) ? { slot } : {}),
@@ -92,6 +94,7 @@ export function EditServiceSheet({ church, service, directorId, onClose, onSaved
         <Field label="Fecha">{(control) => <input {...control} type="date" className={inputClass} value={date} onChange={(event) => setDate(event.target.value)} />}</Field>
         {doubleDay && <Segmented label="Franja" value={slot} onChange={setSlot} options={[{ value: 'MORNING', label: 'Mañana' }, { value: 'AFTERNOON', label: 'Tarde' }]} />}
         <Field label="Hora de inicio" help="Déjala vacía si no tiene hora fija.">{(control) => <input {...control} type="time" className={inputClass} value={time} onChange={(event) => setTime(event.target.value)} />}</Field>
+        <TextField label="Nombre especial" help="Opcional, por ejemplo «Santa Cena». Lo ve todo el que ve el servicio." value={name} onChange={(event) => setName(event.target.value)} maxLength={120} />
         {service.status === 'CANCELLED' && (
           <Notice tone="warn" icon="ban" title="Este servicio estaba cancelado">
             No aparece en los enlaces compartidos ni cuenta para el uso de canciones.

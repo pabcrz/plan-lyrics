@@ -47,6 +47,7 @@ function Form({ church }: { church: Church }) {
   const [preacherQuery, setPreacherQuery] = useState('')
   const [preacher, setPreacher] = useState<Person | null>(null)
   const [topic, setTopic] = useState('')
+  const [name, setName] = useState('')
   const [attempted, setAttempted] = useState(false)
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState('')
@@ -72,8 +73,8 @@ function Form({ church }: { church: Church }) {
   const past = Boolean(date) && date < today
   const closed = Boolean(date) && !loading && isClosed(date)
   const full = Boolean(date) && !loading && !closed && slots.length === 0
-  // El nombre del servicio sale solo de la fecha: no se escribe, y quién dirige o predica se muestra aparte.
-  const title = date && slot ? serviceTitle({ date, slot: slot || undefined }) : ''
+  // Sin nombre especial, el título sale de la fecha; quién dirige o predica se muestra aparte.
+  const title = name.trim() || (date && slot ? serviceTitle({ date, slot: slot || undefined }) : '')
   const doubleDay = church.sundayDouble && Boolean(date) && weekdayOf(date) === 0
   const matches = (people.data ?? []).filter((person) => fold(person.name).includes(fold(query)))
   const preacherMatches = (preachers.data ?? []).filter((person) => fold(person.name).includes(fold(preacherQuery)))
@@ -217,6 +218,7 @@ function Form({ church }: { church: Church }) {
             <TextField label="Tema" value={topic} onChange={(event) => setTopic(event.target.value)} maxLength={160} />
           </>
         )}
+        <TextField label="Nombre especial" help="Opcional, por ejemplo «Santa Cena». Lo ve todo el que ve el servicio." value={name} onChange={(event) => setName(event.target.value)} maxLength={120} />
         {duplicate && (
           <Notice tone="warn" icon="alert" role="alert" title={`Ya existe «${duplicate.person.name}»`}>
             No se crea otra persona con el mismo nombre. Completa el nombre completo para distinguirla, o{' '}
