@@ -106,6 +106,19 @@ Verificado a 390 px con un arnés temporal no versionado (doble de Clerk, `fetch
 - **Lista de cantos para la congregación.** `GET /api/public/songs` (pública, sin sesión, con el mismo límite de tasa y las mismas cabeceras `no-store` y `noindex`) devuelve **todos los cantos de la biblioteca que siguen visibles**, tengan o no letra: `[{id, title, author?, key?, bpm?, hasLyrics?}]`, por título. Los campos vacíos no salen; `id` es un identificador opaco del canto y `hasLyrics` aparece solo si tiene letra **publicada**. Nunca letras, acordes ni datos de iglesias. Cada canto tiene el interruptor «Visible para la congregación» en «Editar canción» (lo cambian quienes editan la biblioteca); los cantos que ya existían quedan visibles y los nuevos también. Es abierta a quien conozca la dirección.
   - **Página `/cantos`.** La muestra sin cuenta, con buscador por título o autor (sin distinguir mayúsculas ni acentos), sin más filtros por ahora. Los cantos con letra publicada se abren en la misma lista: la letra se pide al abrirlos (una vez por visita), no al cargar la página, con `GET /api/public/songs/:songId/lyrics` (mismas protecciones; devuelve `{sections:[{name, text, repeat}]}` sin acordes, y el mismo 404 para un canto desconocido, oculto o con letra sin publicar). Guarda una copia en el dispositivo para abrirla sin conexión. Pendiente: las marcas de último uso, que dependen de la iglesia y no caben en una lista pública sin iglesia.
 
+## Vista previa en el chat
+
+Al pegar un enlace, WhatsApp muestra un título y un resumen de lo que trae. Solo dice lo que el enlace ya muestra (si oculta nombres, tampoco salen aquí).
+
+| Enlace | Ejemplo |
+| --- | --- |
+| Un servicio | «Alabanza · viernes 18 de diciembre»: quién dirige o predica, el tema y los primeros tres cantos |
+| Varias fechas | «Predicación · diciembre»: «dom 13: Gálatas 1, Arely · dom 20: Aniversario, Hipólito», hasta cuatro fechas |
+| Propuesta del director | La fecha del servicio y quién dirige |
+| `/cantos` y `/cancionero` | Cuántos cantos hay y los tres más nuevos |
+
+La imagen es siempre el ícono de la aplicación. WhatsApp guarda la vista previa: un mensaje ya enviado no cambia.
+
 ## Propuesta de setlist del director
 
 Quien dirige un servicio puede no tener cuenta. Un enlace especial le permite **proponer** los cantos de un servicio ya programado, viendo desde el principio cuáles están disponibles. La propuesta nunca llega sola al setlist: un editor la revisa, la ajusta y la acepta.
