@@ -6,7 +6,7 @@ import type { RefEntry } from '../lyrics/lyrics-model'
 
 /** `hasLyrics` y `hasChords` solo vienen en la lista de la biblioteca. */
 /** `lastUsed` y `uses`: último servicio cumplido de esta iglesia con la canción (YYYY-MM-DD) y cuántas veces. `blockedBy`: con la regla de repetición, la fecha del uso que impide ponerla en el servicio que se arma. */
-export type Song = { id: string; title: string; author: string; bpm?: number | null; visibleToCongregation?: boolean; isNew?: boolean; key?: string | null; hasLyrics?: boolean; hasChords?: boolean; lastUsed?: string | null; uses?: number; blockedBy?: string | null }
+export type Song = { id: string; title: string; author: string; bpm?: number | null; links?: string[]; visibleToCongregation?: boolean; isNew?: boolean; key?: string | null; hasLyrics?: boolean; hasChords?: boolean; lastUsed?: string | null; uses?: number; blockedBy?: string | null }
 /** `order` es el orden propio de la canción en este servicio; sin él vale el de la biblioteca. `momentId`: el momento al que pertenece el canto (solo cantos). */
 export type Entry = { id: string; kind: 'SONG' | 'MOMENT'; song: Song | null; moment: string | null; key: string | null; link: string | null; order?: RefEntry[] | null; momentId: string | null }
 export type Setlist = {
@@ -48,19 +48,26 @@ export const entryBlocks = (entries: readonly Entry[]) => groupBlocks(entries, (
 
 
 /** Origen de un enlace de referencia manual; el servidor vuelve a validarlo. */
-export function referenceOrigin(value: string): 'YouTube' | 'Spotify' | null {
+export function referenceOrigin(value: string): 'YouTube' | 'YouTube Music' | 'Spotify' | null {
   if (value.length > 500) return null
   try {
     const url = new URL(value)
     if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username || url.password) return null
     const within = (host: string) => url.hostname === host || url.hostname.endsWith(`.${host}`)
+    if (within('music.youtube.com')) return 'YouTube Music'
     if (within('youtube.com') || within('youtu.be')) return 'YouTube'
-    if (within('spotify.com')) return 'Spotify'
+    if (within('spotify.com') || within('spotify.link') || within('spotify.app.link')) return 'Spotify'
     return null
   } catch {
     return null
   }
 }
+
+/** Los enlaces que se ofrecen en un canto del setlist: el del servicio reemplaza a los de la canción. */
+export const entryLinks = (entry: Entry) => (entry.link ? [entry.link] : entry.song?.links ?? []).flatMap((url) => {
+  const origin = referenceOrigin(url)
+  return origin ? [{ url, origin }] : []
+})
 
 export const key = (serviceId: string) => ['setlist', serviceId]
 

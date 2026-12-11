@@ -18,7 +18,7 @@ El repertorio de letras permanece local y no se publica en este repositorio por 
 - Crear servicios con título, fecha, director, hora de inicio opcional y estado (borrador, publicado, completado o cancelado); organizarlos en una vista tipo calendario. El director es obligatorio al crear un servicio, individual o en lote; las demás participaciones se completan con las habituales y la rotación.
 - Incluir en la primera entrega creación de servicios en lote y generación automática de turnos. Cada servicio se puede completar después con su setlist manualmente; crear un lote no establece recurrencia automática.
 - Designar dirección y participantes, asignando a cada persona un rol musical para ese servicio. No incluir confirmaciones de asistencia ni estados de aceptación o rechazo de asignaciones.
-- Ordenar canciones y otros momentos del servicio; registrar tonalidad contextual y enlaces de referencia manuales a YouTube o Spotify. No se prevé integración automática con esos servicios.
+- Ordenar canciones y otros momentos del servicio; registrar tonalidad contextual y enlaces de referencia manuales a YouTube, YouTube Music o Spotify. Cada canción de la biblioteca guarda los enlaces que se quieran (ninguno es obligatorio; se agregan o quitan cuando sea) y un servicio puede poner uno propio que los reemplaza solo ahí. No se prevé integración automática con esos servicios.
 - Diseñar primero para móvil, con límites de acceso aplicados correctamente en servidor.
 - Presentar los calendarios con semanas de domingo a sábado.
 - Distinguir **permisos de acceso** de **roles musicales**. Los accesos acordados se describen a continuación; ser baterista, guitarrista u otro participante no concede permisos de edición.

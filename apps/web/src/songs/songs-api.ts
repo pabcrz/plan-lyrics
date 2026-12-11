@@ -12,7 +12,7 @@ export function useLibraryAccess() {
 export function useCreateSong() {
   const api = useApiFetch()
   const client = useQueryClient()
-  return useCallback(async (song: { title: string; author: string; bpm?: number }) => {
+  return useCallback(async (song: { title: string; author: string; bpm?: number; links?: string[] }) => {
     const created = await api<Song>('/api/songs', { method: 'POST', body: song })
     await client.invalidateQueries({ queryKey: ['songs'] })
     return created
@@ -25,7 +25,7 @@ export function useUpdateSong() {
   const api = useApiFetch()
   const client = useQueryClient()
   // `key` es la tonalidad base de la letra: sin ella no cambia; con null se quita.
-  return useCallback(async (songId: string, song: { title: string; author: string; bpm?: number | null; key?: string | null; visibleToCongregation?: boolean; isNew?: boolean }) => {
+  return useCallback(async (songId: string, song: { title: string; author: string; bpm?: number | null; links?: string[]; key?: string | null; visibleToCongregation?: boolean; isNew?: boolean }) => {
     const saved = await api<Song>(`/api/songs/${encodeURIComponent(songId)}`, { method: 'PATCH', body: song })
     // La letra trae los datos de la canción: queda vieja pero no se vuelve a pedir ya, para no reiniciar un editor abierto.
     await Promise.all([client.invalidateQueries({ queryKey: ['songs'] }), client.invalidateQueries({ queryKey: ['lyrics', songId], refetchType: 'none' })])

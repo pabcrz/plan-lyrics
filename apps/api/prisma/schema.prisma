@@ -359,6 +359,8 @@ model Song {
   authorKey String
   // Tempo in beats per minute; null when nobody set it.
   bpm Int?
+  // Reference links (YouTube, YouTube Music, Spotify), in the order they were added.
+  links String[] @default([])
   // Whether the public list of songs for the congregation shows this song. On by default: the whole library is shown until an editor hides a song.
   visibleToCongregation Boolean @default(true)
   // Marked by hand by an editor while the song is new to the church; the proposal rules ask for notice before it is sung.
@@ -459,7 +461,7 @@ model SetlistEntry {
   moment String?
   // Contextual key of this service ("G", "Bbm"); never edits the library.
   key String?
-  // Manual reference link (YouTube or Spotify).
+  // Manual reference link (YouTube or Spotify) of this service; when set it replaces the links of the song.
   link String?
   // The order this service sings the song in: [{ref, times}]. Null: the order of the library; never edits it.
   arrangement Json?

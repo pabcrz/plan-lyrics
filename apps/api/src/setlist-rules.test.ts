@@ -33,12 +33,28 @@ describe('song body', () => {
 describe('reference links', () => {
   test.each([
     'https://www.youtube.com/watch?v=ejemplo', 'https://youtu.be/ejemplo', 'https://open.spotify.com/track/ejemplo', 'http://music.youtube.com/watch?v=x',
+    'https://spotify.link/ejemplo', 'https://spotify.app.link/ejemplo',
   ])('accepts %s', url => expect(isReferenceLink(url)).toBe(true))
 
   test.each([
     'https://youtube.com.evil.example/x', 'https://evil.example/youtube.com', 'ftp://youtube.com/x', 'javascript:alert(1)',
-    'https://user:pass@youtube.com/x', 'youtube.com/watch', 'https://notyoutube.com/x', `https://youtube.com/${'a'.repeat(500)}`,
+    'https://user:pass@youtube.com/x', 'youtube.com/watch', 'https://notyoutube.com/x', 'https://evil.app.link/x', `https://youtube.com/${'a'.repeat(500)}`,
   ])('rejects %s', url => expect(isReferenceLink(url)).toBe(false))
+})
+
+describe('song links', () => {
+  const base = { title: 'Título', author: 'Autor' }
+  test('a song takes several reference links, none required', () => {
+    const links = ['https://youtu.be/ejemplo', ' https://open.spotify.com/track/ejemplo ', 'https://music.youtube.com/watch?v=x']
+    expect(newSongBody.parse({ ...base, links }).links).toEqual(links.map(url => url.trim()))
+    expect(songPatchBody.parse({ ...base, links: [] }).links).toEqual([])
+    expect(newSongBody.parse(base).links).toBeUndefined()
+  })
+  test('rejects other sites, empty links and more than ten', () => {
+    for (const links of [['https://evil.example/x'], [''], Array(11).fill('https://youtu.be/x')]) {
+      expect(newSongBody.safeParse({ ...base, links }).success).toBe(false)
+    }
+  })
 })
 
 describe('entry bodies', () => {

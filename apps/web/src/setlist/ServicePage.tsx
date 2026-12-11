@@ -19,7 +19,7 @@ import { EditServiceSheet } from './EditServiceSheet'
 import { ProposalSheet } from '../proposal/ProposalSheet'
 import { PendingProposal } from '../proposal/PendingProposal'
 import { moveItem, useDragReorder, type Rect } from './reorder'
-import { entryBlocks, entryLabel, referenceOrigin, songCount, useSetlist, useSetlistActions, type Block, type Entry, type NewEntry, type Setlist } from './setlist-api'
+import { entryBlocks, entryLabel, entryLinks, songCount, useSetlist, useSetlistActions, type Block, type Entry, type NewEntry, type Setlist } from './setlist-api'
 
 const slotText = { SINGLE: '', MORNING: ' · Mañana', AFTERNOON: ' · Tarde' } as const
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
@@ -224,7 +224,7 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
 
   /** Una fila de canto: arriba el título y el tono; abajo el autor, el BPM y lo demás. */
   const songRow = (entry: Entry, position: SongRowPosition) => {
-    const origin = entry.link ? referenceOrigin(entry.link) : null
+    const origin = [...new Set(entryLinks(entry).map((item) => item.origin))].join(', ')
     const label = entryLabel(entry)
     return (
       <li key={entry.id} ref={rowRef(entry.id)} style={position.style}

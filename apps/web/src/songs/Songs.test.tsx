@@ -151,6 +151,27 @@ test('an editor renames a song from its edit panel, and the list rows carry no e
   expect(screen.queryByRole('button', { name: /^Editar/ })).toBeNull()
 })
 
+test('an editor adds several reference links to a song, one at a time', async () => {
+  const calls = stub(true)
+  app('/canciones/s1/editar')
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar enlace' }))
+  fireEvent.change(screen.getByLabelText('Enlace 1'), { target: { value: 'https://evil.example/x' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  expect(await screen.findByText('Pega un enlace de YouTube o Spotify.')).toBeTruthy()
+  expect(calls).not.toContain('PATCH /api/songs/s1')
+  fireEvent.change(screen.getByLabelText('Enlace 1'), { target: { value: 'https://youtu.be/ejemplo' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar enlace' }))
+  fireEvent.change(screen.getByLabelText('Enlace 2'), { target: { value: 'https://spotify.link/ejemplo' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  expect(await screen.findByText('Cambios guardados')).toBeTruthy()
+  expect(calls.bodies.at(-1)).toMatchObject({ links: ['https://youtu.be/ejemplo', 'https://spotify.link/ejemplo'] })
+  // Ya guardados, cada uno se ve con su plataforma; el campo solo aparece al pedirlo.
+  expect(screen.getByRole('link', { name: 'Abrir en YouTube' }).getAttribute('href')).toBe('https://youtu.be/ejemplo')
+  expect(screen.queryByLabelText('Spotify')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Editar enlace 2, Spotify' }))
+  expect((screen.getByLabelText('Spotify') as HTMLInputElement).value).toBe('https://spotify.link/ejemplo')
+})
+
 test('deleting a song asks first and explains when it is in use', async () => {
   const used = new Response(JSON.stringify({ error: 'Song in use' }), { status: 409 })
   const calls = stub(true, undefined, (method) => (method === 'DELETE' && calls.filter((call) => call === 'DELETE /api/songs/s1').length === 1 ? used : new Response(null, { status: 204 })))

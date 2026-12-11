@@ -13,7 +13,7 @@ import { SongSections } from '../lyrics/SongSections'
 import { useLyrics } from '../lyrics/lyrics-api'
 import type { Lyrics } from '../lyrics/lyrics-model'
 import { useViewPrefs } from '../lyrics/view-prefs'
-import { BPM_ERROR, readBpm, songFailureText } from './SongForm'
+import { BPM_ERROR, LINKS_ERROR, LinksField, readBpm, readLinks, songFailureText } from './SongForm'
 import { useDesktop, type PanelContext } from './SongsPage'
 import { lyricsPath, useDeleteSong, useLibraryAccess, useUpdateSong } from './songs-api'
 
@@ -41,7 +41,7 @@ function Panel({ song }: { song: Song }) {
   const lyrics = useLyrics(song.id, true)
   if (access.isPending || lyrics.isPending) return <p role="status" className="p-4">Cargando…</p>
   // Al recargar la letra (tras un conflicto) el editor empieza de nuevo; título y autor viven aquí y se conservan.
-  if (access.data?.canCreate && lyrics.data?.canEdit) return <Unified song={{ ...song, bpm: lyrics.data.bpm ?? song.bpm, visibleToCongregation: lyrics.data.visibleToCongregation ?? song.visibleToCongregation, isNew: lyrics.data.isNew ?? song.isNew }} lyrics={lyrics.data} loadedAt={lyrics.dataUpdatedAt} />
+  if (access.data?.canCreate && lyrics.data?.canEdit) return <Unified song={{ ...song, bpm: lyrics.data.bpm ?? song.bpm, links: lyrics.data.links ?? song.links, visibleToCongregation: lyrics.data.visibleToCongregation ?? song.visibleToCongregation, isNew: lyrics.data.isNew ?? song.isNew }} lyrics={lyrics.data} loadedAt={lyrics.dataUpdatedAt} />
   return <SongScreen songId={song.id} />
 }
 
@@ -70,19 +70,20 @@ function SongDetails({ songId, lyrics, back }: { songId: string; lyrics: Lyrics;
   const panel = useOutletContext<PanelContext | undefined>()
   const [prefs] = useViewPrefs()
   // Lo guardado empieza con lo que trae la letra y se actualiza al guardar; lo escrito es el estado de esta pantalla.
-  const [saved, setSaved] = useState({ title: lyrics.title ?? '', author: lyrics.author ?? '', bpm: lyrics.bpm == null ? '' : String(lyrics.bpm), key: lyrics.key, visible: lyrics.visibleToCongregation ?? true, isNew: lyrics.isNew ?? false })
+  const [saved, setSaved] = useState({ title: lyrics.title ?? '', author: lyrics.author ?? '', bpm: lyrics.bpm == null ? '' : String(lyrics.bpm), key: lyrics.key, links: lyrics.links ?? [], visible: lyrics.visibleToCongregation ?? true, isNew: lyrics.isNew ?? false })
   const [title, setTitle] = useState(saved.title)
   const [author, setAuthor] = useState(saved.author)
   const [bpm, setBpm] = useState(saved.bpm)
   const [key, setKey] = useState(saved.key)
+  const [links, setLinks] = useState(saved.links)
   const [visible, setVisible] = useState(saved.visible)
   const [isNew, setIsNew] = useState(saved.isNew)
-  const [errors, setErrors] = useState<{ title?: string; bpm?: string }>({})
+  const [errors, setErrors] = useState<{ title?: string; bpm?: string; links?: string }>({})
   const [failure, setFailure] = useState('')
   const [sending, setSending] = useState(false)
   const [duplicating, setDuplicating] = useState(false)
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
-  const dirty = title.trim() !== saved.title || author.trim() !== saved.author || bpm.trim() !== saved.bpm || key !== saved.key || visible !== saved.visible || isNew !== saved.isNew
+  const dirty = title.trim() !== saved.title || author.trim() !== saved.author || bpm.trim() !== saved.bpm || key !== saved.key || visible !== saved.visible || isNew !== saved.isNew || JSON.stringify(links) !== JSON.stringify(saved.links)
   const ask = useCallback((go: () => void) => setLeaving(() => go), [])
   // Dentro de la biblioteca, ella pregunta antes de salir por la navegación principal o cerrar la pestaña.
   useLeaveGuard(dirty && !panel ? ask : null)
@@ -92,20 +93,21 @@ function SongDetails({ songId, lyrics, back }: { songId: string; lyrics: Lyrics;
   const hasLyrics = lyrics.sections.length > 0
 
   function discard() {
-    setTitle(saved.title); setAuthor(saved.author); setBpm(saved.bpm); setKey(saved.key); setVisible(saved.visible); setIsNew(saved.isNew); setErrors({}); setFailure('')
+    setTitle(saved.title); setAuthor(saved.author); setBpm(saved.bpm); setKey(saved.key); setLinks(saved.links); setVisible(saved.visible); setIsNew(saved.isNew); setErrors({}); setFailure('')
   }
 
   async function save() {
     const tempo = readBpm(bpm)
-    const next = { title: !title.trim() ? 'Escribe el título.' : undefined, bpm: tempo === undefined ? BPM_ERROR : undefined }
+    const found = readLinks(links)
+    const next = { title: !title.trim() ? 'Escribe el título.' : undefined, bpm: tempo === undefined ? BPM_ERROR : undefined, links: found ? undefined : LINKS_ERROR }
     setErrors(next)
-    if (next.title || next.bpm) return
+    if (next.title || next.bpm || !found) return
     setSending(true)
     setFailure('')
     try {
-      await update(songId, { title: title.trim(), author: author.trim(), bpm: tempo, ...(visible === saved.visible ? {} : { visibleToCongregation: visible }), ...(isNew === saved.isNew ? {} : { isNew }), ...(key === saved.key ? {} : { key }) })
-      const now = { title: title.trim(), author: author.trim(), bpm: tempo == null ? '' : String(tempo), key, visible, isNew }
-      setSaved(now); setTitle(now.title); setAuthor(now.author); setBpm(now.bpm)
+      await update(songId, { title: title.trim(), author: author.trim(), bpm: tempo, ...(visible === saved.visible ? {} : { visibleToCongregation: visible }), ...(isNew === saved.isNew ? {} : { isNew }), ...(key === saved.key ? {} : { key }), ...(JSON.stringify(found) === JSON.stringify(saved.links) ? {} : { links: found }) })
+      const now = { title: title.trim(), author: author.trim(), bpm: tempo == null ? '' : String(tempo), key, links: found, visible, isNew }
+      setSaved(now); setTitle(now.title); setAuthor(now.author); setBpm(now.bpm); setLinks(now.links)
       showToast('Cambios guardados')
     } catch (caught) {
       setFailure(caught instanceof ApiError && caught.status === 400 ? 'Revisa los datos e inténtalo de nuevo.' : songFailureText(caught))
@@ -124,6 +126,7 @@ function SongDetails({ songId, lyrics, back }: { songId: string; lyrics: Lyrics;
           <TextField label="BPM (opcional)" value={bpm} inputMode="numeric" maxLength={3} autoComplete="off" placeholder="Por ejemplo, 72" error={errors.bpm}
             help={errors.bpm ? undefined : 'Pulsos por minuto: el tempo de la canción.'} onChange={(event) => setBpm(event.target.value)} />
           <KeyPicker value={key} onChange={setKey} />
+          <LinksField key={saved.links.join()} saved={saved.links} value={links} error={errors.links} onChange={setLinks} />
           <Switch checked={visible} onCheckedChange={setVisible} label="Visible para la congregación" description="Aparece en la lista pública de cantos que se comparte con la iglesia." />
           <Switch checked={isNew} onCheckedChange={setIsNew} label="Canto nuevo" description="Se puede proponer en un setlist solo con la anticipación que fijan los Ajustes. Quita la marca cuando deje de ser nuevo." />
           {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
@@ -175,26 +178,27 @@ function Unified({ song, lyrics, loadedAt }: { song: Song; lyrics: Lyrics; loade
   const navigate = useNavigate()
   const update = useUpdateSong()
   const panel = useOutletContext<PanelContext | undefined>()
-  const initial = { title: song.title, author: song.author, bpm: song.bpm == null ? '' : String(song.bpm), visible: song.visibleToCongregation ?? true, isNew: song.isNew ?? false }
+  const initial = { title: song.title, author: song.author, bpm: song.bpm == null ? '' : String(song.bpm), links: song.links ?? [], visible: song.visibleToCongregation ?? true, isNew: song.isNew ?? false }
   const [saved, setSaved] = useState(initial)
   const [title, setTitle] = useState(initial.title)
   const [author, setAuthor] = useState(initial.author)
   const [bpm, setBpm] = useState(initial.bpm)
+  const [links, setLinks] = useState(initial.links)
   const [visible, setVisible] = useState(initial.visible)
   const [isNew, setIsNew] = useState(initial.isNew)
-  const [errors, setErrors] = useState<{ title?: string; bpm?: string }>({})
-  const next = { title: title.trim(), author: author.trim(), bpm: bpm.trim(), visible, isNew }
+  const [errors, setErrors] = useState<{ title?: string; bpm?: string; links?: string }>({})
+  const next = { title: title.trim(), author: author.trim(), bpm: bpm.trim(), links, visible, isNew }
   return (
     <LyricsEditor key={loadedAt} songId={song.id} lyrics={lyrics} title="Letra y acordes" song={{
-      dirty: next.title !== saved.title || next.author !== saved.author || next.bpm !== saved.bpm || next.visible !== saved.visible || next.isNew !== saved.isNew,
+      dirty: next.title !== saved.title || next.author !== saved.author || next.bpm !== saved.bpm || next.visible !== saved.visible || next.isNew !== saved.isNew || JSON.stringify(links) !== JSON.stringify(saved.links),
       validate: () => {
-        const found = { title: next.title ? undefined : 'Escribe el título.', bpm: readBpm(next.bpm) === undefined ? BPM_ERROR : undefined }
+        const found = { title: next.title ? undefined : 'Escribe el título.', bpm: readBpm(next.bpm) === undefined ? BPM_ERROR : undefined, links: readLinks(links) ? undefined : LINKS_ERROR }
         setErrors(found)
-        return !found.title && !found.bpm
+        return !found.title && !found.bpm && !found.links
       },
       save: async () => {
         try {
-          await update(song.id, { title: next.title, author: next.author, bpm: readBpm(next.bpm) ?? null, ...(next.visible === saved.visible ? {} : { visibleToCongregation: next.visible }), ...(next.isNew === saved.isNew ? {} : { isNew: next.isNew }) })
+          await update(song.id, { title: next.title, author: next.author, bpm: readBpm(next.bpm) ?? null, ...(JSON.stringify(links) === JSON.stringify(saved.links) ? {} : { links: readLinks(links) }), ...(next.visible === saved.visible ? {} : { visibleToCongregation: next.visible }), ...(next.isNew === saved.isNew ? {} : { isNew: next.isNew }) })
           setSaved(next)
           return undefined
         } catch (caught) {
@@ -211,6 +215,7 @@ function Unified({ song, lyrics, loadedAt }: { song: Song; lyrics: Lyrics; loade
             <TextField label="Autor (opcional)" value={author} maxLength={120} autoComplete="off" onChange={(event) => setAuthor(event.target.value)} />
             <TextField label="BPM (opcional)" value={bpm} inputMode="numeric" maxLength={3} autoComplete="off" placeholder="72" error={errors.bpm} onChange={(event) => setBpm(event.target.value)} />
           </div>
+          <LinksField key={saved.links.join()} saved={saved.links} value={links} error={errors.links} onChange={setLinks} />
           <Switch checked={visible} onCheckedChange={setVisible} label="Visible para la congregación" description="Aparece en la lista pública de cantos que se comparte con la iglesia." />
           <Switch checked={isNew} onCheckedChange={setIsNew} label="Canto nuevo" description="Se puede proponer en un setlist solo con la anticipación que fijan los Ajustes. Quita la marca cuando deje de ser nuevo." />
         </div>

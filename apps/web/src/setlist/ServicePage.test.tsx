@@ -233,6 +233,20 @@ test('shows an empty setlist, a missing service and a load failure with retry', 
   expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy()
 })
 
+test('a song entry offers the links of the song, and the link of the service replaces them', async () => {
+  const withLinks = { ...lib[0], links: ['https://music.youtube.com/watch?v=ejemplo', 'https://open.spotify.com/track/ejemplo'] }
+  stubSetlist({ canEdit: false, entries: [song('e1', withLinks), song('e2', { ...withLinks, id: 'l9', title: 'Otro canto' }, { link: 'https://youtu.be/servicio' })] })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Ver Canción de ejemplo' }))
+  let sheet = await screen.findByRole('dialog')
+  expect(within(sheet).getByRole('link', { name: 'Abrir en YouTube Music' }).getAttribute('href')).toBe(withLinks.links[0])
+  expect(within(sheet).getByRole('link', { name: 'Abrir en Spotify' }).getAttribute('href')).toBe(withLinks.links[1])
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Cerrar' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Ver Otro canto' }))
+  sheet = await screen.findByRole('dialog', { name: 'Otro canto' })
+  expect(within(sheet).getAllByRole('link', { name: /Abrir en/ }).map((link) => link.getAttribute('href'))).toEqual(['https://youtu.be/servicio'])
+})
+
 test('a member only reads: no handle, no add button, and the entry opens read-only with its reference', async () => {
   const server = stubSetlist({ canEdit: false })
   page()
@@ -347,10 +361,10 @@ test('edits the key and the reference link of a song, validating the link before
   fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
   expect(await within(sheet).findByText('Pega un enlace de YouTube o Spotify.')).toBeTruthy()
   expect(server.writes()).toEqual([])
-  fireEvent.change(within(sheet).getByLabelText(/Enlace de referencia/), { target: { value: 'https://open.spotify.com/track/ejemplo' } })
+  fireEvent.change(within(sheet).getByLabelText(/Enlace de referencia/), { target: { value: 'https://spotify.link/ejemplo' } })
   fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  expect(server.writes()).toEqual([{ method: 'PATCH', url: '/api/services/s1/setlist/entries/e3', body: { key: 'F#', link: 'https://open.spotify.com/track/ejemplo' } }])
+  expect(server.writes()).toEqual([{ method: 'PATCH', url: '/api/services/s1/setlist/entries/e3', body: { key: 'F#', link: 'https://spotify.link/ejemplo' } }])
   expect(await screen.findByText('Spotify')).toBeTruthy()
 })
 

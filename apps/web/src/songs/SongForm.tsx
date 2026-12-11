@@ -1,7 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { PageHeader } from '../calendar/ChurchGate'
 import { ApiError } from '../calendar/api'
-import { Button, Notice, TextField } from '../ui'
+import { referenceOrigin } from '../setlist/setlist-api'
+import { Button, Icon, Notice, TextField } from '../ui'
 import { useLibraryAccess } from './songs-api'
 
 /** Texto de un fallo al guardar título y autor. */
@@ -22,13 +23,56 @@ export function readBpm(text: string): number | null | undefined {
 export const BPM_ERROR = 'Escribe un número entero de 20 a 300, o déjalo vacío.'
 
 /** Una canción nueva: el BPM solo va si se escribió. */
-export type NewSong = { title: string; author: string; bpm?: number }
+export type NewSong = { title: string; author: string; bpm?: number; links?: string[] }
 
 /** Campo del tempo, opcional; vacío es «sin BPM». */
 export function BpmField({ value, error, onChange }: { value: string; error?: string; onChange: (value: string) => void }) {
   return (
     <TextField label="BPM (opcional)" value={value} inputMode="numeric" maxLength={3} autoComplete="off" placeholder="Por ejemplo, 72" error={error || undefined}
       help={error ? undefined : 'Pulsos por minuto: el tempo de la canción.'} onChange={(event) => onChange(event.target.value)} />
+  )
+}
+
+/** Los enlaces escritos, sin los vacíos; `undefined` si alguno no es de YouTube o Spotify. */
+export function readLinks(values: string[]): string[] | undefined {
+  const links = values.map((value) => value.trim()).filter(Boolean)
+  return links.every(referenceOrigin) ? links : undefined
+}
+export const LINKS_ERROR = 'Pega un enlace de YouTube o Spotify.'
+
+/**
+ * Los enlaces de una canción: ninguno es obligatorio y se agregan o quitan cuando sea. Uno ya guardado se ve con su
+ * plataforma y su campo solo aparece con «Editar»; con `key={saved.join()}` vuelve a cerrarse al guardar.
+ */
+export function LinksField({ value, saved = [], error, onChange }: { value: string[]; saved?: string[]; error?: string; onChange: (value: string[]) => void }) {
+  const [editing, setEditing] = useState<number[]>([])
+  return (
+    <div role="group" aria-label="Enlaces de la canción" className="grid gap-2">
+      <span className="text-sm font-semibold">Enlaces <span className="font-normal text-text-3">(opcional)</span></span>
+      {value.map((link, index) => {
+        const origin = referenceOrigin(link.trim())
+        const closed = origin && saved.includes(link) && !editing.includes(index)
+        const remove = (
+          <Button variant="quiet" aria-label={`Quitar enlace ${index + 1}`} onClick={() => { setEditing([]); onChange(value.filter((_, at) => at !== index)) }}>Quitar</Button>
+        )
+        return closed ? (
+          <div key={index} className="grid grid-cols-[1fr_auto_auto] items-center gap-2">
+            <a href={link} target="_blank" rel="noopener noreferrer" aria-label={`Abrir en ${origin}`} className="inline-flex min-h-touch items-center gap-1.5 font-semibold text-accent underline">
+              <Icon name="link" width={16} height={16} />{origin}
+            </a>
+            <Button variant="quiet" aria-label={`Editar enlace ${index + 1}, ${origin}`} onClick={() => setEditing([...editing, index])}>Editar</Button>
+            {remove}
+          </div>
+        ) : (
+          <div key={index} className="grid grid-cols-[1fr_auto] items-end gap-2">
+            <TextField label={origin ?? `Enlace ${index + 1}`} type="url" inputMode="url" autoComplete="off" placeholder="YouTube, YouTube Music o Spotify" maxLength={500} value={link}
+              error={error && link.trim() && !origin ? error : undefined} onChange={(event) => onChange(value.map((other, at) => (at === index ? event.target.value : other)))} />
+            {remove}
+          </div>
+        )
+      })}
+      {value.length < 10 && <Button variant="secondary" block onClick={() => onChange([...value, ''])}>Agregar enlace</Button>}
+    </div>
   )
 }
 
@@ -43,6 +87,8 @@ export function SongForm({ heading, intro, initial, submit, onSave, children }: 
   const [error, setError] = useState('')
   const [bpm, setBpm] = useState('')
   const [bpmError, setBpmError] = useState('')
+  const [links, setLinks] = useState<string[]>([])
+  const [linksError, setLinksError] = useState('')
   const [failure, setFailure] = useState('')
   const [sending, setSending] = useState(false)
   const header = <div className="lg:hidden"><PageHeader title={heading} back="/canciones" backLabel="Volver a canciones" /></div>
@@ -63,11 +109,13 @@ export function SongForm({ heading, intro, initial, submit, onSave, children }: 
     const tempo = readBpm(bpm)
     setError(title.trim() ? '' : 'Escribe el título.')
     setBpmError(tempo === undefined ? BPM_ERROR : '')
-    if (!title.trim() || tempo === undefined) return
+    const found = readLinks(links)
+    setLinksError(found ? '' : LINKS_ERROR)
+    if (!title.trim() || tempo === undefined || !found) return
     setSending(true)
     setFailure('')
     try {
-      await onSave({ title: title.trim(), author: author.trim(), ...(tempo === null ? {} : { bpm: tempo }) })
+      await onSave({ title: title.trim(), author: author.trim(), ...(tempo === null ? {} : { bpm: tempo }), ...(found.length ? { links: found } : {}) })
     } catch (caught) {
       setFailure(songFailureText(caught))
       setSending(false)
@@ -83,6 +131,7 @@ export function SongForm({ heading, intro, initial, submit, onSave, children }: 
         <TextField label="Título" value={title} maxLength={120} autoComplete="off" error={error || undefined} onChange={(event) => setTitle(event.target.value)} />
         <TextField label="Autor (opcional)" value={author} maxLength={120} autoComplete="off" onChange={(event) => setAuthor(event.target.value)} />
         <BpmField value={bpm} error={bpmError} onChange={setBpm} />
+        <LinksField value={links} error={linksError} onChange={setLinks} />
         {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
         <Button type="submit" variant="primary" block loading={sending}>{submit}</Button>
         {children}
