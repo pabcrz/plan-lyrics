@@ -65,7 +65,7 @@ export function AppearanceSheet({ open, onClose, churches = [], onChurchAccent }
         )}
         <fieldset className="m-0 grid gap-2 border-0 p-0">
           <legend className="mb-1.5 text-sm font-semibold">Tipografía</legend>
-          <div role="group" aria-label="Tipografía" className="grid grid-cols-2 gap-2">
+          <div role="group" aria-label="Tipografía" className="grid grid-cols-3 gap-2">
             {fonts.map((font) => (
               // `data-font` en el botón hace que cada muestra se vea con su propia tipografía.
               <button key={font.value} type="button" data-font={font.value} aria-pressed={appearance.font === font.value} onClick={() => change({ font: font.value })}
