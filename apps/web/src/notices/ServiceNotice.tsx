@@ -7,7 +7,9 @@ import { updateFailure } from '../setlist/EditServiceSheet'
 import { useSetlist } from '../setlist/setlist-api'
 
 type Pending = 'publish' | 'first' | 'changes' | null
-type Missed = { name: string; text: string; open: 'app' | 'public' | null }
+type Missed = { name: string; text: string; open: 'app' | 'public' | 'public-full' | null }
+// El enlace público que le toca a quien no tiene cuenta: el setlist, o el servicio completo si además predica.
+const publicVersions = [['public', 'PRAISE'], ['public-full', 'FULL']] as const
 type Result = { sent: number; missed: Missed[] }
 
 const label = { publish: 'Publicar y avisar', first: 'Avisar al equipo', changes: 'Avisar cambios' } as const
@@ -24,7 +26,7 @@ export function ServiceNotice({ serviceId, churchId, draft }: { serviceId: strin
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState('')
   const [result, setResult] = useState<Result | null>(null)
-  const [publicPath, setPublicPath] = useState('')
+  const [publicPaths, setPublicPaths] = useState<Partial<Record<'public' | 'public-full', string>>>({})
   const pending = draft ? 'publish' : query.data?.pending === 'publish' ? null : query.data?.pending ?? null
 
   const send = async () => {
@@ -32,11 +34,14 @@ export function ServiceNotice({ serviceId, churchId, draft }: { serviceId: strin
     setFailure('')
     try {
       const sent = await api<Result>(path, { method: 'POST' })
-      // A quien no tiene cuenta la app le pediría iniciar sesión: se le manda el setlist con un enlace público.
-      if (sent.missed.some((person) => person.open === 'public')) {
-        const link = await api<{ path: string }>('/api/share-links', { method: 'POST', body: { version: 'PRAISE', scope: { kind: 'service', serviceId }, blocks: { keys: true, people: true } } }).catch(() => null)
-        setPublicPath(link?.path ?? '')
+      // A quien no tiene cuenta la app le pediría iniciar sesión: se le manda un enlace público.
+      const paths: typeof publicPaths = {}
+      for (const [open, version] of publicVersions) {
+        if (!sent.missed.some((person) => person.open === open)) continue
+        const link = await api<{ path: string }>('/api/share-links', { method: 'POST', body: { version, scope: { kind: 'service', serviceId }, blocks: { keys: true, people: true } } }).catch(() => null)
+        paths[open] = link?.path
       }
+      setPublicPaths(paths)
       setResult(sent)
     } catch (caught) {
       setFailure(updateFailure(caught))
@@ -46,7 +51,7 @@ export function ServiceNotice({ serviceId, churchId, draft }: { serviceId: strin
   }
   // Sin enlace público (no se pudo crear) o si ya no participa, va solo el mensaje.
   const whatsapp = ({ name, text, open }: Missed) => {
-    const to = open === 'app' ? `/servicios/${serviceId}?iglesia=${churchId}` : open === 'public' ? publicPath : ''
+    const to = open === 'app' ? `/servicios/${serviceId}?iglesia=${churchId}` : open ? publicPaths[open] : ''
     return `https://wa.me/?text=${encodeURIComponent(`${name}, ${text}.${to ? ` ${window.location.origin}${to}` : ''}`)}`
   }
 

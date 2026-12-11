@@ -142,3 +142,16 @@ test('a proposal sent by the director tells editors and administrators, never me
   expect((await call(undefined, 'PUT', `/api/public/proposals/${token}`, { songIds: ['unknown'] })).status).toBe(409)
   expect(sent).toEqual([])
 })
+
+test('someone without an account who also preaches is offered the full service', async () => {
+  await db.church.update({ where: { id: 'church-a' }, data: { usesPreaching: true } })
+  try {
+    const service = await db.service.create({ data: { churchId: 'church-a', title: 'Ambas', date: new Date('2026-12-18T00:00:00Z') } })
+    await db.assignment.create({ data: { churchId: 'church-a', serviceId: service.id, roleId: 'role-notice-piano', roleName: 'Piano aviso', personId: 'person-notice', source: 'MANUAL' } })
+    await db.servicePreaching.create({ data: { serviceId: service.id, churchId: 'church-a', topic: 'Tema', preacherId: 'person-notice' } })
+    const result = await (await call('editor', 'POST', `/api/services/${service.id}/notice`)).json()
+    expect(result.missed).toEqual([expect.objectContaining({ name: 'Persona sin cuenta', open: 'public-full' })])
+  } finally {
+    await db.church.update({ where: { id: 'church-a' }, data: { usesPreaching: false } })
+  }
+})
