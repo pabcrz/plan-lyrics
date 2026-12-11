@@ -76,8 +76,20 @@ model User {
   songPreferences SongPreference[]
   person Person?
   ownership PlatformOwner?
+  pushSubscriptions PushSubscription[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// One browser that asked for notices. Its endpoint is the identity: signing in with another account moves it.
+model PushSubscription {
+  endpoint String @id
+  userId String
+  p256dh String
+  auth String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@index([userId])
 }
 
 model PlatformOwner {
@@ -197,6 +209,8 @@ model Service {
   directorId String?
   // Bumped by every setlist change: a reorder sent with a stale version is rejected.
   setlistVersion Int @default(0)
+  // What the last push notice said (notice-rules.ts Snapshot); null while nobody has been told.
+  notified Json?
   setlist SetlistEntry[]
   church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
   // The director must belong to the same church: composite key, not just a Person id.

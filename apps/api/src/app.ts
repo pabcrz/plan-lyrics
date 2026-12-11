@@ -10,6 +10,7 @@ import type { IdentityProvider } from './identity-provider.js'
 import { memberRoutes } from './members.js'
 import { participationRoutes } from './participations.js'
 import { preachingRoutes } from './preaching.js'
+import { pushRoutes, type PushSender } from './push.js'
 import { roleRoutes } from './roles.js'
 import { serviceRoutes } from './services.js'
 import type { Limiter } from './rate-limit.js'
@@ -29,6 +30,8 @@ import { accountManagerBody, createUser, newUserBody, setAccountManager, userCap
  */
 export type AppOptions = {
   shareSecret?: string; publicLimiter?: Limiter; identity?: IdentityProvider
+  /** Sends push notices; absent: nobody can subscribe and publishing reports everyone as not told. */
+  push?: PushSender
   /** Exact web origins allowed by CORS; empty or absent sends no CORS headers. */
   allowedOrigins?: string[]
   /** Read the client IP from Vercel's forwarded headers. Only for a deployment really behind Vercel. */
@@ -123,6 +126,7 @@ export function createApp(config: SessionConfig = {}, database?: PrismaClient, n
   app.route('/', lyricsRoutes(config, database))
   app.route('/', songPreferenceRoutes(config, database))
   app.route('/', setlistRoutes(config, database))
+  app.route('/', pushRoutes(config, database, now, options.push))
   app.route('/', shareLinkRoutes(config, database, now, options.shareSecret))
   app.route('/', proposalLinkRoutes(config, database, now, options.shareSecret))
   app.route('/', publicShareRoutes(database, now, options.publicLimiter, options.trustClientIpHeaders))

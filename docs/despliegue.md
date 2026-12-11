@@ -89,8 +89,11 @@ Un solo proyecto, con el repositorio importado y la configuración tomada del `v
 | `WEB_ORIGIN` | Igual que `CLERK_AUTHORIZED_PARTY` | `https://dev.tu-dominio.com` |
 | `SHARE_LINK_SECRET` | Uno propio de producción | Uno distinto |
 | `VITE_CLERK_PUBLISHABLE_KEY` | `pk_live_…` | `pk_test_…` |
+| `VAPID_PUBLIC_KEY` | Llave pública propia | Otra |
+| `VAPID_PRIVATE_KEY` | Su llave privada | La de esa pareja |
+| `VAPID_SUBJECT` | `https://www.tu-dominio.com` | `https://dev.tu-dominio.com` |
 
-`VITE_API_URL` y `DIRECT_URL` no se crean en Vercel. Marca como *Sensitive* las claves secretas (`CLERK_SECRET_KEY`, `SHARE_LINK_SECRET`).
+`VITE_API_URL` y `DIRECT_URL` no se crean en Vercel. Marca como *Sensitive* las claves secretas (`CLERK_SECRET_KEY`, `SHARE_LINK_SECRET`, `VAPID_PRIVATE_KEY`).
 
 **`SHARE_LINK_SECRET`** (mínimo 32 caracteres). No lo entrega ningún servicio: lo generas tú, una vez por entorno, y solo existe en las variables de Vercel. Con la API se firman los enlaces del ministerio.
 
@@ -99,6 +102,14 @@ openssl rand -base64 48
 ```
 
 Pega el resultado en Vercel y guárdalo también en tu gestor de contraseñas **en ese momento**: una variable *Sensitive* ya no se puede leer después. Si lo cambias (o lo pierdes y generas otro), los enlaces que ya compartiste **siguen funcionando**: la vista pública busca el enlace por la huella del token que viene en la dirección y no usa el secreto. Lo que cambia es que la aplicación ya no puede mostrar ni volver a copiar los enlaces antiguos (reconstruiría una dirección distinta, que no existe); para compartir de nuevo uno de ellos, crea un enlace nuevo. Cambiarlo no invalida los enlaces vigentes: si necesitas anularlos, revócalos desde la aplicación. Cámbialo solo ante una filtración, porque quien tenga el secreto y una copia de la base de datos podría reconstruir los enlaces. Sin él, o con menos de 32 caracteres, la API arranca pero no permite crear enlaces y lo avisa en los registros.
+
+**Llaves VAPID** (avisos push). Se generan una vez por entorno:
+
+```bash
+pnpm --filter @plan-lyrics/api exec web-push generate-vapid-keys
+```
+
+Guárdalas en tu gestor de contraseñas. Si las cambias, cada persona tiene que volver a activar los avisos. Sin las tres variables la aplicación funciona, pero no ofrece activar avisos y al publicar lista a todos como sin avisar.
 
 ## 4. Aplicar las migraciones (desde tu terminal)
 

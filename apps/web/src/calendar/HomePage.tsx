@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PushToggle } from '../notices/PushToggle'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Button, Icon, Notice, Sheet, StatusChip, Toast } from '../ui'
 import { cx } from '../ui/cx'
@@ -127,6 +128,7 @@ function Home({ church }: { church: Church }) {
           </div>
         )}
         {next && <div className="lg:col-start-1"><NextService service={next} profile={profile} /></div>}
+        <div className="empty:hidden lg:col-start-1"><PushToggle /></div>
         <div className="mt-1 flex items-center gap-2 lg:col-start-1">
           <h2 className="m-0 flex-1 font-display text-lg font-extrabold">{heading}</h2>
           {!united && past.length > 0 && <Button variant="quiet" onClick={() => setShowPast(!showPast)}>{showPast ? 'Ocultar anteriores' : `Ver anteriores (${past.length})`}</Button>}
