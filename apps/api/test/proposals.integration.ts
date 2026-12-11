@@ -102,7 +102,8 @@ test('accepting copies the final list to the end of the setlist in order and mov
   expect(setlist.entries.map((entry: { song: { id: string } }) => entry.song.id)).toEqual([existing.id, three.id, one.id])
   expect(setlist.version).toBe(1)
   expect(await setlistOf(target.id)).toEqual([existing.id, three.id, one.id].map((songId, position) => ({ songId, position })))
-  expect((await db.proposalLink.findFirstOrThrow()).acceptedAt).toEqual(clock)
+  expect(await db.proposalLink.findFirstOrThrow()).toMatchObject({ acceptedAt: clock, revokedAt: clock })
+  expect((await json(await call('editor', 'GET', `/api/proposal-links?serviceId=${target.id}`)))[0]).toMatchObject({ status: 'REVOKED', path: null })
   expect((await json(await call('editor', 'GET', `/api/proposal-links?serviceId=${target.id}`)))[0].proposal).toMatchObject({ state: 'ACCEPTED' })
 })
 

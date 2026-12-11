@@ -96,6 +96,10 @@ function Screen({ church }: { church: Church }) {
   const { praise, preaching } = setlist?.access ?? { praise: true, preaching: true }
   const back = setlist && monthOf(setlist.service.date) !== monthOf(todayIn()) ? `/?mes=${monthOf(setlist.service.date)}` : '/'
 
+  const canPropose = Boolean(setlist?.canEdit && setlist.service.status !== 'CANCELLED' && !other)
+  // Ya publicado y con cantos, la propuesta deja de ser un paso: se vuelve a habilitar desde «Editar servicio».
+  const listClosed = Boolean(setlist && setlist.service.status !== 'DRAFT' && setlist.entries.some((entry) => entry.kind === 'SONG'))
+
   return (
     <AppShell church={church} current="home" wide>
       <main className="grid flex-1 content-start gap-4 p-4 lg:px-6">
@@ -141,7 +145,7 @@ function Screen({ church }: { church: Church }) {
               {saved && <p role="status" className="m-0 text-[0.8125rem] font-medium text-pub-fg">Servicio actualizado</p>}
               <div className="flex flex-wrap items-center gap-x-1">
                 {setlist.canEdit && <Button variant="quiet" onClick={() => setEditing(true)}><Icon name="edit" width={16} height={16} />Editar servicio</Button>}
-                {setlist.canEdit && setlist.service.status !== 'CANCELLED' && !other && <Button variant="quiet" onClick={() => setProposing(true)}><Icon name="link" width={16} height={16} />Propuesta del director</Button>}
+                {canPropose && !listClosed && <Button variant="quiet" onClick={() => setProposing(true)}><Icon name="link" width={16} height={16} />Propuesta del director</Button>}
                 <OfflineCopy serviceId={serviceId} church={other?.churchId} preaching={other ? Boolean(other.preaching) : church.usesPreaching} />
               </div>
             </header>
@@ -157,6 +161,7 @@ function Screen({ church }: { church: Church }) {
             {proposing && <ProposalSheet serviceId={serviceId} onClose={() => setProposing(false)} />}
             {editing && (
               <EditServiceSheet church={church} service={setlist.service} directorId={service?.director?.id} onClose={() => setEditing(false)}
+                onPropose={canPropose && listClosed ? () => { setEditing(false); setProposing(true) } : undefined}
                 onSaved={() => { setEditing(false); setSaved(true) }} onDeleted={() => void navigate('/', { replace: true })} />
             )}
           </>

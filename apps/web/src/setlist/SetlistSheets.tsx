@@ -10,7 +10,7 @@ import { entryLabel, entryLinks, referenceOrigin, useSongs, type Entry, type Ent
 import { SongRowBody, rowLabel } from '../songs/SongRow'
 import { BPM_ERROR, BpmField, readBpm, type NewSong } from '../songs/SongForm'
 
-const MOMENTS = ['Oración', 'Ofrenda', 'Anuncios', 'Lectura bíblica', 'Predicación', 'Santa cena']
+const MOMENTS = ['Ofrenda']
 
 /** Hoja «Agregar al setlist»: una canción de la biblioteca o un momento del servicio. Con `moment`, solo un canto para ese momento. */
 export function AddSheet({ serviceId, entries, canCreateSongs, moment, onClose, createSong, onAddSong, onAddMoment }: {
