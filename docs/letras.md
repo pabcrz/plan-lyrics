@@ -35,7 +35,7 @@ La versión `CONGREGATION` de un enlace ([compartir](compartir.md#vista-de-congr
 - Cada sección se escribe una vez y tiene una referencia estable (`ref`). El orden se guarda en la letra (`SongLyrics.arrangement`) y viaja como `order: [{section, times}]` (índice de la sección, 1 a 8 veces, hasta 120 entradas). Una letra sin orden se lee como cada sección una vez, con su `repeat`.
 - Un cliente que no envía `order` conserva el guardado solo si el número de secciones no cambia.
 - En el editor, el orden se arma tocando las etiquetas; una sección fuera del orden se avisa y no se muestra. Quitar una sección la saca del orden; «Duplicar» crea una copia independiente al final.
-- La vista ofrece **Comprimida** (cada entrada una vez con «×N») o **Extendida** (cada repetición completa) y **Ver acordes** (apagado de inicio si tus únicos roles musicales son «Voces»). Se recuerdan en el dispositivo.
+- La vista ofrece **Comprimida** (cada entrada una vez con «×N») o **Extendida** (cada repetición completa) y **Ver acordes** (apagado de inicio si todos tus roles musicales son «Voces», «Batería» o «Proyección»). Se recuerdan en el dispositivo.
 - La vista de congregantes y el cancionero siguen el orden en forma comprimida.
 - Migración `20261129120000_song_arrangement`, aditiva.
 
