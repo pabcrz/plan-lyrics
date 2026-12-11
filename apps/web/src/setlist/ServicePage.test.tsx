@@ -38,7 +38,7 @@ const initial = () => [
 ]
 
 type Lyr = { key: string | null; sections: Array<{ type: string; typeName: string; label: string | null; text: string; chordPro: string | null; repeat: number }> }
-type Options = { blocked?: Record<string, string>; blockedWrite?: boolean; services?: unknown[]; lyrics?: Record<string, Lyr>; moved?: Record<string, Lyr & { semitones: number }>; canEdit?: boolean; canCreateSongs?: boolean; entries?: Entry[]; status?: number; staleOnce?: boolean; createSong?: { status: number; body?: unknown } }
+type Options = { blocked?: Record<string, string>; blockedWrite?: boolean; services?: unknown[]; lyrics?: Record<string, Lyr>; moved?: Record<string, Lyr & { semitones: number }>; canEdit?: boolean; canCreateSongs?: boolean; entries?: Entry[]; access?: Setlist['access']; usesPreaching?: boolean; status?: number; staleOnce?: boolean; createSong?: { status: number; body?: unknown } }
 
 /** Servidor ficticio en memoria con las mismas reglas que la API: versión, orden y respuestas completas. */
 function stubSetlist(options: Options = {}) {
@@ -51,6 +51,7 @@ function stubSetlist(options: Options = {}) {
   }
   const snapshot = (): Setlist => ({
     service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: state.status },
+    ...(options.access ? { access: options.access } : {}),
     version: state.version, canEdit: options.canEdit ?? true, canCreateSongs: options.canCreateSongs ?? false, entries: structuredClone(state.entries),
   })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -65,7 +66,7 @@ function stubSetlist(options: Options = {}) {
       const moved = lyricsUrl[2] ? options.moved?.[lyricsUrl[2]] : stored
       return moved ? reply(200, { version: 1, published: false, canEdit: true, ...moved }) : reply(400, { error: 'Invalid request' })
     }
-    if (url === '/api/active-church') return reply(200, church)
+    if (url === '/api/active-church') return reply(200, { ...church, ...(options.usesPreaching ? { usesPreaching: true } : {}) })
     if (url === '/api/me/song-preferences') return reply(200, [])
     if (url === '/api/services/s1/assignments') return reply(200, { service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', director: null }, assignments: [] })
     if (url.startsWith('/api/services?month=')) return reply(200, options.services ?? [])
@@ -83,8 +84,14 @@ function stubSetlist(options: Options = {}) {
     if (url === '/api/services/s1/notice') {
       if (method === 'GET') return reply(200, { pending: state.status === 'DRAFT' ? 'publish' : null })
       state.status = 'PUBLISHED'
-      return reply(200, { sent: 2, missed: [{ name: 'Marta Soto', text: 'Domingo 15: cantas' }] })
+      return reply(200, { sent: 2, missed: [
+        { name: 'Marta Soto', text: 'Domingo 15: cantas', open: 'app' },
+        { name: 'Raúl Paz', text: 'Domingo 15: tocas Bajo', open: 'public' },
+        { name: 'Eva Ríos', text: 'Domingo 15: ya no participas', open: null },
+        { name: 'Noé Luna', text: 'Domingo 15: diriges', open: 'public-full' },
+      ] })
     }
+    if (url === '/api/share-links' && method === 'POST') return reply(201, { path: body?.version === 'FULL' ? '/m/enlace-completo' : '/m/enlace-ficticio' })
     if (url === '/api/services/s1' && method === 'PATCH') {
       state.status = body?.status as typeof state.status
       return reply(200, { ...snapshot().service, director: null, songCount: 2 })
@@ -866,9 +873,19 @@ test('a draft says so and whoever edits publishes it; a member never gets the bu
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Publicar y avisar' }))
   await waitFor(() => expect(screen.queryByText('Borrador')).toBeNull())
-  expect(server.writes()).toEqual([{ method: 'POST', url: '/api/services/s1/notice', body: undefined }])
+  expect(await screen.findByText('Avisamos a 2 personas')).toBeTruthy()
+  expect(server.writes()).toEqual([
+    { method: 'POST', url: '/api/services/s1/notice', body: undefined },
+    { method: 'POST', url: '/api/share-links', body: { version: 'PRAISE', scope: { kind: 'service', serviceId: 's1' }, blocks: { keys: true, people: true } } },
+    { method: 'POST', url: '/api/share-links', body: { version: 'FULL', scope: { kind: 'service', serviceId: 's1' }, blocks: { keys: true, people: true } } },
+  ])
   expect(screen.queryByRole('button', { name: 'Publicar y avisar' })).toBeNull()
-  expect(screen.getByText('Avisamos a 2 personas')).toBeTruthy()
+  const message = (name: string) => decodeURIComponent(screen.getByRole('link', { name: `Avisar a ${name} por WhatsApp` }).getAttribute('href')!)
+  // Sin cuenta la app le pediría iniciar sesión: va el enlace público. Quien salió del servicio no recibe enlace.
+  expect(message('Raúl Paz')).toMatch(/Raúl Paz, Domingo 15: tocas Bajo\. http:\/\/[^ ]+\/m\/enlace-ficticio$/)
+  // Quien además predica recibe el servicio completo.
+  expect(message('Noé Luna')).toMatch(/\/m\/enlace-completo$/)
+  expect(message('Eva Ríos')).toBe('https://wa.me/?text=Eva Ríos, Domingo 15: ya no participas.')
   expect(screen.getByRole('link', { name: 'Avisar a Marta Soto por WhatsApp' }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\/\?text=Marta%20Soto%2C%20Domingo%2015%3A%20cantas\./)
   expect(decodeURIComponent(screen.getByRole('link', { name: 'Avisar a Marta Soto por WhatsApp' }).getAttribute('href')!)).toMatch(/\/servicios\/s1\?iglesia=/)
   cleanup()
@@ -901,4 +918,22 @@ test('a proposal waiting for review is announced on the service, without opening
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Revisar propuesta' }))
   expect(await screen.findByRole('dialog', { name: 'Propuesta del director' })).toBeTruthy()
+})
+
+test('a member who only preaches sees no setlist and no team', async () => {
+  const { calls } = stubSetlist({ canEdit: false, usesPreaching: true, entries: [], access: { praise: false, preaching: true }, services: [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED', director: null, songCount: 0 }] })
+  page()
+  expect(await screen.findByRole('heading', { name: 'Servicio dominical' })).toBeTruthy()
+  await waitFor(() => expect(calls.some((call) => call.url.startsWith('/api/services?month='))).toBe(true))
+  expect(screen.queryByRole('heading', { name: /^Setlist/ })).toBeNull()
+  expect(screen.queryByText('Sin director')).toBeNull()
+  expect(calls.some((call) => call.url.endsWith('/assignments'))).toBe(false)
+})
+
+test('a member who only takes part in the praise sees no preaching', async () => {
+  const { calls } = stubSetlist({ canEdit: false, usesPreaching: true, access: { praise: true, preaching: false }, services: [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED', director: null, songCount: 2 }] })
+  page()
+  expect(await screen.findByRole('heading', { name: /^Setlist/ })).toBeTruthy()
+  await waitFor(() => expect(calls.some((call) => call.url.endsWith('/assignments'))).toBe(true))
+  expect(calls.some((call) => call.url.endsWith('/preaching'))).toBe(false)
 })

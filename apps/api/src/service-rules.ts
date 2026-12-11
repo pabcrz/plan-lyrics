@@ -71,5 +71,34 @@ export function todayInZone(now: Date, zone = 'America/Mexico_City') {
   return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
-/** Drafts only exist for whoever edits services: spread into every service filter that a plain member can reach. */
-export const visibleTo = (church: { canEdit: boolean }) => (church.canEdit ? {} : { status: { not: 'DRAFT' as const } })
+/** Whoever is looking at the services of one church. `personId` is their person in its directory, when they have one. */
+export type Viewer = { canEdit: boolean; personId: string | null; usesPreaching: boolean }
+/** The two sides of a service: praise (directing or holding a participation) and preaching. */
+export type Parts = { praise: boolean; preaching: boolean }
+
+/**
+ * What a plain member can reach: published services they take part in (`part` narrows it to one side). Whoever edits
+ * sees everything. Spread into every service filter that a member can reach.
+ */
+export function visibleTo({ canEdit, personId, usesPreaching }: Viewer, part?: keyof Parts) {
+  if (canEdit) return {}
+  const praise = personId && part !== 'preaching' ? [{ directorId: personId }, { assignments: { some: { personId } } }] : []
+  const preaching = personId && usesPreaching && part !== 'praise' ? [{ preaching: { is: { preacherId: personId } } }] : []
+  const sides = [...praise, ...preaching]
+  // An account without a person takes part in no service. Prisma drops a nested empty OR, so it asks for no id.
+  return { status: { not: 'DRAFT' as const }, OR: sides.length ? sides : [{ id: { in: [] as string[] } }] }
+}
+
+/** The viewer's own participations, selected with a service so `partsOf` can read them. */
+export const ownAssignments = (personId: string | null) => ({ where: { personId: personId ?? '' }, take: 1, select: { id: true } })
+
+/** The sides of one service the viewer may read. */
+export function partsOf(viewer: Viewer, service: { directorId: string | null; assignments: unknown[]; preaching?: { preacherId: string | null } | null }): Parts {
+  if (viewer.canEdit) return { praise: true, preaching: true }
+  const { personId } = viewer
+  if (!personId) return { praise: false, preaching: false }
+  return {
+    praise: service.directorId === personId || service.assignments.length > 0,
+    preaching: viewer.usesPreaching && service.preaching?.preacherId === personId,
+  }
+}

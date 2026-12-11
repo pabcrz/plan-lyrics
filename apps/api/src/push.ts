@@ -72,6 +72,7 @@ async function readNotice(db: Tx, churchId: string, serviceId: string, today: st
     where: { id: serviceId, churchId },
     select: {
       date: true, status: true, notified: true, directorId: true,
+      church: { select: { usesPreaching: true } }, preaching: { select: { preacherId: true } },
       setlist: { orderBy: { position: 'asc' }, select: { songId: true, moment: true, momentId: true, key: true, link: true, arrangement: true } },
       assignments: { where: { personId: { not: null } }, select: { personId: true, roleName: true } },
     },
@@ -86,7 +87,8 @@ async function readNotice(db: Tx, churchId: string, serviceId: string, today: st
   const messages = date < today ? new Map<string, string>() : notices(date, told, now)
   const open = service.status === 'DRAFT' || service.status === 'PUBLISHED'
   const pending = !open ? null : service.status === 'DRAFT' ? 'publish' as const : messages.size === 0 ? null : told ? 'changes' as const : 'first' as const
-  return { pending, now, messages }
+  const preacherId = service.church.usesPreaching ? service.preaching?.preacherId ?? null : null
+  return { pending, now, messages, preacherId }
 }
 
 export function pushRoutes(config: SessionConfig, db: PrismaClient | undefined, now: () => Date, push?: PushSender) {
@@ -142,23 +144,26 @@ export function pushRoutes(config: SessionConfig, db: PrismaClient | undefined, 
     const notice = await db.$transaction(async tx => {
       if (!await lockService(tx, church.churchId, serviceId)) return null
       const read = await readNotice(tx, church.churchId, serviceId, todayInZone(now()))
-      if (!read?.pending) return { messages: new Map<string, string>(), people: [] }
+      if (!read?.pending) return { messages: new Map<string, string>(), people: [], team: {} as Record<string, string>, preacherId: null }
       const people = await tx.churchPerson.findMany({
         where: { churchId: church.churchId, personId: { in: [...read.messages.keys()] } },
         select: { personId: true, person: { select: { name: true, user: { select: { pushSubscriptions: { select: { endpoint: true, p256dh: true, auth: true } } } } } } },
         orderBy: { person: { name: 'asc' } },
       })
       await tx.service.update({ where: { id: serviceId }, data: { status: 'PUBLISHED', notified: read.now satisfies Prisma.InputJsonValue }, select: { id: true } })
-      return { messages: read.messages, people }
+      return { messages: read.messages, people, team: read.now.team, preacherId: read.preacherId }
     })
     if (!notice) return c.json({ error: 'Not found' }, 404)
     const results = await Promise.all(notice.people.map(async ({ personId, person }) => {
       const text = notice.messages.get(personId)!
       const payload = JSON.stringify({ body: text, url: noticeUrl(serviceId, church.churchId) })
       const outcomes = push ? await deliver(db, push, person.user?.pushSubscriptions ?? [], payload) : []
-      return { name: person.name, text, reached: outcomes.includes('ok') }
+      // What can be sent to them by hand: the app needs an account, and whoever left the service gets no link.
+      // Without an account, whoever also preaches that day gets the public link with both sides.
+      const open = !(personId in notice.team) ? null : person.user ? 'app' as const : personId === notice.preacherId ? 'public-full' as const : 'public' as const
+      return { name: person.name, text, open, reached: outcomes.includes('ok') }
     }))
-    return c.json({ sent: results.filter(row => row.reached).length, missed: results.filter(row => !row.reached).map(({ name, text }) => ({ name, text })) })
+    return c.json({ sent: results.filter(row => row.reached).length, missed: results.filter(row => !row.reached).map(({ name, text, open }) => ({ name, text, open })) })
   }))
 
   return routes

@@ -84,11 +84,13 @@ test('an existing name is not created again: it asks to complete the name and li
   expect(await screen.findByRole('heading', { name: 'Ana Ramírez', level: 1 })).toBeTruthy()
 })
 
-test('a member sees only the name, phone and a WhatsApp link', async () => {
-  stubApi({ directory: [detail({ id: 'p1', hasAccount: true, sharedWithOtherChurches: true, phone: '+525512345678' })], church: member })
+test('a member sees only the name of someone else', async () => {
+  stubApi({ directory: [detail({ id: 'p1', hasAccount: true, sharedWithOtherChurches: true })], church: member })
   app('/personas/p1')
   expect(await screen.findByRole('heading', { name: 'Ana Ramírez', level: 1 })).toBeTruthy()
-  expect((screen.getByRole('link', { name: 'Contactar por WhatsApp' }) as HTMLAnchorElement).href).toBe('https://wa.me/525512345678')
+  // El servidor no le manda el teléfono, así que la ficha no lo menciona.
+  expect(screen.queryByText(/Teléfono/)).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Contactar por WhatsApp' })).toBeNull()
   expect(screen.queryByText(/Con cuenta/)).toBeNull()
   expect(screen.queryByText(/otra iglesia|demás iglesias/)).toBeNull()
   expect(screen.queryByLabelText('Nombre completo')).toBeNull()

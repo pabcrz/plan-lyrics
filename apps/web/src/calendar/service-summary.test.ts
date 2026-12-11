@@ -23,3 +23,9 @@ test('who only preaches sees the topic and who preaches, and when', () => {
 test('a church that does not use preaching shows no preaching in the full card', () => {
   expect(serviceSummary({ ...full, preaching: null }, 'full')).toEqual({ headline: 'Viernes 13', who: 'Dirige Jairo León', when: '7:30 p.m.', songs: '6 canciones en el setlist' })
 })
+
+test('what a member takes part in decides their card, whatever their usual profile is', () => {
+  expect(serviceSummary({ ...full, access: { praise: false, preaching: true } }, 'worship')).toEqual(serviceSummary(full, 'preacher'))
+  expect(serviceSummary({ ...full, access: { praise: true, preaching: false } }, 'full')).toEqual(serviceSummary(full, 'worship'))
+  expect(serviceSummary({ ...full, access: { praise: true, preaching: true } }, 'preacher')).toEqual(serviceSummary(full, 'full'))
+})

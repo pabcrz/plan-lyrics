@@ -5,7 +5,7 @@ import { guarded } from './active-guard.js'
 import { MAX_ENTRIES, POSITION_OFFSET, addEntryBody, blockEnd, entryPatch, intactBlocks, looseSpot, orderBody, placeAt, sameIds } from './setlist-rules.js'
 import { keptOrder } from './lyrics-rules.js'
 import { canEditLibrary } from './songs.js'
-import { visibleTo } from './service-rules.js'
+import { ownAssignments, partsOf, visibleTo } from './service-rules.js'
 import { blockedSongs } from './song-rules.js'
 import type { Active } from './services.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
@@ -18,13 +18,19 @@ const entrySelect = { id: true, moment: true, momentId: true, key: true, link: t
 export async function readSetlist(db: Pick<PrismaClient, 'service'>, church: Active, serviceId: string, canCreateSongs: boolean) {
   const service = await db.service.findFirst({
     where: { id: serviceId, churchId: church.churchId, ...visibleTo(church) },
-    select: { id: true, title: true, date: true, slot: true, time: true, status: true, setlistVersion: true, setlist: { orderBy: { position: 'asc' }, select: entrySelect } },
+    select: {
+      id: true, title: true, date: true, slot: true, time: true, status: true, setlistVersion: true, setlist: { orderBy: { position: 'asc' }, select: entrySelect },
+      directorId: true, assignments: ownAssignments(church.personId), preaching: { select: { preacherId: true } },
+    },
   })
   if (!service) return null
+  // The screen of a service reads it from here, so a member who only preaches gets the service without its songs.
+  const access = partsOf(church, service)
   return {
+    ...(church.canEdit ? {} : { access }),
     service: { id: service.id, title: service.title, date: service.date.toISOString().slice(0, 10), slot: service.slot, time: service.time, status: service.status },
     version: service.setlistVersion, canEdit: church.canEdit, canCreateSongs,
-    entries: service.setlist.map(entry => ({ id: entry.id, kind: entry.song ? 'SONG' : 'MOMENT', song: entry.song, moment: entry.moment, momentId: entry.momentId, key: entry.key, link: entry.link, order: entry.arrangement })),
+    entries: (access.praise ? service.setlist : []).map(entry => ({ id: entry.id, kind: entry.song ? 'SONG' : 'MOMENT', song: entry.song, moment: entry.moment, momentId: entry.momentId, key: entry.key, link: entry.link, order: entry.arrangement })),
   }
 }
 

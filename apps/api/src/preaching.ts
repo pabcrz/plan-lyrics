@@ -3,7 +3,7 @@ import { guarded } from './active-guard.js'
 import { lockChurch, type Tx } from './participation-generation.js'
 import { canSeeNotes, documentRange, isEmptyPreaching, preachingBody, swapPreachingBody } from './preaching-rules.js'
 import type { PrismaClient } from './generated/prisma/client.ts'
-import { isoDate, monthQuery, todayInZone, visibleTo } from './service-rules.js'
+import { isoDate, monthQuery, todayInZone, visibleTo, ownAssignments, partsOf } from './service-rules.js'
 import type { Active } from './services.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
@@ -53,7 +53,7 @@ export function preachingRoutes(config: SessionConfig, db?: PrismaClient, now: (
     if (!month.success) return c.json({ error: 'Invalid request' }, 400)
     const [year, number] = month.data.split('-').map(Number) as [number, number]
     const rows = await db.service.findMany({
-      where: { churchId: church.churchId, date: { gte: new Date(Date.UTC(year, number - 1, 1)), lt: new Date(Date.UTC(year, number, 1)) }, ...visibleTo(church) },
+      where: { churchId: church.churchId, date: { gte: new Date(Date.UTC(year, number - 1, 1)), lt: new Date(Date.UTC(year, number, 1)) }, ...visibleTo(church, 'preaching') },
       orderBy: [{ date: 'asc' }, { slot: 'asc' }],
       select: { id: true, title: true, date: true, slot: true, time: true, status: true, preaching: { select: { topic: true, preacher: { select: { person: { select: { id: true, name: true } } } } } } },
     })
@@ -65,9 +65,10 @@ export function preachingRoutes(config: SessionConfig, db?: PrismaClient, now: (
 
   routes.get('/api/services/:serviceId/preaching', guarded(db, 'preaching_read_failed', async (c, db, church) => {
     if (!church.usesPreaching) return off(c)
-    const service = await db.service.findFirst({ where: { id: param(c, 'serviceId'), churchId: church.churchId, ...visibleTo(church) }, select: { id: true, preaching: { select: preachingSelect } } })
+    const service = await db.service.findFirst({ where: { id: param(c, 'serviceId'), churchId: church.churchId, ...visibleTo(church) }, select: { id: true, directorId: true, assignments: ownAssignments(church.personId), preaching: { select: preachingSelect } } })
     if (!service) return c.json({ error: 'Not found' }, 404)
-    return c.json(await present(db, church, c.get('clerkSubject'), service.id, service.preaching))
+    // A member who only takes part in the praise gets the section empty.
+    return c.json(await present(db, church, c.get('clerkSubject'), service.id, partsOf(church, service).preaching ? service.preaching : null))
   }))
 
   // Replaces the whole section of one service: this is «cambio por fecha» when only the preacher differs.

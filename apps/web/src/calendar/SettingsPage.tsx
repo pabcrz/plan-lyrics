@@ -81,7 +81,7 @@ function ReadOnly({ church }: { church: Church }) {
       <PageHeader title="Ajustes de la iglesia" />
       <div className="grid gap-5 p-4">
         <Notice title="Solo lectura">Cambiar los ajustes requiere ser administrador de tu iglesia.</Notice>
-        <ParticipationsLink />
+        {church.canEdit && <ParticipationsLink />}
         <AccountsLink />
         <AllPeopleLink />
         <RolesSettings editable={false} />

@@ -81,7 +81,7 @@ test('publishing tells each person once, and later changes only whom they affect
   expect(sent).toEqual([])
   expect(await pending()).toBe('publish')
 
-  expect(await press()).toEqual({ sent: 1, missed: [{ name: 'Persona sin cuenta', text: 'Viernes 13: tocas Piano aviso' }] })
+  expect(await press()).toEqual({ sent: 1, missed: [{ name: 'Persona sin cuenta', text: 'Viernes 13: tocas Piano aviso', open: 'public' }] })
   expect(sent).toEqual([{ endpoint: endpoint('phone'), body: 'Viernes 13: diriges y tocas Batería aviso', url: `/servicios/${service.id}?iglesia=church-a` }])
   expect((await db.service.findUniqueOrThrow({ where: { id: service.id } })).status).toBe('PUBLISHED')
   expect((await db.pushSubscription.findMany()).map(row => row.endpoint)).toEqual([endpoint('phone')])
@@ -98,8 +98,12 @@ test('publishing tells each person once, and later changes only whom they affect
   // A list change tells the whole team.
   sent.length = 0
   await db.setlistEntry.create({ data: { serviceId: service.id, position: 0, moment: 'Oración' } })
-  expect(await press()).toEqual({ sent: 1, missed: [{ name: 'Persona sin cuenta', text: 'Viernes 13: cambió la lista' }] })
+  expect(await press()).toEqual({ sent: 1, missed: [{ name: 'Persona sin cuenta', text: 'Viernes 13: cambió la lista', open: 'public' }] })
   expect(sent.map(row => row.body)).toEqual(['Viernes 13: cambió la lista'])
+
+  // Whoever leaves the service gets no link to it.
+  await db.assignment.deleteMany({ where: { serviceId: service.id, roleName: 'Piano aviso' } })
+  expect(await press()).toEqual({ sent: 0, missed: [{ name: 'Persona sin cuenta', text: 'Viernes 13: ya no participas', open: null }] })
 })
 
 test('a published service nobody was told about offers to tell the team; a past one tells nobody', async () => {
@@ -137,4 +141,17 @@ test('a proposal sent by the director tells editors and administrators, never me
   sent.length = 0
   expect((await call(undefined, 'PUT', `/api/public/proposals/${token}`, { songIds: ['unknown'] })).status).toBe(409)
   expect(sent).toEqual([])
+})
+
+test('someone without an account who also preaches is offered the full service', async () => {
+  await db.church.update({ where: { id: 'church-a' }, data: { usesPreaching: true } })
+  try {
+    const service = await db.service.create({ data: { churchId: 'church-a', title: 'Ambas', date: new Date('2026-12-18T00:00:00Z') } })
+    await db.assignment.create({ data: { churchId: 'church-a', serviceId: service.id, roleId: 'role-notice-piano', roleName: 'Piano aviso', personId: 'person-notice', source: 'MANUAL' } })
+    await db.servicePreaching.create({ data: { serviceId: service.id, churchId: 'church-a', topic: 'Tema', preacherId: 'person-notice' } })
+    const result = await (await call('editor', 'POST', `/api/services/${service.id}/notice`)).json()
+    expect(result.missed).toEqual([expect.objectContaining({ name: 'Persona sin cuenta', open: 'public-full' })])
+  } finally {
+    await db.church.update({ where: { id: 'church-a' }, data: { usesPreaching: false } })
+  }
 })

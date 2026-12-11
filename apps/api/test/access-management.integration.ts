@@ -408,9 +408,11 @@ test('the agenda lists the upcoming services of every church of the caller and n
   future.setUTCHours(0, 0, 0, 0)
   const past = new Date(Date.now() - 40 * 86_400_000)
   past.setUTCHours(0, 0, 0, 0)
+  // As a plain member they only get the services they take part in: they direct the two upcoming ones.
+  for (const churchId of ['church-a', 'church-b']) await db.churchPerson.upsert({ where: { churchId_personId: { churchId, personId: 'person-acc-free' } }, update: {}, create: { churchId, personId: 'person-acc-free' } })
   await db.service.createMany({ data: [
-    { id: 'agenda-a', churchId: 'church-a', title: 'Servicio A', date: future, slot: 'SINGLE', status: 'PUBLISHED' },
-    { id: 'agenda-b', churchId: 'church-b', title: 'Servicio B', date: future, slot: 'SINGLE', status: 'PUBLISHED' },
+    { id: 'agenda-a', churchId: 'church-a', title: 'Servicio A', date: future, slot: 'SINGLE', status: 'PUBLISHED', directorId: 'person-acc-free' },
+    { id: 'agenda-b', churchId: 'church-b', title: 'Servicio B', date: future, slot: 'SINGLE', status: 'PUBLISHED', directorId: 'person-acc-free' },
     { id: 'agenda-old', churchId: 'church-a', title: 'Ya pasó', date: past, slot: 'SINGLE', status: 'COMPLETED' },
   ] })
   try {

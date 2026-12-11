@@ -38,7 +38,7 @@ function Loader({ church }: { church: Church }) {
 const shownPhone = (digits: string) => (digits.length === 10 ? `+52 ${digits}` : digits || 'Sin teléfono')
 const YouBadge = () => <span className="w-fit rounded-full border border-line-strong bg-surface-2 px-2.5 text-[0.8125rem] font-medium text-text-2">Tú</span>
 
-/** Vista de quien no administra: solo cómo contactar a la persona. */
+/** Vista de quien no edita: de otra persona solo el nombre; el teléfono, solo el suyo. */
 function Contact({ name, phone, isYou }: { name: string; phone: string; isYou: boolean }) {
   return (
     <div className="grid flex-1 content-start gap-5 p-4">
@@ -49,13 +49,7 @@ function Contact({ name, phone, isYou }: { name: string; phone: string; isYou: b
           {isYou && <YouBadge />}
         </div>
       </div>
-      <p className="m-0 text-[0.9375rem]"><span className="text-text-3">Teléfono: </span>{shownPhone(phone)}</p>
-      {phone.length === 10 && !isYou && (
-        <a href={`https://wa.me/52${phone}`} target="_blank" rel="noopener noreferrer"
-          className="inline-flex min-h-touch-lg w-full items-center justify-center rounded-md border border-transparent bg-accent px-6 text-[0.9375rem] font-semibold text-on-accent no-underline hover:bg-accent-hover">
-          Contactar por WhatsApp
-        </a>
-      )}
+      {isYou && <p className="m-0 text-[0.9375rem]"><span className="text-text-3">Teléfono: </span>{shownPhone(phone)}</p>}
       {isYou && <Notice>Este es tu perfil. Tu nombre y tu teléfono los gestiona el administrador de tu iglesia.</Notice>}
     </div>
   )

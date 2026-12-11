@@ -42,7 +42,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     const today = todayInZone(now())
     const usageOf = async (ids: string[] | undefined) => {
       const used = await db.setlistEntry.findMany({
-        where: { ...(ids ? { songId: { in: ids } } : { songId: { not: null } }), service: { churchId: church.churchId, date: { lte: new Date(`${today}T00:00:00Z`) }, AND: [{ status: { not: 'CANCELLED' } }, visibleTo(church)] } },
+        where: { ...(ids ? { songId: { in: ids } } : { songId: { not: null } }), service: { churchId: church.churchId, date: { lte: new Date(`${today}T00:00:00Z`) }, AND: [{ status: { not: 'CANCELLED' } }, visibleTo(church, 'praise')] } },
         select: { songId: true, service: { select: { date: true } } },
       })
       const usage = new Map<string, { lastUsed: string | null; uses: number }>()
