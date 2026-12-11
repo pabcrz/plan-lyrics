@@ -162,7 +162,7 @@ function ChangeBody({ row, service, onClose, onDone }: { row: Assignment; servic
       ) : (
         <Button variant="primary" block loading={sending} disabled={!turn} onClick={() => void run(() => actions.swap(row.id, turn!.id), 'Turnos intercambiados')}>Confirmar intercambio</Button>
       )}
-      <Button variant="quiet" block onClick={() => void navigate(`/participaciones/${encodeURIComponent(row.roleId!)}?desde=${service.date}`)}>Configurar la rotación de {row.roleName}</Button>
+      <Button variant="quiet" block onClick={() => void navigate(`/participaciones/${encodeURIComponent(row.roleId!)}`)}>Configurar el rol {row.roleName}</Button>
       <Button variant="quiet" block loading={sending} onClick={() => void run(() => actions.remove(row.id), 'Participación quitada de este servicio')}>Quitar de este servicio</Button>
       <Button variant="quiet" block onClick={onClose}>Cancelar</Button>
     </div>

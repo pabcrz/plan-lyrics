@@ -3,24 +3,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApiFetch } from './api'
 
 export type Who = { id: string; name: string }
-export type Mode = 'BY_DAY' | 'SHARED'
-export type Sequence = { weekday: number | null; people: Who[] }
-/** Configuración de un rol tal como la lee el servidor, con la vista previa de los próximos servicios. */
+/** El equipo de un rol, cómo entra a cada servicio y la vista previa de los próximos. */
 export type RoleParticipation = {
-  roleId: string; name: string; habitual: Who[]
-  rotation: { enabled: boolean; mode: Mode; startsOn: string | null; sequences: Sequence[] }
-  preview: { date: string; slot: string; rotation: Who | null; habitual: Who[] }[]
+  roleId: string; name: string; takeTurns: boolean; team: Who[]
+  preview: { date: string; slot: string; people: Who[] }[]
 }
-export type ParticipationBody = {
-  habitualIds: string[]
-  rotation: { enabled: boolean; mode: Mode; startsOn: string | null; sequences: { weekday: number | null; personIds: string[] }[] }
-}
-
-/** Lo que se envía al guardar: la configuración completa del rol, solo con ids. */
-export const toBody = (role: RoleParticipation): ParticipationBody => ({
-  habitualIds: role.habitual.map((person) => person.id),
-  rotation: { ...role.rotation, sequences: role.rotation.sequences.map((sequence) => ({ weekday: sequence.weekday, personIds: sequence.people.map((person) => person.id) })) },
-})
 
 export type Pending = 'COMBINATION' | 'ROLE_REMOVED'
 export type Assignment = { id: string; roleId: string | null; roleName: string; source: 'HABITUAL' | 'ROTATION' | 'MANUAL'; pending: Pending | null; person: Who | null; proposed: Who | null }
@@ -32,12 +19,12 @@ export function useParticipations() {
   return useQuery({ queryKey: ['participations'], queryFn: () => api<RoleParticipation[]>('/api/role-participations'), retry: false })
 }
 
-/** Guarda la configuración completa de un rol; la respuesta del servidor reemplaza al rol en caché. */
+/** Guarda si el equipo del rol va completo o se turna; la respuesta del servidor reemplaza al rol en caché. */
 export function useSaveParticipation() {
   const api = useApiFetch()
   const client = useQueryClient()
-  return useCallback(async (roleId: string, body: ParticipationBody) => {
-    const saved = await api<RoleParticipation>(`/api/role-participations/${encodeURIComponent(roleId)}`, { method: 'PUT', body })
+  return useCallback(async (roleId: string, takeTurns: boolean) => {
+    const saved = await api<RoleParticipation>(`/api/role-participations/${encodeURIComponent(roleId)}`, { method: 'PUT', body: { takeTurns } })
     client.setQueryData<RoleParticipation[]>(['participations'], (list) => list?.map((role) => (role.roleId === roleId ? saved : role)))
     return saved
   }, [api, client])

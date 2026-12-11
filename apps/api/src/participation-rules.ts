@@ -1,36 +1,14 @@
 import { z } from 'zod'
 import { combinationAllowed, DIRECTOR_KEY, type Restriction } from './role-rules.js'
-import { isoDate, weekdayOf } from './service-rules.js'
+import { weekdayOf } from './service-rules.js'
 
 /** Clave de la única secuencia de la modalidad «entre todos los servicios». */
 export const SHARED_WEEKDAY = -1
 
 const personId = z.string().trim().min(1).max(64)
 
-// La iglesia nunca forma parte del cuerpo: siempre es la iglesia activa de quien llama. Las dos modalidades
-// conservan sus secuencias al cambiar de una a otra; `weekday: null` es la secuencia compartida.
-export const participationBody = z.strictObject({
-  habitualIds: z.array(personId).max(30),
-  rotation: z.strictObject({
-    enabled: z.boolean(),
-    mode: z.enum(['BY_DAY', 'SHARED']),
-    startsOn: isoDate.nullable(),
-    sequences: z.array(z.strictObject({ weekday: z.number().int().min(0).max(6).nullable(), personIds: z.array(personId).max(30) })).max(8),
-  }),
-}).refine(body => !body.rotation.enabled || body.rotation.startsOn !== null)
-export type ParticipationBody = z.infer<typeof participationBody>
-
-const distinct = (ids: readonly string[]) => new Set(ids).size === ids.length
-
-/** Reglas que el esquema no puede expresar: sin repetidos y nadie a la vez habitual y en rotación del mismo rol. */
-export function participationIssue(body: ParticipationBody): string | null {
-  const keys = body.rotation.sequences.map(sequence => sequence.weekday)
-  if (!distinct(keys.map(String))) return 'sequences'
-  if (!body.rotation.sequences.every(sequence => distinct(sequence.personIds))) return 'sequences'
-  if (!distinct(body.habitualIds)) return 'habitualIds'
-  const rotating = new Set(body.rotation.sequences.flatMap(sequence => sequence.personIds))
-  return body.habitualIds.some(id => rotating.has(id)) ? 'overlap' : null
-}
+// La iglesia nunca forma parte del cuerpo: siempre es la iglesia activa de quien llama.
+export const participationBody = z.strictObject({ takeTurns: z.boolean() })
 
 export type Sequence = { weekday: number; memberIds: string[]; nextPersonId: string | null }
 export type RolePlan = {
@@ -96,10 +74,15 @@ export function previewTurns(plan: RolePlan, dates: readonly string[], active: R
   return dates.map(date => ({ date, personId: takeTurn(copy, date, active) }))
 }
 
-/** Cursor of a saved sequence: kept while its person is still in the list and the rotation did not restart. */
-export function keepCursor(previous: string | null, members: readonly string[], restarted: boolean) {
-  if (members.length === 0) return null
-  return !restarted && previous && members.includes(previous) ? previous : members[0]
+/**
+ * The plan of a role, built from its team: everybody goes to every service, or one person per service in turn
+ * following the team's order.
+ */
+export function teamPlan(roleId: string, roleName: string, team: string[], takeTurns: boolean, nextPersonId: string | null): RolePlan {
+  return {
+    roleId, roleName, habitualIds: takeTurns ? [] : team, rotationOn: takeTurns, mode: 'SHARED', startsOn: '0001-01-01',
+    sequences: [{ weekday: SHARED_WEEKDAY, memberIds: team, nextPersonId }],
+  }
 }
 
 /** ¿Puede esta persona tener este rol además de los que ya tiene en el servicio (y de dirigirlo)? */

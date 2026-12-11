@@ -142,14 +142,12 @@ Destino de la pestaña «Personas». Tres vistas: lista, ficha y alta. Aplica la
 
 ### Participaciones
 
-Configuración por iglesia de los roles musicales, las personas habituales y las rotaciones. Dos vistas: lista de roles y detalle de un rol.
+Configuración por iglesia de los roles musicales y su equipo. Dos vistas: lista de roles y detalle de un rol.
 
-- **Roles:** en orden alfabético (Batería, Guitarra, Piano, Voces), cada uno con su resumen. «Agregar rol» pide un nombre y rechaza duplicados; «Eliminar rol» confirma y ofrece «Deshacer».
-- **Habitual:** personas que entran en cada servicio sin turnos. Voces admite varias; los demás roles, una sola.
-- **Rotación:** un interruptor la activa. La modalidad se elige con un control de dos opciones: **Por día** (una secuencia por cada día de servicio de la iglesia, independientes entre sí) o **Entre todos** (una sola secuencia). Cada secuencia es una lista numerada que se reordena con subir/bajar y se agrega con el selector de personas; el orden manda, y el primero de la lista es quien toma el primer turno.
-- **Próximos servicios:** vista previa calculada con la configuración actual; marca el turno de rotación y las personas habituales. Aclara que no cambia los servicios ya creados.
-- **Selector de personas:** no ofrece a quien ya está en el mismo rol como habitual o en rotación.
-- **Supuestos de diseño:** un solo habitual salvo en Voces; el primer turno lo toma la primera persona de la lista en la primera fecha de servicio futura. Sin resolver: qué ocurre al eliminar un rol con asignaciones previas, y la coincidencia de una persona en dos roles del mismo servicio (la vista previa no la detecta).
+- **Roles:** en orden alfabético (Batería, Guitarra, Piano, Voces), cada uno con su resumen. «Agregar rol» pide un nombre y rechaza duplicados.
+- **Equipo:** lo que se carga en cada servicio nuevo. Con una sola persona, siempre entra.
+- **Van todos / Se turnan:** con dos o más personas, un control de dos opciones. «Se turnan» asigna una por servicio, en orden alfabético.
+- **Próximos servicios:** vista previa de quién quedaría asignado. Aclara que no cambia los servicios ya creados.
 
 ### Setlist del servicio
 

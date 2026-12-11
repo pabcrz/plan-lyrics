@@ -1,11 +1,8 @@
 import { Hono, type Context } from 'hono'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
-import { activePeople, lockChurch, planSelect, slotOrder, type Tx } from './participation-generation.js'
-import {
-  assignmentBody, keepCursor, newAssignmentBody, participationBody, participationIssue, personFits, previewTurns,
-  SHARED_WEEKDAY, swapBody, type RolePlan, type Sequence,
-} from './participation-rules.js'
+import { lockChurch, planOf, roleSelect, slotOrder, teamLinks, type Tx } from './participation-generation.js'
+import { assignmentBody, newAssignmentBody, participationBody, personFits, previewTurns, swapBody } from './participation-rules.js'
 import { ensureSeeded } from './roles.js'
 import { isoDate, todayInZone, visibleTo, weekdayOf, ownAssignments, partsOf } from './service-rules.js'
 import { activeChurch, type Active } from './services.js'
@@ -34,24 +31,18 @@ export function upcomingDates(days: readonly { weekday: number; slot: string }[]
 }
 
 async function presentRole(db: Tx | PrismaClient, church: Active, roleId: string, today: string) {
-  const role = await db.musicalRole.findFirst({ where: { id: roleId, churchId: church.churchId }, select: { id: true, name: true, plan: { select: planSelect } } })
+  const role = await db.musicalRole.findFirst({ where: { id: roleId, churchId: church.churchId }, select: roleSelect })
   if (!role) return null
-  const plan = role.plan
-  const sequences: Sequence[] = plan?.sequences ?? []
-  const [active, days] = await Promise.all([activePeople(db, church.churchId), db.serviceDay.findMany({ where: { churchId: church.churchId }, select: { weekday: true, slot: true } })])
-  const names = await nameMap(db, church.churchId, [...(plan?.habitualIds ?? []), ...sequences.flatMap(sequence => sequence.memberIds)])
-  const people = (ids: readonly string[]) => ids.filter(id => active.has(id)).map(id => person(names, id)!)
-  const base: RolePlan = {
-    roleId, roleName: role.name, habitualIds: plan?.habitualIds ?? [], rotationOn: plan?.rotationOn ?? false, mode: plan?.mode ?? 'BY_DAY',
-    startsOn: plan?.startsOn ? day(plan.startsOn) : null, sequences,
-  }
+  const [links, days] = await Promise.all([teamLinks(db, church.churchId), db.serviceDay.findMany({ where: { churchId: church.churchId }, select: { weekday: true, slot: true } })])
+  const plan = planOf(role, links)
+  const members = plan.sequences[0].memberIds
+  const names = await nameMap(db, church.churchId, members)
+  const team = members.map(id => person(names, id)!)
   const dates = upcomingDates(days, today)
-  const turns = previewTurns({ ...base, rotationOn: base.rotationOn && church.usesRotation }, dates.map(entry => entry.date), active)
+  const turns = previewTurns(plan, dates.map(entry => entry.date), new Set(members))
   return {
-    roleId, name: role.name,
-    habitual: people(base.habitualIds),
-    rotation: { enabled: base.rotationOn, mode: base.mode, startsOn: base.startsOn, sequences: sequences.map(sequence => ({ weekday: sequence.weekday === SHARED_WEEKDAY ? null : sequence.weekday, people: people(sequence.memberIds) })) },
-    preview: dates.map((entry, index) => ({ ...entry, rotation: person(names, turns[index].personId), habitual: base.habitualIds.length ? people(base.habitualIds) : [] })),
+    roleId, name: role.name, takeTurns: plan.rotationOn, team,
+    preview: dates.map((entry, index) => ({ ...entry, people: plan.rotationOn ? team.filter(who => who.id === turns[index].personId) : team })),
   }
 }
 
@@ -90,39 +81,19 @@ export function participationRoutes(config: SessionConfig, db?: PrismaClient, no
     return c.json(presented.flatMap(role => role ? [role] : []).sort((a, b) => a.name.localeCompare(b.name, 'es')))
   }))
 
-  // One request replaces the role's whole configuration. A rotation restarts at its first person when it is
-  // turned on or its reference date changes; otherwise each sequence keeps its cursor while that person stays.
+  // Whether the role's team goes complete or takes turns; the team itself is set on the people.
   routes.put('/api/role-participations/:roleId', guarded('participation_save_failed', async (c, db, church) => {
     if (!church.canEdit) return c.json({ error: 'Forbidden' }, 403)
     const roleId = param(c, 'roleId')
     const body = participationBody.safeParse(await c.req.json().catch(() => undefined))
-    if (!body.success || participationIssue(body.data)) return c.json({ error: 'Invalid request' }, 400)
-    const { habitualIds, rotation } = body.data
+    if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const result = await db.$transaction(async tx => {
       await lockChurch(tx, church.churchId)
-      const role = await tx.musicalRole.findFirst({ where: { id: roleId, churchId: church.churchId }, select: { plan: { select: planSelect } } })
-      if (!role) return 'missing' as const
-      const wanted = new Set([...habitualIds, ...rotation.sequences.flatMap(sequence => sequence.personIds)])
-      if (await tx.churchPerson.count({ where: { churchId: church.churchId, removedAt: null, personId: { in: [...wanted] }, roleIds: { has: roleId } } }) !== wanted.size) return 'invalid' as const
-      const previous = role.plan
-      const startsOn = rotation.startsOn ? dateValue(rotation.startsOn) : null
-      const restarted = !previous?.rotationOn || (previous.startsOn ? day(previous.startsOn) : null) !== rotation.startsOn
-      const data = { churchId: church.churchId, habitualIds, rotationOn: rotation.enabled, mode: rotation.mode, startsOn }
-      await tx.rolePlan.upsert({ where: { roleId }, update: data, create: { roleId, ...data } })
-      const keys = rotation.sequences.map(sequence => sequence.weekday ?? SHARED_WEEKDAY)
-      await tx.rotationSequence.deleteMany({ where: { roleId, weekday: { notIn: keys } } })
-      for (const sequence of rotation.sequences) {
-        const weekday = sequence.weekday ?? SHARED_WEEKDAY
-        const nextPersonId = keepCursor(previous?.sequences.find(old => old.weekday === weekday)?.nextPersonId ?? null, sequence.personIds, restarted)
-        await tx.rotationSequence.upsert({
-          where: { roleId_weekday: { roleId, weekday } }, update: { memberIds: sequence.personIds, nextPersonId }, create: { roleId, weekday, memberIds: sequence.personIds, nextPersonId },
-        })
-      }
+      if (!await tx.musicalRole.findFirst({ where: { id: roleId, churchId: church.churchId }, select: { id: true } })) return null
+      await tx.rolePlan.upsert({ where: { roleId }, update: body.data, create: { roleId, churchId: church.churchId, habitualIds: [], ...body.data } })
       return presentRole(tx, church, roleId, today())
     })
-    if (result === 'missing') return c.json({ error: 'Not found' }, 404)
-    if (result === 'invalid') return c.json({ error: 'Invalid request' }, 400)
-    return c.json(result)
+    return result ? c.json(result) : c.json({ error: 'Not found' }, 404)
   }))
 
   // Assignments of one service, with the role they belong to and who was proposed when a role is pending.

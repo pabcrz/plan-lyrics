@@ -213,22 +213,14 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
         if (same) return { same }
       }
       // Roles belong to this church's link; personal data is shared by every church of the person.
-      // Leaving the worship group takes the musical roles away; refused while the person is still habitual or in a rotation of one of them.
-      let dropRoles = false
-      if (canPlay === false) {
-        const held = (await tx.churchPerson.findFirst({ where: { churchId: church.churchId, personId }, select: { roleIds: true } }))?.roleIds ?? []
-        if (held.length > 0 && (await tx.rolePlan.findFirst({ where: { churchId: church.churchId, roleId: { in: held }, habitualIds: { has: personId } }, select: { roleId: true } })
-          || await tx.rotationSequence.findFirst({ where: { roleId: { in: held }, memberIds: { has: personId } }, select: { roleId: true } }))) return 'in-use' as const
-        dropRoles = held.length > 0
-      }
-      const link = await tx.churchPerson.update({ where: { churchId_personId: { churchId: church.churchId, personId } }, data: { canDirect, canPreach, canPlay, ...(dropRoles ? { roleIds: [] } : {}) }, select: linkSelect })
+      // Leaving the worship group takes the musical roles away.
+      const link = await tx.churchPerson.update({ where: { churchId_personId: { churchId: church.churchId, personId } }, data: { canDirect, canPreach, canPlay, ...(canPlay === false ? { roleIds: [] } : {}) }, select: linkSelect })
       const person = Object.keys(personal).length > 0
         ? await tx.person.update({ where: { id: personId }, data: personal, select: personSelect })
         : await tx.person.findUniqueOrThrow({ where: { id: personId }, select: personSelect })
       return { person, link }
     })
     if (result === 'missing') return c.json({ error: 'Not found' }, 404)
-    if (result === 'in-use') return c.json({ error: 'In use' }, 409)
     if ('same' in result) return c.json({ error: 'Name exists', existing: result.same }, 409)
     return c.json(presentPerson(result.person, result.link))
   }))
