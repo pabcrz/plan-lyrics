@@ -85,6 +85,18 @@ test('identity is title + author: the same title with another author is a differ
   expect(await db.song.count()).toBe(2)
 })
 
+test('a song keeps several reference links; the setlist and the lyrics bring them, and leaving them out changes nothing', async () => {
+  const song = await newSong('Canción con enlaces', 'Autora')
+  const body = { title: 'Canción con enlaces', author: 'Autora' }
+  const links = ['https://youtu.be/ejemplo', 'https://open.spotify.com/track/ejemplo']
+  expect((await call('combined', 'PATCH', `/api/songs/${song.id}`, { ...body, links })).status).toBe(200)
+  await call('combined', 'PATCH', `/api/songs/${song.id}`, body)
+  expect(await (await call('combined', 'GET', `/api/songs/${song.id}/lyrics`)).json()).toMatchObject({ links })
+  expect((await call('combined', 'PATCH', `/api/songs/${song.id}`, { ...body, links: ['https://evil.example/x'] })).status).toBe(400)
+  await call('combined', 'PATCH', `/api/songs/${song.id}`, { ...body, links: [] })
+  expect(await (await call('combined', 'GET', `/api/songs/${song.id}/lyrics`)).json()).toMatchObject({ links: [] })
+})
+
 test('editing a song sets its tempo and the base key of its lyrics; the lyrics version moves so an open editor learns of it', async () => {
   const song = await newSong('Canción con tempo', 'Autora')
   const edited = await call('combined', 'PATCH', `/api/songs/${song.id}`, { title: 'Canción con tempo', author: 'Autora', bpm: 72, key: 'Em' })

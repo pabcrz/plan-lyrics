@@ -6,7 +6,7 @@ import { ChordLine, linesOf } from '../lyrics/ChordParts'
 import { keysOfMode, parseKey } from '../lyrics/chords'
 import { useLyrics, useTransposedLyrics } from '../lyrics/lyrics-api'
 import { ServiceOrder } from './ServiceOrder'
-import { entryLabel, referenceOrigin, useSongs, type Entry, type EntryPatch, type Song } from './setlist-api'
+import { entryLabel, entryLinks, referenceOrigin, useSongs, type Entry, type EntryPatch, type Song } from './setlist-api'
 import { SongRowBody, rowLabel } from '../songs/SongRow'
 import { BPM_ERROR, BpmField, readBpm, type NewSong } from '../songs/SongForm'
 
@@ -245,12 +245,12 @@ export function EditSheet({ entry, canEdit, canEditSong = false, moments = [], s
   const [sending, setSending] = useState(false)
   const location = useLocation()
   const song = entry.song
-  const origin = entry.link ? referenceOrigin(entry.link) : null
-  const reference = entry.link && origin && (
-    <a href={entry.link} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-touch items-center gap-1.5 font-semibold text-accent underline">
+  // Puede haber dos enlaces del mismo sitio; la dirección los distingue.
+  const reference = entryLinks(entry).map(({ url, origin }) => (
+    <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-touch items-center gap-1.5 font-semibold text-accent underline">
       <Icon name="link" width={16} height={16} />Abrir en {origin}
     </a>
-  )
+  ))
 
   async function save() {
     const patch: EntryPatch = {}
@@ -285,7 +285,7 @@ export function EditSheet({ entry, canEdit, canEditSong = false, moments = [], s
         )}
         {song && canEditSong && (
           <Link to={`/canciones/${encodeURIComponent(song.id)}/editar`} className="inline-flex min-h-touch items-center gap-1.5 font-semibold text-accent underline">
-            <Icon name="edit" width={16} height={16} />Editar título o autor
+            <Icon name="edit" width={16} height={16} />Editar título, autor o enlaces
           </Link>
         )}
         {song && canEdit && (
@@ -302,9 +302,9 @@ export function EditSheet({ entry, canEdit, canEditSong = false, moments = [], s
                 )}
               </Field>
             )}
-            <TextField label={<>Enlace de referencia <span className="font-normal text-text-3">(opcional)</span></>} type="url" inputMode="url" autoComplete="off" placeholder="YouTube o Spotify"
+            <TextField label={<>Enlace de referencia de este servicio <span className="font-normal text-text-3">(opcional)</span></>} type="url" inputMode="url" autoComplete="off" placeholder="YouTube o Spotify"
               value={link} onChange={(event) => { setLink(event.target.value); setError('') }} error={error}
-              help="Se abre desde el setlist; no se reproduce dentro de la app." />
+              help="Reemplaza a los enlaces de la canción solo en este servicio." />
             {reference}
           </>
         )}

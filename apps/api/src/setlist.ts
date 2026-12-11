@@ -12,7 +12,7 @@ import { requireSession, type SessionConfig, type SessionEnvironment } from './s
 
 export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
 
-const entrySelect = { id: true, moment: true, momentId: true, key: true, link: true, arrangement: true, song: { select: { id: true, title: true, author: true, bpm: true } } } as const
+const entrySelect = { id: true, moment: true, momentId: true, key: true, link: true, arrangement: true, song: { select: { id: true, title: true, author: true, bpm: true, links: true } } } as const
 
 /** The setlist as the client sees it: the array order is the order, and the version guards reordering. */
 export async function readSetlist(db: Pick<PrismaClient, 'service'>, church: Active, serviceId: string, canCreateSongs: boolean) {
