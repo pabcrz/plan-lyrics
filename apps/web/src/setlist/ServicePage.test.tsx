@@ -878,3 +878,13 @@ test('a published service with changes offers to tell the team', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Avisar cambios' }))
   expect(await screen.findByText('Avisamos a 1 persona')).toBeTruthy()
 })
+
+test('a proposal waiting for review is announced on the service, without opening anything', async () => {
+  stubSetlist()
+  const server = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>
+  const link = { id: 'l1', serviceId: 's1', date: '2026-11-15', status: 'ACTIVE', path: '/p/x', proposal: { state: 'SENT', sentAt: '2026-11-12T18:00:00Z', songs: [{ id: 'a', title: 'Canto propuesto', author: '' }], missing: 0 } }
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.startsWith('/api/proposal-links?') ? new Response(JSON.stringify([link])) : server(url, init))))
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Revisar propuesta' }))
+  expect(await screen.findByRole('dialog', { name: 'Propuesta del director' })).toBeTruthy()
+})
