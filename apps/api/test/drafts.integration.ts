@@ -23,10 +23,13 @@ beforeAll(async () => {
   await reset()
   await db.church.update({ where: { id: 'church-a' }, data: { usesPreaching: true } })
   await db.musicalRole.create({ data: { id: 'role-drafts', churchId: 'church-a', name: 'Batería borrador', nameKey: 'bateria borrador' } })
+  // The plain member takes part in the service, so only its being a draft hides it from them.
+  await db.person.update({ where: { id: 'person-a' }, data: { userId: 'member' } })
 })
 afterAll(async () => {
   await reset()
   await db.church.update({ where: { id: 'church-a' }, data: { usesPreaching: false } })
+  await db.person.update({ where: { id: 'person-a' }, data: { userId: null } })
   await db.$disconnect()
 })
 
@@ -42,7 +45,7 @@ test('a new service is a draft that only editors see until it is published', asy
   expect(created.status).toBe('DRAFT')
   const id = created.id as string
   await db.assignment.create({ data: { churchId: 'church-a', serviceId: id, roleId: 'role-drafts', roleName: 'Batería borrador', personId: 'person-a', source: 'MANUAL' } })
-  await db.servicePreaching.create({ data: { serviceId: id, churchId: 'church-a', topic: 'Tema ficticio' } })
+  await db.servicePreaching.create({ data: { serviceId: id, churchId: 'church-a', topic: 'Tema ficticio', preacherId: 'person-a' } })
 
   const link = async (version: string) => {
     const made = await (await call('editor', 'POST', '/api/share-links', { version, scope: { kind: 'range', from: '2026-11-13', to: '2026-11-13' } })).json()

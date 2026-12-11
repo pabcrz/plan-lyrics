@@ -10,7 +10,9 @@ if (!url || !/^postgresql:\/\/planlyrics_fixture@127\.0\.0\.1:\d+\/plan_lyrics_a
 const db = connectDatabase(url)
 const fixture = sessionFixture()
 const api = createApp(fixture.config, db)
-beforeAll(() => seedFixtures(db))
+// The plain member is the director of these services: a member only reaches the ones they take part in.
+const linkMember = (userId: string | null) => db.person.update({ where: { id: 'person-a' }, data: { userId } })
+beforeAll(async () => { await seedFixtures(db); await linkMember('member') })
 // Only fictitious songs: titles and authors are invented for these tests.
 beforeEach(async () => {
   await db.setlistEntry.deleteMany()
@@ -19,7 +21,7 @@ beforeEach(async () => {
   await db.song.deleteMany()
 })
 // Later files delete songs without knowing about lyrics: none are left behind.
-afterAll(async () => { await db.songLyrics.deleteMany(); await db.$disconnect() })
+afterAll(async () => { await db.songLyrics.deleteMany(); await linkMember(null); await db.$disconnect() })
 
 function call(subject: string | undefined, method: string, path: string, body?: unknown) {
   return api.request(path, {

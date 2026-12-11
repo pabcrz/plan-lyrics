@@ -7,7 +7,7 @@ import {
   SHARED_WEEKDAY, swapBody, type RolePlan, type Sequence,
 } from './participation-rules.js'
 import { ensureSeeded } from './roles.js'
-import { isoDate, todayInZone, visibleTo, weekdayOf } from './service-rules.js'
+import { isoDate, todayInZone, visibleTo, weekdayOf, ownAssignments, partsOf } from './service-rules.js'
 import { activeChurch, type Active } from './services.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
@@ -125,12 +125,15 @@ export function participationRoutes(config: SessionConfig, db?: PrismaClient, no
 
   // Assignments of one service, with the role they belong to and who was proposed when a role is pending.
   routes.get('/api/services/:serviceId/assignments', guarded('assignments_list_failed', async (c, db, church) => {
-    const service = await db.service.findFirst({ where: { id: param(c, 'serviceId'), churchId: church.churchId, ...visibleTo(church) }, select: { id: true, title: true, date: true, slot: true, directorId: true } })
+    const service = await db.service.findFirst({ where: { id: param(c, 'serviceId'), churchId: church.churchId, ...visibleTo(church) }, select: { id: true, title: true, date: true, slot: true, directorId: true, assignments: ownAssignments(church.personId), preaching: { select: { preacherId: true } } } })
     if (!service) return c.json({ error: 'Not found' }, 404)
-    const rows = await db.assignment.findMany({ where: { serviceId: service.id, churchId: church.churchId }, orderBy: [{ roleName: 'asc' }, { createdAt: 'asc' }], select: assignmentSelect })
-    const names = await nameMap(db, church.churchId, [...(service.directorId ? [service.directorId] : []), ...rows.flatMap(row => [row.personId, row.proposedPersonId].filter((id): id is string => id !== null))])
+    // The team is the praise side: a member who only preaches gets it empty.
+    const { praise } = partsOf(church, service)
+    const rows = !praise ? [] : await db.assignment.findMany({ where: { serviceId: service.id, churchId: church.churchId }, orderBy: [{ roleName: 'asc' }, { createdAt: 'asc' }], select: assignmentSelect })
+    const directorId = praise ? service.directorId : null
+    const names = await nameMap(db, church.churchId, [...(directorId ? [directorId] : []), ...rows.flatMap(row => [row.personId, row.proposedPersonId].filter((id): id is string => id !== null))])
     return c.json({
-      service: { id: service.id, title: service.title, date: day(service.date), slot: service.slot, director: person(names, service.directorId) },
+      service: { id: service.id, title: service.title, date: day(service.date), slot: service.slot, director: person(names, directorId) },
       assignments: rows.map(row => presentAssignment(row, names)),
     })
   }))
@@ -236,7 +239,7 @@ export function participationRoutes(config: SessionConfig, db?: PrismaClient, no
     const from = isoDate.safeParse(c.req.query('from') ?? today())
     if (!roleId || !from.success) return c.json({ error: 'Invalid request' }, 400)
     const rows = await db.assignment.findMany({
-      where: { churchId: church.churchId, roleId, personId: { not: null }, service: { date: { gte: dateValue(from.data) }, ...visibleTo(church) } },
+      where: { churchId: church.churchId, roleId, personId: { not: null }, service: { date: { gte: dateValue(from.data) }, ...visibleTo(church, 'praise') } },
       orderBy: [{ service: { date: 'asc' } }, { service: { slot: 'asc' } }], take: 40,
       select: { id: true, personId: true, service: { select: { id: true, date: true, slot: true } } },
     })

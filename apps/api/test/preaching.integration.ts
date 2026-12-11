@@ -79,10 +79,9 @@ test('notes reach administrators, editors and the assigned preacher with an acco
   for (const subject of ['editor', 'admin']) expect((await json(await read(subject, mine))).notes).toBe('- Punto uno\n- Punto **dos**')
   // The preacher with an account reads the notes of their own date, but being a preacher gives nothing more.
   expect(await json(await read('combined', mine))).toMatchObject({ canSeeNotes: true, notes: '- Punto uno\n- Punto **dos**', preacher: { id: withAccount } })
-  const hidden = await json(await read('combined', other))
-  expect(hidden).toEqual({ serviceId: other, preacher: { id: luis, name: 'Luis' }, topic: 'La fe', passages: ['Hebreos 11:1', 'Romanos 10:17'], canSeeNotes: false })
-  expect('notes' in hidden).toBe(false)
-  expect('notes' in await json(await read('member', mine))).toBe(false)
+  expect((await read('combined', other)).status).toBe(404)
+  // A member who takes no part in the service does not even learn it exists.
+  expect((await read('member', mine)).status).toBe(404)
   expect((await read(undefined, mine)).status).toBe(401)
   // No other response carries notes: the service lists and the assignments leave the section out.
   const month = JSON.stringify(await json(await call('editor', 'GET', '/api/services?month=2026-11')))
@@ -94,15 +93,15 @@ test('a removed preacher or a person without an account never reads the notes', 
   const id = await create('2026-11-13')
   await save('editor', id, section({ preacherId: withAccount }))
   await db.churchPerson.update({ where: { churchId_personId: { churchId: 'church-a', personId: withAccount } }, data: { removedAt: new Date() } })
-  expect((await json(await read('combined', id))).canSeeNotes).toBe(false)
+  expect((await read('combined', id)).status).toBe(404)
   await db.churchPerson.update({ where: { churchId_personId: { churchId: 'church-a', personId: withAccount } }, data: { removedAt: null } })
   await save('editor', id, section({ preacherId: luis }))
-  expect((await json(await read('combined', id))).canSeeNotes).toBe(false)
+  expect((await read('combined', id)).status).toBe(404)
 })
 
 test('the section is optional, starts empty and an emptied one is not stored', async () => {
   const id = await create('2026-11-13')
-  expect(await json(await read('member', id))).toEqual({ serviceId: id, preacher: null, topic: '', passages: [], canSeeNotes: false })
+  expect((await read('member', id)).status).toBe(404)
   expect(await json(await read('editor', id))).toEqual({ serviceId: id, preacher: null, topic: '', passages: [], canSeeNotes: true, notes: '' })
   // Topic and notes may exist before anybody preaches.
   expect((await save('editor', id, section({ preacherId: null }))).status).toBe(200)
@@ -325,7 +324,7 @@ test('the monthly plan lists every service with its preacher and topic, never no
   const planned = await db.service.create({ data: { churchId: 'church-a', title: 'Con predicación', date: new Date('2026-11-20T00:00:00Z'), status: 'PUBLISHED' } })
   await db.service.create({ data: { churchId: 'church-a', title: 'Sin predicación', date: new Date('2026-11-27T00:00:00Z'), status: 'PUBLISHED' } })
   await db.servicePreaching.create({ data: { serviceId: planned.id, churchId: 'church-a', preacherId: pedro, topic: 'La gracia', notes: 'privadas' } })
-  const response = await call('member', 'GET', '/api/preaching?month=2026-11')
+  const response = await call('editor', 'GET', '/api/preaching?month=2026-11')
   expect(response.status).toBe(200)
   const plan = await response.json()
   expect(plan.map((item: { service: { title: string } }) => item.service.title)).toEqual(['Con predicación', 'Sin predicación'])

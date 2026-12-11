@@ -13,7 +13,10 @@ let clock = new Date('2026-11-12T18:00:00Z')
 const api = createApp(fixture.config, db, () => clock)
 beforeAll(() => seedFixtures(db))
 beforeEach(() => { clock = new Date('2026-11-12T18:00:00Z'); return db.service.deleteMany() })
-afterAll(() => db.$disconnect())
+// The plain member is the director of these services: a member only reaches the ones they take part in.
+const linkMember = (userId: string | null) => db.person.update({ where: { id: 'person-a' }, data: { userId } })
+beforeAll(() => linkMember('member'))
+afterAll(async () => { await linkMember(null); await db.$disconnect() })
 
 function call(subject: string | undefined, path: string, body?: unknown) {
   return api.request(path, {

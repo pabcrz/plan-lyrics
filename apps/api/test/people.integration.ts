@@ -132,7 +132,7 @@ test('only the administrator removes a person; the person and past services stay
   expect(await db.person.count({ where: { id: 'person-a' } })).toBe(1)
   expect((await call('member', 'GET', '/api/people').then(r => r.json())).map((p: { id: string }) => p.id)).toEqual(['person-no-account'])
   expect((await call('member', 'GET', '/api/people/person-a')).status).toBe(404)
-  const past = await (await call('member', 'GET', '/api/services?month=2026-11')).json()
+  const past = await (await call('editor', 'GET', '/api/services?month=2026-11')).json()
   expect(past[0].director).toEqual({ id: 'person-a', name: 'Director person-a' })
   const again = await call('editor', 'POST', '/api/services', { title: 'Nuevo', date: '2026-11-27', status: 'DRAFT', directorId: 'person-a' })
   expect(again.status).toBe(400)
