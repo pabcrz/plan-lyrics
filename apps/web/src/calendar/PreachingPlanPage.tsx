@@ -48,7 +48,7 @@ function Plan({ church }: { church: Church }) {
           {plan.data && plan.data.length > 0 && <ul className="m-0 grid list-none gap-2 p-0">{plan.data.map((item) => <Row key={item.service.id} item={item} onOpen={() => setOpenId(item.service.id)} />)}</ul>}
         </div>
       </main>
-      <Sheet open={Boolean(open)} onClose={() => setOpenId(null)} title={open?.service.title ?? 'Predicación'}>
+      <Sheet open={Boolean(open)} onClose={() => setOpenId(null)} title={open ? `${formatDay(open.service.date)}${slotText[open.service.slot]}` : 'Predicación'}>
         {open && <PreachingSection service={{ ...open.service, director: null, songCount: 0 } satisfies Service} canEdit={church.canEdit} />}
       </Sheet>
     </AppShell>
@@ -62,9 +62,8 @@ function Row({ item, onOpen }: { item: PreachingPlanItem; onOpen: () => void }) 
       <button type="button" onClick={onOpen} className="grid min-h-20 w-full cursor-pointer grid-cols-[4rem_1fr] items-center gap-3 rounded-lg border-0 bg-surface p-3 text-left">
         <span className="grid h-14 place-items-center rounded-md bg-accent-soft px-1 text-center font-display text-sm leading-tight font-extrabold text-accent-soft-text">{formatDay(service.date)}</span>
         <span className="grid gap-0.5">
-          <span className="font-display text-lg leading-tight font-extrabold">{preaching?.preacher?.name ?? 'Sin predicador'}</span>
-          <span className="text-[0.8125rem] text-text-2">{preaching?.topic || 'Sin tema'}</span>
-          <span className="text-[0.8125rem] text-text-3">{service.title}{slotText[service.slot]}</span>
+          <span className="font-display text-lg leading-tight font-extrabold">{preaching?.topic || 'Sin tema'}</span>
+          <span className="text-[0.8125rem] text-text-2">{preaching?.preacher?.name ?? 'Sin predicador'}{slotText[service.slot]}</span>
         </span>
       </button>
     </li>
