@@ -856,6 +856,7 @@ test('a draft says so and whoever edits publishes it; a member never gets the bu
   expect(screen.queryByRole('button', { name: 'Publicar y avisar' })).toBeNull()
   expect(screen.getByText('Avisamos a 2 personas')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Avisar a Marta Soto por WhatsApp' }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\/\?text=Marta%20Soto%2C%20Domingo%2015%3A%20cantas\./)
+  expect(decodeURIComponent(screen.getByRole('link', { name: 'Avisar a Marta Soto por WhatsApp' }).getAttribute('href')!)).toMatch(/\/servicios\/s1\?iglesia=/)
   cleanup()
   stubSetlist({ canEdit: false })
   page()

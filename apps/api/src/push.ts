@@ -130,7 +130,8 @@ export function pushRoutes(config: SessionConfig, db: PrismaClient | undefined, 
       const payload = JSON.stringify({ body: text, url: `/servicios/${serviceId}?iglesia=${church.churchId}` })
       const outcomes = await Promise.all((push ? person.user?.pushSubscriptions ?? [] : []).map(async to => {
         const outcome = await push!.send(to, payload)
-        if (outcome === 'gone') await db.pushSubscription.deleteMany({ where: { endpoint: to.endpoint } })
+        // The notice is already recorded as told: a failed cleanup must not fail the request and lose who was missed.
+        if (outcome === 'gone') await db.pushSubscription.deleteMany({ where: { endpoint: to.endpoint } }).catch(error => console.error(JSON.stringify({ event: 'push_cleanup_failed', code: safeErrorCode(error) })))
         return outcome
       }))
       return { name: person.name, text, reached: outcomes.includes('ok') }
