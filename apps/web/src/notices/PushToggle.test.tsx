@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { PushToggle } from './PushToggle'
 
@@ -26,7 +26,19 @@ test('turns notices on and off for this device', async () => {
 
   expect(pushManager.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: 'public' })
   expect(subscription.unsubscribe).toHaveBeenCalled()
-  expect(calls).toEqual(['GET /api/push/key', 'PUT /api/me/push-subscription', 'DELETE /api/me/push-subscription'])
+  expect(calls).toEqual(['GET /api/push/key', 'GET /api/push/key', 'PUT /api/me/push-subscription', 'DELETE /api/me/push-subscription'])
+})
+
+test('offers nothing while the server has no keys to send with', async () => {
+  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration: async () => ({ pushManager: { getSubscription: async () => null } }) } })
+  vi.stubGlobal('PushManager', class {})
+  vi.stubGlobal('Notification', { permission: 'default' })
+  const fetch = vi.fn(async () => new Response(JSON.stringify({ error: 'Notices unavailable' }), { status: 503 }))
+  vi.stubGlobal('fetch', fetch)
+  const { container } = render(<PushToggle />)
+  await waitFor(() => expect(fetch).toHaveBeenCalled())
+  await act(async () => {})
+  expect(container.innerHTML).toBe('')
 })
 
 test('shows nothing where the browser has no push', () => {

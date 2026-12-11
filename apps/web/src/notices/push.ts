@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useApiFetch } from '../calendar/api'
+import { ApiError, useApiFetch } from '../calendar/api'
 
 export type PushState = 'loading' | 'unsupported' | 'ios-browser' | 'denied' | 'off' | 'on'
 
@@ -22,11 +22,13 @@ export function usePush() {
       if (!worker) return setState('unsupported')
       const current = await worker.pushManager.getSubscription()
       if (Notification.permission === 'denied') return setState('denied')
+      // Sin llaves en el servidor (503) no se ofrece algo que siempre fallaría; sin red, el botón sí se muestra.
+      if (!current && await api('/api/push/key').then(() => false, (error) => error instanceof ApiError && error.status === 503)) return setState('unsupported')
       setState(current ? 'on' : 'off')
       // Se vuelve a guardar para que quede a nombre de la cuenta que está usando el dispositivo.
       if (current) await save(current).catch(() => {})
     }).catch(() => setState('unsupported'))
-  }, [save])
+  }, [api, save])
 
   const enable = async () => {
     // El permiso se pide primero: Safari solo lo permite justo después del toque.

@@ -111,21 +111,22 @@ export function pushRoutes(config: SessionConfig, db: PrismaClient | undefined, 
   routes.post('/api/services/:serviceId/notice', guarded(db, 'notice_send_failed', async (c, db, church) => {
     if (!church.canEdit) return c.json({ error: 'Forbidden' }, 403)
     const serviceId = c.req.param('serviceId')!
-    // The service stays locked while the snapshot is saved, so a double tap does not tell anyone twice.
+    // The service stays locked while the snapshot is saved, so a double tap does not tell anyone twice. The recipients
+    // are read in the same transaction: if that fails, nothing is recorded as told and the button can be pressed again.
     const notice = await db.$transaction(async tx => {
       if (!await lockService(tx, church.churchId, serviceId)) return null
       const read = await readNotice(tx, church.churchId, serviceId, todayInZone(now()))
-      if (read?.pending) await tx.service.update({ where: { id: serviceId }, data: { status: 'PUBLISHED', notified: read.now satisfies Prisma.InputJsonValue }, select: { id: true } })
-      return read
+      if (!read?.pending) return { messages: new Map<string, string>(), people: [] }
+      const people = await tx.churchPerson.findMany({
+        where: { churchId: church.churchId, personId: { in: [...read.messages.keys()] } },
+        select: { personId: true, person: { select: { name: true, user: { select: { pushSubscriptions: { select: { endpoint: true, p256dh: true, auth: true } } } } } } },
+        orderBy: { person: { name: 'asc' } },
+      })
+      await tx.service.update({ where: { id: serviceId }, data: { status: 'PUBLISHED', notified: read.now satisfies Prisma.InputJsonValue }, select: { id: true } })
+      return { messages: read.messages, people }
     })
     if (!notice) return c.json({ error: 'Not found' }, 404)
-    if (!notice.pending) return c.json({ sent: 0, missed: [] })
-    const people = await db.churchPerson.findMany({
-      where: { churchId: church.churchId, personId: { in: [...notice.messages.keys()] } },
-      select: { personId: true, person: { select: { name: true, user: { select: { pushSubscriptions: { select: { endpoint: true, p256dh: true, auth: true } } } } } } },
-      orderBy: { person: { name: 'asc' } },
-    })
-    const results = await Promise.all(people.map(async ({ personId, person }) => {
+    const results = await Promise.all(notice.people.map(async ({ personId, person }) => {
       const text = notice.messages.get(personId)!
       const payload = JSON.stringify({ body: text, url: `/servicios/${serviceId}?iglesia=${church.churchId}` })
       const outcomes = await Promise.all((push ? person.user?.pushSubscriptions ?? [] : []).map(async to => {

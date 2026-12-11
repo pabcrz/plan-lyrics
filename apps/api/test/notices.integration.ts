@@ -112,3 +112,12 @@ test('a published service nobody was told about offers to tell the team; a past 
   expect(sent).toEqual([])
   expect((await db.service.findUniqueOrThrow({ where: { id: past.id } })).status).toBe('PUBLISHED')
 })
+
+test('when the team cannot be read nothing is recorded as told, so it can be retried', async () => {
+  const service = await db.service.create({ data: { churchId: 'church-a', title: 'Reintento', date: new Date('2026-11-27T00:00:00Z'), directorId: userPerson } })
+  const failing = db.$extends({ query: { churchPerson: { findMany: () => { throw new Error('fixture database failure') } } } }) as unknown as typeof db
+  const broken = createApp(fixture.config, failing, () => new Date('2026-11-12T18:00:00Z'), { push })
+  const response = await broken.request(`/api/services/${service.id}/notice`, { method: 'POST', headers: { Authorization: `Bearer ${fixture.token('fixture-editor')}` } })
+  expect(response.status).toBe(503)
+  expect(await db.service.findUniqueOrThrow({ where: { id: service.id } })).toMatchObject({ status: 'DRAFT', notified: null })
+})
