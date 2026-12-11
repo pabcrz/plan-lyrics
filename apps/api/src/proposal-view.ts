@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { safeErrorCode } from './errors.js'
 import { previewDay, previewPage, unavailablePreview } from './link-preview.js'
 import type { PrismaClient } from './generated/prisma/client.ts'
+import { tellEditors, type PushSender } from './push.js'
 import { sendBody, tooSoon } from './proposal-rules.js'
 import { createLimiter, type Limiter } from './rate-limit.js'
 import { todayInZone } from './service-rules.js'
@@ -21,7 +22,7 @@ const notFound = { error: 'Not found' }
  * belongs to a cancelled service answers the same `404`. Every answer is private, and the rules are checked here on the
  * server, not by the page.
  */
-export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Date, limiter: Limiter = createLimiter({ limit: 120, windowMs: 60_000 }), trustClientIpHeaders = false) {
+export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Date, limiter: Limiter = createLimiter({ limit: 120, windowMs: 60_000 }), trustClientIpHeaders = false, push?: PushSender) {
   const routes = new Hono()
   routes.use('/api/public/proposals/*', privateHeaders)
 
@@ -124,6 +125,7 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
         data: { songIds: body.data.songIds, proposedAt: now(), submissions: { increment: 1 } },
       })
       if (saved.count === 0) return c.json({ error: 'Proposal closed' }, 409)
+      await tellEditors(db, push, found.row.churchId, found.row.serviceId, day(found.row.service.date))
       const fresh = await open(db, c.req.param('token'))
       return fresh ? c.json(present(fresh, judged)) : c.json(notFound, 404)
     } catch (error) {

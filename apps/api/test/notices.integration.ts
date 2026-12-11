@@ -19,7 +19,7 @@ const push: PushSender = {
   },
 }
 // Thursday 12 Nov 2026, 12:00 in Mexico City.
-const api = createApp(fixture.config, db, () => new Date('2026-11-12T18:00:00Z'), { push })
+const api = createApp(fixture.config, db, () => new Date('2026-11-12T18:00:00Z'), { push, shareSecret: 'fixture-share-secret-fixture-share-secret' })
 
 const endpoint = (name: string) => `https://fcm.googleapis.com/fcm/send/${name}`
 const reset = async () => {
@@ -120,4 +120,21 @@ test('when the team cannot be read nothing is recorded as told, so it can be ret
   const response = await broken.request(`/api/services/${service.id}/notice`, { method: 'POST', headers: { Authorization: `Bearer ${fixture.token('fixture-editor')}` } })
   expect(response.status).toBe(503)
   expect(await db.service.findUniqueOrThrow({ where: { id: service.id } })).toMatchObject({ status: 'DRAFT', notified: null })
+})
+
+test('a proposal sent by the director tells editors and administrators, never members', async () => {
+  await db.pushSubscription.deleteMany()
+  for (const subject of ['admin', 'editor', 'member']) expect((await subscribe(`proposal-${subject}`, subject)).status).toBe(204)
+  const service = await db.service.create({ data: { churchId: 'church-a', title: 'Propuesta', date: new Date('2026-12-04T00:00:00Z') } })
+  const song = await db.song.upsert({ where: { titleKey_authorKey: { titleKey: 'canto del aviso', authorKey: 'autora' } }, update: {}, create: { title: 'Canto del aviso', author: 'Autora', titleKey: 'canto del aviso', authorKey: 'autora' } })
+  const made = await (await call('editor', 'POST', '/api/proposal-links', { serviceId: service.id })).json()
+  const token = (made.path as string).split('/').pop()
+  sent.length = 0
+  expect((await call(undefined, 'PUT', `/api/public/proposals/${token}`, { songIds: [song.id] })).status).toBe(200)
+  expect(sent.map(row => row.endpoint).sort()).toEqual([endpoint('proposal-admin'), endpoint('proposal-editor')])
+  expect(sent[0]).toMatchObject({ body: 'Viernes 4: llegó una propuesta de cantos para revisar', url: `/servicios/${service.id}?iglesia=church-a` })
+  // A refused send tells nobody.
+  sent.length = 0
+  expect((await call(undefined, 'PUT', `/api/public/proposals/${token}`, { songIds: ['unknown'] })).status).toBe(409)
+  expect(sent).toEqual([])
 })

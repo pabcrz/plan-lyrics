@@ -22,7 +22,7 @@ export function duty(directs: boolean, roles: string[]) {
 }
 
 const weekday = new Intl.DateTimeFormat('es-MX', { weekday: 'long', timeZone: 'UTC' })
-const dayName = (date: string) => {
+export const dayName = (date: string) => {
   const at = new Date(`${date}T00:00:00Z`)
   const name = weekday.format(at)
   return `${name[0].toUpperCase()}${name.slice(1)} ${at.getUTCDate()}`
