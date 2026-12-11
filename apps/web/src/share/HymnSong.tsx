@@ -1,5 +1,6 @@
-import { useEffect, useRef, type ReactNode, type TouchEvent } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { TextSize } from '../ui'
+import { useSwipe } from '../ui/use-swipe'
 import type { PublicSection, PublicSong } from './share-api'
 
 export type HymnEntry = { id: string; number: number; song: PublicSong }
@@ -41,22 +42,11 @@ export function HymnSong({ entry, previous, next, onGo, onIndex, pending }: {
 }) {
   const { song, number } = entry
   useEffect(() => { document.documentElement.scrollTop = 0 }, [entry.id])
-  const from = useRef<{ x: number; y: number } | null>(null)
-  const start = (event: TouchEvent) => { from.current = { x: event.touches[0]!.clientX, y: event.touches[0]!.clientY } }
-  const end = (event: TouchEvent) => {
-    if (!from.current) return
-    const x = event.changedTouches[0]!.clientX - from.current.x
-    const y = event.changedTouches[0]!.clientY - from.current.y
-    from.current = null
-    // Solo un gesto claramente horizontal pasa la página: al leer se desliza hacia arriba.
-    if (Math.abs(x) < 80 || Math.abs(x) < Math.abs(y) * 2) return
-    const to = x < 0 ? next : previous
-    if (to) onGo(to.id)
-  }
+  const swipe = useSwipe(next && (() => onGo(next.id)), previous && (() => onGo(previous.id)))
   let verses = 0
   const turn = 'min-h-14 min-w-0 cursor-pointer rounded-lg border-0 px-4 py-2'
   return (
-    <main className="flex min-h-dvh flex-col bg-surface" onTouchStart={start} onTouchEnd={end}>
+    <main className="flex min-h-dvh flex-col bg-surface" {...swipe}>
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-surface px-3 py-1.5">
         <button type="button" onClick={onIndex} className="min-h-touch cursor-pointer border-0 bg-transparent px-3 font-bold text-accent">Índice</button>
         <TextSize className="w-32" />

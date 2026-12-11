@@ -8,6 +8,20 @@ export const POSITION_OFFSET = 1000
 
 const text = (max: number) => z.string().transform(value => value.trim().replace(/\s+/g, ' ')).pipe(z.string().min(1).max(max))
 
+const REFERENCE_HOSTS = ['youtube.com', 'youtu.be', 'spotify.com', 'spotify.link', 'spotify.app.link']
+/** A manual reference link: http(s) to YouTube or Spotify (any subdomain), without credentials. */
+export function isReferenceLink(value: string) {
+  if (value.length > 500) return false
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return false
+    if (url.username || url.password) return false
+    return REFERENCE_HOSTS.some(host => url.hostname === host || url.hostname.endsWith(`.${host}`))
+  } catch { return false }
+}
+/** The reference links of a song: none is required. */
+const songLinks = z.array(z.string().trim().refine(isReferenceLink)).max(10)
+
 // Identity of a song is title + author. Neither the church nor lyrics or chords are part of the body.
 // The author may be unknown: it is then stored as an empty string (and compared as such). The tempo is optional; null clears it.
 export const newSongBody = z.strictObject({
@@ -15,6 +29,7 @@ export const newSongBody = z.strictObject({
   bpm: z.number().int().min(20).max(300).nullable().optional(),
   visibleToCongregation: z.boolean().optional(),
   isNew: z.boolean().optional(),
+  links: songLinks.optional(),
 })
 /** Editing a song may also set (or, with null, clear) the base key of its lyrics; leaving `key` out keeps it. */
 export const songPatchBody = newSongBody.extend({ key: z.string().refine(value => parseKey(value) !== null).nullable().optional() })
@@ -30,17 +45,7 @@ export const songListQuery = z.object({
 
 const contextualKey = z.string().regex(/^(C|C#|D|Eb|E|F|F#|G|Ab|A|Bb|B)m?$/)
 
-const REFERENCE_HOSTS = ['youtube.com', 'youtu.be', 'spotify.com']
-/** A manual reference link: http(s) to YouTube or Spotify (any subdomain), without credentials. */
-export function isReferenceLink(value: string) {
-  if (value.length > 500) return false
-  try {
-    const url = new URL(value)
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return false
-    if (url.username || url.password) return false
-    return REFERENCE_HOSTS.some(host => url.hostname === host || url.hostname.endsWith(`.${host}`))
-  } catch { return false }
-}
+// spotify.link and spotify.app.link are the short links of Spotify's «Share» button.
 // An empty link means «no link».
 const link = z.string().trim().transform(value => value || null).pipe(z.string().refine(isReferenceLink).nullable())
 

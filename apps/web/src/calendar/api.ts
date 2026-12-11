@@ -183,7 +183,7 @@ export function useServices(months: string[]) {
 
 /** Al menos `directorId` o `preacher`; el servidor lo vuelve a exigir. */
 export type NewService = {
-  title: string; date: string; status: Extract<Status, 'DRAFT' | 'PUBLISHED'>; directorId?: string; preacher?: { personId: string; topic?: string }
+  title: string; date: string; directorId?: string; preacher?: { personId: string; topic?: string }
   time?: string | null; slot?: Exclude<Slot, 'SINGLE'>
 }
 
@@ -210,7 +210,7 @@ export function useUpdateService() {
     try {
       return await api<Service>(`/api/services/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch })
     } finally {
-      await Promise.all(['services', 'setlist', 'assignments', 'closed'].map((key) => client.invalidateQueries({ queryKey: [key] })))
+      await Promise.all(['services', 'setlist', 'assignments', 'closed', 'agenda'].map((key) => client.invalidateQueries({ queryKey: [key] })))
     }
   }, [api, client])
 }

@@ -84,10 +84,11 @@ test('the same name in another church does not block, and does not link the othe
 })
 
 test('reads one person with account state, upcoming services and sharing, hiding other churches', async () => {
-  await db.service.create({ data: { churchId: 'church-a', directorId: 'person-no-account', title: 'Culto', date: new Date('2026-11-20T00:00:00Z') } })
-  await db.service.create({ data: { churchId: 'church-a', directorId: 'person-no-account', title: 'Pasado', date: new Date('2026-11-06T00:00:00Z') } })
+  await db.service.create({ data: { churchId: 'church-a', directorId: 'person-no-account', title: 'Culto', date: new Date('2026-11-20T00:00:00Z'), status: 'PUBLISHED' } })
+  await db.service.create({ data: { churchId: 'church-a', directorId: 'person-no-account', title: 'Pasado', date: new Date('2026-11-06T00:00:00Z'), status: 'PUBLISHED' } })
   const shared = await (await call('member', 'GET', '/api/people/person-no-account')).json()
-  expect(shared).toEqual({ id: 'person-no-account', name: 'Fixture Participant', phone: null, email: null, roleIds: [], canDirect: true, canPreach: true, canPlay: false, hasAccount: false, isYou: false, sharedWithOtherChurches: true, upcomingServices: 1 })
+  expect(shared).toEqual({ id: 'person-no-account', name: 'Fixture Participant', phone: null, email: null, roleIds: [], canDirect: true, canPreach: true, canPlay: false, hasAccount: false, isYou: false, sharedWithOtherChurches: true, upcomingServices: 0 })
+  expect((await (await call('editor', 'GET', '/api/people/person-no-account')).json()).upcomingServices).toBe(1)
   const own = await (await call('member', 'GET', '/api/people/person-a')).json()
   expect(own).toMatchObject({ sharedWithOtherChurches: false, upcomingServices: 0 })
   expect((await call('member', 'GET', '/api/people/person-b')).status).toBe(404)
@@ -100,7 +101,7 @@ test('personal data is general: a shared person is edited from either church and
   expect(await edited.json()).toMatchObject({ name: 'Prueba Compartido', phone: '+525550100000' })
   expect((await call('b-editor', 'GET', '/api/people/person-no-account').then(r => r.json())).phone).toBe('+525550100000')
   expect((await call('b-editor', 'PATCH', '/api/people/person-no-account', { phone: null })).status).toBe(200)
-  expect((await call('member', 'GET', '/api/people/person-no-account').then(r => r.json())).phone).toBeNull()
+  expect((await call('editor', 'GET', '/api/people/person-no-account').then(r => r.json())).phone).toBeNull()
 })
 
 test('editing never reaches a person of another church, church data or the account link', async () => {
@@ -132,7 +133,7 @@ test('only the administrator removes a person; the person and past services stay
   expect(await db.person.count({ where: { id: 'person-a' } })).toBe(1)
   expect((await call('member', 'GET', '/api/people').then(r => r.json())).map((p: { id: string }) => p.id)).toEqual(['person-no-account'])
   expect((await call('member', 'GET', '/api/people/person-a')).status).toBe(404)
-  const past = await (await call('member', 'GET', '/api/services?month=2026-11')).json()
+  const past = await (await call('editor', 'GET', '/api/services?month=2026-11')).json()
   expect(past[0].director).toEqual({ id: 'person-a', name: 'Director person-a' })
   const again = await call('editor', 'POST', '/api/services', { title: 'Nuevo', date: '2026-11-27', status: 'DRAFT', directorId: 'person-a' })
   expect(again.status).toBe(400)
@@ -145,7 +146,7 @@ test('removing from one church keeps the shared person in the other', async () =
 })
 
 test('a person with upcoming services can be removed; the count tells the administrator beforehand', async () => {
-  await db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Futuro', date: new Date('2026-11-27T00:00:00Z') } })
+  await db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Futuro', date: new Date('2026-11-27T00:00:00Z'), status: 'PUBLISHED' } })
   expect((await call('admin', 'GET', '/api/people/person-a').then(r => r.json())).upcomingServices).toBe(1)
   expect((await call('admin', 'DELETE', '/api/people/person-a')).status).toBe(204)
   expect(await db.service.count({ where: { directorId: 'person-a' } })).toBe(1)
@@ -200,13 +201,6 @@ test('only the worship group holds musical roles: the group is chosen per church
     expect((await listed('?role=play')).map(person => person.id)).toEqual(['person-a'])
     expect((await listed()).find(person => person.id === 'person-a')).toMatchObject({ canPlay: true, roleIds: [role.id] })
     expect((await call('member', 'GET', '/api/people?role=otro')).status).toBe(400)
-    // Still habitual in the role: leaving the group is refused and nothing changes.
-    await db.rolePlan.create({ data: { roleId: role.id, churchId: 'church-a', habitualIds: ['person-a'] } })
-    const blocked = await call('editor', 'PATCH', '/api/people/person-a', { canPlay: false })
-    expect(blocked.status).toBe(409)
-    expect(await blocked.json()).toEqual({ error: 'In use' })
-    expect((await listed('?role=play')).map(person => person.id)).toEqual(['person-a'])
-    await db.rolePlan.delete({ where: { roleId: role.id } })
     // Free to leave: the roles go with it.
     expect(await (await call('editor', 'PATCH', '/api/people/person-a', { canPlay: false })).json()).toMatchObject({ canPlay: false, roleIds: [] })
     expect((await listed('?role=play'))).toEqual([])

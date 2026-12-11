@@ -83,17 +83,11 @@ export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient) {
       if (!await tx.person.findUnique({ where: { id: personId }, select: { id: true } })) return 'missing' as const
       if ((await tx.$queryRaw<unknown[]>`SELECT id FROM "Church" WHERE id = ${churchId} FOR UPDATE`).length === 0) return 'missing' as const
       if (await tx.musicalRole.count({ where: { churchId, id: { in: body.data.roleIds } } }) !== body.data.roleIds.length) return 'invalid' as const
-      // Sacarla del grupo de alabanza se rechaza mientras siga como habitual o en una rotación de uno de sus roles.
-      const held = (await tx.churchPerson.findUnique({ where: { churchId_personId: { churchId, personId } }, select: { roleIds: true, removedAt: true } }))
-      if (!body.data.canPlay && held && !held.removedAt && held.roleIds.length > 0
-        && (await tx.rolePlan.findFirst({ where: { churchId, roleId: { in: held.roleIds }, habitualIds: { has: personId } }, select: { roleId: true } })
-          || await tx.rotationSequence.findFirst({ where: { roleId: { in: held.roleIds }, memberIds: { has: personId } }, select: { roleId: true } }))) return 'in-use' as const
       const data = { canPlay: body.data.canPlay, canDirect: body.data.canDirect, canPreach: body.data.canPreach, roleIds: body.data.roleIds, removedAt: null }
       return tx.churchPerson.upsert({ where: { churchId_personId: { churchId, personId } }, update: data, create: { churchId, personId, ...data }, select: { canPlay: true, canDirect: true, canPreach: true, roleIds: true } })
     })
     if (result === 'missing') return c.json({ error: 'Not found' }, 404)
     if (result === 'invalid') return c.json({ error: 'Invalid request' }, 400)
-    if (result === 'in-use') return c.json({ error: 'In use' }, 409)
     return c.json({ id: churchId, ...result })
   }))
 

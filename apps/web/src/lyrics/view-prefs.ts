@@ -11,19 +11,23 @@ const read = (): Stored => {
   try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Stored } catch { return {} }
 }
 
-/** Quien solo tiene el rol musical «Voces» en la iglesia activa empieza sin acordes. */
-function useOnlyVoices() {
+// Los roles que no leen acordes. Van por nombre: un rol llamado de otra forma sí los ve.
+const WITHOUT_CHORDS = ['voces', 'bateria', 'proyeccion']
+const plain = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
+
+/** Quien en la iglesia activa solo tiene roles que no leen acordes empieza sin ellos. */
+function useNoChordRoles() {
   const me = usePeople(true).data?.find((person) => person.isYou)
   const roles = useRoles().data
-  const names = (me?.roleIds ?? []).map((id) => roles?.find((role) => role.id === id)?.name.trim().toLowerCase())
-  return names.length > 0 && names.every((name) => name === 'voces')
+  const names = (me?.roleIds ?? []).map((id) => plain(roles?.find((role) => role.id === id)?.name ?? ''))
+  return names.length > 0 && names.every((name) => WITHOUT_CHORDS.includes(name))
 }
 
 /** Cómo prefiere ver los cantos esta persona; se recuerda en el dispositivo. */
 export function useViewPrefs() {
   const [stored, setStored] = useState(read)
-  const onlyVoices = useOnlyVoices()
-  const prefs = { full: stored.full ?? false, chords: stored.chords ?? !onlyVoices }
+  const noChordRoles = useNoChordRoles()
+  const prefs = { full: stored.full ?? false, chords: stored.chords ?? !noChordRoles }
   const set = (change: Stored) => setStored((current) => {
     const next = { ...current, ...change }
     try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { /* sin espacio: vale hasta salir */ }

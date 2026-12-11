@@ -59,22 +59,32 @@ const page = () => render(
   </QueryClientProvider>,
 )
 const bar = () => within(screen.getByRole('navigation', { name: 'Controles en vivo' }))
-/** El tono y la nota del canto abierto viven en la hoja «Tono» de la barra. */
-const openTone = () => { fireEvent.click(bar().getByRole('button', { name: 'Tono' })); return within(screen.getByRole('dialog')) }
-const headings = () => screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
+/** El botón flotante «Ajustes» despliega el tono del canto abierto y cómo se ve la letra. */
+const openSettings = () => { fireEvent.click(bar().getByRole('button', { name: 'Ajustes' })); return within(screen.getByRole('dialog', { name: 'Ajustes' })) }
+/** En «Cambiar mi orden», cada fila tiene un asa; con teclado se mueve con las flechas. */
+const grip = (name: string) => screen.getByRole('button', { name: new RegExp(`^Mover ${name}\\.`) })
+const moveUp = (name: string) => fireEvent.keyDown(grip(name), { key: 'ArrowUp' })
+/** El setlist completo vive en la hoja que abre el título de la barra. */
+const openList = async () => { fireEvent.click(await screen.findByRole('button', { name: /^Ir a un canto/ })); return within(screen.getByRole('dialog')) }
+const listed = () => Array.from(screen.getByRole('dialog').querySelectorAll('[data-row]'), (row) => row.textContent!.replace(/^\d+\. /, ''))
+const showing = () => screen.getByRole('article').getAttribute('aria-label')
+/** También los cantos que no están a la vista. */
+const article = (name: string) => waitFor(() => { const found = document.querySelector<HTMLElement>(`article[aria-label="${name}"]`); expect(found).not.toBeNull(); return found! })
 
-test('shows every song of the service in a row, with its key, its own order, the moments and what has no lyrics', async () => {
+test('shows one song at a time, with its key and its own order; the list has the whole service with its moments', async () => {
   stub()
   page()
-  expect(await screen.findByText('Coro segundo')).toBeInTheDocument()
-  expect(headings()).toEqual(['Primer canto', 'Ofrenda', 'Segundo canto', 'Canto sin letra'])
+  expect(await screen.findByText('Coro segundo')).not.toBeVisible()
+  expect(showing()).toBe('Primer canto')
   const first = screen.getByRole('article', { name: 'Primer canto' })
-  expect(await within(first).findByText('Coro inventado')).toBeInTheDocument()
+  expect(await within(first).findByText('Coro inventado')).toBeVisible()
   expect(within(first).getByText('Coro 2')).toBeInTheDocument()
   expect(within(first).getByText('A')).toBeInTheDocument()
   expect(within(first).getByLabelText('Se canta 2 veces')).toBeInTheDocument()
   expect(within(first).queryByText(/Estrofa inventado/)).not.toBeInTheDocument()
-  expect(await within(screen.getByRole('article', { name: 'Canto sin letra' })).findByText('Este canto todavía no tiene letra.')).toBeInTheDocument()
+  expect(await within(await article('Canto sin letra')).findByText('Este canto todavía no tiene letra.')).toBeInTheDocument()
+  await openList()
+  expect(listed()).toEqual(['Primer canto', 'Ofrenda', 'Segundo canto', 'Canto sin letra'])
   expect(screen.queryByText('Tu orden')).not.toBeInTheDocument()
 })
 
@@ -89,18 +99,21 @@ test('the service key is shown without asking the server', async () => {
 test('anyone reorders only for themself: it stays on the device and nothing is sent', async () => {
   const server = stub()
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Cambiar mi orden' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Subir Segundo canto' }))
-  expect(headings()).toEqual(['Primer canto', 'Segundo canto', 'Ofrenda', 'Canto sin letra'])
+  await openList()
+  fireEvent.click(screen.getByRole('button', { name: 'Cambiar mi orden' }))
+  moveUp('Segundo canto')
+  fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
+  expect(listed()).toEqual(['Primer canto', 'Segundo canto', 'Ofrenda', 'Canto sin letra'])
   expect(screen.getByText('Tu orden')).toBeInTheDocument()
   cleanup()
   stub()
   page()
-  await screen.findByText('Tu orden')
-  expect(headings()).toEqual(['Primer canto', 'Segundo canto', 'Ofrenda', 'Canto sin letra'])
+  await openList()
+  expect(screen.getByText('Tu orden')).toBeInTheDocument()
+  expect(listed()).toEqual(['Primer canto', 'Segundo canto', 'Ofrenda', 'Canto sin letra'])
   expect(screen.queryByText('El orden del servicio cambió.')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Volver al orden del servicio' }))
-  expect(headings()).toEqual(['Primer canto', 'Ofrenda', 'Segundo canto', 'Canto sin letra'])
+  expect(listed()).toEqual(['Primer canto', 'Ofrenda', 'Segundo canto', 'Canto sin letra'])
   expect(server.calls.filter((call) => call.method !== 'GET')).toEqual([])
 })
 
@@ -110,9 +123,10 @@ test('when the service order changes, the own order is kept and the person is to
   page()
   expect(await screen.findByText('El orden del servicio cambió.')).toBeInTheDocument()
   // Lo agregado va al final y lo quitado desaparece.
-  expect(headings()).toEqual(['Segundo canto', 'Primer canto', 'Ofrenda', 'Canto sin letra'])
+  await openList()
+  expect(listed()).toEqual(['Segundo canto', 'Primer canto', 'Ofrenda', 'Canto sin letra'])
   fireEvent.click(screen.getByRole('button', { name: 'Usar el del servicio' }))
-  expect(headings()).toEqual(['Primer canto', 'Ofrenda', 'Segundo canto', 'Canto sin letra'])
+  expect(listed()).toEqual(['Primer canto', 'Ofrenda', 'Segundo canto', 'Canto sin letra'])
   localStorage.setItem('plan-lyrics.live.s1', JSON.stringify({ mine: ['b', 'a'], official: ['a', 'b'] }))
   forgetCache()
   expect(localStorage.getItem('plan-lyrics.live.s1')).toBeNull()
@@ -122,17 +136,15 @@ test('keeps the screen on while open, and returns to the song the person was on'
   const release = vi.fn(async () => {})
   const request = vi.fn(async () => ({ release }))
   Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } })
-  const scrolled: string[] = []
-  Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.getAttribute('aria-label') ?? '') }
   sessionStorage.setItem('plan-lyrics.live-at.s1', 'b')
   stub()
   const view = page()
-  await waitFor(() => expect(scrolled).toEqual(['Segundo canto']))
+  await screen.findByText('Coro segundo')
+  expect(showing()).toBe('Segundo canto')
   expect(request).toHaveBeenCalledWith('screen')
   view.unmount()
   await waitFor(() => expect(release).toHaveBeenCalled())
   Reflect.deleteProperty(navigator, 'wakeLock')
-  Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
 })
 
 test('goes back to the setlist', async () => {
@@ -145,10 +157,9 @@ test('goes back to the setlist', async () => {
 test('a moment with songs is the heading of its block, «Ofrenda · 2 cantos», with its songs inside', async () => {
   stub([song('a', 'Primer canto'), offering, song('b', 'Segundo canto', { momentId: 'm' }), song('c', 'Canto sin letra', { momentId: 'm' })])
   page()
-  const block = await screen.findByRole('region', { name: 'Ofrenda · 2 cantos' })
-  expect(within(block).getByRole('heading', { level: 2, name: 'Ofrenda · 2 cantos' })).toBeInTheDocument()
-  expect(within(block).getAllByRole('article').map((item) => item.getAttribute('aria-label'))).toEqual(['Segundo canto', 'Canto sin letra'])
-  expect(within(block).queryByRole('article', { name: 'Primer canto' })).not.toBeInTheDocument()
+  const block = (await openList()).getByRole('region', { name: 'Ofrenda · 2 cantos' })
+  expect(within(block).getByRole('heading', { level: 3, name: 'Ofrenda · 2 cantos' })).toBeInTheDocument()
+  expect(within(block).getAllByRole('button').map((item) => item.textContent)).toEqual(['2. Segundo canto', '3. Canto sin letra'])
 })
 
 test('the Thursday, Friday and Sunday setlists downloaded while online open in live mode in a new session without network', async () => {
@@ -182,11 +193,11 @@ test('the Thursday, Friday and Sunday setlists downloaded while online open in l
         <MemoryRouter initialEntries={[`/servicios/${id}/en-vivo`]}><Routes><Route path="/servicios/:serviceId/en-vivo" element={<LivePage />} /></Routes></MemoryRouter>
       </QueryClientProvider>,
     )
-    const article = await screen.findByRole('article', { name: `Canto del ${id}` })
-    expect(await within(article).findByText(`Coro ${id}1`)).toBeInTheDocument()
-    expect(screen.getByText('Ofrenda')).toBeInTheDocument()
+    const shown = await screen.findByRole('article', { name: `Canto del ${id}` })
+    expect(await within(shown).findByText(`Coro ${id}1`)).toBeInTheDocument()
     // Los acordes se ven en el tono del servicio: se calculan en el teléfono.
-    expect(within(article).getAllByText('A')).toHaveLength(2)
+    expect(within(shown).getAllByText('A')).toHaveLength(2)
+    expect((await openList()).getByText('Ofrenda')).toBeInTheDocument()
     expect(screen.queryByText(/no se pueden mover los acordes/)).not.toBeInTheDocument()
     expect(screen.queryByText(/no está guardada/)).not.toBeInTheDocument()
     cleanup()
@@ -200,7 +211,7 @@ test('your key is remembered per song and shown in every service', async () => {
   page()
   const first = await screen.findByRole('article', { name: 'Primer canto' })
   expect(await within(first).findByText('Nota: capo 1')).toBeInTheDocument()
-  expect(await openTone().findByText('Tono base G · Servicio B · Tu tono A')).toBeInTheDocument()
+  expect(await openSettings().findByText('Tono base G · Servicio B · Tu tono A')).toBeInTheDocument()
   // Tu tono manda sobre el del servicio: el título y el acorde van en A.
   await waitFor(() => expect(within(first).getAllByText('A')).toHaveLength(2))
   expect(within(first).queryByText('B')).not.toBeInTheDocument()
@@ -211,7 +222,7 @@ test('changing your key without network applies at once and is sent when the net
   page()
   const first = await screen.findByRole('article', { name: 'Primer canto' })
   await within(first).findByText('Estrofa inventado')
-  const tone = openTone()
+  const tone = openSettings()
   await tone.findByText('Tono base G')
   const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
   fireEvent(window, new Event('offline'))
@@ -227,21 +238,77 @@ test('changing your key without network applies at once and is sent when the net
   expect(tone.getByText('Tono base G · Tu tono Ab')).toBeInTheDocument()
 })
 
+test('playing in another key says what it should sound like and where the capo goes', async () => {
+  stub([song('a', 'Primer canto', { key: 'C' })], preference('A'))
+  page()
+  expect(await screen.findByText('Suena en C · Capo 3')).toBeInTheDocument()
+})
+
+test('a capo too high up the neck is not suggested', async () => {
+  stub([song('a', 'Primer canto')], preference('A'))
+  page()
+  expect(await screen.findByText('Suena en G')).toBeInTheDocument()
+})
+
+test('in the key of the service there is nothing to explain', async () => {
+  stub([song('a', 'Primer canto', { key: 'A' })], preference('A'))
+  page()
+  await screen.findByText('Coro inventado')
+  expect(screen.queryByText(/Suena en/)).not.toBeInTheDocument()
+})
+
 test('a saved key of another mode is not applied and the screen says why', async () => {
   stub([song('a', 'Primer canto', { key: 'A' })], preference('Em'))
   page()
   const first = await screen.findByRole('article', { name: 'Primer canto' })
-  expect(await openTone().findByText('Tu tono (Em) no es del mismo modo que el tono base (G); se muestra el tono del servicio.')).toBeInTheDocument()
+  expect(await openSettings().findByText('Tu tono (Em) no es del mismo modo que el tono base (G); se muestra el tono del servicio.')).toBeInTheDocument()
   await waitFor(() => expect(within(first).getAllByText('A')).toHaveLength(2))
   expect(within(first).queryByText('Em')).not.toBeInTheDocument()
+})
+
+test.each([
+  ['G', null, 'Tono base G'],
+  ['G', 'G', 'Tono base G'],
+  ['B', 'B', 'Tono base G · Servicio B'],
+  ['B', 'G', 'Tono base G · Servicio B · Tu tono G'],
+])('with the service in %s and my key %s, the key line says «%s»', async (service, mine, line) => {
+  stub([song('a', 'Primer canto', { key: service })], preference(mine))
+  page()
+  await screen.findByRole('article', { name: 'Primer canto' })
+  const settings = openSettings()
+  expect(await settings.findByText(line)).toBeInTheDocument()
+})
+
+test('the note does not depend on the chords: it is there with them off', async () => {
+  stub([song('a', 'Primer canto')])
+  page()
+  const first = await screen.findByRole('article', { name: 'Primer canto' })
+  await within(first).findByText('Estrofa inventado')
+  // Sin red, la nota queda pendiente en el dispositivo y se ve de inmediato.
+  goOffline()
+  const settings = openSettings()
+  fireEvent.click(settings.getByRole('switch', { name: 'Acordes' }))
+  expect(settings.queryByRole('button', { name: 'Subir medio tono' })).not.toBeInTheDocument()
+  // El campo no está a la vista hasta pedirlo.
+  expect(settings.queryByRole('textbox')).not.toBeInTheDocument()
+  fireEvent.click(settings.getByRole('button', { name: 'Agregar nota' }))
+  const input = settings.getByRole('textbox', { name: 'Nota personal' })
+  expect(input).toHaveFocus()
+  fireEvent.change(input, { target: { value: 'entrar suave' } })
+  fireEvent.click(settings.getByRole('button', { name: 'Guardar nota' }))
+  expect(await within(first).findByText('Nota: entrar suave')).toBeInTheDocument()
+  expect(settings.queryByRole('textbox')).not.toBeInTheDocument()
+  expect(settings.getByRole('button', { name: 'Editar nota' })).toBeInTheDocument()
+  expect(localStorage.getItem('plan-lyrics.pending-preferences')).toContain('entrar suave')
 })
 
 test('a song without a base key offers only the note', async () => {
   const server = stub([song('a', 'Primer canto')], { '/api/songs/c-a/lyrics': { ...lyricsOf('inventado', '[G]Estrofa inventado'), key: null } })
   page()
   const first = await screen.findByRole('article', { name: 'Primer canto' })
-  const tone = openTone()
-  const input = await tone.findByRole('textbox', { name: 'Nota personal' })
+  const tone = openSettings()
+  fireEvent.click(await tone.findByRole('button', { name: 'Agregar nota' }))
+  const input = tone.getByRole('textbox', { name: 'Nota personal' })
   expect(tone.queryByRole('button', { name: 'Subir medio tono' })).not.toBeInTheDocument()
   fireEvent.change(input, { target: { value: '  capo 2 ' } })
   fireEvent.click(tone.getByRole('button', { name: 'Guardar nota' }))
@@ -257,7 +324,7 @@ async function libraryOnDevice() {
 const found = { '/api/songs?q=sorpresa': [{ id: 'c-x', title: 'Canto sorpresa', author: 'Autora Tres' }] }
 const goOffline = () => { vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false); fireEvent(window, new Event('offline')) }
 async function addSurprise() {
-  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto' }))
+  fireEvent.click((await openList()).getByRole('button', { name: 'Agregar canto' }))
   fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en la biblioteca' }), { target: { value: 'sorpresa' } })
   fireEvent.click(await screen.findByRole('button', { name: 'Agregar Canto sorpresa' }))
 }
@@ -270,11 +337,11 @@ test('without network, a song from the downloaded library is added to my setlist
   goOffline()
   const before = server.calls.length
   await addSurprise()
-  const added = await screen.findByRole('article', { name: 'Canto sorpresa' })
+  const added = await article('Canto sorpresa')
   expect(within(added).getByText('Agregado por ti')).toBeInTheDocument()
   expect(await within(added).findByText('Estrofa sorpresa')).toBeInTheDocument()
   expect(within(added).getAllByText('D')).toHaveLength(2)
-  expect(headings()).toEqual(['Primer canto', 'Canto sorpresa'])
+  expect(listed()).toEqual(['Primer canto', 'Canto sorpresa'])
   expect(server.calls.slice(before)).toEqual([])
 })
 
@@ -283,16 +350,18 @@ test('added songs stay on this device and can be moved and removed', async () =>
   const server = stub([song('a', 'Primer canto')], found)
   page()
   await addSurprise()
-  await screen.findByRole('article', { name: 'Canto sorpresa' })
+  await article('Canto sorpresa')
   cleanup()
   stub([song('a', 'Primer canto')])
   page()
-  expect(await screen.findByRole('article', { name: 'Canto sorpresa' })).toBeInTheDocument()
+  expect(await article('Canto sorpresa')).toBeInTheDocument()
+  await openList()
   fireEvent.click(screen.getByRole('button', { name: 'Cambiar mi orden' }))
-  fireEvent.click(screen.getByRole('button', { name: 'Subir Canto sorpresa' }))
-  expect(headings()).toEqual(['Canto sorpresa', 'Primer canto'])
+  moveUp('Canto sorpresa')
+  fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
+  expect(listed()).toEqual(['Canto sorpresa', 'Primer canto'])
   fireEvent.click(screen.getByRole('button', { name: 'Quitar Canto sorpresa' }))
-  expect(headings()).toEqual(['Primer canto'])
+  expect(listed()).toEqual(['Primer canto'])
   expect(server.calls.filter(({ method }) => method !== 'GET')).toEqual([])
 })
 
@@ -301,12 +370,12 @@ test('a personal song is hidden once the official setlist has it', async () => {
   stub([song('a', 'Primer canto')], found)
   page()
   await addSurprise()
-  await screen.findByRole('article', { name: 'Canto sorpresa' })
+  await article('Canto sorpresa')
   cleanup()
   stub([song('a', 'Primer canto'), { ...song('x', 'Canto sorpresa'), song: { id: 'c-x', title: 'Canto sorpresa', author: 'Autora Tres' } }])
   page()
-  await screen.findByRole('article', { name: 'Canto sorpresa' })
-  expect(headings()).toEqual(['Primer canto', 'Canto sorpresa'])
+  await openList()
+  expect(listed()).toEqual(['Primer canto', 'Canto sorpresa'])
   expect(screen.queryByText('Agregado por ti')).not.toBeInTheDocument()
 })
 
@@ -316,7 +385,7 @@ test('with no downloaded library and no network, the sheet says how to add songs
   page()
   await screen.findByRole('article', { name: 'Primer canto' })
   goOffline()
-  fireEvent.click(screen.getByRole('button', { name: 'Agregar canto' }))
+  fireEvent.click((await openList()).getByRole('button', { name: 'Agregar canto' }))
   expect(await screen.findByText('Descarga la biblioteca en Canciones para agregar cantos sin conexión.')).toBeInTheDocument()
 })
 
@@ -324,7 +393,7 @@ test('without access to the library, the sheet says so', async () => {
   vi.stubGlobal('caches', undefined)
   stub([song('a', 'Primer canto')], { '/api/songs?q=': () => new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 }) })
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto' }))
+  fireEvent.click((await openList()).getByRole('button', { name: 'Agregar canto' }))
   expect(await screen.findByText('Necesitas acceso a la biblioteca para agregar cantos.')).toBeInTheDocument()
 })
 
@@ -332,53 +401,112 @@ test('with network, the search uses the library on the server even if an older c
   await libraryOnDevice()
   const server = stub([song('a', 'Primer canto')], { '/api/songs?q=nuevo': [{ id: 'c-n', title: 'Canto nuevo', author: 'Autor Cuatro' }] })
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto' }))
+  fireEvent.click((await openList()).getByRole('button', { name: 'Agregar canto' }))
   fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en la biblioteca' }), { target: { value: 'nuevo' } })
   fireEvent.click(await screen.findByRole('button', { name: 'Agregar Canto nuevo' }))
-  expect(await screen.findByRole('article', { name: 'Canto nuevo' })).toBeInTheDocument()
+  expect(await article('Canto nuevo')).toBeInTheDocument()
   expect(server.calls.some(({ url }) => url === '/api/songs?q=nuevo')).toBe(true)
 })
 
-test('one song is open at a time: opening another closes it and brings the new one to the top', async () => {
-  const scrolled: string[] = []
-  Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.getAttribute('aria-label') ?? '') }
+test('going to another song shows only that one, from the top', async () => {
   stub()
   page()
   await screen.findByText('Coro segundo')
-  const toggle = (name: string) => screen.getByRole('button', { name })
-  expect(toggle('Primer canto')).toHaveAttribute('aria-expanded', 'true')
-  expect(screen.getByText('Coro segundo')).not.toBeVisible()
-  fireEvent.click(toggle('Segundo canto'))
+  document.documentElement.scrollTop = 500
+  fireEvent.click(bar().getByRole('button', { name: 'Canto siguiente' }))
+  expect(showing()).toBe('Segundo canto')
   expect(screen.getByText('Coro segundo')).toBeVisible()
   expect(screen.getByText('Coro inventado')).not.toBeVisible()
-  expect(scrolled).toEqual(['Segundo canto'])
+  expect(document.documentElement.scrollTop).toBe(0)
   expect(sessionStorage.getItem('plan-lyrics.live-at.s1')).toBe('b')
-  Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+})
+
+test('swiping sideways changes the song; scrolling up or down does not', async () => {
+  stub()
+  page()
+  await screen.findByText('Coro segundo')
+  const swipe = (x: number, y: number) => {
+    const target = screen.getByRole('article')
+    fireEvent.touchStart(target, { touches: [{ clientX: 300, clientY: 300 }] })
+    fireEvent.touchEnd(target, { changedTouches: [{ clientX: 300 + x, clientY: 300 + y }] })
+  }
+  swipe(-20, -300)
+  expect(showing()).toBe('Primer canto')
+  swipe(-200, 10)
+  expect(showing()).toBe('Segundo canto')
+  swipe(200, 10)
+  expect(showing()).toBe('Primer canto')
 })
 
 test('the bottom bar moves between songs and jumps to any of them', async () => {
   stub()
   page()
   await screen.findByText('Coro segundo')
-  const expanded = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-expanded')
   expect(bar().getByRole('button', { name: 'Canto anterior' })).toBeDisabled()
   fireEvent.click(bar().getByRole('button', { name: 'Canto siguiente' }))
-  expect(expanded('Segundo canto')).toBe('true')
+  expect(showing()).toBe('Segundo canto')
   fireEvent.click(bar().getByRole('button', { name: 'Ir a un canto, ahora Segundo canto' }))
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '3. Canto sin letra' }))
-  expect(expanded('Canto sin letra')).toBe('true')
+  expect(showing()).toBe('Canto sin letra')
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(bar().getByRole('button', { name: 'Canto siguiente' })).toBeDisabled()
 })
 
-test('chords and the extended version are switched from the bar', async () => {
+test('the next song is not offered again under the lyrics: the list and the bar are enough', async () => {
+  stub()
+  page()
+  await screen.findByText('Coro segundo')
+  expect(screen.queryByRole('button', { name: /^Sigue:/ })).not.toBeInTheDocument()
+})
+
+test('the floating «Ajustes» button unfolds the key first, then how the lyrics look', async () => {
   stub([song('a', 'Primer canto', { order: [{ ref: 'coro', times: 2 }] })])
   page()
   await screen.findByText('Coro inventado')
-  fireEvent.click(bar().getByRole('button', { name: 'Extendida' }))
+  expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: 'Ajustes' })).toHaveLength(1)
+  const settings = openSettings()
+  const up = await settings.findByRole('button', { name: 'Subir medio tono' })
+  const chords = settings.getByRole('switch', { name: 'Acordes' })
+  expect(up.compareDocumentPosition(chords) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  fireEvent.click(settings.getByRole('switch', { name: 'Letra extendida' }))
   expect(screen.getAllByText('Coro inventado')).toHaveLength(2)
-  const chords = bar().getByRole('button', { name: 'Acordes' })
-  expect(chords).toHaveAttribute('aria-pressed', 'true')
+  expect(settings.getByText('Tamaño de la letra')).toBeInTheDocument()
+  // Sin acordes no hay nada que transponer.
   fireEvent.click(chords)
-  expect(chords).toHaveAttribute('aria-pressed', 'false')
+  expect(chords).not.toBeChecked()
+  expect(settings.queryByRole('button', { name: 'Subir medio tono' })).not.toBeInTheDocument()
+  fireEvent.click(chords)
+  expect(settings.getByRole('button', { name: 'Subir medio tono' })).toBeInTheDocument()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(bar().getByRole('button', { name: 'Ajustes' })).toHaveFocus()
+})
+
+test('touching outside closes «Ajustes»', async () => {
+  stub()
+  page()
+  await screen.findByRole('article', { name: 'Primer canto' })
+  openSettings()
+  fireEvent.click(screen.getByTestId('settings-backdrop'))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+test('my order is changed by dragging a row; there are no up and down buttons', async () => {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const list = this.parentElement
+    const top = this.tagName === 'LI' && list?.getAttribute('aria-label') === 'Mi orden' ? Array.from(list.children).indexOf(this) * 60 : 0
+    return { top, height: this.tagName === 'LI' ? 60 : 0, bottom: top + 60, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) } as DOMRect
+  })
+  stub()
+  page()
+  await openList()
+  fireEvent.click(screen.getByRole('button', { name: 'Cambiar mi orden' }))
+  expect(screen.queryByRole('button', { name: /^(Subir|Bajar) / })).not.toBeInTheDocument()
+  const handle = grip('Primer canto')
+  fireEvent.pointerDown(handle, { pointerId: 1, pointerType: 'touch', button: 0, clientY: 30 })
+  fireEvent.pointerMove(handle, { pointerId: 1, pointerType: 'touch', clientY: 30 + 130 })
+  fireEvent.pointerUp(handle, { pointerId: 1, pointerType: 'touch' })
+  fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
+  expect(listed()).toEqual(['Ofrenda', 'Segundo canto', 'Primer canto', 'Canto sin letra'])
 })

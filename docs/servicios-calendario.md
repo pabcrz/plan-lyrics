@@ -26,7 +26,8 @@ La iglesia activa **siempre es una membresía de la sesión**: con una sola, esa
 | `POST /api/songs` | Superadministrador o editor de biblioteca | `201 {id, title, author}`. Cuerpo estricto `{title, author}` (1–120 cada uno, espacios colapsados); sin letras ni acordes. La identidad es título + autor (sin mayúsculas ni acentos): repetida responde `409 {"error":"Song exists","existing"}`. Cualquier otro acceso: `403`. |
 | `GET /api/services/:id/setlist` | Cualquier miembro | `{service:{id,title,date,slot,time,status}, version, canEdit, canCreateSongs, entries:[{id, kind:"SONG"\|"MOMENT", song:{id,title,author}\|null, moment, momentId, key, link}]}`; el orden del arreglo es el orden del setlist. `momentId` es el momento al que pertenece la canción (`null` si va suelta o si la entrada es un momento). |
 | `POST /api/services/:id/setlist/entries` | Administrador o editor | `201` con el setlist completo. Cuerpo `{songId, key?, link?, momentId?, position?}` o `{moment, position?}`. Con `momentId` la canción va al final del bloque de ese momento y `position` se ignora. |
-| `PATCH /api/services/:id/setlist/entries/:entryId` | Administrador o editor | Canción: `{key?, link?, momentId?}` (`null` o `""` quitan tonalidad y enlace; `momentId: null` saca la canción de su momento); momento: `{moment}`. Responde el setlist completo. |
+| `PATCH /api/songs/:songId` y `POST /api/songs` (campo `links`) | Quien edita la biblioteca | `links?`: hasta 10 enlaces de YouTube, YouTube Music o Spotify; reemplaza la lista completa (`[]` los quita; omitirlo no cambia nada). Vienen en `GET /api/songs/:songId/lyrics` y en `song.links` del setlist. |
+| `PATCH /api/services/:id/setlist/entries/:entryId` | Administrador o editor | Canción: `{key?, link?, momentId?}` (`link` acepta YouTube, YouTube Music y Spotify, incluidos sus enlaces cortos `youtu.be` y `spotify.link`; `null` o `""` quitan tonalidad y enlace; `momentId: null` saca la canción de su momento; el `link` del servicio reemplaza a los de la canción); momento: `{moment}`. Responde el setlist completo. |
 | `DELETE /api/services/:id/setlist/entries/:entryId` | Administrador o editor | Quita la entrada y responde el setlist completo. Quitar un momento deja sus canciones sueltas en el mismo lugar. |
 | `PUT /api/services/:id/setlist/order` | Administrador o editor | `{version, entryIds}` con todas las entradas en el orden nuevo; responde el setlist completo. |
 
@@ -68,8 +69,34 @@ El lote se crea en una sola operación atómica, así que lo armado (mes, días,
 
 - **El nombre es solo la fecha** y se genera solo: «Viernes 27» (con dos servicios el domingo, «Domingo 29 mañana»). No se escribe, ni al crear (individual o en lote) ni al editar (se regenera al cambiar la fecha o la franja), y no lleva a nadie, así que nunca queda viejo. Los títulos por día de Ajustes ya no se muestran.
 - **La tarjeta cambia según quién mira** (`service-summary.ts`): administradores y editores ven todo (el tema o, sin tema, la fecha; quién dirige y quién predica; hora y setlist); quien solo está en el grupo de alabanza o dirige ve «Dirige X», la hora y el setlist; quien solo predica ve el tema, «Predica X» y la hora; con las dos funciones, todo. El perfil sale de las funciones de la persona vinculada a la cuenta. `GET /api/services` y `GET /api/me/agenda` traen `preaching {topic, preacher}` solo mientras la iglesia usa predicación (nunca notas ni citas).
-- **Sin estados que gestionar.** Un servicio creado queda publicado (`POST /api/services` sin `status` es `PUBLISHED`); no hay selector de borrador, publicado ni completado: los viewers ven todos los servicios y «Completado» no se marca a mano. Solo queda visible «Cancelado» en servicios que ya lo estaban, con «Reactivar servicio» en su edición; para quitar un servicio se usa «Eliminar servicio».
+- **Borrador y publicado.** Un servicio nuevo, individual o de lote, nace en borrador (`POST /api/services` sin `status` es `DRAFT`). Un borrador solo lo ven quienes administran o editan servicios; para un integrante no existe en el inicio, la agenda, el detalle, las participaciones, los turnos, la predicación ni el setlist. Quien edita ve la etiqueta «Borrador» y lo hace visible con «Publicar y avisar» (ver [Avisos](#avisos)). «Completado» no se marca a mano; «Cancelado» solo se ve en servicios que ya lo estaban, con «Reactivar servicio» en su edición. La migración `20261210120000_service_drafts` dejó en borrador los servicios futuros sin cantos y publicó los demás.
 - El aviso «Lo interno no se publica» se muestra una sola vez a quien edita y no vuelve.
+
+## Quién ve qué
+
+Quien administra o edita servicios ve todo. Un integrante solo ve los servicios publicados en los que participa, y solo su parte:
+
+| Participa en | Ve |
+| --- | --- |
+| Alabanza (dirige, toca o canta) | El setlist y el equipo; nada de la predicación, ni quién predica |
+| Predicación | Su predicación; nada del setlist ni del equipo |
+| Ambas | El servicio completo |
+| Nada | El servicio no le aparece |
+
+- Quien sale de un servicio deja de verlo.
+- La cuenta tiene que estar [vinculada a su persona del directorio](accesos.md): sin ese vínculo no ve ningún servicio.
+- La pestaña Predicaciones, los turnos de un rol y el «último uso» de un canto siguen la misma regla. La biblioteca de cantos no cambia.
+- El teléfono y el correo de una persona solo los ven quien edita y esa persona. Las participaciones y la rotación, solo quien edita.
+- Lo aplica el servidor. Para un integrante, la API añade `access: { praise, preaching }` y deja vacía la parte que no es suya.
+
+## Avisos
+
+- Cada persona toca **Activar avisos** en el inicio, una vez por dispositivo, y puede desactivarlos. En iPhone la aplicación debe estar en la pantalla de inicio.
+- **Publicar y avisar** publica el borrador y manda un mensaje a cada persona que dirige, toca o canta: «Viernes 18: tocas Batería. Ya está la lista». Al tocarlo se abre el servicio. Quienes predican no reciben aviso.
+- Si después cambian el setlist o las asignaciones aparece **Avisar cambios**: un cambio de lista avisa a todo el equipo; uno de asignación, solo a quien entró, salió o cambió de rol. Un servicio publicado del que nunca se avisó ofrece **Avisar al equipo**. Nada se envía solo, y los servicios pasados no avisan.
+- Cuando un director envía su [propuesta de cantos](compartir.md#propuesta-de-setlist-del-director), administradores y editores reciben «Viernes 18: llegó una propuesta de cantos para revisar».
+- Quien envía ve quiénes no lo recibieron (sin cuenta, sin avisos activados o con el envío fallido), con un enlace de WhatsApp que lleva el mensaje. A quien no tiene cuenta se le manda un [enlace público](compartir.md) de ese servicio (el setlist, o el servicio completo si además predica), que abre sin iniciar sesión y queda en la lista de Compartir. Quien solo predica recibe el [enlace de predicación](compartir.md) del mes, que se crea en Compartir. Quien salió del servicio recibe solo el mensaje.
+- API: `GET /api/push/key`, `PUT` y `DELETE /api/me/push-subscription` (solo direcciones de los servicios push de Google, Apple, Mozilla y Microsoft), y `GET` y `POST /api/services/:id/notice` para quien edita servicios. La migración `20261211120000_push_notices` es aditiva.
 
 ## Inicio con varias iglesias
 

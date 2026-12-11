@@ -55,7 +55,7 @@ test('everyone who sees the library reads the lyrics, the internal data included
     const response = await call(subject, 'GET', path(song.id))
     expect(response.status, subject).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
-    expect(await json(response)).toEqual({ title: song.title, author: song.author, bpm: null, visibleToCongregation: true, isNew: false, version: 0, published: false, key: null, canEdit: ['library', 'owner', 'editor', 'admin'].includes(subject), sections: [], order: [] })
+    expect(await json(response)).toEqual({ title: song.title, author: song.author, bpm: null, links: [], visibleToCongregation: true, isNew: false, version: 0, published: false, key: null, canEdit: ['library', 'owner', 'editor', 'admin'].includes(subject), sections: [], order: [] })
   }
   await put('library', song.id, { version: 0, sections: [verse(), chorus()] })
   expect((await read('member', song.id)).sections.map(section => [section.type, section.typeName])).toEqual([['verso', 'Verso'], ['coro', 'Coro']])
@@ -93,7 +93,7 @@ test('a new lyrics keeps its sections in order, with type, label and repeat, and
   ] })
   expect(response.status).toBe(200)
   const saved = await json<Lyrics>(response)
-  expect(saved).toEqual({ title: song.title, author: song.author, bpm: null, visibleToCongregation: true, isNew: false, version: 1, published: true, key: null, canEdit: true, sections: [
+  expect(saved).toEqual({ title: song.title, author: song.author, bpm: null, links: [], visibleToCongregation: true, isNew: false, version: 1, published: true, key: null, canEdit: true, sections: [
     { type: 'intro', typeName: 'Intro', label: null, text: 'Intro inventada', chordPro: null, repeat: 1, ref: expect.any(String) },
     { type: 'verso', typeName: 'Verso', label: '1', text: 'Verso uno\nVerso dos', chordPro: null, repeat: 1, ref: expect.any(String) },
     { type: 'coro', typeName: 'Coro', label: null, text: 'Coro uno', chordPro: null, repeat: 2, ref: expect.any(String) },
@@ -268,7 +268,7 @@ test('a new lyrics with sections is published by default, an absent flag keeps i
 
 // The public view: a service with three songs (published, private, no lyrics) in a church, shared as a congregation link.
 async function sharedService() {
-  const service = await db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', date: new Date('2026-11-13T00:00:00Z'), time: '19:30' } })
+  const service = await db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', status: 'PUBLISHED', date: new Date('2026-11-13T00:00:00Z'), time: '19:30' } })
   const [open, closed, bare] = [await newSong('Canción pública', 'Autora Uno'), await newSong('Canción privada', 'Autor Dos'), await newSong('Canción sin letra', 'Autor Tres')]
   await db.setlistEntry.createMany({ data: [open, closed, bare].map((song, position) => ({ serviceId: service.id, position, songId: song.id, key: 'G', link: 'https://youtu.be/abc' })) })
   await put('library', open.id, { version: 0, sections: [{ type: 'verso', label: '1', text: 'Verso público inventado' }, chorus('Coro público inventado', 2)], published: true })

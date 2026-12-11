@@ -55,6 +55,20 @@ test('does not create without a director and shows the error beside the field', 
   expect(posted(calls)).toHaveLength(0)
 })
 
+test('an optional special name replaces the generated one', async () => {
+  const calls = stubApi({})
+  form()
+  fireEvent.click(await date(/vie 13 nov/))
+  fireEvent.change(screen.getByLabelText('Nombre especial'), { target: { value: 'Santa Cena' } })
+  const director = screen.getByRole('combobox', { name: /Dirección/ })
+  fireEvent.focus(director)
+  fireEvent.change(director, { target: { value: 'luis' } })
+  fireEvent.click(await screen.findByRole('option', { name: /Luis Herrera/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Crear servicio' }))
+  expect(await screen.findByText('Calendario')).toBeTruthy()
+  expect(JSON.parse(posted(calls)[0].init!.body as string)).toMatchObject({ title: 'Santa Cena' })
+})
+
 test('creates the service for the active church with the chosen director and returns to the calendar', async () => {
   const calls = stubApi({})
   form()
@@ -66,7 +80,7 @@ test('creates the service for the active church with the chosen director and ret
   fireEvent.click(screen.getByRole('button', { name: 'Crear servicio' }))
   expect(await screen.findByText('Calendario')).toBeTruthy()
   const [call] = posted(calls)
-  expect(JSON.parse(call.init!.body as string)).toEqual({ title: 'Viernes 13', date: '2026-11-13', status: 'PUBLISHED', directorId: 'p2', time: '19:30' })
+  expect(JSON.parse(call.init!.body as string)).toEqual({ title: 'Viernes 13', date: '2026-11-13', directorId: 'p2', time: '19:30' })
 })
 
 test('a double Sunday asks for the slot, disables the taken one and bounds the hour to it', async () => {

@@ -81,7 +81,7 @@ function ReadOnly({ church }: { church: Church }) {
       <PageHeader title="Ajustes de la iglesia" />
       <div className="grid gap-5 p-4">
         <Notice title="Solo lectura">Cambiar los ajustes requiere ser administrador de tu iglesia.</Notice>
-        <ParticipationsLink />
+        {church.canEdit && <ParticipationsLink />}
         <AccountsLink />
         <AllPeopleLink />
         <RolesSettings editable={false} />
@@ -219,10 +219,6 @@ function Settings({ church }: { church: Church }) {
         <Switch checked={form.usesPreaching} onCheckedChange={(on) => change((prev) => ({ ...prev, usesPreaching: on }))} label="Usa predicación"
           description={form.usesPreaching ? 'El servicio y el lote mensual muestran la predicación: predicador, tema, citas y notas.' : 'Sin predicación: la sección se oculta en el servicio y en el lote, y la API no acepta cambios.'} />
 
-        <Switch checked={form.usesRotation} onCheckedChange={(on) => change((prev) => ({ ...prev, usesRotation: on }))} label="Usa rotación de turnos"
-          description={form.usesRotation ? 'Cada rol puede rotar a sus personas entre servicios, en orden y de forma cíclica.' : 'Sin rotación: los servicios nuevos solo llevan a los habituales de cada rol. Lo ya configurado se conserva.'} />
-        <RotationExample />
-
         <SongRepeatSetting value={form.songRepeat} services={exampleServices(form)} onChange={(songRepeat) => change((prev) => ({ ...prev, songRepeat }))} />
         <NewSongNotice weeks={form.newSongLeadWeeks} onChange={(newSongLeadWeeks) => change((prev) => ({ ...prev, newSongLeadWeeks }))} />
 
@@ -248,20 +244,6 @@ function Settings({ church }: { church: Church }) {
         )}
       </Sheet>
     </main>
-  )
-}
-
-/** Cómo rota un rol, con personas inventadas, para decidir si activarlo. */
-function RotationExample() {
-  return (
-    <div className="grid gap-2 rounded-lg bg-surface p-4">
-      <p className="m-0 text-sm font-semibold">Así funciona la rotación, con un ejemplo</p>
-      <p className="m-0 text-[0.8125rem] text-text-2">En el rol «Voces», con Luis, Mariana y Juan en ese orden, cada servicio le toca a uno y, al terminar la lista, vuelve a empezar:</p>
-      <ol aria-label="Ejemplo de rotación" className="m-0 grid list-none gap-1 p-0 text-sm">
-        {['Servicio 1 · Luis', 'Servicio 2 · Mariana', 'Servicio 3 · Juan', 'Servicio 4 · Luis, otra vez'].map((line) => <li key={line}>{line}</li>)}
-      </ol>
-      <p className="m-0 text-[0.8125rem] text-text-3">Se activa aquí y se configura en cada rol. Puedes apagarla cuando quieras: los servicios que ya existen no cambian.</p>
-    </div>
   )
 }
 

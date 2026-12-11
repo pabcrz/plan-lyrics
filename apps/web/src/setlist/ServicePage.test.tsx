@@ -38,11 +38,11 @@ const initial = () => [
 ]
 
 type Lyr = { key: string | null; sections: Array<{ type: string; typeName: string; label: string | null; text: string; chordPro: string | null; repeat: number }> }
-type Options = { blocked?: Record<string, string>; blockedWrite?: boolean; services?: unknown[]; lyrics?: Record<string, Lyr>; moved?: Record<string, Lyr & { semitones: number }>; canEdit?: boolean; canCreateSongs?: boolean; entries?: Entry[]; status?: number; staleOnce?: boolean; createSong?: { status: number; body?: unknown } }
+type Options = { serviceStatus?: Setlist['service']['status']; blocked?: Record<string, string>; blockedWrite?: boolean; services?: unknown[]; lyrics?: Record<string, Lyr>; moved?: Record<string, Lyr & { semitones: number }>; canEdit?: boolean; canCreateSongs?: boolean; entries?: Entry[]; access?: Setlist['access']; usesPreaching?: boolean; status?: number; staleOnce?: boolean; createSong?: { status: number; body?: unknown } }
 
 /** Servidor ficticio en memoria con las mismas reglas que la API: versión, orden y respuestas completas. */
 function stubSetlist(options: Options = {}) {
-  const state = { version: 4, entries: options.entries ?? initial(), library: [...lib], stale: options.staleOnce ?? false, next: 100 }
+  const state = { version: 4, entries: options.entries ?? initial(), library: [...lib], stale: options.staleOnce ?? false, next: 100, status: options.serviceStatus ?? 'DRAFT' as Setlist['service']['status'] }
   const calls: Array<{ method: string; url: string; body?: Record<string, unknown> }> = []
   const blockEnd = (momentId: string) => {
     let at = state.entries.findIndex((item) => item.id === momentId) + 1
@@ -50,7 +50,8 @@ function stubSetlist(options: Options = {}) {
     return at
   }
   const snapshot = (): Setlist => ({
-    service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'DRAFT' },
+    service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: state.status },
+    ...(options.access ? { access: options.access } : {}),
     version: state.version, canEdit: options.canEdit ?? true, canCreateSongs: options.canCreateSongs ?? false, entries: structuredClone(state.entries),
   })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -65,7 +66,7 @@ function stubSetlist(options: Options = {}) {
       const moved = lyricsUrl[2] ? options.moved?.[lyricsUrl[2]] : stored
       return moved ? reply(200, { version: 1, published: false, canEdit: true, ...moved }) : reply(400, { error: 'Invalid request' })
     }
-    if (url === '/api/active-church') return reply(200, church)
+    if (url === '/api/active-church') return reply(200, { ...church, ...(options.usesPreaching ? { usesPreaching: true } : {}) })
     if (url === '/api/me/song-preferences') return reply(200, [])
     if (url === '/api/services/s1/assignments') return reply(200, { service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', director: null }, assignments: [] })
     if (url.startsWith('/api/services?month=')) return reply(200, options.services ?? [])
@@ -80,6 +81,21 @@ function stubSetlist(options: Options = {}) {
       return reply(200, state.library.filter((item) => words.every((word) => fold(`${item.title} ${item.author}`).includes(word))).map((item) => ({ ...item, ...(options.blocked?.[item.id] ? { blockedBy: options.blocked[item.id] } : {}) })))
     }
     if (options.status) return reply(options.status, { error: 'x' })
+    if (url === '/api/services/s1/notice') {
+      if (method === 'GET') return reply(200, { pending: state.status === 'DRAFT' ? 'publish' : null })
+      state.status = 'PUBLISHED'
+      return reply(200, { sent: 2, missed: [
+        { name: 'Marta Soto', text: 'Domingo 15: cantas', open: 'app' },
+        { name: 'Raúl Paz', text: 'Domingo 15: tocas Bajo', open: 'public' },
+        { name: 'Eva Ríos', text: 'Domingo 15: ya no participas', open: null },
+        { name: 'Noé Luna', text: 'Domingo 15: diriges', open: 'public-full' },
+      ] })
+    }
+    if (url === '/api/share-links' && method === 'POST') return reply(201, { path: body?.version === 'FULL' ? '/m/enlace-completo' : '/m/enlace-ficticio' })
+    if (url === '/api/services/s1' && method === 'PATCH') {
+      state.status = body?.status as typeof state.status
+      return reply(200, { ...snapshot().service, director: null, songCount: 2 })
+    }
     const entryId = /\/entries\/([^/]+)$/.exec(url)?.[1]
     if (url.endsWith('/setlist') && method === 'GET') return reply(200, snapshot())
     if (url.endsWith('/entries') && method === 'POST') {
@@ -146,7 +162,7 @@ test('shows the service, the numbered entries in order, and what each one carrie
   page()
   expect(await screen.findByRole('heading', { name: 'Servicio dominical' })).toBeTruthy()
   expect(screen.getByText('Domingo 15 de noviembre')).toBeTruthy()
-  expect(screen.queryByText('Borrador')).toBeNull()
+  expect(screen.getByText('Borrador')).toBeTruthy()
   expect(screen.getByText('2 canciones · 1 momento')).toBeTruthy()
   expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio'])
   const first = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')[0]
@@ -209,6 +225,30 @@ test('the entry «Propuesta del director» is for whoever edits, and opens its s
   expect(screen.queryByRole('button', { name: 'Propuesta del director' })).toBeNull()
 })
 
+test('a published service with songs only offers the director proposal inside «Editar servicio»', async () => {
+  stubSetlist({ serviceStatus: 'PUBLISHED' })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: 'Propuesta del director' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Editar servicio' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Habilitar propuesta del director' }))
+  expect(await screen.findByRole('dialog', { name: 'Propuesta del director' })).toBeTruthy()
+  cleanup()
+  stubSetlist({ serviceStatus: 'PUBLISHED', entries: [] })
+  page()
+  expect(await screen.findByRole('button', { name: 'Propuesta del director' })).toBeTruthy()
+})
+
+test('the offered moments are only «Ofrenda», plus a free one', async () => {
+  stubSetlist({ entries: [] })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: /^Agregar/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Momento' }))
+  expect(screen.getByRole('button', { name: 'Ofrenda' })).toBeTruthy()
+  for (const gone of ['Oración', 'Anuncios', 'Lectura bíblica', 'Predicación', 'Santa cena']) expect(screen.queryByRole('button', { name: gone })).toBeNull()
+  expect(screen.getByLabelText('Otro momento')).toBeTruthy()
+})
+
 test('shows an empty setlist, a missing service and a load failure with retry', async () => {
   stubSetlist({ entries: [] })
   page()
@@ -222,6 +262,20 @@ test('shows an empty setlist, a missing service and a load failure with retry', 
   page()
   expect(await screen.findByRole('alert')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy()
+})
+
+test('a song entry offers the links of the song, and the link of the service replaces them', async () => {
+  const withLinks = { ...lib[0], links: ['https://music.youtube.com/watch?v=ejemplo', 'https://open.spotify.com/track/ejemplo'] }
+  stubSetlist({ canEdit: false, entries: [song('e1', withLinks), song('e2', { ...withLinks, id: 'l9', title: 'Otro canto' }, { link: 'https://youtu.be/servicio' })] })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Ver Canción de ejemplo' }))
+  let sheet = await screen.findByRole('dialog')
+  expect(within(sheet).getByRole('link', { name: 'Abrir en YouTube Music' }).getAttribute('href')).toBe(withLinks.links[0])
+  expect(within(sheet).getByRole('link', { name: 'Abrir en Spotify' }).getAttribute('href')).toBe(withLinks.links[1])
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Cerrar' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Ver Otro canto' }))
+  sheet = await screen.findByRole('dialog', { name: 'Otro canto' })
+  expect(within(sheet).getAllByRole('link', { name: /Abrir en/ }).map((link) => link.getAttribute('href'))).toEqual(['https://youtu.be/servicio'])
 })
 
 test('a member only reads: no handle, no add button, and the entry opens read-only with its reference', async () => {
@@ -338,10 +392,10 @@ test('edits the key and the reference link of a song, validating the link before
   fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
   expect(await within(sheet).findByText('Pega un enlace de YouTube o Spotify.')).toBeTruthy()
   expect(server.writes()).toEqual([])
-  fireEvent.change(within(sheet).getByLabelText(/Enlace de referencia/), { target: { value: 'https://open.spotify.com/track/ejemplo' } })
+  fireEvent.change(within(sheet).getByLabelText(/Enlace de referencia/), { target: { value: 'https://spotify.link/ejemplo' } })
   fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
-  expect(server.writes()).toEqual([{ method: 'PATCH', url: '/api/services/s1/setlist/entries/e3', body: { key: 'F#', link: 'https://open.spotify.com/track/ejemplo' } }])
+  expect(server.writes()).toEqual([{ method: 'PATCH', url: '/api/services/s1/setlist/entries/e3', body: { key: 'F#', link: 'https://spotify.link/ejemplo' } }])
   expect(await screen.findByText('Spotify')).toBeTruthy()
 })
 
@@ -836,4 +890,74 @@ test('a download that misses something says so', async () => {
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Disponible sin conexión' }))
   expect(await screen.findByText('No se pudo descargar todo. Revisa tu conexión e inténtalo de nuevo.')).toBeTruthy()
+})
+
+test('a draft says so and whoever edits publishes it; a member never gets the button', async () => {
+  const server = stubSetlist()
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Publicar y avisar' }))
+  await waitFor(() => expect(screen.queryByText('Borrador')).toBeNull())
+  expect(await screen.findByText('Avisamos a 2 personas')).toBeTruthy()
+  expect(server.writes()).toEqual([
+    { method: 'POST', url: '/api/services/s1/notice', body: undefined },
+    { method: 'POST', url: '/api/share-links', body: { version: 'PRAISE', scope: { kind: 'service', serviceId: 's1' }, blocks: { keys: true, people: true } } },
+    { method: 'POST', url: '/api/share-links', body: { version: 'FULL', scope: { kind: 'service', serviceId: 's1' }, blocks: { keys: true, people: true } } },
+  ])
+  expect(screen.queryByRole('button', { name: 'Publicar y avisar' })).toBeNull()
+  const message = (name: string) => decodeURIComponent(screen.getByRole('link', { name: `Avisar a ${name} por WhatsApp` }).getAttribute('href')!)
+  // Sin cuenta la app le pediría iniciar sesión: va el enlace público. Quien salió del servicio no recibe enlace.
+  expect(message('Raúl Paz')).toMatch(/Raúl Paz, Domingo 15: tocas Bajo\. http:\/\/[^ ]+\/m\/enlace-ficticio$/)
+  // Quien además predica recibe el servicio completo.
+  expect(message('Noé Luna')).toMatch(/\/m\/enlace-completo$/)
+  expect(message('Eva Ríos')).toBe('https://wa.me/?text=Eva Ríos, Domingo 15: ya no participas.')
+  expect(screen.getByRole('link', { name: 'Avisar a Marta Soto por WhatsApp' }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\/\?text=Marta%20Soto%2C%20Domingo%2015%3A%20cantas\./)
+  expect(decodeURIComponent(screen.getByRole('link', { name: 'Avisar a Marta Soto por WhatsApp' }).getAttribute('href')!)).toMatch(/\/servicios\/s1\?iglesia=/)
+  cleanup()
+  stubSetlist({ canEdit: false })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: 'Publicar y avisar' })).toBeNull()
+})
+
+test('a published service with changes offers to tell the team', async () => {
+  stubSetlist()
+  const server = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/services/s1/notice') return new Response(JSON.stringify(init?.method === 'POST' ? { sent: 1, missed: [] } : { pending: 'changes' }))
+    const response = await server(url, init)
+    if (url !== '/api/services/s1/setlist') return response
+    const body = await response.json()
+    return new Response(JSON.stringify({ ...body, service: { ...body.service, status: 'PUBLISHED' } }))
+  }))
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Avisar cambios' }))
+  expect(await screen.findByText('Avisamos a 1 persona')).toBeTruthy()
+})
+
+test('a proposal waiting for review is announced on the service, without opening anything', async () => {
+  stubSetlist()
+  const server = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>
+  const link = { id: 'l1', serviceId: 's1', date: '2026-11-15', status: 'ACTIVE', path: '/p/x', proposal: { state: 'SENT', sentAt: '2026-11-12T18:00:00Z', songs: [{ id: 'a', title: 'Canto propuesto', author: '' }], missing: 0 } }
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.startsWith('/api/proposal-links?') ? new Response(JSON.stringify([link])) : server(url, init))))
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Revisar propuesta' }))
+  expect(await screen.findByRole('dialog', { name: 'Propuesta del director' })).toBeTruthy()
+})
+
+test('a member who only preaches sees no setlist and no team', async () => {
+  const { calls } = stubSetlist({ canEdit: false, usesPreaching: true, entries: [], access: { praise: false, preaching: true }, services: [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED', director: null, songCount: 0 }] })
+  page()
+  expect(await screen.findByRole('heading', { name: 'Servicio dominical' })).toBeTruthy()
+  await waitFor(() => expect(calls.some((call) => call.url.startsWith('/api/services?month='))).toBe(true))
+  expect(screen.queryByRole('heading', { name: /^Setlist/ })).toBeNull()
+  expect(screen.queryByText('Sin director')).toBeNull()
+  expect(calls.some((call) => call.url.endsWith('/assignments'))).toBe(false)
+})
+
+test('a member who only takes part in the praise sees no preaching', async () => {
+  const { calls } = stubSetlist({ canEdit: false, usesPreaching: true, access: { praise: true, preaching: false }, services: [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED', director: null, songCount: 2 }] })
+  page()
+  expect(await screen.findByRole('heading', { name: /^Setlist/ })).toBeTruthy()
+  await waitFor(() => expect(calls.some((call) => call.url.endsWith('/assignments'))).toBe(true))
+  expect(calls.some((call) => call.url.endsWith('/preaching'))).toBe(false)
 })

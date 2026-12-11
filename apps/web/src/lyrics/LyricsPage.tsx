@@ -5,7 +5,7 @@ import { useGoBack } from '../calendar/go-back'
 import { EditHeader } from './LyricsEditPage'
 import { ApiError } from '../calendar/api'
 import { useShownLyrics } from './shown-lyrics'
-import { KeyControl } from './KeyControl'
+import { KeyControl, NoteControl } from './KeyControl'
 import { useSongPreferences } from './song-preferences'
 import { navState, type Lyrics } from './lyrics-model'
 import { SongSections, ViewControls } from './SongSections'
@@ -102,7 +102,10 @@ export function LyricsPage() {
         {lyrics && stored && (
           <>
             <LyricsHeader title={title ?? lyrics.title} lyrics={lyrics} meta={{ author: lyrics.author, baseKey: stored.key, bpm: lyrics.bpm }} />
-            <div className="mx-4 mb-3"><KeyControl songId={songId} baseKey={stored.key} serviceKey={serviceKey} /></div>
+            <div className="mx-4 mb-3 grid gap-2">
+              <KeyControl songId={songId} baseKey={stored.key} serviceKey={serviceKey} />
+              <NoteControl songId={songId} />
+            </div>
             {hasChords && prefs.chords && <KeyBar base={stored.key} now={lyrics.key} serviceKey={service ? serviceKey : undefined} offset={offset} onOffset={setOffset} note={unusable} />}
             {lyrics.sections.length === 0 ? (
               <div className="mx-4 mb-4 grid justify-items-center gap-2 rounded-lg bg-surface px-4 py-8 text-center">

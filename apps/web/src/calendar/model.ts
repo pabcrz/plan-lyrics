@@ -21,7 +21,11 @@ export type Service = {
   songCount: number
   /** Quién predica y el tema, solo si la iglesia usa predicación (nunca las notas ni las citas). */
   preaching?: { topic: string; preacher: { id: string; name: string } | null } | null
+  /** Solo para un integrante: qué parte del servicio es suya; la otra llega vacía. */
+  access?: Access
 }
+
+export type Access = { praise: boolean; preaching: boolean }
 
 /** Persona del directorio de la iglesia activa (lista). */
 export type Person = {

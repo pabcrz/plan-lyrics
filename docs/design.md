@@ -68,7 +68,7 @@ En modo claro todo es blanco: las tarjetas, buscadores y filtros se dibujan con 
 | Editor de canciones y direcciones | Spline Sans Mono |
 | Titulares de la portada pública, Inicio, el servicio, Canciones, la letra, el modo en vivo, Personas, las pantallas de «Más» y las páginas públicas | Baloo 2 |
 
-Baloo 2 se usa solo en titulares, fechas destacadas y tonos. En «Apariencia» cada persona elige la tipografía: «Amigable» (Baloo 2 y Figtree, la predeterminada), «Clásica» (Lora y Source Sans 3), «Legible» (Atkinson Hyperlegible Next) u «Original» (Figtree también en los titulares, como antes del rediseño); las letras de los cantos no cambian. Las tarjetas llevan las cuatro esquinas iguales. Los mockups de `docs/design/` conservan la tipografía anterior (Bricolage Grotesque) como referencia histórica.
+Baloo 2 se usa solo en titulares, fechas destacadas y tonos. En «Apariencia» cada persona elige la tipografía: «Amigable» (Baloo 2 y Figtree, la predeterminada), «Clásica» (Lora y Source Sans 3) o «Legible» (Atkinson Hyperlegible Next); las letras de los cantos no cambian. Las tarjetas llevan las cuatro esquinas iguales. Los mockups de `docs/design/` conservan la tipografía anterior (Bricolage Grotesque) como referencia histórica.
 
 Pendiente: autoalojar las fuentes en lugar de cargarlas desde Google Fonts.
 
@@ -132,7 +132,7 @@ Primera sección de configuración general. Lo definido aquí alimenta los formu
 Destino de la pestaña «Personas». Tres vistas: lista, ficha y alta. Aplica las reglas de [Personas y dirección del servicio](producto.md).
 
 - **Lista:** orden alfabético y búsqueda por nombre sin distinguir acentos; cada fila muestra la etiqueta «Con cuenta» cuando la persona está vinculada. Sin resultados, ofrece agregar el nombre buscado. El filtro por rol (Todas, Batería, Guitarra, Piano, Voces) y los roles de cada fila dependen de las participaciones y aún no existen.
-- **Ficha:** nombre y teléfono editables por editores y administradores (el resto solo lee); guardar y descartar aparecen solo al cambiar algo. Un aviso recuerda que esa información es general; si la persona participa en otra iglesia, lo dice sin nombrarla y aclara que sus roles y turnos no se comparten.
+- **Ficha:** nombre y teléfono editables por editores y administradores (un integrante solo ve el nombre de los demás, y su propio teléfono); guardar y descartar aparecen solo al cambiar algo. Un aviso recuerda que esa información es general; si la persona participa en otra iglesia, lo dice sin nombrarla y aclara que sus roles y turnos no se comparten.
 - **En esta iglesia:** habitual, rotación y próxima participación, en solo lectura, cuando existan las participaciones; mientras tanto la sección es un texto simple. Se editarán en la configuración de participaciones, no aquí.
 - **Cuenta de acceso:** solo muestra el estado. Vincular o desvincular se indica como tarea del superadministrador o del gestor de cuentas.
 - **Alta:** nombre completo obligatorio y teléfono opcional, sin pedir cuenta. Si el nombre ya existe en la iglesia (sin distinguir mayúsculas ni acentos), no se crea otra persona: un aviso lo señala, enlaza con esa ficha y pide completar el nombre. No hay casilla para crearla de todos modos.
@@ -142,14 +142,12 @@ Destino de la pestaña «Personas». Tres vistas: lista, ficha y alta. Aplica la
 
 ### Participaciones
 
-Configuración por iglesia de los roles musicales, las personas habituales y las rotaciones. Dos vistas: lista de roles y detalle de un rol.
+Configuración por iglesia de los roles musicales y su equipo. Dos vistas: lista de roles y detalle de un rol.
 
-- **Roles:** en orden alfabético (Batería, Guitarra, Piano, Voces), cada uno con su resumen. «Agregar rol» pide un nombre y rechaza duplicados; «Eliminar rol» confirma y ofrece «Deshacer».
-- **Habitual:** personas que entran en cada servicio sin turnos. Voces admite varias; los demás roles, una sola.
-- **Rotación:** un interruptor la activa. La modalidad se elige con un control de dos opciones: **Por día** (una secuencia por cada día de servicio de la iglesia, independientes entre sí) o **Entre todos** (una sola secuencia). Cada secuencia es una lista numerada que se reordena con subir/bajar y se agrega con el selector de personas; el orden manda, y el primero de la lista es quien toma el primer turno.
-- **Próximos servicios:** vista previa calculada con la configuración actual; marca el turno de rotación y las personas habituales. Aclara que no cambia los servicios ya creados.
-- **Selector de personas:** no ofrece a quien ya está en el mismo rol como habitual o en rotación.
-- **Supuestos de diseño:** un solo habitual salvo en Voces; el primer turno lo toma la primera persona de la lista en la primera fecha de servicio futura. Sin resolver: qué ocurre al eliminar un rol con asignaciones previas, y la coincidencia de una persona en dos roles del mismo servicio (la vista previa no la detecta).
+- **Roles:** en orden alfabético (Batería, Guitarra, Piano, Voces), cada uno con su resumen. «Agregar rol» pide un nombre y rechaza duplicados.
+- **Equipo:** lo que se carga en cada servicio nuevo. Con una sola persona, siempre entra.
+- **Van todos / Se turnan:** con dos o más personas, un control de dos opciones. «Se turnan» asigna una por servicio, en orden alfabético.
+- **Próximos servicios:** vista previa de quién quedaría asignado. Aclara que no cambia los servicios ya creados.
 
 ### Setlist del servicio
 
@@ -157,8 +155,8 @@ Se llega desde «Preparar setlist» en el detalle del servicio. Una sola vista c
 
 - **Lista:** canciones sueltas y momentos en el orden en que ocurren. Los cantos llevan número corrido en todo el setlist; los momentos no llevan número y se distinguen con fondo tenue e ícono, no solo por color. Cada canción muestra arriba el título y la tonalidad, y abajo el autor, su BPM si la biblioteca lo tiene (si no, nada) y, si lo tiene, el origen del enlace (YouTube o Spotify); así todas las filas tienen la misma forma aunque el título sea largo. Las asas no están siempre a la vista: el botón «Reordenar» (junto a «Agregar», solo para quien edita y con más de una entrada) las muestra y se vuelve «Listo» para ocultarlas, de modo que un dedo que se desplaza por la lista no mueve nada sin querer. Con ellas a la vista, se reordena arrastrando el asa de cada fila (la fila sigue al dedo, las demás se apartan y la lista se desplaza sola cerca de los bordes); con teclado, las flechas arriba y abajo sobre el asa, con aviso de la nueva posición. Tocar una fila abre su edición. Resumen de canciones y momentos arriba.
 - **Momentos con cantos:** una línea de tiempo une, en orden, los momentos y los cantos sueltos (cada canto suelto lleva su propia tarjeta); el punto va hueco si el momento no tiene cantos. Cada momento es un título con sus cantos en una tarjeta debajo. «Agregar canto o momento» va al final del setlist. El encabezado dice el nombre y cuántos lleva: «Ofrenda · 2 cantos», «Oración · 1 canto» o «Anuncios · Sin cantos». Quien edita tiene dentro del bloque «Agregar canto», que abre la misma búsqueda y alta de la biblioteca y deja el canto al final del bloque. Al arrastrar, un momento se lleva todo su bloque y un canto solo se mueve dentro de su nivel (dentro de su momento o entre los elementos sueltos); con teclado, las flechas siguen la misma regla. Arrastrar nunca cambia a qué momento pertenece un canto.
-- **Agregar:** hoja con dos pestañas. *Canción* busca en la biblioteca compartida y marca «Ya está» las ya incluidas; *Momento* ofrece los comunes (Oración, Ofrenda, Anuncios, Lectura bíblica, Predicación, Santa cena) y uno libre.
-- **Editar canción:** tonalidad contextual (doce notas, mayor o menor) y enlace manual de referencia, validado como YouTube o Spotify. Muestra el tono habitual y el BPM de la biblioteca solo como información; la canción no se edita aquí.
+- **Agregar:** hoja con dos pestañas. *Canción* busca en la biblioteca compartida y marca «Ya está» las ya incluidas; *Momento* ofrece Ofrenda y uno libre; la predicación es una sección propia del servicio, no un momento.
+- **Editar canción:** tonalidad contextual (doce notas, mayor o menor) y enlace manual de referencia del servicio, validado como YouTube, YouTube Music o Spotify; si está vacío se ofrecen los enlaces de la canción. Muestra el tono habitual y el BPM de la biblioteca solo como información; la canción no se edita aquí.
 - **Momento de una canción:** en la edición de una canción, el selector «Momento» (Ninguno o cada momento del setlist) la mete al final de un bloque o la saca; al salir queda suelta justo después del bloque. Solo aparece si el setlist tiene momentos.
 - **Quitar:** desde la edición, con «Deshacer», que repone todo como estaba: un canto vuelve a su lugar exacto (dentro de su momento, si tenía) y un momento vuelve con sus cantos dentro. Al quitar un momento con cantos, la hoja avisa que sus cantos quedan en el setlist, sueltos y en el mismo lugar.
 - **Las demás vistas:** el enlace público (en todas sus versiones), el modo en vivo y el setlist en imagen muestran el mismo bloque: el momento encabeza sus cantos con «Ofrenda · 2 cantos», los cantos siguen con número corrido y los momentos sin número. En el enlace público, el bloque conserva la fila de siempre (tono de ancho fijo con fondo de acento y una línea entre cantos) dentro de un recuadro. Un momento sin cantos se muestra solo con su nombre; en la imagen no aparece.
@@ -167,8 +165,12 @@ Se llega desde «Preparar setlist» en el detalle del servicio. Una sola vista c
 
 ### Modo en vivo
 
-- **Un canto abierto a la vez:** al abrir otro se cierra el anterior y su título queda arriba, sin acomodar la pantalla. Abierto es solo una línea delgada fija con el nombre y el tono; al final de la letra, «Sigue: …» abre el siguiente.
-- **Barra fija abajo:** canto anterior y siguiente, el canto actual (abre «Ir a un canto»), «Acordes», «Extendida», el tamaño de la letra y «Tono» (tu tono y tu nota del canto abierto).
+- **Un canto por pantalla:** solo se ve el canto actual, siempre desde arriba, y su título con el tono se queda fijo mientras se lee. Subir y bajar es para leer; para cambiar de canto están las flechas o deslizar el dedo a los lados.
+- **El setlist, a un toque:** el título de la barra abre «Ir a un canto», con los momentos, «Cambiar mi orden» y «Agregar canto».
+- **Barra fija abajo:** solo canto anterior, siguiente y el canto actual (abre el setlist).
+- **Ajustes a la mano:** un botón flotante «Ajustes», encima de la barra, despliega un panel sobre la letra: primero tu tono del canto abierto (solo con los acordes encendidos), después acordes, letra extendida y tamaño de la letra, y al final tu nota, que está siempre. Se cierra tocando fuera.
+- **Capo:** si tu tono es distinto al del servicio (o al base), bajo el título dice en cuál debe sonar y en qué traste va el capo: «Suena en C · Capo 3». Más allá del séptimo traste solo dice el tono.
+- **Mi orden:** se cambia arrastrando cada fila desde su asa; con teclado, con las flechas arriba y abajo.
 - **Sin perder el lugar:** al cambiar acordes, versión o tamaño, la sección que se estaba leyendo se queda donde estaba.
 
 ### Enlace público como himnario

@@ -1,8 +1,8 @@
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { Hono, type Context, type Next } from 'hono'
 import { safeErrorCode } from './errors.js'
-import { previewDay, previewPage, unavailablePreview } from './link-preview.js'
-import type { PrismaClient } from './generated/prisma/client.ts'
+import { linkPreview, previewPage, unavailablePreview } from './link-preview.js'
+import type { Prisma, PrismaClient } from './generated/prisma/client.ts'
 import { publicLyrics } from './lyrics-rules.js'
 import { trustedClientIp } from './client-ip.js'
 import { createLimiter, type Limiter } from './rate-limit.js'
@@ -47,7 +47,8 @@ export async function buildView(db: PrismaClient, link: Link) {
   const congregation = link.version === 'CONGREGATION'
   const preacherAndTopic = congregation && link.church.usesPreaching && link.church.congregationShowsPreacher
   const rows = await db.service.findMany({
-    where: { churchId: link.churchId, status: { not: 'CANCELLED' }, ...(link.serviceId ? { id: link.serviceId } : { date: { gte: link.fromDate, lte: link.toDate } }) },
+    // Drafts stay private, except for the preachers: their topics are shared long before the setlist exists.
+    where: { churchId: link.churchId, status: { notIn: link.version === 'PREACHING' ? ['CANCELLED'] : ['CANCELLED', 'DRAFT'] }, ...(link.serviceId ? { id: link.serviceId } : { date: { gte: link.fromDate, lte: link.toDate } }) },
     orderBy: [{ date: 'asc' }, { slot: 'asc' }],
     select: {
       date: true, slot: true,
@@ -180,8 +181,20 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
       return c.json({ error: 'Access unavailable' }, 503)
     }
   })
-  routes.get('/cantos', c => previewPage(c, 'Lista de cantos', 'Los cantos que cantamos, con su tono y letra.'))
-  routes.get('/cancionero', c => previewPage(c, 'Cancionero', 'Las letras de los cantos.'))
+  // The two public pages say how many songs they hold today and the newest ones; if that cannot be read, what they are.
+  const catalogue = (path: string, title: string, plain: string, what: string, where: Prisma.SongWhereInput) => routes.get(path, async c => {
+    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+    if (!db) return previewPage(c, title, plain)
+    try {
+      const [count, newest] = await Promise.all([db.song.count({ where }), db.song.findMany({ where, orderBy: { createdAt: 'desc' }, take: 3, select: { title: true } })])
+      return previewPage(c, title, count ? `${count} ${count === 1 ? 'canto' : 'cantos'}, ${what}. Lo más nuevo: ${newest.map(song => song.title).join(', ')}.` : plain)
+    } catch (error) {
+      console.error(JSON.stringify({ event: 'catalogue_preview_failed', code: safeErrorCode(error) }))
+      return previewPage(c, title, plain)
+    }
+  })
+  catalogue('/cantos', 'Lista de cantos', 'Los cantos que cantamos, con su tono y letra.', 'con su tono y letra', { visibleToCongregation: true })
+  catalogue('/cancionero', 'Cancionero', 'Las letras de los cantos.', 'con letra', { lyrics: { is: { published: true, sections: { some: {} } } } })
   /** The link behind a token, only while it works. */
   const activeLink = async (db: PrismaClient, token: string) => {
     if (!isTokenShape(token)) return null
@@ -199,14 +212,8 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
     try {
       const link = await activeLink(db, c.req.param('token'))
       if (!link) return unavailablePreview(c)
-      const { version, church, services } = await buildView(db, link)
-      const kind = version === 'PREACHING' ? 'Predicación' : version === 'FULL' ? 'Servicio' : 'Setlist'
-      const [first, last] = [services[0], services.at(-1)]
-      if (!first || !last) return previewPage(c, kind, church)
-      if (services.length > 1) return previewPage(c, `${kind} · ${previewDay(first.date)} al ${previewDay(last.date)}`, church)
-      const preacher = version === 'PREACHING' && first.preaching && 'preacher' in first.preaching ? first.preaching.preacher : undefined
-      const who = preacher ? `Predica ${preacher}` : first.director ? `Dirige ${first.director}` : ''
-      return previewPage(c, `${kind} · ${previewDay(first.date, first.slot)}`, [who, church].filter(Boolean).join(' · '))
+      const { title, description } = linkPreview(await buildView(db, link))
+      return previewPage(c, title, description)
     } catch (error) {
       console.error(JSON.stringify({ event: 'link_preview_failed', code: safeErrorCode(error) }))
       return c.json({ error: 'Access unavailable' }, 503)

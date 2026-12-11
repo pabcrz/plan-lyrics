@@ -53,7 +53,7 @@ export function stubApi(routes: {
   const restrictions = [...(routes.restrictions ?? defaultRestrictions)]
   const directoryPeople = () => (routes.directory ?? people.map((person) => detail(person))).map(({ id, name }) => ({ id, name }))
   const participations = routes.participations ?? roles.map((role): RoleParticipation => ({
-    roleId: role.id, name: role.name, habitual: [], rotation: { enabled: false, mode: 'BY_DAY', startsOn: null, sequences: [] }, preview: [],
+    roleId: role.id, name: role.name, takeTurns: false, team: [], preview: [],
   }))
   const assignments = { ...routes.assignments }
   const preaching = { ...routes.preaching }
@@ -105,13 +105,8 @@ export function stubApi(routes: {
       const result = routes.saveParticipation?.(url, init)
       if (result?.status && result.status >= 400) return reply(result.status, result.body ?? { error: 'x' })
       const id = decodeURIComponent(url.split('/').pop() ?? '')
-      const body = JSON.parse(String(init.body)) as { habitualIds: string[]; rotation: { enabled: boolean; mode: 'BY_DAY' | 'SHARED'; startsOn: string | null; sequences: { weekday: number | null; personIds: string[] }[] } }
-      const who = (ids: string[]) => ids.map((personId) => directoryPeople().find((person) => person.id === personId)!)
       const index = participations.findIndex((role) => role.roleId === id)
-      participations[index] = {
-        ...participations[index], habitual: who(body.habitualIds),
-        rotation: { ...body.rotation, sequences: body.rotation.sequences.map((sequence) => ({ weekday: sequence.weekday, people: who(sequence.personIds) })) },
-      }
+      participations[index] = { ...participations[index], ...(JSON.parse(String(init.body)) as { takeTurns: boolean }) }
       return reply(200, participations[index])
     }
     if (url.startsWith('/api/services/') && url.endsWith('/preaching')) {

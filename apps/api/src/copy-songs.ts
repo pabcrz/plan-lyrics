@@ -3,7 +3,7 @@ import type { Prisma, PrismaClient } from './generated/prisma/client.ts'
 export type CopyReport = { created: number; skipped: number; sectionTypesCreated: number }
 
 /**
- * Copies the songs of one database into another: title, author, bpm, the «Publicable» and «Canto nuevo» marks, and the lyrics
+ * Copies the songs of one database into another: title, author, bpm, reference links, the «Publicable» and «Canto nuevo» marks, and the lyrics
  * with their sections, key and order. A song the target already has (same title and author) is never touched; only the
  * songs it lacks are created. Section types are matched by name key and created when the target lacks one.
  * Nothing but counts leaves this function, and without `apply` nothing is written.
@@ -29,7 +29,7 @@ export async function copySongs(source: PrismaClient, target: PrismaClient, appl
     const lyrics = song.lyrics
     await target.song.create({
       data: {
-        title: song.title, author: song.author, titleKey: song.titleKey, authorKey: song.authorKey, bpm: song.bpm,
+        title: song.title, author: song.author, titleKey: song.titleKey, authorKey: song.authorKey, bpm: song.bpm, links: song.links,
         visibleToCongregation: song.visibleToCongregation, isNew: song.isNew,
         ...(lyrics ? {
           lyrics: { create: {

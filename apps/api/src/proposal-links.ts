@@ -103,7 +103,8 @@ export function proposalLinkRoutes(config: SessionConfig, db: PrismaClient | und
       if (entries.length + added.length > MAX_ENTRIES) return { kind: 'full' as const }
       const blocked = await blockedSongs(tx, church, link.serviceId, added)
       if (blocked.size > 0) return { kind: 'rule' as const, blocked: added.filter(songId => blocked.has(songId)).map(songId => ({ songId, date: blocked.get(songId)! })) }
-      const claimed = await tx.proposalLink.updateMany({ where: { id, acceptedAt: null }, data: { acceptedAt: now() } })
+      // Accepting ends the director's part: the link stops working. Further changes need a new one.
+      const claimed = await tx.proposalLink.updateMany({ where: { id, acceptedAt: null }, data: { acceptedAt: now(), revokedAt: now() } })
       if (claimed.count === 0) return { kind: 'closed' as const }
       if (added.length > 0) {
         await tx.setlistEntry.createMany({ data: added.map((songId, index) => ({ serviceId: link.serviceId, position: entries.length + index, songId })) })

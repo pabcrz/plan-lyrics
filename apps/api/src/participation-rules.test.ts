@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { generateAssignments, keepCursor, participationBody, participationIssue, personFits, previewTurns, SHARED_WEEKDAY, takeTurn, type RolePlan } from './participation-rules.js'
+import { generateAssignments, participationBody, personFits, previewTurns, SHARED_WEEKDAY, takeTurn, teamPlan, type RolePlan } from './participation-rules.js'
 import { DIRECTOR_KEY } from './role-rules.js'
 
 const everyone = new Set(['luis', 'pedro', 'juan', 'ana', 'sofia', 'dir'])
@@ -92,13 +92,6 @@ test('services are generated in the order given, each taking the next turn', () 
   expect(out.map(([item]) => item.personId)).toEqual(['luis', 'pedro', 'juan', 'luis'])
 })
 
-test('a cursor is kept while its person stays in the list and restarts at the first person otherwise', () => {
-  expect(keepCursor('pedro', ['luis', 'pedro', 'juan'], false)).toBe('pedro')
-  expect(keepCursor('ana', ['luis', 'pedro'], false)).toBe('luis')
-  expect(keepCursor('pedro', ['luis', 'pedro'], true)).toBe('luis')
-  expect(keepCursor('pedro', [], false)).toBeNull()
-})
-
 test('personFits applies the church restrictions to the roles the person already has, the director included', () => {
   const restrictions = [{ first: DIRECTOR_KEY, second: 'drums' }, { first: 'guitar', second: 'piano' }]
   expect(personFits(restrictions, ['piano'], 'guitar', false)).toBe(false)
@@ -107,22 +100,17 @@ test('personFits applies the church restrictions to the roles the person already
   expect(personFits(restrictions, [], 'drums', false)).toBe(true)
 })
 
-test('the participation body takes people and a rotation, never a church', () => {
-  const rotation = { enabled: true, mode: 'BY_DAY', startsOn: '2026-11-06', sequences: [{ weekday: 5, personIds: ['luis'] }, { weekday: null, personIds: [] }] }
-  const ok = { habitualIds: ['ana'], rotation }
-  expect(participationBody.safeParse(ok).success).toBe(true)
-  expect(participationBody.safeParse({ ...ok, churchId: 'x' }).success).toBe(false)
-  expect(participationBody.safeParse({ ...ok, rotation: { ...rotation, startsOn: null } }).success).toBe(false)
-  expect(participationBody.safeParse({ ...ok, rotation: { ...rotation, enabled: false, startsOn: null } }).success).toBe(true)
-  expect(participationBody.safeParse({ ...ok, rotation: { ...rotation, sequences: [{ weekday: 7, personIds: [] }] } }).success).toBe(false)
+test('the participation body only says whether the team takes turns, never a church', () => {
+  expect(participationBody.safeParse({ takeTurns: true }).success).toBe(true)
+  expect(participationBody.safeParse({ takeTurns: true, churchId: 'x' }).success).toBe(false)
+  expect(participationBody.safeParse({}).success).toBe(false)
 })
 
-test('nobody is both habitual and rotating in the same role, and nothing repeats', () => {
-  const body = (habitualIds: string[], sequences: { weekday: number | null; personIds: string[] }[]) =>
-    participationBody.parse({ habitualIds, rotation: { enabled: true, mode: 'BY_DAY', startsOn: '2026-11-06', sequences } })
-  expect(participationIssue(body(['ana'], [{ weekday: 5, personIds: ['luis', 'pedro'] }, { weekday: 0, personIds: ['luis'] }]))).toBeNull()
-  expect(participationIssue(body(['ana'], [{ weekday: 5, personIds: ['ana'] }]))).toBe('overlap')
-  expect(participationIssue(body([], [{ weekday: 5, personIds: ['luis', 'luis'] }]))).toBe('sequences')
-  expect(participationIssue(body([], [{ weekday: 5, personIds: [] }, { weekday: 5, personIds: [] }]))).toBe('sequences')
-  expect(participationIssue(body(['ana', 'ana'], []))).toBe('habitualIds')
+test('a team goes complete to every service, or one person per service in turn; one person is always assigned', () => {
+  const assigned = (plan: RolePlan) => generateAssignments(dates.map(date => ({ date, directorId: 'dir' })), [plan], [], everyone).map(rows => rows.map(row => row.personId))
+  expect(assigned(teamPlan('voices', 'Voces', ['ana', 'luis'], false, null))).toEqual(dates.map(() => ['ana', 'luis']))
+  expect(assigned(teamPlan('drums', 'Batería', ['juan', 'pedro'], true, null))).toEqual([['juan'], ['pedro'], ['juan'], ['pedro']])
+  expect(assigned(teamPlan('drums', 'Batería', ['juan', 'pedro'], true, 'pedro'))[0]).toEqual(['pedro'])
+  expect(assigned(teamPlan('bass', 'Bajo', ['juan'], true, null))).toEqual(dates.map(() => ['juan']))
+  expect(assigned(teamPlan('bass', 'Bajo', [], false, null))).toEqual(dates.map(() => []))
 })

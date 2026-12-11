@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { accents, fonts, modes, readAppearance, saveAppearance, type Accent, type Appearance } from './appearance'
+import { Icon } from './Icon'
 import { Segmented } from './Segmented'
 import { Sheet } from './Sheet'
 
@@ -41,12 +42,20 @@ export function AppearanceSheet({ open, onClose, churches = [], onChurchAccent }
           <fieldset className="m-0 grid gap-3 border-0 p-0">
             <legend className="mb-1.5 text-sm font-semibold">Color de cada iglesia</legend>
             <p className="m-0 text-[0.8125rem] text-text-3">Al cambiar de iglesia, toda la aplicación toma su color. El nombre de la iglesia siempre se ve arriba.</p>
-            {churches.map((church) => (
-              <div key={church.id} className="grid gap-1.5">
-                <span className="text-sm font-medium">{church.name}</span>
-                {swatches(church.accent, (accent) => onChurchAccent?.(church.id, accent), `Color de ${church.name}`)}
-              </div>
-            ))}
+            <div className="divide-y divide-line rounded-lg border border-line bg-surface">
+              {churches.map((church) => (
+                // El mismo `name` hace que al abrir una iglesia se cierre la otra.
+                <details key={church.id} name="church-color" className="group">
+                  <summary className="flex min-h-touch-lg cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm [&::-webkit-details-marker]:hidden">
+                    <span className="min-w-0 flex-1 font-medium">{church.name}</span>
+                    <span aria-hidden="true" className="size-4 flex-none rounded-full" style={{ background: swatch[church.accent] }} />
+                    <span className="text-text-2">{accents.find((accent) => accent.value === church.accent)?.label}</span>
+                    <Icon name="down" className="flex-none text-text-3 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div className="px-2 pb-2">{swatches(church.accent, (accent) => onChurchAccent?.(church.id, accent), `Color de ${church.name}`)}</div>
+                </details>
+              ))}
+            </div>
           </fieldset>
         ) : (
           <fieldset className="m-0 grid gap-2 border-0 p-0">
@@ -56,7 +65,7 @@ export function AppearanceSheet({ open, onClose, churches = [], onChurchAccent }
         )}
         <fieldset className="m-0 grid gap-2 border-0 p-0">
           <legend className="mb-1.5 text-sm font-semibold">Tipografía</legend>
-          <div role="group" aria-label="Tipografía" className="grid grid-cols-2 gap-2">
+          <div role="group" aria-label="Tipografía" className="grid grid-cols-3 gap-2">
             {fonts.map((font) => (
               // `data-font` en el botón hace que cada muestra se vea con su propia tipografía.
               <button key={font.value} type="button" data-font={font.value} aria-pressed={appearance.font === font.value} onClick={() => change({ font: font.value })}

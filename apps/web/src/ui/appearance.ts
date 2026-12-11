@@ -24,7 +24,6 @@ export const fonts = [
   { value: 'amigable', label: 'Amigable' },
   { value: 'clasica', label: 'Clásica' },
   { value: 'legible', label: 'Legible' },
-  { value: 'original', label: 'Original' },
 ] as const
 
 export type Font = (typeof fonts)[number]['value']

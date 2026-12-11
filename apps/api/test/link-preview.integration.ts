@@ -13,11 +13,15 @@ const fixture = sessionFixture()
 const api = createApp(fixture.config, db, () => new Date('2026-11-12T18:00:00Z'), { shareSecret: 'fixture-share-secret-fixture-share-secret', publicLimiter: createLimiter({ limit: 1000, windowMs: 60_000 }) })
 
 beforeAll(() => seedFixtures(db))
-const reset = () => db.service.deleteMany()
+const reset = async () => {
+  await db.service.deleteMany()
+  await db.song.deleteMany({ where: { authorKey: 'vista previa' } })
+  await db.church.update({ where: { id: 'church-a' }, data: { usesPreaching: false } })
+}
 beforeEach(async () => { await reset() })
 afterAll(async () => { await reset(); await db.$disconnect() })
 
-const service = (date: string) => db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', date: new Date(`${date}T00:00:00Z`), time: '10:00' } })
+const service = (date: string) => db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', status: 'PUBLISHED', date: new Date(`${date}T00:00:00Z`), time: '10:00' } })
 async function link(endpoint: string, body: unknown) {
   const response = await api.request(endpoint, { method: 'POST', headers: { Authorization: `Bearer ${fixture.token('fixture-editor')}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   return ((await response.json()) as { path: string }).path
@@ -27,6 +31,12 @@ const preview = async (path: string) => {
   const html = await response.text()
   const meta = (name: string) => html.match(new RegExp(`<meta property="og:${name}" content="([^"]*)"`))?.[1]
   return { response, title: meta('title'), description: meta('description'), image: meta('image') }
+}
+const addSongs = async (serviceId: string, titles: string[]) => {
+  for (const [position, title] of titles.entries()) {
+    const song = await db.song.create({ data: { title, author: 'Vista previa', titleKey: title.toLowerCase(), authorKey: 'vista previa' } })
+    await db.setlistEntry.create({ data: { serviceId, position, songId: song.id } })
+  }
 }
 const directorName = async () => (await db.person.findUniqueOrThrow({ where: { id: 'person-a' } })).name
 
@@ -45,23 +55,61 @@ test('a setlist link previews its date and director, and hides the name when the
   const target = await service('2026-11-22')
   const scope = { kind: 'service', serviceId: target.id }
   const named = await preview(await link('/api/share-links', { version: 'PRAISE', scope, blocks: { people: true } }))
-  expect(named.title).toBe('Setlist · domingo 22 de noviembre')
+  expect(named.title).toBe('Alabanza · domingo 22 de noviembre')
   expect(named.description).toBe(`Dirige ${await directorName()} · Fixture Church A`)
   const anonymous = await preview(await link('/api/share-links', { version: 'PRAISE', scope, blocks: { people: false } }))
   expect(anonymous.description).toBe('Fixture Church A')
 })
 
-test('a link with several services previews the range', async () => {
-  await service('2026-11-15')
-  await service('2026-11-22')
-  const shown = await preview(await link('/api/share-links', { version: 'PRAISE', scope: { kind: 'range', from: '2026-11-01', to: '2026-11-30' } }))
-  expect(shown.title).toBe('Setlist · domingo 15 de noviembre al domingo 22 de noviembre')
-  expect(shown.description).toBe('Fixture Church A')
+const november = { kind: 'range', from: '2026-11-01', to: '2026-11-30' }
+
+test('a setlist link of one service previews its first songs', async () => {
+  const target = await service('2026-11-22')
+  await addSongs(target.id, ['Canto uno', 'Canto dos', 'Canto tres', 'Canto cuatro'])
+  const shown = await preview(await link('/api/share-links', { version: 'PRAISE', scope: { kind: 'service', serviceId: target.id }, blocks: { people: false } }))
+  expect(shown.description).toBe('Canto uno, Canto dos, Canto tres y 1 más · Fixture Church A')
 })
 
-test('the song list and the songbook preview what they are', async () => {
-  expect(await preview('/cantos')).toMatchObject({ title: 'Lista de cantos', description: 'Los cantos que cantamos, con su tono y letra.' })
-  expect(await preview('/cancionero')).toMatchObject({ title: 'Cancionero', description: 'Las letras de los cantos.' })
+test('a praise link of a month says who directs each date, or how many songs when it hides people', async () => {
+  await service('2026-11-15')
+  await addSongs((await service('2026-11-22')).id, ['Canto uno'])
+  const named = await preview(await link('/api/share-links', { version: 'PRAISE', scope: november, blocks: { people: true } }))
+  expect(named.title).toBe('Alabanza · noviembre')
+  expect(named.description).toBe(`dom 15: dirige ${await directorName()} · dom 22: dirige ${await directorName()} · Fixture Church A`)
+  const anonymous = await preview(await link('/api/share-links', { version: 'PRAISE', scope: november, blocks: { people: false } }))
+  expect(anonymous.description).toBe('dom 15: por confirmar · dom 22: 1 canto · Fixture Church A')
+})
+
+test('a preaching link previews the topics of the month, or of its one service', async () => {
+  await db.church.update({ where: { id: 'church-a' }, data: { usesPreaching: true } })
+  const first = await service('2026-11-15')
+  const second = await service('2026-11-22')
+  await db.servicePreaching.create({ data: { serviceId: first.id, churchId: 'church-a', topic: 'Gálatas 1', preacherId: 'person-a' } })
+  await db.servicePreaching.create({ data: { serviceId: second.id, churchId: 'church-a', topic: 'Dios con nosotros', passages: ['Mateo 1:23'] } })
+  const month = await preview(await link('/api/share-links', { version: 'PREACHING', scope: november, blocks: { people: true } }))
+  expect(month.title).toBe('Predicación · noviembre')
+  expect(month.description).toBe(`dom 15: Gálatas 1, ${await directorName()} · dom 22: Dios con nosotros (Mateo 1:23) · Fixture Church A`)
+  const single = await preview(await link('/api/share-links', { version: 'PREACHING', scope: { kind: 'service', serviceId: first.id }, blocks: { people: true } }))
+  expect(single.title).toBe('Predicación · domingo 15 de noviembre')
+  expect(single.description).toBe(`Gálatas 1 · Predica ${await directorName()} · Fixture Church A`)
+})
+
+test('a long range names the months and only its first dates', async () => {
+  for (const date of ['2026-11-15', '2026-11-22', '2026-11-29', '2026-12-06', '2026-12-13', '2026-12-20']) await service(date)
+  const shown = await preview(await link('/api/share-links', { version: 'PRAISE', scope: { kind: 'range', from: '2026-11-01', to: '2026-12-31' }, blocks: { people: false } }))
+  expect(shown.title).toBe('Alabanza · noviembre a diciembre')
+  expect(shown.description).toBe('dom 15: por confirmar · dom 22: por confirmar · dom 29: por confirmar · dom 6: por confirmar · y 2 más · Fixture Church A')
+})
+
+test('the song list and the songbook preview how many songs they hold and the newest ones', async () => {
+  await addSongs((await service('2026-11-22')).id, ['Canto recién llegado'])
+  const list = await preview('/cantos')
+  expect(list.title).toBe('Lista de cantos')
+  expect(list.description).toMatch(/^\d+ cantos?, con su tono y letra\. Lo más nuevo: Canto recién llegado/)
+  const songbook = await preview('/cancionero')
+  expect(songbook.title).toBe('Cancionero')
+  // The songbook only counts published lyrics: a song without them is not named.
+  expect(songbook.description).not.toContain('Canto recién llegado')
 })
 
 test('a link that does not work says nothing about any church or person', async () => {

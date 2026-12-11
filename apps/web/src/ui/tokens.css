@@ -127,10 +127,6 @@
   --face-sans: 'Figtree', ui-sans-serif, system-ui, sans-serif;
   --face-display: 'Baloo 2', 'Figtree', ui-sans-serif, system-ui, sans-serif;
 }
-[data-font='original'] {
-  --face-sans: 'Figtree', ui-sans-serif, system-ui, sans-serif;
-  --face-display: 'Figtree', ui-sans-serif, system-ui, sans-serif;
-}
 [data-font='clasica'] {
   --face-sans: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
   --face-display: 'Lora', ui-serif, Georgia, serif;
@@ -200,6 +196,12 @@
   }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
   ::selection { background: var(--accent-soft); color: var(--accent-soft-text); }
+}
+
+/* En el teléfono no hay hover: esto responde al toque. Fuera de @layer para ganarle a las sombras de utilidad. */
+:where(button, a[href], summary):not(:disabled):active {
+  box-shadow: inset 0 0 0 100vmax color-mix(in oklab, var(--accent) 14%, transparent);
+  scale: 0.98;
 }
 
 @media (prefers-reduced-motion: reduce) {

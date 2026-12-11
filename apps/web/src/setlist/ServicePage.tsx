@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { cx } from '../ui/cx'
 import { Avatar, Button, Icon, Notice, StatusChip, Toast, format12h, from24h } from '../ui'
 import { AppShell } from '../calendar/AppShell'
 import { ChurchGate } from '../calendar/ChurchGate'
-import { ApiError, useApiFetch, useServices, type AgendaService } from '../calendar/api'
+import { ApiError, useApiFetch, useServices, useSwitchChurch, type AgendaService } from '../calendar/api'
+import { getActiveChurch } from '../calendar/active-church'
+import { ServiceNotice } from '../notices/ServiceNotice'
 import { formatLongDay, formatSavedAt, monthOf, todayIn } from '../calendar/dates'
 import type { Church } from '../calendar/model'
 import { saveService } from '../offline-cache'
@@ -15,8 +17,9 @@ import { ServiceParticipations } from '../calendar/ServiceParticipations'
 import { AddSheet, EditSheet } from './SetlistSheets'
 import { EditServiceSheet } from './EditServiceSheet'
 import { ProposalSheet } from '../proposal/ProposalSheet'
+import { PendingProposal } from '../proposal/PendingProposal'
 import { moveItem, useDragReorder, type Rect } from './reorder'
-import { entryBlocks, entryLabel, referenceOrigin, songCount, useSetlist, useSetlistActions, type Block, type Entry, type NewEntry, type Setlist } from './setlist-api'
+import { entryBlocks, entryLabel, entryLinks, songCount, useSetlist, useSetlistActions, type Block, type Entry, type NewEntry, type Setlist } from './setlist-api'
 
 const slotText = { SINGLE: '', MORNING: ' · Mañana', AFTERNOON: ' · Tarde' } as const
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
@@ -35,6 +38,15 @@ export function failureText(error: unknown) {
 }
 
 export function ServicePage() {
+  // Un aviso abre el servicio de la iglesia que lo mandó, que puede no ser la que está elegida.
+  const [params, setParams] = useSearchParams()
+  const from = params.get('iglesia')
+  const switchTo = useSwitchChurch()
+  useEffect(() => {
+    if (!from) return
+    if (from !== getActiveChurch()) switchTo(from)
+    setParams({}, { replace: true })
+  }, [from, switchTo, setParams])
   return <ChurchGate>{(church) => <Screen church={church} />}</ChurchGate>
 }
 
@@ -80,7 +92,13 @@ function Screen({ church }: { church: Church }) {
   const [editing, setEditing] = useState(false)
   const [proposing, setProposing] = useState(false)
   const [saved, setSaved] = useState(false)
+  // Un integrante solo ve la parte en la que participa.
+  const { praise, preaching } = setlist?.access ?? { praise: true, preaching: true }
   const back = setlist && monthOf(setlist.service.date) !== monthOf(todayIn()) ? `/?mes=${monthOf(setlist.service.date)}` : '/'
+
+  const canPropose = Boolean(setlist?.canEdit && setlist.service.status !== 'CANCELLED' && !other)
+  // Ya publicado y con cantos, la propuesta deja de ser un paso: se vuelve a habilitar desde «Editar servicio».
+  const listClosed = Boolean(setlist && setlist.service.status !== 'DRAFT' && setlist.entries.some((entry) => entry.kind === 'SONG'))
 
   return (
     <AppShell church={church} current="home" wide>
@@ -99,6 +117,7 @@ function Screen({ church }: { church: Church }) {
             <header className="grid justify-items-start gap-3">
               <div className="grid w-full justify-items-start gap-3 rounded-lg bg-surface p-5 shadow-2">
                 {setlist.service.status === 'CANCELLED' && <StatusChip status="cancelled" />}
+                {setlist.service.status === 'DRAFT' && <StatusChip status="draft" />}
                 {other && <p className="m-0 text-sm font-semibold text-accent">Servicio de {other.churchName}</p>}
                 <div className="grid gap-1">
                   <h1 className="m-0 font-display text-[1.75rem] leading-tight font-extrabold [overflow-wrap:anywhere]">{setlist.service.title}</h1>
@@ -108,38 +127,41 @@ function Screen({ church }: { church: Church }) {
                     <span className="tabular-nums">{setlist.service.time ? format12h(from24h(setlist.service.time)) : 'Sin hora fija'}{slotText[setlist.service.slot]}</span>
                   </p>
                 </div>
-                {service?.director && (
+                {praise && service?.director && (
                   <div className="flex w-full items-center gap-3 border-t border-line pt-3">
                     <Avatar name={service.director.name} className="size-10" />
                     <span className="leading-snug"><small className="block text-[0.8125rem] text-text-3">Dirige</small><b className="font-semibold">{service.director.name}</b></span>
                   </div>
                 )}
-                {service && !service.director && (
+                {praise && service && !service.director && (
                   <p className="m-0 flex w-full flex-wrap items-center gap-x-3 border-t border-line pt-3 text-[0.9375rem] text-text-2">
                     <span>Sin director</span>
                     {setlist.canEdit && <Button variant="secondary" onClick={() => setEditing(true)}>Asignar director</Button>}
                   </p>
                 )}
               </div>
+              {setlist.canEdit && setlist.service.status !== 'CANCELLED' && !other && <PendingProposal serviceId={serviceId} onReview={() => setProposing(true)} />}
+              {setlist.canEdit && setlist.service.status !== 'CANCELLED' && !other && <ServiceNotice key={serviceId} serviceId={serviceId} churchId={church.id} draft={setlist.service.status === 'DRAFT'} />}
               {saved && <p role="status" className="m-0 text-[0.8125rem] font-medium text-pub-fg">Servicio actualizado</p>}
               <div className="flex flex-wrap items-center gap-x-1">
                 {setlist.canEdit && <Button variant="quiet" onClick={() => setEditing(true)}><Icon name="edit" width={16} height={16} />Editar servicio</Button>}
-                {setlist.canEdit && setlist.service.status !== 'CANCELLED' && !other && <Button variant="quiet" onClick={() => setProposing(true)}><Icon name="link" width={16} height={16} />Propuesta del director</Button>}
+                {canPropose && !listClosed && <Button variant="quiet" onClick={() => setProposing(true)}><Icon name="link" width={16} height={16} />Propuesta del director</Button>}
                 <OfflineCopy serviceId={serviceId} church={other?.churchId} preaching={other ? Boolean(other.preaching) : church.usesPreaching} />
               </div>
             </header>
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-              <SetlistSection key={serviceId} setlist={setlist} />
+              {praise && <SetlistSection key={serviceId} setlist={setlist} />}
               {service && (
                 <div className="grid gap-6">
-                  <div><ServiceParticipations service={service} canEdit={setlist.canEdit} /></div>
-                  {(other ? Boolean(other.preaching) : church.usesPreaching) && <div><PreachingSection service={service} canEdit={setlist.canEdit} /></div>}
+                  {praise && <div><ServiceParticipations service={service} canEdit={setlist.canEdit} /></div>}
+                  {preaching && (other ? Boolean(other.preaching) : church.usesPreaching) && <div><PreachingSection service={service} canEdit={setlist.canEdit} /></div>}
                 </div>
               )}
             </div>
             {proposing && <ProposalSheet serviceId={serviceId} onClose={() => setProposing(false)} />}
             {editing && (
               <EditServiceSheet church={church} service={setlist.service} directorId={service?.director?.id} onClose={() => setEditing(false)}
+                onPropose={canPropose && listClosed ? () => { setEditing(false); setProposing(true) } : undefined}
                 onSaved={() => { setEditing(false); setSaved(true) }} onDeleted={() => void navigate('/', { replace: true })} />
             )}
           </>
@@ -209,7 +231,7 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
 
   /** Una fila de canto: arriba el título y el tono; abajo el autor, el BPM y lo demás. */
   const songRow = (entry: Entry, position: SongRowPosition) => {
-    const origin = entry.link ? referenceOrigin(entry.link) : null
+    const origin = [...new Set(entryLinks(entry).map((item) => item.origin))].join(', ')
     const label = entryLabel(entry)
     return (
       <li key={entry.id} ref={rowRef(entry.id)} style={position.style}

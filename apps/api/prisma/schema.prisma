@@ -76,8 +76,20 @@ model User {
   songPreferences SongPreference[]
   person Person?
   ownership PlatformOwner?
+  pushSubscriptions PushSubscription[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// One browser that asked for notices. Its endpoint is the identity: signing in with another account moves it.
+model PushSubscription {
+  endpoint String @id
+  userId String
+  p256dh String
+  auth String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@index([userId])
 }
 
 model PlatformOwner {
@@ -197,6 +209,8 @@ model Service {
   directorId String?
   // Bumped by every setlist change: a reorder sent with a stale version is rejected.
   setlistVersion Int @default(0)
+  // What the last push notice said (notice-rules.ts Snapshot); null while nobody has been told.
+  notified Json?
   setlist SetlistEntry[]
   church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
   // The director must belong to the same church: composite key, not just a Person id.
@@ -345,6 +359,8 @@ model Song {
   authorKey String
   // Tempo in beats per minute; null when nobody set it.
   bpm Int?
+  // Reference links (YouTube, YouTube Music, Spotify), in the order they were added.
+  links String[] @default([])
   // Whether the public list of songs for the congregation shows this song. On by default: the whole library is shown until an editor hides a song.
   visibleToCongregation Boolean @default(true)
   // Marked by hand by an editor while the song is new to the church; the proposal rules ask for notice before it is sung.
@@ -445,7 +461,7 @@ model SetlistEntry {
   moment String?
   // Contextual key of this service ("G", "Bbm"); never edits the library.
   key String?
-  // Manual reference link (YouTube or Spotify).
+  // Manual reference link (YouTube or Spotify) of this service; when set it replaces the links of the song.
   link String?
   // The order this service sings the song in: [{ref, times}]. Null: the order of the library; never edits it.
   arrangement Json?
@@ -468,6 +484,9 @@ model SetlistEntry {
 model RolePlan {
   roleId String @id
   churchId String
+  // With two or more people in the role's team: false = they all go to every service, true = one per service in turn.
+  takeTurns Boolean @default(false)
+  // shortcut: habitualIds, rotationOn, mode and startsOn are no longer read (kept so nothing is lost), drop them once the team model is settled.
   // Habitual people in the order they were chosen.
   habitualIds String[]
   // Rotation switch and mode. Turning it off, or changing the mode, keeps every sequence so nothing is lost.

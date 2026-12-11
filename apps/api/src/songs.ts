@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import type { Prisma, PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
 import { nameKey } from './people-rules.js'
+import { visibleTo } from './service-rules.js'
 import { guarded } from './active-guard.js'
 import { todayInZone } from './service-rules.js'
 import { blockedSongs } from './song-rules.js'
@@ -41,7 +42,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     const today = todayInZone(now())
     const usageOf = async (ids: string[] | undefined) => {
       const used = await db.setlistEntry.findMany({
-        where: { ...(ids ? { songId: { in: ids } } : { songId: { not: null } }), service: { churchId: church.churchId, status: { not: 'CANCELLED' }, date: { lte: new Date(`${today}T00:00:00Z`) } } },
+        where: { ...(ids ? { songId: { in: ids } } : { songId: { not: null } }), service: { churchId: church.churchId, date: { lte: new Date(`${today}T00:00:00Z`) }, AND: [{ status: { not: 'CANCELLED' } }, visibleTo(church, 'praise')] } },
         select: { songId: true, service: { select: { date: true } } },
       })
       const usage = new Map<string, { lastUsed: string | null; uses: number }>()
@@ -70,7 +71,8 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
       usage = await usageOf(rows.map(row => row.id))
     }
     // With the service being planned, the strict repetition rule of the church marks the songs that cannot go in it.
-    const blocked = query.data.serviceId ? await blockedSongs(db, church, query.data.serviceId, rows.map(row => row.id)) : new Map<string, string>()
+    // Only whoever plans sees it: the date of a conflict can come from a draft.
+    const blocked = query.data.serviceId && church.canEdit ? await blockedSongs(db, church, query.data.serviceId, rows.map(row => row.id)) : new Map<string, string>()
     return c.json(rows.map(({ lyrics, ...song }) => ({
       ...song, key: lyrics?.key ?? null, hasLyrics: (lyrics?._count.sections ?? 0) > 0, hasChords: (lyrics?.sections.length ?? 0) > 0,
       lastUsed: usage.get(song.id)?.lastUsed ?? null, uses: usage.get(song.id)?.uses ?? 0,

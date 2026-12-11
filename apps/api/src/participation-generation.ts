@@ -1,40 +1,35 @@
 import type { PrismaClient } from './generated/prisma/client.ts'
-import { generateAssignments, type RolePlan } from './participation-rules.js'
+import { generateAssignments, SHARED_WEEKDAY, teamPlan, type RolePlan } from './participation-rules.js'
 
 export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
 export const slotOrder = { SINGLE: 0, MORNING: 1, AFTERNOON: 2 } as const
-const day = (date: Date) => date.toISOString().slice(0, 10)
 export const lockChurch = (tx: Tx, churchId: string) => tx.$queryRaw`SELECT id FROM "Church" WHERE id = ${churchId} FOR UPDATE`
 
-export const planSelect = { roleId: true, rotationOn: true, mode: true, startsOn: true, habitualIds: true, sequences: { select: { weekday: true, memberIds: true, nextPersonId: true } } } as const
+export const roleSelect = { id: true, name: true, plan: { select: { takeTurns: true, sequences: { where: { weekday: SHARED_WEEKDAY }, select: { nextPersonId: true } } } } } as const
+type Role = { id: string; name: string; plan: { takeTurns: boolean; sequences: { nextPersonId: string | null }[] } | null }
 
-/** Plans of every role of the church that has habitual people or a rotation, ready to generate from. */
+/** Who is in the church and which roles each one holds, by name: that is the order of the turns. */
+export const teamLinks = (db: Tx | PrismaClient, churchId: string) =>
+  db.churchPerson.findMany({ where: { churchId, removedAt: null }, orderBy: [{ person: { name: 'asc' } }, { personId: 'asc' }], select: { personId: true, roleIds: true } })
+
+export const planOf = (role: Role, links: readonly { personId: string; roleIds: string[] }[]): RolePlan => teamPlan(
+  role.id, role.name, links.filter(link => link.roleIds.includes(role.id)).map(link => link.personId),
+  role.plan?.takeTurns ?? false, role.plan?.sequences[0]?.nextPersonId ?? null,
+)
+
 async function loadPlans(tx: Tx, churchId: string): Promise<RolePlan[]> {
-  const [roles, links, church] = await Promise.all([
-    tx.musicalRole.findMany({ where: { churchId, plan: { isNot: null } }, orderBy: { name: 'asc' }, select: { id: true, name: true, plan: { select: planSelect } } }),
-    tx.churchPerson.findMany({ where: { churchId, removedAt: null }, select: { personId: true, roleIds: true } }),
-    tx.church.findUnique({ where: { id: churchId }, select: { usesRotation: true } }),
+  const [roles, links] = await Promise.all([
+    tx.musicalRole.findMany({ where: { churchId }, orderBy: { name: 'asc' }, select: roleSelect }),
+    teamLinks(tx, churchId),
   ])
-  // A church with the rotation off applies none: each role keeps its saved rotation for when it is turned back on.
-  const rotating = church?.usesRotation ?? false
-  // Only people whose established roles include the role are proposed for it, however the plan was saved.
-  const canHold = (roleId: string) => new Set(links.filter(link => link.roleIds.includes(roleId)).map(link => link.personId))
-  return roles.flatMap(role => {
-    if (!role.plan) return []
-    const eligible = canHold(role.id)
-    return [{
-      roleId: role.id, roleName: role.name, habitualIds: role.plan.habitualIds.filter(id => eligible.has(id)), rotationOn: role.plan.rotationOn && rotating, mode: role.plan.mode,
-      startsOn: role.plan.startsOn ? day(role.plan.startsOn) : null,
-      sequences: role.plan.sequences.map(sequence => ({ ...sequence, memberIds: sequence.memberIds.filter(id => eligible.has(id)) })),
-    }]
-  })
+  return roles.map(role => planOf(role, links))
 }
 
 export const activePeople = async (tx: Tx | PrismaClient, churchId: string) =>
   new Set((await tx.churchPerson.findMany({ where: { churchId, removedAt: null }, select: { personId: true } })).map(link => link.personId))
 
 /**
- * Loads the habitual people and rotation of every role and creates the assignments of the given new services,
+ * Loads the team of every role and creates the assignments of the given new services,
  * in date order, continuing each rotation where the last services left it. Runs inside the creation transaction
  * of the individual service and of the monthly batch, under the same church lock.
  */
@@ -52,10 +47,10 @@ export async function generateForServices(tx: Tx, churchId: string, services: re
       pending: item.pending, proposedPersonId: item.proposedPersonId,
     }))),
   })
-  for (const plan of plans) for (const sequence of plan.sequences) {
-    if (before.get(`${plan.roleId}:${sequence.weekday}`) !== sequence.nextPersonId) {
-      await tx.rotationSequence.update({ where: { roleId_weekday: { roleId: plan.roleId, weekday: sequence.weekday } }, data: { nextPersonId: sequence.nextPersonId } })
-    }
+  for (const plan of plans.filter(plan => plan.rotationOn)) {
+    const [{ weekday, memberIds, nextPersonId }] = plan.sequences
+    if (before.get(`${plan.roleId}:${weekday}`) === nextPersonId) continue
+    await tx.rotationSequence.upsert({ where: { roleId_weekday: { roleId: plan.roleId, weekday } }, update: { memberIds, nextPersonId }, create: { roleId: plan.roleId, weekday, memberIds, nextPersonId } })
   }
 }
 
