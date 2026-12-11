@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
-import type { Slot, Status } from '../calendar/model'
+import type { Slot, Status, Access } from '../calendar/model'
 import type { RefEntry } from '../lyrics/lyrics-model'
 
 /** `hasLyrics` y `hasChords` solo vienen en la lista de la biblioteca. */
@@ -14,6 +14,8 @@ export type Setlist = {
   /** La versión que debe acompañar a un reordenamiento; cualquier cambio de la lista la incrementa. */
   version: number
   canEdit: boolean
+  /** Solo para un integrante: qué parte del servicio es suya. Sin esto, ve las dos. */
+  access?: Access
   /** Solo quien edita la biblioteca puede dar de alta una canción nueva. */
   canCreateSongs: boolean
   entries: Entry[]

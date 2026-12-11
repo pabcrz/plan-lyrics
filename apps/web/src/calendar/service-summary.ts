@@ -12,7 +12,10 @@ const songsText = (count: number) => (count === 0 ? 'Setlist sin preparar' : `${
  * - predicación: el tema, quién predica y la hora;
  * - completo: el tema (o la fecha), quién dirige, quién predica, la hora y el setlist.
  */
-export function serviceSummary(service: Service, profile: Profile): { headline: string; who: string; when: string; songs: string | null } {
+export function serviceSummary(service: Service, viewer: Profile): { headline: string; who: string; when: string; songs: string | null } {
+  // Para un integrante manda lo que hace en este servicio, no su perfil de costumbre.
+  const { access } = service
+  const profile: Profile = !access ? viewer : access.praise && access.preaching ? 'full' : access.praise ? 'worship' : 'preacher'
   const when = `${timeText(service.time)}${slotText[service.slot]}`
   const director = service.director?.name
   const preacher = service.preaching?.preacher?.name

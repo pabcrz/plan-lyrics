@@ -38,7 +38,7 @@ const initial = () => [
 ]
 
 type Lyr = { key: string | null; sections: Array<{ type: string; typeName: string; label: string | null; text: string; chordPro: string | null; repeat: number }> }
-type Options = { blocked?: Record<string, string>; blockedWrite?: boolean; services?: unknown[]; lyrics?: Record<string, Lyr>; moved?: Record<string, Lyr & { semitones: number }>; canEdit?: boolean; canCreateSongs?: boolean; entries?: Entry[]; status?: number; staleOnce?: boolean; createSong?: { status: number; body?: unknown } }
+type Options = { blocked?: Record<string, string>; blockedWrite?: boolean; services?: unknown[]; lyrics?: Record<string, Lyr>; moved?: Record<string, Lyr & { semitones: number }>; canEdit?: boolean; canCreateSongs?: boolean; entries?: Entry[]; access?: Setlist['access']; usesPreaching?: boolean; status?: number; staleOnce?: boolean; createSong?: { status: number; body?: unknown } }
 
 /** Servidor ficticio en memoria con las mismas reglas que la API: versión, orden y respuestas completas. */
 function stubSetlist(options: Options = {}) {
@@ -51,6 +51,7 @@ function stubSetlist(options: Options = {}) {
   }
   const snapshot = (): Setlist => ({
     service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: state.status },
+    ...(options.access ? { access: options.access } : {}),
     version: state.version, canEdit: options.canEdit ?? true, canCreateSongs: options.canCreateSongs ?? false, entries: structuredClone(state.entries),
   })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -65,7 +66,7 @@ function stubSetlist(options: Options = {}) {
       const moved = lyricsUrl[2] ? options.moved?.[lyricsUrl[2]] : stored
       return moved ? reply(200, { version: 1, published: false, canEdit: true, ...moved }) : reply(400, { error: 'Invalid request' })
     }
-    if (url === '/api/active-church') return reply(200, church)
+    if (url === '/api/active-church') return reply(200, { ...church, ...(options.usesPreaching ? { usesPreaching: true } : {}) })
     if (url === '/api/me/song-preferences') return reply(200, [])
     if (url === '/api/services/s1/assignments') return reply(200, { service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', director: null }, assignments: [] })
     if (url.startsWith('/api/services?month=')) return reply(200, options.services ?? [])
@@ -887,4 +888,22 @@ test('a proposal waiting for review is announced on the service, without opening
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Revisar propuesta' }))
   expect(await screen.findByRole('dialog', { name: 'Propuesta del director' })).toBeTruthy()
+})
+
+test('a member who only preaches sees no setlist and no team', async () => {
+  const { calls } = stubSetlist({ canEdit: false, usesPreaching: true, entries: [], access: { praise: false, preaching: true }, services: [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED', director: null, songCount: 0 }] })
+  page()
+  expect(await screen.findByRole('heading', { name: 'Servicio dominical' })).toBeTruthy()
+  await waitFor(() => expect(calls.some((call) => call.url.startsWith('/api/services?month='))).toBe(true))
+  expect(screen.queryByRole('heading', { name: /^Setlist/ })).toBeNull()
+  expect(screen.queryByText('Sin director')).toBeNull()
+  expect(calls.some((call) => call.url.endsWith('/assignments'))).toBe(false)
+})
+
+test('a member who only takes part in the praise sees no preaching', async () => {
+  const { calls } = stubSetlist({ canEdit: false, usesPreaching: true, access: { praise: true, preaching: false }, services: [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED', director: null, songCount: 2 }] })
+  page()
+  expect(await screen.findByRole('heading', { name: /^Setlist/ })).toBeTruthy()
+  await waitFor(() => expect(calls.some((call) => call.url.endsWith('/assignments'))).toBe(true))
+  expect(calls.some((call) => call.url.endsWith('/preaching'))).toBe(false)
 })

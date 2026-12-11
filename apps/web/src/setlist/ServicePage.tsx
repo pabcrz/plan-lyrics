@@ -92,6 +92,8 @@ function Screen({ church }: { church: Church }) {
   const [editing, setEditing] = useState(false)
   const [proposing, setProposing] = useState(false)
   const [saved, setSaved] = useState(false)
+  // Un integrante solo ve la parte en la que participa.
+  const { praise, preaching } = setlist?.access ?? { praise: true, preaching: true }
   const back = setlist && monthOf(setlist.service.date) !== monthOf(todayIn()) ? `/?mes=${monthOf(setlist.service.date)}` : '/'
 
   return (
@@ -121,13 +123,13 @@ function Screen({ church }: { church: Church }) {
                     <span className="tabular-nums">{setlist.service.time ? format12h(from24h(setlist.service.time)) : 'Sin hora fija'}{slotText[setlist.service.slot]}</span>
                   </p>
                 </div>
-                {service?.director && (
+                {praise && service?.director && (
                   <div className="flex w-full items-center gap-3 border-t border-line pt-3">
                     <Avatar name={service.director.name} className="size-10" />
                     <span className="leading-snug"><small className="block text-[0.8125rem] text-text-3">Dirige</small><b className="font-semibold">{service.director.name}</b></span>
                   </div>
                 )}
-                {service && !service.director && (
+                {praise && service && !service.director && (
                   <p className="m-0 flex w-full flex-wrap items-center gap-x-3 border-t border-line pt-3 text-[0.9375rem] text-text-2">
                     <span>Sin director</span>
                     {setlist.canEdit && <Button variant="secondary" onClick={() => setEditing(true)}>Asignar director</Button>}
@@ -144,11 +146,11 @@ function Screen({ church }: { church: Church }) {
               </div>
             </header>
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-              <SetlistSection key={serviceId} setlist={setlist} />
+              {praise && <SetlistSection key={serviceId} setlist={setlist} />}
               {service && (
                 <div className="grid gap-6">
-                  <div><ServiceParticipations service={service} canEdit={setlist.canEdit} /></div>
-                  {(other ? Boolean(other.preaching) : church.usesPreaching) && <div><PreachingSection service={service} canEdit={setlist.canEdit} /></div>}
+                  {praise && <div><ServiceParticipations service={service} canEdit={setlist.canEdit} /></div>}
+                  {preaching && (other ? Boolean(other.preaching) : church.usesPreaching) && <div><PreachingSection service={service} canEdit={setlist.canEdit} /></div>}
                 </div>
               )}
             </div>
