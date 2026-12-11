@@ -76,6 +76,7 @@ El lote se crea en una sola operación atómica, así que lo armado (mes, días,
 - Cada persona toca **Activar avisos** en el inicio, una vez por dispositivo, y puede desactivarlos. En iPhone la aplicación debe estar en la pantalla de inicio.
 - **Publicar y avisar** publica el borrador y manda un mensaje a cada persona que dirige, toca o canta: «Viernes 18: tocas Batería. Ya está la lista». Al tocarlo se abre el servicio. Quienes predican no reciben aviso.
 - Si después cambian el setlist o las asignaciones aparece **Avisar cambios**: un cambio de lista avisa a todo el equipo; uno de asignación, solo a quien entró, salió o cambió de rol. Un servicio publicado del que nunca se avisó ofrece **Avisar al equipo**. Nada se envía solo, y los servicios pasados no avisan.
+- Cuando un director envía su [propuesta de cantos](compartir.md#propuesta-de-setlist-del-director), administradores y editores reciben «Viernes 18: llegó una propuesta de cantos para revisar».
 - Quien envía ve quiénes no lo recibieron (sin cuenta, sin avisos activados o con el envío fallido), con un enlace de WhatsApp que lleva el mensaje.
 - API: `GET /api/push/key`, `PUT` y `DELETE /api/me/push-subscription` (solo direcciones de los servicios push de Google, Apple, Mozilla y Microsoft), y `GET` y `POST /api/services/:id/notice` para quien edita servicios. La migración `20261211120000_push_notices` es aditiva.
 

@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { guarded } from './active-guard.js'
 import { safeErrorCode } from './errors.js'
 import { Prisma, type PrismaClient } from './generated/prisma/client.ts'
-import { duty, isPushEndpoint, listOf, notices, type Snapshot } from './notice-rules.js'
+import { dayName, duty, isPushEndpoint, listOf, notices, type Snapshot } from './notice-rules.js'
 import { todayInZone } from './service-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 import { lockService, type Tx } from './setlist.js'
@@ -31,6 +31,32 @@ export function pushSenderFromEnv(publicKey?: string, privateKey?: string, subje
         return 'failed'
       }
     },
+  }
+}
+
+/** Sends one payload to every browser given, forgetting the ones that no longer exist. */
+async function deliver(db: PrismaClient, push: PushSender, to: Subscription[], payload: string) {
+  return Promise.all(to.map(async subscription => {
+    const outcome = await push.send(subscription, payload)
+    // The notice may already be recorded as told: a failed cleanup must not fail the request.
+    if (outcome === 'gone') await db.pushSubscription.deleteMany({ where: { endpoint: subscription.endpoint } }).catch(error => console.error(JSON.stringify({ event: 'push_cleanup_failed', code: safeErrorCode(error) })))
+    return outcome
+  }))
+}
+
+const noticeUrl = (serviceId: string, churchId: string) => `/servicios/${serviceId}?iglesia=${churchId}`
+
+/** Tells the church's editors and administrators that a director sent a proposal. Never throws: the proposal is already saved. */
+export async function tellEditors(db: PrismaClient, push: PushSender | undefined, churchId: string, serviceId: string, date: string) {
+  if (!push) return
+  try {
+    const to = await db.pushSubscription.findMany({
+      where: { user: { memberships: { some: { churchId, role: { in: ['ADMIN', 'EDITOR'] } } } } },
+      select: { endpoint: true, p256dh: true, auth: true },
+    })
+    await deliver(db, push, to, JSON.stringify({ body: `${dayName(date)}: llegó una propuesta de cantos para revisar`, url: noticeUrl(serviceId, churchId) }))
+  } catch (error) {
+    console.error(JSON.stringify({ event: 'proposal_notice_failed', code: safeErrorCode(error) }))
   }
 }
 
@@ -128,13 +154,8 @@ export function pushRoutes(config: SessionConfig, db: PrismaClient | undefined, 
     if (!notice) return c.json({ error: 'Not found' }, 404)
     const results = await Promise.all(notice.people.map(async ({ personId, person }) => {
       const text = notice.messages.get(personId)!
-      const payload = JSON.stringify({ body: text, url: `/servicios/${serviceId}?iglesia=${church.churchId}` })
-      const outcomes = await Promise.all((push ? person.user?.pushSubscriptions ?? [] : []).map(async to => {
-        const outcome = await push!.send(to, payload)
-        // The notice is already recorded as told: a failed cleanup must not fail the request and lose who was missed.
-        if (outcome === 'gone') await db.pushSubscription.deleteMany({ where: { endpoint: to.endpoint } }).catch(error => console.error(JSON.stringify({ event: 'push_cleanup_failed', code: safeErrorCode(error) })))
-        return outcome
-      }))
+      const payload = JSON.stringify({ body: text, url: noticeUrl(serviceId, church.churchId) })
+      const outcomes = push ? await deliver(db, push, person.user?.pushSubscriptions ?? [], payload) : []
       return { name: person.name, text, reached: outcomes.includes('ok') }
     }))
     return c.json({ sent: results.filter(row => row.reached).length, missed: results.filter(row => !row.reached).map(({ name, text }) => ({ name, text })) })

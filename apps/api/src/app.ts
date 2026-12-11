@@ -130,7 +130,7 @@ export function createApp(config: SessionConfig = {}, database?: PrismaClient, n
   app.route('/', shareLinkRoutes(config, database, now, options.shareSecret))
   app.route('/', proposalLinkRoutes(config, database, now, options.shareSecret))
   app.route('/', publicShareRoutes(database, now, options.publicLimiter, options.trustClientIpHeaders))
-  app.route('/', publicProposalRoutes(database, now, options.publicLimiter, options.trustClientIpHeaders))
+  app.route('/', publicProposalRoutes(database, now, options.publicLimiter, options.trustClientIpHeaders, options.push))
   return app
 }
 
