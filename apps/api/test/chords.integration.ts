@@ -185,7 +185,7 @@ test('the database itself refuses an invalid key and an empty or oversized chord
 })
 
 test('no chord, key or BPM reaches any public answer, even for a published lyrics, and the text stays clean', async () => {
-  const service = await db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', date: new Date('2026-11-13T00:00:00Z'), time: '19:30' } })
+  const service = await db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', status: 'PUBLISHED', date: new Date('2026-11-13T00:00:00Z'), time: '19:30' } })
   const song = await newSong('Canción pública', 'Autora Uno')
   await db.setlistEntry.create({ data: { serviceId: service.id, position: 0, songId: song.id, key: 'G', link: 'https://youtu.be/abc' } })
   // Chords and a tonality distinctive on purpose, on a published lyrics.

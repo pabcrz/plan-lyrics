@@ -6,7 +6,7 @@ import { generateForServices } from './participation-generation.js'
 import { checkSettings } from './settings-rules.js'
 import { findSameName, newPersonBody, peopleRoleQuery, personPatch, personRolesBody } from './people-rules.js'
 import { singleLine, TOPIC_MAX } from './preaching-rules.js'
-import { closedDateBody, dateCapacity, isoDate, monthQuery, newServiceBody, planEdit, planSlot, servicePatch, todayInZone } from './service-rules.js'
+import { closedDateBody, dateCapacity, isoDate, monthQuery, newServiceBody, planEdit, planSlot, servicePatch, todayInZone, visibleTo } from './service-rules.js'
 import { DIRECTOR_KEY, combinationAllowed } from './role-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
@@ -248,11 +248,12 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
   routes.get('/api/me/agenda', async (c) => {
     if (!db) return c.json({ error: 'Access unavailable' }, 503)
     try {
-      const memberships = await db.membership.findMany({ where: { user: { clerkSubject: c.get('clerkSubject') } }, select: { church: { select: { id: true, name: true, usesPreaching: true } } } })
+      const memberships = await db.membership.findMany({ where: { user: { clerkSubject: c.get('clerkSubject') } }, select: { role: true, church: { select: { id: true, name: true, usesPreaching: true } } } })
       const names = new Map(memberships.map(row => [row.church.id, row.church.name]))
       const preaching = new Map(memberships.map(row => [row.church.id, row.church.usesPreaching]))
+      const edited = memberships.filter(row => row.role !== 'MEMBER').map(row => row.church.id)
       const rows = await db.service.findMany({
-        where: { churchId: { in: [...names.keys()] }, date: { gte: new Date(`${todayInZone(now())}T00:00:00Z`) } },
+        where: { churchId: { in: [...names.keys()] }, date: { gte: new Date(`${todayInZone(now())}T00:00:00Z`) }, OR: [{ churchId: { in: edited } }, visibleTo({ canEdit: false })] },
         orderBy: [{ date: 'asc' }, { slot: 'asc' }], take: 60, select: { ...serviceSelect, churchId: true },
       })
       return c.json(rows.map(row => ({ ...present(row, preaching.get(row.churchId)), churchId: row.churchId, churchName: names.get(row.churchId) })))
@@ -267,7 +268,7 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
     if (!month.success) return c.json({ error: 'Invalid request' }, 400)
     const [year, number] = month.data.split('-').map(Number)
     const rows = await db.service.findMany({
-      where: { churchId: church.churchId, date: { gte: new Date(Date.UTC(year, number - 1, 1)), lt: new Date(Date.UTC(year, number, 1)) } },
+      where: { churchId: church.churchId, date: { gte: new Date(Date.UTC(year, number - 1, 1)), lt: new Date(Date.UTC(year, number, 1)) }, ...visibleTo(church) },
       orderBy: [{ date: 'asc' }, { slot: 'asc' }], select: serviceSelect,
     })
     return c.json(rows.map(row => present(row, church.usesPreaching)))

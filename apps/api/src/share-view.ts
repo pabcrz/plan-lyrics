@@ -47,7 +47,8 @@ export async function buildView(db: PrismaClient, link: Link) {
   const congregation = link.version === 'CONGREGATION'
   const preacherAndTopic = congregation && link.church.usesPreaching && link.church.congregationShowsPreacher
   const rows = await db.service.findMany({
-    where: { churchId: link.churchId, status: { not: 'CANCELLED' }, ...(link.serviceId ? { id: link.serviceId } : { date: { gte: link.fromDate, lte: link.toDate } }) },
+    // Drafts stay private, except for the preachers: their topics are shared long before the setlist exists.
+    where: { churchId: link.churchId, status: { notIn: link.version === 'PREACHING' ? ['CANCELLED'] : ['CANCELLED', 'DRAFT'] }, ...(link.serviceId ? { id: link.serviceId } : { date: { gte: link.fromDate, lte: link.toDate } }) },
     orderBy: [{ date: 'asc' }, { slot: 'asc' }],
     select: {
       date: true, slot: true,

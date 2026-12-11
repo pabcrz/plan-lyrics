@@ -9,8 +9,8 @@ export const newServiceBody = z.strictObject({
   date: isoDate,
   slot: z.enum(['MORNING', 'AFTERNOON']).optional(),
   time: z.string().regex(hhmm).nullish(),
-  // Services are not managed by status: a new one is published unless the client says otherwise.
-  status: z.enum(['DRAFT', 'PUBLISHED']).default('PUBLISHED'),
+  // A new service stays a draft until whoever edits publishes it.
+  status: z.enum(['DRAFT', 'PUBLISHED']).default('DRAFT'),
   directorId: z.string().trim().min(1).max(64).optional(),
   // The topic is cleaned and capped by the route (preaching-rules imports this file, so it cannot be imported here).
   preacher: z.strictObject({ personId: z.string().trim().min(1).max(64), topic: z.string().max(2000).optional() }).optional(),
@@ -70,3 +70,6 @@ export function dateCapacity(date: string, sundayDouble: boolean) {
 export function todayInZone(now: Date, zone = 'America/Mexico_City') {
   return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
+
+/** Drafts only exist for whoever edits services: spread into every service filter that a plain member can reach. */
+export const visibleTo = (church: { canEdit: boolean }) => (church.canEdit ? {} : { status: { not: 'DRAFT' as const } })

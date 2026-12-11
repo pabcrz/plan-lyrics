@@ -57,8 +57,8 @@ const configure = async (name: string, habitualIds: string[], rot: ReturnType<ty
   call(subject, 'PUT', `/api/role-participations/${await roleId(name)}`, { habitualIds, rotation: rot ?? { enabled: false, mode: 'BY_DAY', startsOn: null, sequences: [] } })
 const shared = (...personIds: string[]) => rotation([{ weekday: null, personIds }])
 const createService = (date: string, over: Record<string, unknown> = {}, subject = 'editor') =>
-  call(subject, 'POST', '/api/services', { title: 'Servicio', date, status: 'DRAFT', directorId: 'person-a', ...over })
-const assignmentsOf = async (serviceId: string, subject = 'member') => (await json(await call(subject, 'GET', `/api/services/${serviceId}/assignments`))).assignments as
+  call(subject, 'POST', '/api/services', { title: 'Servicio', date, status: 'PUBLISHED', directorId: 'person-a', ...over })
+const assignmentsOf = async (serviceId: string, subject = 'editor') => (await json(await call(subject, 'GET', `/api/services/${serviceId}/assignments`))).assignments as
   { id: string; roleName: string; source: string; pending: string | null; person: { id: string } | null; proposed: { id: string } | null }[]
 const pairs = async (serviceId: string) => (await assignmentsOf(serviceId)).map(row => `${row.roleName}:${row.person?.id ?? `pendiente(${row.pending})`}`).sort()
 const serviceOn = async (date: string) => (await db.service.findFirstOrThrow({ where: { churchId: 'church-a', date: new Date(`${date}T00:00:00Z`) } })).id

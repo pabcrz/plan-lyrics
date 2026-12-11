@@ -22,13 +22,13 @@ function call(subject: string | undefined, path: string, body?: unknown) {
     body: body === undefined ? undefined : JSON.stringify(body),
   })
 }
-const friday = { title: 'Servicio de viernes', date: '2026-11-13', status: 'DRAFT', directorId: 'person-a' }
+const friday = { title: 'Servicio de viernes', date: '2026-11-13', status: 'PUBLISHED', directorId: 'person-a' }
 const create = (subject: string, body: unknown) => call(subject, '/api/services', body)
 
 test('an editor and an admin create a service in their active church; a member only reads', async () => {
   const created = await create('editor', friday)
   expect(created.status).toBe(201)
-  expect(await created.json()).toMatchObject({ title: 'Servicio de viernes', date: '2026-11-13', slot: 'SINGLE', time: null, status: 'DRAFT', director: { id: 'person-a', name: 'Director person-a' } })
+  expect(await created.json()).toMatchObject({ title: 'Servicio de viernes', date: '2026-11-13', slot: 'SINGLE', time: null, status: 'PUBLISHED', director: { id: 'person-a', name: 'Director person-a' } })
   expect((await create('admin', { ...friday, date: '2026-11-20', time: '19:30', status: 'PUBLISHED' })).status).toBe(201)
   const denied = await create('member', { ...friday, date: '2026-11-27' })
   expect(denied.status).toBe(403)
@@ -244,14 +244,14 @@ test('deleting a service needs a session and an editor, and frees its date', asy
   expect((await create('editor', friday)).status).toBe(201)
 })
 
-test('a service created without a status is published: statuses are not managed when creating', async () => {
+test('a service created without a status is a draft until someone publishes it', async () => {
   const created = await create('editor', { title: 'Viernes 27 - Ana', date: '2026-12-04', time: '19:30', directorId: 'person-a' })
   expect(created.status).toBe(201)
-  expect(await created.json()).toMatchObject({ title: 'Viernes 27 - Ana', status: 'PUBLISHED' })
+  expect(await created.json()).toMatchObject({ title: 'Viernes 27 - Ana', status: 'DRAFT' })
 })
 
 test('the service list carries who preaches and the topic only while the church uses preaching, never the notes', async () => {
-  const created = await (await create('editor', { title: 'Viernes 27', date: '2026-12-04', time: '19:30', directorId: 'person-a' })).json() as { id: string }
+  const created = await (await create('editor', { title: 'Viernes 27', date: '2026-12-04', time: '19:30', directorId: 'person-a', status: 'PUBLISHED' })).json() as { id: string }
   await db.churchPerson.updateMany({ where: { churchId: 'church-a', personId: 'person-a' }, data: { canPreach: true } })
   await db.servicePreaching.create({ data: { serviceId: created.id, churchId: 'church-a', preacherId: 'person-a', topic: 'El día de reposo', notes: 'Nota interna' } })
   const list = async () => (await (await call('member', '/api/services?month=2026-12')).json()) as Array<{ id: string; preaching: unknown }>

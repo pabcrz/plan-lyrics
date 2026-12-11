@@ -17,7 +17,7 @@ const reset = () => db.service.deleteMany()
 beforeEach(async () => { await reset() })
 afterAll(async () => { await reset(); await db.$disconnect() })
 
-const service = (date: string) => db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', date: new Date(`${date}T00:00:00Z`), time: '10:00' } })
+const service = (date: string) => db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', status: 'PUBLISHED', date: new Date(`${date}T00:00:00Z`), time: '10:00' } })
 async function link(endpoint: string, body: unknown) {
   const response = await api.request(endpoint, { method: 'POST', headers: { Authorization: `Bearer ${fixture.token('fixture-editor')}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   return ((await response.json()) as { path: string }).path

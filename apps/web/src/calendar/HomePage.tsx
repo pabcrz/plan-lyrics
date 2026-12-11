@@ -211,6 +211,7 @@ function NextService({ service, profile }: { service: Service; profile: Profile 
       <span className="grid gap-0.5">
         <b className="font-display text-2xl leading-tight font-extrabold [overflow-wrap:anywhere]">{headline}</b>
         <span className="text-text-2">{date.charAt(0).toUpperCase() + date.slice(1)}</span>
+        {service.status === 'DRAFT' && <StatusChip status="draft" className="mt-1.5 w-fit" />}
       </span>
       {who && (
         <span className="flex items-center gap-3">
@@ -236,6 +237,7 @@ function ServiceRow({ service, profile, church }: { service: Service; profile: P
         {who && <span className="text-sm text-text-2">{who}</span>}
         <Meta when={when} songs={songs} className="mt-1" />
         {service.status === 'CANCELLED' && <StatusChip status="cancelled" className="mt-1.5 w-fit" />}
+        {service.status === 'DRAFT' && <StatusChip status="draft" className="mt-1.5 w-fit" />}
       </span>
     </Link>
   )

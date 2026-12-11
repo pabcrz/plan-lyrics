@@ -268,7 +268,7 @@ test('a new lyrics with sections is published by default, an absent flag keeps i
 
 // The public view: a service with three songs (published, private, no lyrics) in a church, shared as a congregation link.
 async function sharedService() {
-  const service = await db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', date: new Date('2026-11-13T00:00:00Z'), time: '19:30' } })
+  const service = await db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', status: 'PUBLISHED', date: new Date('2026-11-13T00:00:00Z'), time: '19:30' } })
   const [open, closed, bare] = [await newSong('Canción pública', 'Autora Uno'), await newSong('Canción privada', 'Autor Dos'), await newSong('Canción sin letra', 'Autor Tres')]
   await db.setlistEntry.createMany({ data: [open, closed, bare].map((song, position) => ({ serviceId: service.id, position, songId: song.id, key: 'G', link: 'https://youtu.be/abc' })) })
   await put('library', open.id, { version: 0, sections: [{ type: 'verso', label: '1', text: 'Verso público inventado' }, chorus('Coro público inventado', 2)], published: true })

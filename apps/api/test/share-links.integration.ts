@@ -47,7 +47,7 @@ function call(subject: string | undefined, method: string, path: string, body?: 
 const json = async <T = any>(response: Response) => (await response.json()) as T // eslint-disable-line @typescript-eslint/no-explicit-any
 const at = (date: string) => new Date(`${date}T00:00:00Z`)
 const service = (date: string, over: Record<string, unknown> = {}) =>
-  db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', date: at(date), time: '19:30', ...over } })
+  db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', date: at(date), time: '19:30', status: 'PUBLISHED', ...over } })
 const song = (title: string, author: string) => db.song.create({ data: { title, author, titleKey: nameKey(title), authorKey: nameKey(author) } })
 const range = { kind: 'range', from: '2026-11-01', to: '2026-11-30' }
 const create = (subject: string | undefined, over: Record<string, unknown> = {}) => call(subject, 'POST', '/api/share-links', { version: 'FULL', scope: range, ...over })
@@ -127,7 +127,7 @@ test('the request is validated in the server: no church, no unknown fields, no b
 
 test('a range without services, a service of another church and a scope already over are refused', async () => {
   expect(await json(await create('editor'))).toEqual({ error: 'No services in scope' })
-  const other = await db.service.create({ data: { churchId: 'church-b', directorId: 'person-b', title: 'Otra iglesia', date: at('2026-11-13') } })
+  const other = await db.service.create({ data: { churchId: 'church-b', directorId: 'person-b', title: 'Otra iglesia', date: at('2026-11-13'), status: 'PUBLISHED' } })
   expect((await create('editor', { scope: { kind: 'service', serviceId: other.id } })).status).toBe(404)
   // The only service of church A is of church B's date range: it does not count for A.
   expect((await create('editor')).status).toBe(409)
@@ -205,7 +205,7 @@ test('«No hay culto» appears in a range link; cancelled services never do', as
 
 test('churches are isolated: a link only ever shows its own church', async () => {
   await service('2026-11-13')
-  await db.service.create({ data: { churchId: 'church-b', directorId: 'person-b', title: 'Secreto de B', date: at('2026-11-14') } })
+  await db.service.create({ data: { churchId: 'church-b', directorId: 'person-b', title: 'Secreto de B', date: at('2026-11-14'), status: 'PUBLISHED' } })
   const a = await json(await create('editor'))
   const b = await json(await call('b-editor', 'POST', '/api/share-links', { version: 'FULL', scope: range }))
   const viewA = await json(await open(a.path))
@@ -388,7 +388,7 @@ test('the congregation link takes no blocks, and follows the same validity, revo
 
 test('the congregation view of one church never shows another church, with the switch on in both', async () => {
   await service('2026-11-13')
-  await db.service.create({ data: { churchId: 'church-b', directorId: 'person-b', title: 'Secreto de B', date: at('2026-11-14') } })
+  await db.service.create({ data: { churchId: 'church-b', directorId: 'person-b', title: 'Secreto de B', date: at('2026-11-14'), status: 'PUBLISHED' } })
   await db.church.updateMany({ data: { congregationShowsPreacher: true } })
   const a = await json(await create('editor', { version: 'CONGREGATION' }))
   const view = await json(await open(a.path))

@@ -66,7 +66,7 @@ test('creates the service for the active church with the chosen director and ret
   fireEvent.click(screen.getByRole('button', { name: 'Crear servicio' }))
   expect(await screen.findByText('Calendario')).toBeTruthy()
   const [call] = posted(calls)
-  expect(JSON.parse(call.init!.body as string)).toEqual({ title: 'Viernes 13', date: '2026-11-13', status: 'PUBLISHED', directorId: 'p2', time: '19:30' })
+  expect(JSON.parse(call.init!.body as string)).toEqual({ title: 'Viernes 13', date: '2026-11-13', directorId: 'p2', time: '19:30' })
 })
 
 test('a double Sunday asks for the slot, disables the taken one and bounds the hour to it', async () => {

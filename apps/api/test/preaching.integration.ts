@@ -47,7 +47,7 @@ function call(subject: string | undefined, method: string, path: string, body?: 
 }
 const json = async <T = any>(response: Response) => (await response.json()) as T // eslint-disable-line @typescript-eslint/no-explicit-any
 const create = async (date: string, over: Record<string, unknown> = {}) =>
-  (await json<{ id: string }>(await call('editor', 'POST', '/api/services', { title: 'Servicio', date, status: 'DRAFT', directorId: 'person-a', ...over }))).id
+  (await json<{ id: string }>(await call('editor', 'POST', '/api/services', { title: 'Servicio', date, status: 'PUBLISHED', directorId: 'person-a', ...over }))).id
 const section = (over: Record<string, unknown> = {}) => ({ preacherId: luis, topic: 'La fe', passages: ['Hebreos 11:1', 'Romanos 10:17'], notes: '- Punto uno\n- Punto **dos**', ...over })
 const save = (subject: string | undefined, serviceId: string, body: unknown) => call(subject, 'PUT', `/api/services/${serviceId}/preaching`, body)
 const read = (subject: string | undefined, serviceId: string) => call(subject, 'GET', `/api/services/${serviceId}/preaching`)
@@ -304,7 +304,7 @@ test('the printable document lists the sections of the range with notes, for who
 test('the printable document validates its range, other churches never appear, and it follows the switch', async () => {
   const mine = await create('2026-11-13')
   await save('editor', mine, section())
-  const other = await db.service.create({ data: { churchId: 'church-b', directorId: 'person-b', title: 'Otra', date: new Date('2026-11-14T00:00:00Z') } })
+  const other = await db.service.create({ data: { churchId: 'church-b', directorId: 'person-b', title: 'Otra', date: new Date('2026-11-14T00:00:00Z'), status: 'PUBLISHED' } })
   await db.servicePreaching.create({ data: { serviceId: other.id, churchId: 'church-b', topic: 'Secreto de B', passages: [], notes: 'Nota de B' } })
   for (const query of ['', 'from=2026-11-01', 'from=2026-12-01&to=2026-11-01', 'from=2026-02-30&to=2026-03-01', 'from=2026-01-01&to=2027-01-02']) expect((await documentOf('editor', query)).status, query).toBe(400)
   // The church never comes from the request: an extra query parameter is ignored and shows nothing of church B.
@@ -322,8 +322,8 @@ test('the monthly plan lists every service with its preacher and topic, never no
   await db.church.update({ where: { id: 'church-a' }, data: { usesPreaching: false } })
   expect((await call('editor', 'GET', '/api/preaching?month=2026-11')).status).toBe(409)
   await db.church.update({ where: { id: 'church-a' }, data: { usesPreaching: true } })
-  const planned = await db.service.create({ data: { churchId: 'church-a', title: 'Con predicación', date: new Date('2026-11-20T00:00:00Z'), status: 'DRAFT' } })
-  await db.service.create({ data: { churchId: 'church-a', title: 'Sin predicación', date: new Date('2026-11-27T00:00:00Z'), status: 'DRAFT' } })
+  const planned = await db.service.create({ data: { churchId: 'church-a', title: 'Con predicación', date: new Date('2026-11-20T00:00:00Z'), status: 'PUBLISHED' } })
+  await db.service.create({ data: { churchId: 'church-a', title: 'Sin predicación', date: new Date('2026-11-27T00:00:00Z'), status: 'PUBLISHED' } })
   await db.servicePreaching.create({ data: { serviceId: planned.id, churchId: 'church-a', preacherId: pedro, topic: 'La gracia', notes: 'privadas' } })
   const response = await call('member', 'GET', '/api/preaching?month=2026-11')
   expect(response.status).toBe(200)

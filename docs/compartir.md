@@ -83,7 +83,7 @@ Producto no define lo siguiente; se aplicó el criterio más restrictivo y queda
 
 - **Reactivaciones:** un enlace se reactiva **una sola vez**. Producto deja abierto si uno reactivado puede reactivarse de nuevo.
 - **Quién ve los enlaces:** quien administra o edita servicios (el listado trae enlaces que funcionan); los integrantes no.
-- **Servicios en borrador** se incluyen (el lote los crea así y aún no hay cómo publicarlos); los cancelados no. Revisar cuando exista la edición de estado.
+- **Servicios en borrador:** solo aparecen en los enlaces de predicación, porque los temas se comparten antes de que exista la lista. Los demás enlaces los omiten hasta que se publican; los cancelados no aparecen en ninguno. El enlace de propuesta del director funciona con un borrador.
 - **Contenido vivo:** el enlace muestra lo que hay en ese momento en su rango; solo su vigencia queda fija.
 - **Alcance máximo** de un rango: 366 días.
 - **Sin edición de la biblioteca** por quien comparte: la vista pública solo lee.
