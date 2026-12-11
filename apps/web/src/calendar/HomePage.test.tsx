@@ -58,6 +58,16 @@ test('the month grid is collapsed by default, marks every state in text, and ope
   expect(grid.firstElementChild?.textContent).toContain('1') // 1 de noviembre de 2026 es domingo: abre la primera columna
 })
 
+test('the month controls sit inside the collapsible body, so the toggle never shrinks', async () => {
+  stubApi({ services })
+  mount(<HomePage />)
+  await openCalendar()
+  const body = document.getElementById('calendar-body')!
+  expect(within(body).getByRole('button', { name: 'Mes anterior' })).toBeTruthy()
+  fireEvent.click(within(body).getByRole('button', { name: 'Mes siguiente' }))
+  expect(within(body).getByRole('button', { name: 'Hoy' })).toBeTruthy()
+})
+
 test('navigates between months, loads each from the API, and shows that month in full', async () => {
   const calls = stubApi({ services })
   mount(<HomePage />)

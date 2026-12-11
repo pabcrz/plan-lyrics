@@ -88,24 +88,22 @@ function Home({ church }: { church: Church }) {
   const agendaShown = (agenda.data ?? []).filter((item) => item.date <= weekEnd)
   const calendar = (
     <section aria-label="Calendario" className="rounded-lg bg-surface lg:sticky lg:top-4">
-      <div className="flex items-center gap-1 py-1 pr-2 pl-1">
+      <div className="p-1">
         <button type="button" aria-expanded={expanded} aria-controls="calendar-body" onClick={() => setExpanded(!expanded)}
-          className="flex min-h-12 flex-1 cursor-pointer items-center gap-3 rounded-md border-0 bg-transparent px-3 text-left font-semibold hover:bg-surface-2">
+          className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-md border-0 bg-transparent px-3 text-left font-semibold hover:bg-surface-2">
           <Icon name="calendar" />
           <span className="flex-1"><span className="block">{monthTitle(month)}</span><small className="block font-normal text-text-2">{count === 0 ? 'Sin servicios' : `${count} ${count === 1 ? 'servicio' : 'servicios'}`}</small></span>
           <Icon name="down" className={cx('transition-transform duration-(--t-base) ease-out motion-reduce:transition-none', expanded && 'rotate-180')} />
         </button>
-        {expanded && (
-          <>
-            {!current && <Button variant="quiet" onClick={() => go(monthOf(today))}>Hoy</Button>}
-            <Button variant="quiet" icon aria-label="Mes anterior" onClick={() => go(shiftMonth(month, -1))}><Icon name="right" className="-scale-x-100" /></Button>
-            <Button variant="quiet" icon aria-label="Mes siguiente" onClick={() => go(shiftMonth(month, 1))}><Icon name="right" /></Button>
-          </>
-        )}
       </div>
       <div id="calendar-body" inert={!expanded} className={cx('grid transition-[grid-template-rows] duration-(--t-base) ease-out motion-reduce:transition-none', expanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
         <div className="overflow-hidden">
           <div className="pb-3">
+            <div className="flex items-center justify-between px-2">
+              <Button variant="quiet" icon aria-label="Mes anterior" onClick={() => go(shiftMonth(month, -1))}><Icon name="right" className="-scale-x-100" /></Button>
+              {!current && <Button variant="quiet" onClick={() => go(monthOf(today))}>Hoy</Button>}
+              <Button variant="quiet" icon aria-label="Mes siguiente" onClick={() => go(shiftMonth(month, 1))}><Icon name="right" /></Button>
+            </div>
             <MonthGrid month={month} today={today} services={gridServices} closed={gridClosed} canEdit={church.canEdit}
               onOpen={(id) => void navigate(`/servicios/${id}`)} onOpenDate={setOpenDate} />
           </div>
