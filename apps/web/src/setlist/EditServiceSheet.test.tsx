@@ -7,7 +7,7 @@ import { ApiError } from '../calendar/api'
 vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-ficticio' }), UserButton: () => <button>Cuenta</button> }))
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-const service = { id: 's1', title: 'Servicio dominical', date: '2026-11-22', slot: 'SINGLE' as const, time: '10:00', status: 'DRAFT' as const }
+const service = { id: 's1', title: 'Domingo 22', date: '2026-11-22', slot: 'SINGLE' as const, time: '10:00', status: 'DRAFT' as const }
 
 function open(reply: { status: number; body?: unknown } = { status: 200, body: {} }, over: Partial<typeof church> = {}, current = service) {
   const calls: Array<{ method: string; url: string; body?: unknown }> = []
@@ -24,7 +24,7 @@ function open(reply: { status: number; body?: unknown } = { status: 200, body: {
 }
 const patches = (calls: Array<{ method: string; url: string; body?: unknown }>) => calls.filter((call) => call.method === 'PATCH')
 
-test('there is no title or status to manage: changing the director leaves the name alone, and only what changed is sent', async () => {
+test('there is no status to manage: changing the director leaves the name alone, and only what changed is sent', async () => {
   const { calls, onSaved } = open()
   const save = await screen.findByRole('button', { name: 'Guardar cambios' })
   expect((save as HTMLButtonElement).disabled).toBe(true)
@@ -45,6 +45,27 @@ test('the date and an empty hour are sent, and the name follows the new date; th
   fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
   await waitFor(() => expect(onSaved).toHaveBeenCalled())
   expect(patches(calls)[0]?.body).toEqual({ title: 'Viernes 27', date: '2026-11-27', time: null })
+})
+
+test('a special name can be added, survives a date change, and removing it brings the generated one back', async () => {
+  const added = open()
+  fireEvent.change(await screen.findByLabelText('Nombre especial'), { target: { value: ' Santa Cena ' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  await waitFor(() => expect(added.onSaved).toHaveBeenCalled())
+  expect(patches(added.calls)[0]?.body).toEqual({ title: 'Santa Cena' })
+  cleanup()
+  const moved = open({ status: 200, body: {} }, {}, { ...service, title: 'Santa Cena' })
+  expect((await screen.findByLabelText('Nombre especial') as HTMLInputElement).value).toBe('Santa Cena')
+  fireEvent.change(screen.getByLabelText('Fecha'), { target: { value: '2026-11-27' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  await waitFor(() => expect(moved.onSaved).toHaveBeenCalled())
+  expect(patches(moved.calls)[0]?.body).toEqual({ date: '2026-11-27' })
+  cleanup()
+  const removed = open({ status: 200, body: {} }, {}, { ...service, title: 'Santa Cena' })
+  fireEvent.change(await screen.findByLabelText('Nombre especial'), { target: { value: '' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  await waitFor(() => expect(removed.onSaved).toHaveBeenCalled())
+  expect(patches(removed.calls)[0]?.body).toEqual({ title: 'Domingo 22' })
 })
 
 test('a service cancelled before can be reactivated, which is the only status left to manage', async () => {

@@ -1,7 +1,7 @@
 import type { Slot } from './model'
 
 /**
- * El nombre de un servicio se genera solo con la fecha: «Viernes 27» (con dos servicios el domingo, «Domingo 29 mañana»). No lleva a nadie:
+ * Sin nombre especial, el de un servicio se genera solo con la fecha: «Viernes 27» (con dos servicios el domingo, «Domingo 29 mañana»). No lleva a nadie:
  * quién dirige, quién predica y el tema se muestran aparte y según quién mira (ver `service-summary.ts`), así que el nombre nunca queda viejo.
  */
 export function serviceTitle({ date, slot = 'SINGLE' }: { date: string; slot?: Slot }): string {
@@ -9,3 +9,9 @@ export function serviceTitle({ date, slot = 'SINGLE' }: { date: string; slot?: S
   const label = day.charAt(0).toUpperCase() + day.slice(1)
   return `${label}${slot === 'MORNING' ? ' mañana' : slot === 'AFTERNOON' ? ' tarde' : ''}`
 }
+
+// shortcut: «Viernes 27 - Jairo» es un formato generado anterior, así que un nombre escrito con esa forma también se oculta; si estorba, guardar el nombre especial en su propio campo.
+const GENERATED = /^(domingo|lunes|martes|miércoles|jueves|viernes|sábado) \d{1,2}( mañana| tarde)?( - \S+)?$/i
+
+/** El nombre que alguien escribió para un servicio («Santa Cena»); vacío si el título es uno generado. */
+export const specialName = (title: string) => (GENERATED.test(title) ? '' : title)

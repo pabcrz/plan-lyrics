@@ -23,7 +23,7 @@ test('lists the upcoming services as cards with date, time and director, soonest
   stubApi({ services })
   mount(<HomePage />)
   const card = await screen.findByRole('link', { name: /Servicio de viernes/ })
-  expect(within(card).getByText(/Dirige Ana Ramírez/)).toBeTruthy()
+  expect(card.textContent).toContain('Dirige: Ana Ramírez')
   expect(within(card).getByText('Borrador')).toBeTruthy()
   expect(within(card).getByText(/4 canciones en el setlist/)).toBeTruthy()
   expect(screen.getByText('Después')).toBeTruthy()
@@ -367,15 +367,39 @@ test('who administers sees the card complete: topic, who directs, who preaches, 
   stubApi({ services: [withPreaching], church: preachingChurch })
   mount(<HomePage />)
   const card = await screen.findByRole('link', { name: /El día de reposo/ })
-  expect(within(card).getByText('Dirige Ana Ramírez · Predica Fernando Maya')).toBeTruthy()
+  expect(card.textContent).toContain('Dirige: Ana Ramírez')
+  expect(card.textContent).toContain('Predica: Fernando Maya')
   expect(within(card).getByText('7:30 p.m.')).toBeTruthy()
   expect(within(card).getByText('6 canciones en el setlist')).toBeTruthy()
+})
+
+test('the date is written once: a generated title never shows, and who directs leads the cards', async () => {
+  stubApi({ services: [service({ id: 'x', date: '2026-11-13', title: 'Viernes 13' }), service({ id: 'y', date: '2026-11-20', title: 'Viernes 20' })] })
+  mount(<HomePage />)
+  const [next, later] = await screen.findAllByRole('link', { name: /Dirige: Ana Ramírez/ })
+  expect(screen.queryByText(/^Viernes (13|20)$/)).toBeNull()
+  // What each person does is spelled out; this church does not preach, so no topic is missing.
+  expect(next.textContent).toContain('Dirige: Ana Ramírez')
+  expect(screen.queryByText('Sin tema')).toBeNull()
+  // No initials circle: it could only ever stand for one of the two people.
+  expect(within(next).queryByText('AR')).toBeNull()
+  expect(within(next).getByText('Viernes, 13 de noviembre')).toBeTruthy()
+  // The date block of a row carries the weekday, which the title used to say.
+  expect(later.textContent).toContain('vie20nov')
+})
+
+test('in a church that preaches, a service with no topic yet says so', async () => {
+  stubApi({ services: [service({ title: 'Viernes 13' })], church: preachingChurch })
+  mount(<HomePage />)
+  const card = await screen.findByRole('link', { name: /^Sin tema,/ })
+  expect(card.textContent).toContain('Dirige: Ana Ramírez')
+  expect(card.textContent).toContain('Predica: Sin asignar')
 })
 
 test('a member of the worship group only sees who directs, when and the setlist', async () => {
   stubApi({ services: [withPreaching], church: { ...preachingChurch, canEdit: false, canConfigure: false }, directory: [mine({ canPlay: true })] })
   mount(<HomePage />)
-  const card = await screen.findByRole('link', { name: /Dirige Ana Ramírez/ })
+  const card = await screen.findByRole('link', { name: /Dirige: Ana Ramírez/ })
   expect(within(card).getByText('6 canciones en el setlist')).toBeTruthy()
   expect(within(card).queryByText(/Fernando Maya|El día de reposo/)).toBeNull()
 })
@@ -384,7 +408,7 @@ test('a member who only preaches sees the topic, who preaches and when, without 
   stubApi({ services: [withPreaching], church: { ...preachingChurch, canEdit: false, canConfigure: false }, directory: [mine({ canPreach: true })] })
   mount(<HomePage />)
   const card = await screen.findByRole('link', { name: /El día de reposo/ })
-  expect(within(card).getByText('Predica Fernando Maya')).toBeTruthy()
+  expect(card.textContent).toContain('Predica: Fernando Maya')
   expect(within(card).queryByText(/canciones|Ana Ramírez/)).toBeNull()
 })
 
