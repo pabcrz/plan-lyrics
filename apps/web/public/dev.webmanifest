@@ -1,0 +1,16 @@
+{
+  "name": "Plan & Lyrics (desarrollo)",
+  "short_name": "P&L Dev",
+  "description": "Calendario, directores, setlists y letras para el equipo de alabanza de tu iglesia.",
+  "lang": "es-MX",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#6B7280",
+  "theme_color": "#6B7280",
+  "icons": [
+    { "src": "/icons/dev-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/dev-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/dev-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

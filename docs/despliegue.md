@@ -21,6 +21,7 @@ Reglas:
 
 - Las claves y la base de un entorno no se reutilizan en el otro. Cada instancia de Clerk tiene su propia clave pública, su propio *issuer* y su propio secreto.
 - Los despliegues de Preview de otras ramas o de PR tienen una URL distinta cada vez. La API compara el origen de la sesión de forma exacta, así que en ellos no se puede iniciar sesión: úsalos para ver pantallas, y para probar el flujo completo fusiona en `develop` y abre el dominio de pruebas.
+- Para no confundirlos, fuera del dominio de producción la web se marca como desarrollo: etiqueta «Desarrollo», pestaña «DEV», ícono gris y nombre instalado «P&L Dev» (`apps/web/src/dev-mark.ts`; si cambia el dominio de producción, actualízalo ahí). Una aplicación ya instalada conserva su ícono hasta reinstalarla.
 - `main` solo recibe PR de release desde `develop` (ver [Publicar una versión](#6-publicar-una-versión)).
 
 ## Qué hay en el repositorio

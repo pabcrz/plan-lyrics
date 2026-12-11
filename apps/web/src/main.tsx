@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { ClerkApp } from './ClerkApp'
+import { markDevelopment } from './dev-mark'
 import { ProposalPage } from './proposal/ProposalPage'
 import { PublicLinkPage } from './share/PublicLinkPage'
 import { watchInstall } from './install'
@@ -16,6 +17,7 @@ import { ScrollToTop } from './calendar/ScrollToTop'
 import './styles.css'
 
 initAppearance()
+markDevelopment()
 watchInstall()
 registerServiceWorker()
 
