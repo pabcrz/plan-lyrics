@@ -91,6 +91,20 @@ test('the lists across services only count the side the member takes part in', a
   expect((await get('editor', '/api/songs?q=privado'))[0]).toMatchObject({ uses: 1, lastUsed: '2026-11-06' })
 })
 
+test('contact data and the rotation are only for whoever edits, and for oneself', async () => {
+  const phone = '+525512345678'
+  await db.person.updateMany({ where: { id: { in: ['person-a', ME] } }, data: { phone, email: 'ficticio@example.com' } })
+  try {
+    expect(await get('member', '/api/people/person-a')).toMatchObject({ phone: null, email: null, upcomingServices: 0 })
+    expect(await get('member', `/api/people/${ME}`)).toMatchObject({ phone, email: 'ficticio@example.com', isYou: true })
+    expect(await get('editor', '/api/people/person-a')).toMatchObject({ phone, email: 'ficticio@example.com' })
+    expect((await call('member', '/api/role-participations')).status).toBe(403)
+    expect((await call('editor', '/api/role-participations')).status).toBe(200)
+  } finally {
+    await db.person.updateMany({ where: { id: 'person-a' }, data: { phone: null, email: null } })
+  }
+})
+
 test('leaving a service takes it away, and an account without a person sees none', async () => {
   await db.assignment.deleteMany({ where: { serviceId: ids.alabanza, personId: ME } })
   expect((await call('member', `/api/services/${ids.alabanza}/setlist`)).status).toBe(404)

@@ -65,8 +65,9 @@ const serviceOn = async (date: string) => (await db.service.findFirstOrThrow({ w
 const turnFor = async (date: string, role = 'Voces') => (await assignmentsOf(await serviceOn(date))).find(row => row.roleName === role && row.source === 'ROTATION')?.person?.id
 const holder = async (date: string, role = 'Voces') => (await assignmentsOf(await serviceOn(date))).find(row => row.roleName === role)?.person?.id
 
-test('everyone reads the configuration of the roles; editor and admin save it; member and anonymous cannot', async () => {
-  const read = await call('member', 'GET', '/api/role-participations')
+test('editor and admin read and save the configuration of the roles; member and anonymous cannot', async () => {
+  expect((await call('member', 'GET', '/api/role-participations')).status).toBe(403)
+  const read = await call('editor', 'GET', '/api/role-participations')
   expect(read.status).toBe(200)
   expect((await json<{ name: string }[]>(read)).map(role => role.name)).toEqual(['Batería', 'Guitarra', 'Piano', 'Voces'])
   expect((await configure('Voces', [luis], null, 'member')).status).toBe(403)
@@ -96,7 +97,7 @@ test('the church comes from the session: a church field, another church\'s role 
 test('a removed person cannot be chosen and disappears from what is read', async () => {
   await configure('Voces', [luis], shared(pedro, juan))
   await db.churchPerson.update({ where: { churchId_personId: { churchId: 'church-a', personId: luis } }, data: { removedAt: new Date() } })
-  const voices = (await json<{ name: string; habitual: unknown[] }[]>(await call('member', 'GET', '/api/role-participations'))).find(role => role.name === 'Voces')!
+  const voices = (await json<{ name: string; habitual: unknown[] }[]>(await call('editor', 'GET', '/api/role-participations'))).find(role => role.name === 'Voces')!
   expect(voices.habitual).toEqual([])
   expect((await configure('Voces', [luis], null)).status).toBe(400)
 })
@@ -109,7 +110,7 @@ test('creating a service loads the habitual people and the next rotation turn, a
   expect((await createService('2026-11-15')).status).toBe(201)
   expect(await turnFor('2026-11-15')).toBe(pedro)
   // The preview shows who would take the next turn without moving the cursor.
-  const voices = (await json<{ name: string; preview: { date: string; rotation: { id: string } | null }[] }[]>(await call('member', 'GET', '/api/role-participations'))).find(role => role.name === 'Voces')!
+  const voices = (await json<{ name: string; preview: { date: string; rotation: { id: string } | null }[] }[]>(await call('editor', 'GET', '/api/role-participations'))).find(role => role.name === 'Voces')!
   expect(voices.preview.slice(0, 2).map(entry => [entry.date, entry.rotation?.id])).toEqual([['2026-11-13', juan], ['2026-11-15', luis]])
   expect((await db.rotationSequence.findFirstOrThrow()).nextPersonId).toBe(juan)
 })
@@ -120,7 +121,7 @@ test('with the rotation off for the church no turn is applied or previewed, and 
   const first = await json(await createService('2026-11-13'))
   expect(await pairs(first.id)).toEqual([`Voces:${ana}`])
   expect(await db.assignment.count({ where: { source: 'ROTATION' } })).toBe(0)
-  const voices = (await json<{ name: string; rotation: { enabled: boolean }; preview: { rotation: { id: string } | null }[] }[]>(await call('member', 'GET', '/api/role-participations'))).find(role => role.name === 'Voces')!
+  const voices = (await json<{ name: string; rotation: { enabled: boolean }; preview: { rotation: { id: string } | null }[] }[]>(await call('editor', 'GET', '/api/role-participations'))).find(role => role.name === 'Voces')!
   expect(voices.rotation.enabled).toBe(true) // the saved configuration stays
   expect(voices.preview.every(entry => entry.rotation === null)).toBe(true)
   expect((await db.rotationSequence.findFirstOrThrow()).nextPersonId).toBe(luis) // the cursor did not move

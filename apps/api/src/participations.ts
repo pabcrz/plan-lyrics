@@ -82,6 +82,8 @@ export function participationRoutes(config: SessionConfig, db?: PrismaClient, no
   const today = () => todayInZone(now())
 
   routes.get('/api/role-participations', guarded('participations_list_failed', async (c, db, church) => {
+    // It says who plays on the coming dates, so a member does not read it.
+    if (!church.canEdit) return c.json({ error: 'Forbidden' }, 403)
     await ensureSeeded(db, church.churchId)
     const roles = await db.musicalRole.findMany({ where: { churchId: church.churchId }, select: { id: true } })
     const presented = await Promise.all(roles.map(role => presentRole(db, church, role.id, today())))

@@ -170,7 +170,12 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
       db.churchPerson.count({ where: { personId, removedAt: null, churchId: { not: church.churchId } } }),
       db.service.count({ where: { churchId: church.churchId, directorId: personId, status: { not: 'CANCELLED' }, date: { gte: new Date(`${todayInZone(now())}T00:00:00Z`) } } }),
     ])
-    return c.json({ ...presentPerson(link.person, link), isYou: me !== null && link.person.userId === me.id, sharedWithOtherChurches: elsewhere > 0, upcomingServices: upcoming })
+    const isYou = me !== null && link.person.userId === me.id
+    // Contact data is for whoever edits services and for the person themselves; what is ahead, only for who edits.
+    return c.json({
+      ...presentPerson(link.person, link), ...(church.canEdit || isYou ? {} : { phone: null, email: null }),
+      isYou, sharedWithOtherChurches: elsewhere > 0, upcomingServices: church.canEdit ? upcoming : 0,
+    })
   }))
 
   // Same full name (ignoring case and accents) is never created twice: the caller must complete the name.

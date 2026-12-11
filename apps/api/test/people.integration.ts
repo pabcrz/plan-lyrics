@@ -87,7 +87,8 @@ test('reads one person with account state, upcoming services and sharing, hiding
   await db.service.create({ data: { churchId: 'church-a', directorId: 'person-no-account', title: 'Culto', date: new Date('2026-11-20T00:00:00Z'), status: 'PUBLISHED' } })
   await db.service.create({ data: { churchId: 'church-a', directorId: 'person-no-account', title: 'Pasado', date: new Date('2026-11-06T00:00:00Z'), status: 'PUBLISHED' } })
   const shared = await (await call('member', 'GET', '/api/people/person-no-account')).json()
-  expect(shared).toEqual({ id: 'person-no-account', name: 'Fixture Participant', phone: null, email: null, roleIds: [], canDirect: true, canPreach: true, canPlay: false, hasAccount: false, isYou: false, sharedWithOtherChurches: true, upcomingServices: 1 })
+  expect(shared).toEqual({ id: 'person-no-account', name: 'Fixture Participant', phone: null, email: null, roleIds: [], canDirect: true, canPreach: true, canPlay: false, hasAccount: false, isYou: false, sharedWithOtherChurches: true, upcomingServices: 0 })
+  expect((await (await call('editor', 'GET', '/api/people/person-no-account')).json()).upcomingServices).toBe(1)
   const own = await (await call('member', 'GET', '/api/people/person-a')).json()
   expect(own).toMatchObject({ sharedWithOtherChurches: false, upcomingServices: 0 })
   expect((await call('member', 'GET', '/api/people/person-b')).status).toBe(404)
@@ -100,7 +101,7 @@ test('personal data is general: a shared person is edited from either church and
   expect(await edited.json()).toMatchObject({ name: 'Prueba Compartido', phone: '+525550100000' })
   expect((await call('b-editor', 'GET', '/api/people/person-no-account').then(r => r.json())).phone).toBe('+525550100000')
   expect((await call('b-editor', 'PATCH', '/api/people/person-no-account', { phone: null })).status).toBe(200)
-  expect((await call('member', 'GET', '/api/people/person-no-account').then(r => r.json())).phone).toBeNull()
+  expect((await call('editor', 'GET', '/api/people/person-no-account').then(r => r.json())).phone).toBeNull()
 })
 
 test('editing never reaches a person of another church, church data or the account link', async () => {

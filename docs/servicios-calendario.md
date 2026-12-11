@@ -85,6 +85,7 @@ Quien administra o edita servicios ve todo. Un integrante solo ve los servicios 
 - Quien sale de un servicio deja de verlo.
 - La cuenta tiene que estar [vinculada a su persona del directorio](accesos.md): sin ese vínculo no ve ningún servicio.
 - La pestaña Predicaciones, los turnos de un rol y el «último uso» de un canto siguen la misma regla. La biblioteca de cantos no cambia.
+- El teléfono y el correo de una persona solo los ven quien edita y esa persona. Las participaciones y la rotación, solo quien edita.
 - Lo aplica el servidor. Para un integrante, la API añade `access: { praise, preaching }` y deja vacía la parte que no es suya.
 
 ## Avisos

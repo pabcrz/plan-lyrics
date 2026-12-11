@@ -31,13 +31,22 @@ function summary(role: RoleParticipation, usesRotation: boolean) {
   return lines
 }
 
+/** Dicen quién toca en las próximas fechas: solo para quien edita los servicios. */
+function onlyEditors(church: Church, page: ReactNode) {
+  return church.canEdit ? page : (
+    <Shell church={church} title="Participaciones" back="/" backLabel="Volver al inicio">
+      <Notice>Solo quien edita los servicios ve las participaciones y la rotación.</Notice>
+    </Shell>
+  )
+}
+
 export function ParticipationsPage() {
-  return <ChurchGate>{(church) => <RolesList church={church} />}</ChurchGate>
+  return <ChurchGate>{(church) => onlyEditors(church, <RolesList church={church} />)}</ChurchGate>
 }
 
 export function RoleParticipationPage() {
   const { roleId = '' } = useParams()
-  return <ChurchGate>{(church) => <RoleDetail church={church} roleId={roleId} />}</ChurchGate>
+  return <ChurchGate>{(church) => onlyEditors(church, <RoleDetail church={church} roleId={roleId} />)}</ChurchGate>
 }
 
 function Shell({ church, title, back, backLabel, children }: { church: Church; title: string; back: string; backLabel: string; children: ReactNode }) {

@@ -174,14 +174,12 @@ test('the preview marks the rotation turn and keeps the habitual people, without
   expect(screen.getByText('Así quedaría este rol. No cambia los servicios que ya existen.')).toBeTruthy()
 })
 
-test('someone who can only read sees the role without any control to change it', async () => {
-  stubApi({ participations: [voices], directory, church: { ...church, canEdit: false, canConfigure: false } })
+test('a member does not see the participations, and nothing is asked to the server', async () => {
+  const calls = stubApi({ participations: [voices], directory, church: { ...church, canEdit: false, canConfigure: false } })
   pages('/participaciones/r-voices')
-  expect(await screen.findByText('Solo lectura')).toBeTruthy()
-  expect(within(screen.getByRole('region', { name: 'Rotación · Viernes' })).getByText('Luis Herrera')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: /Agregar|Quitar|Subir|Bajar|Eliminar/ })).toBeNull()
-  expect((screen.getByRole('switch', { name: 'Rotar turnos' }) as HTMLButtonElement).disabled).toBe(true)
-  expect(screen.getByText('Modalidad: por día')).toBeTruthy()
+  expect(await screen.findByText('Solo quien edita los servicios ve las participaciones y la rotación.')).toBeTruthy()
+  expect(screen.queryByText('Luis Herrera')).toBeNull()
+  expect(calls.some((call) => call.url.includes('role-participations'))).toBe(false)
 })
 
 test('a change the server refuses explains it and leaves the role as it was', async () => {
