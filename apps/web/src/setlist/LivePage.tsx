@@ -6,7 +6,7 @@ import { cx } from '../ui/cx'
 import { useSwipe } from '../ui/use-swipe'
 import { ChurchGate, PageHeader } from '../calendar/ChurchGate'
 import { useShownLyrics } from '../lyrics/shown-lyrics'
-import { KeyControl } from '../lyrics/KeyControl'
+import { KeyControl, NoteControl } from '../lyrics/KeyControl'
 import { useSongPreferences } from '../lyrics/song-preferences'
 import { semitonesBetween } from '../lyrics/chords'
 import { sameMode } from '../lyrics/transpose'
@@ -148,6 +148,7 @@ function Songs({ setlist }: { setlist: Setlist }) {
             <Switch label="Acordes" checked={prefs.chords} onCheckedChange={(chords) => change({ chords })} />
             <Switch label="Letra extendida" description="La canción completa, con cada repetición." checked={prefs.full} onCheckedChange={(full) => change({ full })} />
             <div className="flex items-center justify-between gap-3 text-[0.9375rem] font-semibold">Tamaño de la letra<TextSize around={keepPlace} className="w-32" /></div>
+            <NoteControl key={`nota-${current.id}`} songId={current.song!.id} />
           </SettingsPopup>
           <div className="flex items-center gap-2">
             <button type="button" aria-label="Canto anterior" disabled={at === 0} onClick={() => open(songs[at - 1]!.id)} className={round}><Icon name="right" className="-scale-x-100" /></button>
