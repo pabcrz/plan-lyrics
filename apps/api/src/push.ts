@@ -127,7 +127,7 @@ export function pushRoutes(config: SessionConfig, db: PrismaClient | undefined, 
     })
     const results = await Promise.all(people.map(async ({ personId, person }) => {
       const text = notice.messages.get(personId)!
-      const payload = JSON.stringify({ body: text, url: `/servicios/${serviceId}` })
+      const payload = JSON.stringify({ body: text, url: `/servicios/${serviceId}?iglesia=${church.churchId}` })
       const outcomes = await Promise.all((push ? person.user?.pushSubscriptions ?? [] : []).map(async to => {
         const outcome = await push!.send(to, payload)
         if (outcome === 'gone') await db.pushSubscription.deleteMany({ where: { endpoint: to.endpoint } })

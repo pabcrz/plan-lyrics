@@ -82,7 +82,7 @@ test('publishing tells each person once, and later changes only whom they affect
   expect(await pending()).toBe('publish')
 
   expect(await press()).toEqual({ sent: 1, missed: [{ name: 'Persona sin cuenta', text: 'Viernes 13: tocas Piano aviso' }] })
-  expect(sent).toEqual([{ endpoint: endpoint('phone'), body: 'Viernes 13: diriges y tocas Batería aviso', url: `/servicios/${service.id}` }])
+  expect(sent).toEqual([{ endpoint: endpoint('phone'), body: 'Viernes 13: diriges y tocas Batería aviso', url: `/servicios/${service.id}?iglesia=church-a` }])
   expect((await db.service.findUniqueOrThrow({ where: { id: service.id } })).status).toBe('PUBLISHED')
   expect((await db.pushSubscription.findMany()).map(row => row.endpoint)).toEqual([endpoint('phone')])
   expect(await pending()).toBeNull()

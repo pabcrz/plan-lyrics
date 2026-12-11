@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { cx } from '../ui/cx'
 import { Avatar, Button, Icon, Notice, StatusChip, Toast, format12h, from24h } from '../ui'
 import { AppShell } from '../calendar/AppShell'
 import { ChurchGate } from '../calendar/ChurchGate'
-import { ApiError, useApiFetch, useServices, useUpdateService, type AgendaService } from '../calendar/api'
+import { ApiError, useApiFetch, useServices, useSwitchChurch, type AgendaService } from '../calendar/api'
+import { getActiveChurch } from '../calendar/active-church'
+import { ServiceNotice } from '../notices/ServiceNotice'
 import { formatLongDay, formatSavedAt, monthOf, todayIn } from '../calendar/dates'
 import type { Church } from '../calendar/model'
 import { saveService } from '../offline-cache'
@@ -13,7 +15,7 @@ import { useOnline } from '../pwa'
 import { PreachingSection } from '../calendar/PreachingSection'
 import { ServiceParticipations } from '../calendar/ServiceParticipations'
 import { AddSheet, EditSheet } from './SetlistSheets'
-import { EditServiceSheet, updateFailure } from './EditServiceSheet'
+import { EditServiceSheet } from './EditServiceSheet'
 import { ProposalSheet } from '../proposal/ProposalSheet'
 import { moveItem, useDragReorder, type Rect } from './reorder'
 import { entryBlocks, entryLabel, referenceOrigin, songCount, useSetlist, useSetlistActions, type Block, type Entry, type NewEntry, type Setlist } from './setlist-api'
@@ -35,6 +37,15 @@ export function failureText(error: unknown) {
 }
 
 export function ServicePage() {
+  // Un aviso abre el servicio de la iglesia que lo mandó, que puede no ser la que está elegida.
+  const [params, setParams] = useSearchParams()
+  const from = params.get('iglesia')
+  const switchTo = useSwitchChurch()
+  useEffect(() => {
+    if (!from) return
+    if (from !== getActiveChurch()) switchTo(from)
+    setParams({}, { replace: true })
+  }, [from, switchTo, setParams])
   return <ChurchGate>{(church) => <Screen church={church} />}</ChurchGate>
 }
 
@@ -58,30 +69,6 @@ function OfflineCopy({ serviceId, church, preaching }: { serviceId: string; chur
       <p role="status" className="m-0 text-[0.8125rem] text-text-2">
         {state === 'saving' ? 'Descargando…' : state === 'failed' ? 'No se pudo descargar todo. Revisa tu conexión e inténtalo de nuevo.' : state === 'saved' && at ? `Guardado · ${formatSavedAt(at)}` : ''}
       </p>
-    </div>
-  )
-}
-
-/** Un borrador solo lo ve quien edita; publicarlo lo muestra a todos. */
-function Publish({ serviceId }: { serviceId: string }) {
-  const update = useUpdateService()
-  const [sending, setSending] = useState(false)
-  const [failure, setFailure] = useState('')
-  const publish = async () => {
-    setSending(true)
-    setFailure('')
-    try {
-      await update(serviceId, { status: 'PUBLISHED' })
-    } catch (caught) {
-      setFailure(updateFailure(caught))
-      setSending(false)
-    }
-  }
-  return (
-    <div className="grid w-full gap-1.5">
-      <Button block loading={sending} onClick={() => void publish()}>Publicar</Button>
-      <p className="m-0 text-[0.8125rem] text-text-3">Mientras sea borrador, solo lo ve quien edita servicios.</p>
-      {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
     </div>
   )
 }
@@ -146,7 +133,7 @@ function Screen({ church }: { church: Church }) {
                   </p>
                 )}
               </div>
-              {setlist.canEdit && setlist.service.status === 'DRAFT' && !other && <Publish serviceId={serviceId} />}
+              {setlist.canEdit && setlist.service.status !== 'CANCELLED' && !other && <ServiceNotice key={serviceId} serviceId={serviceId} draft={setlist.service.status === 'DRAFT'} />}
               {saved && <p role="status" className="m-0 text-[0.8125rem] font-medium text-pub-fg">Servicio actualizado</p>}
               <div className="flex flex-wrap items-center gap-x-1">
                 {setlist.canEdit && <Button variant="quiet" onClick={() => setEditing(true)}><Icon name="edit" width={16} height={16} />Editar servicio</Button>}

@@ -80,6 +80,11 @@ function stubSetlist(options: Options = {}) {
       return reply(200, state.library.filter((item) => words.every((word) => fold(`${item.title} ${item.author}`).includes(word))).map((item) => ({ ...item, ...(options.blocked?.[item.id] ? { blockedBy: options.blocked[item.id] } : {}) })))
     }
     if (options.status) return reply(options.status, { error: 'x' })
+    if (url === '/api/services/s1/notice') {
+      if (method === 'GET') return reply(200, { pending: state.status === 'DRAFT' ? 'publish' : null })
+      state.status = 'PUBLISHED'
+      return reply(200, { sent: 2, missed: [{ name: 'Marta Soto', text: 'Domingo 15: cantas' }] })
+    }
     if (url === '/api/services/s1' && method === 'PATCH') {
       state.status = body?.status as typeof state.status
       return reply(200, { ...snapshot().service, director: null, songCount: 2 })
@@ -845,13 +850,30 @@ test('a download that misses something says so', async () => {
 test('a draft says so and whoever edits publishes it; a member never gets the button', async () => {
   const server = stubSetlist()
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Publicar' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Publicar y avisar' }))
   await waitFor(() => expect(screen.queryByText('Borrador')).toBeNull())
-  expect(server.writes()).toEqual([{ method: 'PATCH', url: '/api/services/s1', body: { status: 'PUBLISHED' } }])
-  expect(screen.queryByRole('button', { name: 'Publicar' })).toBeNull()
+  expect(server.writes()).toEqual([{ method: 'POST', url: '/api/services/s1/notice', body: undefined }])
+  expect(screen.queryByRole('button', { name: 'Publicar y avisar' })).toBeNull()
+  expect(screen.getByText('Avisamos a 2 personas')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Avisar a Marta Soto por WhatsApp' }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\/\?text=Marta%20Soto%2C%20Domingo%2015%3A%20cantas\./)
   cleanup()
   stubSetlist({ canEdit: false })
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
-  expect(screen.queryByRole('button', { name: 'Publicar' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Publicar y avisar' })).toBeNull()
+})
+
+test('a published service with changes offers to tell the team', async () => {
+  stubSetlist()
+  const server = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/services/s1/notice') return new Response(JSON.stringify(init?.method === 'POST' ? { sent: 1, missed: [] } : { pending: 'changes' }))
+    const response = await server(url, init)
+    if (url !== '/api/services/s1/setlist') return response
+    const body = await response.json()
+    return new Response(JSON.stringify({ ...body, service: { ...body.service, status: 'PUBLISHED' } }))
+  }))
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Avisar cambios' }))
+  expect(await screen.findByText('Avisamos a 1 persona')).toBeTruthy()
 })
