@@ -72,6 +72,8 @@ test('the period offers the current and next months, up to three weekdays, and p
   expect(screen.getByRole('button', { name: 'Hora (viernes): 7:30 p.m.' })).toBeTruthy()
   await screen.findByText('2 fechas disponibles · viernes')
   expect(calls.some((call) => call.url === '/api/service-batches/period?month=2026-11&weekdays=5')).toBe(true)
+  // Abreviados como en Ajustes: con una sola letra, martes y miércoles se veían iguales.
+  for (const [day, label] of [['martes', 'Mar'], ['miércoles', 'Mié']]) expect(screen.getByRole('button', { name: day }).textContent).toBe(label)
   for (const day of ['lunes', 'martes']) fireEvent.click(screen.getByRole('button', { name: day }))
   expect((screen.getByRole('button', { name: 'sábado' }) as HTMLButtonElement).disabled).toBe(true)
   expect(screen.getByText('Máximo 3 días. Quita uno para elegir otro.')).toBeTruthy()

@@ -100,7 +100,7 @@ Cuadrícula mensual con marca por estado, agenda del mes y detalle del servicio 
 
 ### Creación mensual en lote
 
-Cuatro vistas: período, directores, revisión y resultado. Aplica las reglas de [Creación mensual en lote](producto.md): uno a tres días de la semana, directores asignados en orden cronológico y lote parcial permitido. Al terminar, enlaza con el calendario.
+Cuatro vistas: período, directores, revisión y resultado. Aplica las reglas de [Creación mensual en lote](producto.md): uno a tres días de la semana, directores asignados en orden cronológico y lote parcial permitido. El selector de días es el mismo de Ajustes (Dom a Sáb). Al terminar, enlaza con el calendario.
 
 ### Servicio individual
 
@@ -121,7 +121,7 @@ Al crear, enlaza con el calendario igual que el lote.
 Primera sección de configuración general. Lo definido aquí alimenta los formularios de servicio.
 
 - **Nombre** de la iglesia activa.
-- **Días de servicio:** siete botones (Dom a Sáb) de selección múltiple. Cada día elegido muestra una tarjeta con el título habitual y la hora de inicio.
+- **Días de servicio:** siete botones (Dom a Sáb) de selección múltiple, de contorno: el elegido lleva borde de acento y relleno suave, el mismo tono que aparece al pasar el cursor. Cada día elegido muestra una tarjeta con el título habitual y la hora de inicio.
 - **Hora:** el mismo selector de rueda del servicio individual, cada 15 minutos.
 - **Dos servicios los domingos:** interruptor dentro de la tarjeta del domingo. Activado, el domingo tiene franja de mañana (hasta antes de las 12:00 p.m.) y de tarde (desde las 12:00 p.m.), cada una con su título y hora. Solo el domingo ofrece esta opción.
 - **Guardar:** el botón se habilita al cambiar algo; «Descartar cambios» vuelve a lo guardado. Se exige un nombre, al menos un día y un título en cada servicio.
