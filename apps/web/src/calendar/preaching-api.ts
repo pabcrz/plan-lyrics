@@ -40,7 +40,8 @@ export function usePreachingActions() {
     try {
       return await request()
     } finally {
-      await Promise.all([client.invalidateQueries({ queryKey: ['preaching'] }), client.invalidateQueries({ queryKey: ['preaching-turns'] })])
+      // Las listas de servicios y la agenda llevan el tema y quién predica (inicio y encabezado del servicio).
+      await Promise.all(['preaching', 'preaching-turns', 'services', 'agenda'].map((key) => client.invalidateQueries({ queryKey: [key] })))
     }
   }, [client])
   return {

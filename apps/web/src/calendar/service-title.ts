@@ -1,3 +1,4 @@
+import { formatLongDay } from './dates'
 import type { Slot } from './model'
 
 /**
@@ -15,3 +16,9 @@ const GENERATED = /^(domingo|lunes|martes|miércoles|jueves|viernes|sábado) \d{
 
 /** El nombre que alguien escribió para un servicio («Santa Cena»); vacío si el título es uno generado. */
 export const specialName = (title: string) => (GENERATED.test(title) ? '' : title)
+
+/** «Domingo 13 de diciembre»: el título de una pantalla cuando no hay nombre especial ni tema que mostrar. */
+export function longDayTitle(date: string) {
+  const day = formatLongDay(date).replace(',', '')
+  return day.charAt(0).toUpperCase() + day.slice(1)
+}

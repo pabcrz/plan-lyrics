@@ -5,6 +5,7 @@ import { Button, Icon, Notice, Sheet, Switch, TextSize } from '../ui'
 import { cx } from '../ui/cx'
 import { useSwipe } from '../ui/use-swipe'
 import { ChurchGate, PageHeader } from '../calendar/ChurchGate'
+import { longDayTitle, specialName } from '../calendar/service-title'
 import { useShownLyrics } from '../lyrics/shown-lyrics'
 import { KeyControl, NoteControl } from '../lyrics/KeyControl'
 import { useSongPreferences } from '../lyrics/song-preferences'
@@ -28,9 +29,12 @@ function Screen() {
   const { serviceId = '' } = useParams()
   const query = useSetlist(serviceId)
   useWakeLock()
+  const service = query.data?.service
+  // Sin tema ni personas: es la pantalla de quienes tocan.
+  const title = service ? specialName(service.title) || longDayTitle(service.date) : 'Modo en vivo'
   return (
     <div className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
-      <PageHeader title={query.data?.service.title ?? 'Modo en vivo'} backLabel="Volver al setlist" back={`/servicios/${encodeURIComponent(serviceId)}`} />
+      <PageHeader title={title} backLabel="Volver al setlist" back={`/servicios/${encodeURIComponent(serviceId)}`} />
       <main className="flex flex-1 flex-col">
         {query.isPending && <p role="status" className="m-0 p-4 text-text-2">Cargando el servicio…</p>}
         {query.isError && !query.data && (
