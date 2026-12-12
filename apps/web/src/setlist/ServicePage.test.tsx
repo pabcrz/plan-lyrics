@@ -168,7 +168,7 @@ test('shows the service, the numbered entries in order, and what each one carrie
   const first = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')[0]
   expect(within(first).getByText('1')).toBeTruthy()
   // Arriba el título y el tono; abajo el autor y el BPM.
-  expect(within(first).getByRole('button', { name: /^Editar/ }).textContent).toMatch(/^Canción de ejemploGAutora Uno72 BPM/)
+  expect(within(first).getByRole('button', { name: /^Editar/ }).textContent).toMatch(/^1Canción de ejemploGAutora Uno72 BPM/)
   expect(within(first).getByText('Autora Uno')).toBeTruthy()
   expect(within(first).getByText('G')).toBeTruthy()
   expect(within(first).getByText('72 BPM')).toBeTruthy()
@@ -198,6 +198,31 @@ test('the Reordenar mode shows the handles and the hint, and Listo hides them ag
   fireEvent.click(done)
   expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
   expect(screen.getByRole('button', { name: 'Reordenar' })).toBeTruthy()
+})
+
+test('with a mouse the handles are always there: nothing to switch on', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(hover: hover) and (pointer: fine)' }))
+  stubSetlist()
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.getAllByRole('button', { name: /^Mover/ })).toHaveLength(3)
+  expect(screen.queryByRole('button', { name: 'Reordenar' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Listo' })).toBeNull()
+  cleanup()
+  // Who cannot edit gets no handles, mouse or not.
+  stubSetlist({ canEdit: false })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
+})
+
+test('the whole song row opens its sheet, the number included', async () => {
+  stubSetlist()
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  const first = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')[0]
+  fireEvent.click(within(first).getByText('1'))
+  expect(screen.getByRole('dialog')).toBeTruthy()
 })
 
 test('a setlist with a single entry has nothing to reorder, and a member never sees the button', async () => {
@@ -721,9 +746,9 @@ test('a moment is a block with its songs inside, «Ofrenda · 2 cantos», and th
   expect(blockTitles('Oración')).toEqual(['Canción de ejemplo'])
   expect(within(block('Anuncios')).queryAllByRole('listitem')).toEqual([])
   // Los cantos llevan número corrido; los momentos, ninguno.
-  expect(rowOf('Himno ficticio').firstElementChild?.textContent).toBe('2')
-  expect(rowOf('Tema inventado').firstElementChild?.textContent).toBe('3')
-  expect(within(block('Oración')).getAllByRole('listitem')[0].firstElementChild?.textContent).toBe('4')
+  expect(within(rowOf('Himno ficticio')).getByText('2')).toBeTruthy()
+  expect(within(rowOf('Tema inventado')).getByText('3')).toBeTruthy()
+  expect(within(within(block('Oración')).getAllByRole('listitem')[0]).getByText('4')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Editar Ofrenda' }).closest('li')!.textContent).not.toMatch(/^\d/)
   expect(screen.getByRole('button', { name: 'Agregar canto a Ofrenda' })).toBeTruthy()
 })

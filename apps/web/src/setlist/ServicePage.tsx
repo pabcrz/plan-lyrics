@@ -174,6 +174,9 @@ function Screen({ church }: { church: Church }) {
 type Sheet = { kind: 'add'; moment?: Entry } | { kind: 'edit'; id: string } | null
 type Undo = { message: string; restore?: () => void }
 
+/** Con mouse o trackpad no hay un dedo que se desplace por la lista, así que las asas pueden estar siempre. */
+const hasPrecisePointer = () => window.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? false
+
 function SetlistSection({ setlist }: { setlist: Setlist }) {
   const { service, entries, canEdit, canCreateSongs } = setlist
   const actions = useSetlistActions(service.id)
@@ -181,9 +184,11 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
   const [notice, setNotice] = useState<Undo | null>(null)
   const [failure, setFailure] = useState('')
   const [announcement, setAnnouncement] = useState('')
-  // Las asas solo existen en el modo «Reordenar»: así un dedo que se desplaza por la lista no mueve nada sin querer.
+  // Con el dedo, las asas solo existen en el modo «Reordenar»: así un desplazamiento por la lista no mueve nada sin querer.
+  const [precise] = useState(hasPrecisePointer)
   const [ordering, setOrdering] = useState(false)
-  const sorting = canEdit && ordering && entries.length > 1
+  const sortable = canEdit && entries.length > 1
+  const sorting = sortable && (precise || ordering)
   const focusAfterMove = useRef<string | null>(null)
   const rows = useRef(new Map<string, HTMLElement>())
   const grips = useRef(new Map<string, HTMLElement>())
@@ -235,22 +240,25 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
     const label = entryLabel(entry)
     return (
       <li key={entry.id} ref={rowRef(entry.id)} style={position.style}
-        className={cx('relative grid min-h-[68px] items-center gap-1 py-0 pl-3 transition-transform duration-(--t-fast) ease-out',
+        className={cx('relative grid items-center gap-1 transition-transform duration-(--t-fast) ease-out',
           position.loose ? `mb-5 ml-7 rounded-lg last:mb-0 ${line} before:top-9 before:-bottom-[50px] before:-left-[22px] after:top-[27px] after:-left-7 ${dot(true)}` : 'border-b border-line last:border-b-0',
-          sorting ? 'grid-cols-[28px_1fr_44px] pr-1' : 'grid-cols-[28px_1fr] pr-3', position.dragging ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface')}>
-        <span className="text-center text-[0.8125rem] text-text-3 tabular-nums">{numbers.get(entry.id)}</span>
+          sorting ? 'grid-cols-[1fr_44px] pr-1' : 'grid-cols-1', position.dragging ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface hover:bg-surface-2')}>
         <button type="button" onClick={() => setSheet({ kind: 'edit', id: entry.id })} aria-label={`${canEdit ? 'Editar' : 'Ver'} ${label}`}
-          className="block min-h-14 w-full min-w-0 cursor-pointer rounded-md border-0 bg-transparent px-2 py-2 text-left hover:bg-surface-2">
-          <span className="flex items-start gap-2">
-            <b className="min-w-0 flex-1 text-[0.9375rem] leading-tight font-semibold [overflow-wrap:anywhere]">{label}</b>
-            {entry.key ?? entry.song?.key ? <span className="-mb-4 grid h-9 w-11 flex-none place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{entry.key ?? entry.song?.key}</span> : <span className="flex-none text-[0.8125rem] text-text-3">Sin tonalidad</span>}
+          className={cx('grid min-h-[68px] w-full min-w-0 cursor-pointer grid-cols-[28px_1fr] items-center gap-3 rounded-lg border-0 bg-transparent py-2 pl-3 text-left', sorting ? 'pr-2' : 'pr-5')}>
+          {/* El número va dentro: el botón es toda la fila, así que presionar y soltar caen en el mismo sitio. */}
+          <span className="text-center text-[0.8125rem] text-text-3 tabular-nums">{numbers.get(entry.id)}</span>
+          <span className="block min-w-0">
+            <span className="flex items-start gap-2">
+              <b className="min-w-0 flex-1 text-[0.9375rem] leading-tight font-semibold [overflow-wrap:anywhere]">{label}</b>
+              {entry.key ?? entry.song?.key ? <span className="-mb-4 grid h-9 w-11 flex-none place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{entry.key ?? entry.song?.key}</span> : <span className="flex-none text-[0.8125rem] text-text-3">Sin tonalidad</span>}
+            </span>
+            <small className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-text-2">
+              {entry.song?.author && <span>{entry.song.author}</span>}
+              {entry.song?.bpm != null && <span className="tabular-nums">{entry.song.bpm} BPM</span>}
+              {entry.order && <span className="font-medium text-accent">Orden propio</span>}
+              {origin && <span className="inline-flex items-center gap-1"><Icon name="link" width={13} height={13} />{origin}</span>}
+            </small>
           </span>
-          <small className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-text-2">
-            {entry.song?.author && <span>{entry.song.author}</span>}
-            {entry.song?.bpm != null && <span className="tabular-nums">{entry.song.bpm} BPM</span>}
-            {entry.order && <span className="font-medium text-accent">Orden propio</span>}
-            {origin && <span className="inline-flex items-center gap-1"><Icon name="link" width={13} height={13} />{origin}</span>}
-          </small>
         </button>
         {sorting && <Grip label={label} index={position.index} count={position.count} gripRef={gripRef(entry.id)} props={position.grip} />}
       </li>
@@ -299,7 +307,7 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
         <h2 id="setlist-title" className="m-0 flex-1 font-display text-xl leading-tight font-extrabold">
           Setlist<small aria-live="polite" className="block font-sans text-[0.8125rem] font-normal text-text-3">{summary}</small>
         </h2>
-        {canEdit && entries.length > 1 && <Button variant={sorting ? 'primary' : 'quiet'} aria-pressed={sorting} onClick={() => setOrdering(!ordering)}>{sorting ? 'Listo' : 'Reordenar'}</Button>}
+        {sortable && !precise && <Button variant={sorting ? 'primary' : 'quiet'} aria-pressed={sorting} onClick={() => setOrdering(!ordering)}>{sorting ? 'Listo' : 'Reordenar'}</Button>}
       </div>
       {entries.length > 0 && (
         <Link to={`/servicios/${encodeURIComponent(service.id)}/en-vivo`} className="flex min-h-14 items-center justify-center gap-2 rounded-full bg-accent font-extrabold text-on-accent no-underline hover:bg-accent-hover">
@@ -326,7 +334,7 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
                     onMove={moveInside(item)} songRow={songRow} />
                 ))}
             </ul>
-            {sorting && <p className="m-0 text-[0.8125rem] text-text-3">Arrastra el asa para reordenar. Con teclado, usa las flechas arriba y abajo sobre el asa.</p>}
+            {sorting && !precise && <p className="m-0 text-[0.8125rem] text-text-3">Arrastra el asa para reordenar. Con teclado, usa las flechas arriba y abajo sobre el asa.</p>}
           </>
         )}
       {canEdit && (
@@ -360,7 +368,7 @@ type GripProps = ReturnType<ReturnType<typeof useDragReorder>['gripProps']>
 function Grip({ label, index, count, gripRef, props }: { label: string; index: number; count: number; gripRef: (node: HTMLElement | null) => void; props: GripProps }) {
   return (
     <button type="button" ref={gripRef} {...props} aria-label={`Mover ${label}. Posición ${index + 1} de ${count}. Usa las flechas arriba y abajo.`}
-      className="grid min-h-14 w-11 cursor-grab touch-none place-items-center rounded-md border-0 bg-transparent text-text-3 hover:bg-surface-2 hover:text-text">
+      className="relative z-10 grid min-h-14 w-11 cursor-grab touch-none place-items-center rounded-md border-0 bg-transparent text-text-3 hover:bg-surface-2 hover:text-text">
       <Icon name="grip" />
     </button>
   )
