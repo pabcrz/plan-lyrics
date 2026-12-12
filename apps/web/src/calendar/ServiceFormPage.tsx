@@ -138,7 +138,8 @@ function Form({ church }: { church: Church }) {
       await create({
         title, date, time,
         ...(director ? { directorId: director.id } : {}),
-        ...(preacher ? { preacher: { personId: preacher.id, ...(topic.trim() ? { topic: topic.trim() } : {}) } } : {}),
+        // El tema se guarda aunque todavía no se sepa quién predica.
+        ...(preacher || topic.trim() ? { preacher: { ...(preacher ? { personId: preacher.id } : {}), ...(topic.trim() ? { topic: topic.trim() } : {}) } } : {}),
         ...(slot === 'SINGLE' ? {} : { slot }),
       })
       void navigate({ pathname: '/', search: monthOf(date) === monthOf(today) ? '' : `?mes=${monthOf(date)}` }, { state: { created: true } })

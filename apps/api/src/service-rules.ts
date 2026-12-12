@@ -13,8 +13,9 @@ export const newServiceBody = z.strictObject({
   status: z.enum(['DRAFT', 'PUBLISHED']).default('DRAFT'),
   directorId: z.string().trim().min(1).max(64).optional(),
   // The topic is cleaned and capped by the route (preaching-rules imports this file, so it cannot be imported here).
-  preacher: z.strictObject({ personId: z.string().trim().min(1).max(64), topic: z.string().max(2000).optional() }).optional(),
-}).refine(body => body.directorId !== undefined || body.preacher !== undefined)
+  // Without `personId` it only carries the topic of a preacher still to be chosen.
+  preacher: z.strictObject({ personId: z.string().trim().min(1).max(64).optional(), topic: z.string().max(2000).optional() }).refine(preacher => preacher.personId !== undefined || preacher.topic !== undefined).optional(),
+}).refine(body => body.directorId !== undefined || body.preacher?.personId !== undefined)
 // Correcting a service: any subset of its own fields (the church never travels in the body). `time: null` clears the hour.
 export const servicePatch = z.strictObject({
   title: z.string().trim().min(1).max(120).optional(),
