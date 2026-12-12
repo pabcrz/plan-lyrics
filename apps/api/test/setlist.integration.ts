@@ -153,6 +153,14 @@ test('a song with lyrics is deleted together with its lyrics; one in a setlist k
   expect(await db.lyricsSection.count()).toBe(1)
 })
 
+test('each song travels with its library key, for services that set none', async () => {
+  const service = await newService()
+  const song = await newSong('Canción con tono', 'Autora')
+  await db.songLyrics.create({ data: { songId: song.id, key: 'D' } })
+  const added = await call('editor', 'POST', `${base(service.id)}/entries`, { songId: song.id })
+  expect((await added.json()).entries[0]).toMatchObject({ key: null, song: { key: 'D' } })
+})
+
 test('an editor prepares the setlist; the order is saved on the server and a member only reads', async () => {
   const service = await newService()
   const [one, two] = [await newSong('Canción uno', 'Autora Uno'), await newSong('Canción dos', 'Autor Dos')]

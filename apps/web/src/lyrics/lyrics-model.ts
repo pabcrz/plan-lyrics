@@ -1,5 +1,6 @@
 import { parseLines, serializeLines } from './chords'
 import { linesToPlain, plainToLines } from './plain-text'
+import { transposeLyrics } from './transpose'
 
 /**
  * Un tipo de sección del catálogo de la biblioteca (Verso, Coro, Final…). `keywords` son las palabras extra con que se
@@ -99,6 +100,14 @@ export function toBody(version: number, sections: DraftSection[], order: DraftEn
       return section < 0 ? [] : [{ section, times: entry.times }]
     }),
   }
+}
+
+/** El guardado que reescribe los acordes en `toKey` y la deja como tono base; `null` sin tono guardado o si es de otro modo. */
+export function transposedBody(lyrics: Lyrics, toKey: string) {
+  const moved = transposeLyrics(lyrics, toKey)
+  if (!moved) return null
+  const drafts = toDraft(moved.sections)
+  return toBody(lyrics.version, drafts, toDraftOrder(lyrics, drafts), lyrics.published, new Set(), toKey)
 }
 
 /** ¿Hay cambios respecto a lo cargado? Compara lo escrito y el orden, no las claves de las tarjetas. */

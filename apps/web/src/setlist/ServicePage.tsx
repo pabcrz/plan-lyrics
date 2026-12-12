@@ -243,7 +243,7 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
           className="block min-h-14 w-full min-w-0 cursor-pointer rounded-md border-0 bg-transparent px-2 py-2 text-left hover:bg-surface-2">
           <span className="flex items-start gap-2">
             <b className="min-w-0 flex-1 text-[0.9375rem] leading-tight font-semibold [overflow-wrap:anywhere]">{label}</b>
-            {entry.key ? <span className="-mb-4 grid h-9 w-11 flex-none place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{entry.key}</span> : <span className="flex-none text-[0.8125rem] text-text-3">Sin tonalidad</span>}
+            {entry.key ?? entry.song?.key ? <span className="-mb-4 grid h-9 w-11 flex-none place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{entry.key ?? entry.song?.key}</span> : <span className="flex-none text-[0.8125rem] text-text-3">Sin tonalidad</span>}
           </span>
           <small className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-text-2">
             {entry.song?.author && <span>{entry.song.author}</span>}

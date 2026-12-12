@@ -169,3 +169,28 @@ test('opened from the library, the chords come in your key and the screen says s
   expect(screen.queryByText('Em')).not.toBeInTheDocument()
   expect(asksToTranspose(server)).toBe(false)
 })
+
+test('whoever edits can keep the moved key as the base key, chords included', async () => {
+  const server = stubLyrics({ sections: chorded, key: 'G' })
+  page()
+  await screen.findAllByText('Em')
+  expect(screen.queryByRole('button', { name: 'Guardar como tono base' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Medio tono arriba' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Medio tono arriba' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar como tono base' }))
+  expect(server.writes()).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar en A' }))
+  expect(await screen.findByText('Tono base guardado en A')).toBeInTheDocument()
+  expect(server.state.key).toBe('A')
+  expect(server.state.sections[0]!.chordPro).toBe('[A]Línea inventada [E]de la introducción')
+  expect(screen.getByRole('group', { name: 'Tonalidad' })).toHaveTextContent('Base A')
+  expect(screen.getByRole('group', { name: 'Tonalidad' })).toHaveTextContent('Ahora A')
+})
+
+test('a member never gets to change the base key', async () => {
+  stubLyrics({ sections: chorded, key: 'G', canEdit: false })
+  page()
+  await screen.findAllByText('Em')
+  fireEvent.click(screen.getByRole('button', { name: 'Medio tono arriba' }))
+  expect(screen.queryByRole('button', { name: 'Guardar como tono base' })).not.toBeInTheDocument()
+})

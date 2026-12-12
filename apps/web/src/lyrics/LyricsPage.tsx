@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
-import { Button, Icon, Notice } from '../ui'
+import { Button, Icon, Notice, Sheet, showToast } from '../ui'
 import { useGoBack } from '../calendar/go-back'
-import { EditHeader } from './LyricsEditPage'
+import { EditHeader, saveFailureText } from './LyricsEditPage'
+import { useTransposeSong } from './lyrics-api'
 import { ApiError } from '../calendar/api'
 import { useShownLyrics } from './shown-lyrics'
 import { KeyControl, NoteControl } from './KeyControl'
@@ -48,8 +49,8 @@ export function LyricsLoadFailure({ error, onRetry }: { error: unknown; onRetry:
 }
 
 /** Una sola fila para mover el tono: bajar, el tono que se ve y subir. Cada toque es medio tono y nada se guarda. */
-function KeyBar({ base, now, serviceKey, offset, onOffset, note }: {
-  base: string | null; now: string | null; serviceKey?: string; offset: number; onOffset: (value: number) => void; note?: string
+function KeyBar({ base, now, serviceKey, offset, onOffset, note, onKeep }: {
+  base: string | null; now: string | null; serviceKey?: string; offset: number; onOffset: (value: number) => void; note?: string; onKeep?: () => void
 }) {
   const step = (by: 1 | -1, label: string, icon: 'plus' | 'minus') => (
     <button type="button" aria-label={label} disabled={Math.abs(offset + by) > 11} onClick={() => onOffset(offset + by)}
@@ -70,6 +71,7 @@ function KeyBar({ base, now, serviceKey, offset, onOffset, note }: {
         </div>
         {step(1, 'Medio tono arriba', 'plus')}
       </div>
+      {onKeep && <Button variant="secondary" onClick={onKeep}>Guardar como tono base</Button>}
       {offset !== 0 && <Button variant="quiet" onClick={() => onOffset(0)}>{serviceKey ? 'Volver al tono del servicio' : 'Volver al tono base'}</Button>}
       {(offset !== 0 || note || serviceKey) && (
         <p className="m-0 text-center text-[0.8125rem] text-text-3">
@@ -91,6 +93,25 @@ export function LyricsPage() {
   const mine = useSongPreferences().get(songId)
   const { query, stored, lyrics, service, hasChords, unusable } = useShownLyrics(songId, serviceKey, offset, mine?.key ?? undefined)
   const ordered = lyrics && withOrder(lyrics, order)
+  // Quien edita puede dejar como base el tono al que movió la letra: ahí sí se reescriben los acordes, para todos.
+  const transposeSong = useTransposeSong(songId)
+  const [keeping, setKeeping] = useState<string | null>(null)
+  const [sending, setSending] = useState(false)
+  const [failure, setFailure] = useState('')
+  const movable = stored?.canEdit && stored.key && offset !== 0 && lyrics?.key && lyrics.key !== stored.key ? lyrics.key : null
+  async function keep(toKey: string) {
+    setSending(true)
+    setFailure('')
+    try {
+      await transposeSong(toKey)
+      setOffset(0)
+      showToast(`Tono base guardado en ${toKey}`)
+    } catch (caught) {
+      setFailure(saveFailureText(caught))
+    }
+    setKeeping(null)
+    setSending(false)
+  }
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
@@ -106,7 +127,8 @@ export function LyricsPage() {
               <KeyControl songId={songId} baseKey={stored.key} serviceKey={serviceKey} />
               <NoteControl songId={songId} />
             </div>
-            {hasChords && prefs.chords && <KeyBar base={stored.key} now={lyrics.key} serviceKey={service ? serviceKey : undefined} offset={offset} onOffset={setOffset} note={unusable} />}
+            {hasChords && prefs.chords && <KeyBar base={stored.key} now={lyrics.key} serviceKey={service ? serviceKey : undefined} offset={offset} onOffset={setOffset} note={unusable} onKeep={movable ? () => setKeeping(movable) : undefined} />}
+            {failure && <div className="mx-4 mb-3"><Notice tone="warn" icon="alert" role="alert">{failure}</Notice></div>}
             {lyrics.sections.length === 0 ? (
               <div className="mx-4 mb-4 grid justify-items-center gap-2 rounded-lg bg-surface px-4 py-8 text-center">
                 <span className="mb-1 grid size-14 place-items-center rounded-full bg-accent-soft text-accent-soft-text"><Icon name="music" width={26} height={26} /></span>
@@ -124,6 +146,13 @@ export function LyricsPage() {
           </>
         )}
       </main>
+      <Sheet open={keeping !== null} onClose={() => setKeeping(null)} title="¿Cambiar el tono base?">
+        <div className="grid gap-3">
+          <p className="m-0 text-[0.9375rem] text-text-2">{`Los acordes se reescriben de ${stored?.key} a ${keeping} para todos.`}</p>
+          <Button block loading={sending} onClick={() => void keep(keeping!)}>{`Guardar en ${keeping}`}</Button>
+          <Button variant="quiet" block onClick={() => setKeeping(null)}>Cancelar</Button>
+        </div>
+      </Sheet>
       {stored && (
         <div className="sticky bottom-0 grid gap-1 border-t border-line bg-surface px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
           {stored.canEdit
