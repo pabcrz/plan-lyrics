@@ -200,8 +200,8 @@ test('no chord, key or BPM reaches any public answer, even for a published lyric
     expect(response.status, version).toBe(200)
     const body = JSON.stringify(await json(response))
     for (const leak of leaks) expect(body, `${version} ${leak}`).not.toMatch(leak)
-    // Only the congregation view carries lyrics, and then only the clean text.
-    expect(body.includes('Verso público inventado'), version).toBe(version === 'CONGREGATION')
+    // Every version with a setlist carries the lyrics, and only the clean text.
+    expect(body, version).toContain('Verso público inventado')
     if (version === 'CONGREGATION') {
       expect((await json(await call(undefined, 'GET', publicPath(made)))).services[0].setlist[0].lyrics).toEqual([
         { name: 'Verso 1', text: 'Verso público inventado', repeat: 1 }, { name: 'Coro', text: 'Coro público inventado', repeat: 2 },

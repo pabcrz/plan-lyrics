@@ -16,9 +16,9 @@ export const LINK_DAYS = 30
 
 export const versionLabel: Record<Version, string> = { PRAISE: 'Alabanza', PREACHING: 'Predicación', FULL: 'Servicio completo', CONGREGATION: 'Congregantes' }
 export const versionHelp: Record<Version, string> = {
-  PRAISE: 'Fechas, quién dirige y setlists.',
+  PRAISE: 'Fechas, quién dirige y setlists con las letras publicadas.',
   PREACHING: 'Fechas, predicador, tema, citas y notas.',
-  FULL: 'Ambas, con horario y orden de los cantos.',
+  FULL: 'Ambas, con horario, orden de los cantos y sus letras publicadas.',
   CONGREGATION: 'El setlist de la alabanza con las letras publicadas, sin directores ni equipos.',
 }
 
