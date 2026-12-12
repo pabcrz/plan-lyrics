@@ -228,6 +228,20 @@ test('the next and previous buttons turn the page between the songs that have ly
   expect(screen.getByRole('list', { name: 'Setlist' })).toBeTruthy()
 })
 
+test('the congregation page buttons say only «Siguiente» and «Anterior»; a ministry link also names the song', async () => {
+  for (const [version, extra] of [['CONGREGATION', false], ['FULL', true]] as const) {
+    serve(200, { ...withLyrics(), version })
+    open()
+    fireEvent.click(await screen.findByRole('button', { name: /Canción de ejemplo/ }))
+    const next = screen.getByRole('button', { name: /^Siguiente/ })
+    expect(next.textContent, version).toBe(extra ? 'SiguienteHimno ficticio' : 'Siguiente')
+    fireEvent.click(next)
+    expect(screen.getByRole('button', { name: /^Anterior/ }).textContent, version).toBe(extra ? 'AnteriorCanción de ejemplo' : 'Anterior')
+    cleanup()
+    window.history.replaceState(null, '', '/')
+  }
+})
+
 test('a person without account saves the link and reads it again when it cannot be reached', async () => {
   serve(200, view())
   open()

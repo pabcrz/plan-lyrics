@@ -141,7 +141,7 @@ export function PublicLinkPage() {
   for (const service of dates) {
     const songs = songEntries(service).filter((entry) => entry.song.lyrics?.length)
     const at = songs.findIndex((entry) => entry.id === page.wanted)
-    if (at >= 0) return <HymnSong entry={songs[at]!} previous={songs[at - 1]} next={songs[at + 1]} onGo={page.turnTo} onIndex={page.toIndex} />
+    if (at >= 0) return <HymnSong entry={songs[at]!} previous={songs[at - 1]} next={songs[at + 1]} onGo={page.turnTo} onIndex={page.toIndex} plainTurns={data?.version === 'CONGREGATION'} />
   }
   return (
     <main className="mx-auto min-h-dvh max-w-[480px] sm:max-w-[720px] px-4 pt-6 pb-10">

@@ -35,10 +35,12 @@ function Part({ section, verse }: { section: PublicSection; verse: string | null
 }
 
 /** Un canto como una página del himnario: siempre empieza arriba y se pasa con los botones o deslizando el dedo. */
-export function HymnSong({ entry, previous, next, onGo, onIndex, pending }: {
+export function HymnSong({ entry, previous, next, onGo, onIndex, pending, plainTurns = false }: {
   entry: HymnEntry; previous?: HymnEntry; next?: HymnEntry; onGo: (id: string) => void; onIndex: () => void
   /** Lo que se muestra mientras la letra no está. */
   pending?: ReactNode
+  /** Los botones de pasar dicen solo «Anterior» y «Siguiente», sin el nombre del canto. */
+  plainTurns?: boolean
 }) {
   const { song, number } = entry
   useEffect(() => { document.documentElement.scrollTop = 0 }, [entry.id])
@@ -73,12 +75,12 @@ export function HymnSong({ entry, previous, next, onGo, onIndex, pending }: {
           <div className="mx-auto grid max-w-[456px] sm:max-w-[696px] grid-cols-2 gap-2">
             {previous && (
               <button type="button" aria-label={`Anterior: ${previous.song.title}`} onClick={() => onGo(previous.id)} className={`${turn} bg-surface-2 text-left text-text`}>
-                <span className="block text-xs text-text-2">Anterior</span><span className="block truncate font-bold">{previous.song.title}</span>
+                <span className="block text-xs text-text-2">Anterior</span>{!plainTurns && <span className="block truncate font-bold">{previous.song.title}</span>}
               </button>
             )}
             {next && (
               <button type="button" aria-label={`Siguiente: ${next.song.title}`} onClick={() => onGo(next.id)} className={`${turn} col-start-2 bg-accent text-right text-on-accent`}>
-                <span className="block text-xs">Siguiente</span><span className="block truncate font-bold">{next.song.title}</span>
+                <span className="block text-xs">Siguiente</span>{!plainTurns && <span className="block truncate font-bold">{next.song.title}</span>}
               </button>
             )}
           </div>
