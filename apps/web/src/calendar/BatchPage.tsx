@@ -24,7 +24,7 @@ type Panel =
 const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 const plural = (weekday: number) => (WEEKDAYS[weekday]!.endsWith('s') ? WEEKDAYS[weekday]! : `${WEEKDAYS[weekday]}s`)
 const slotName = { SINGLE: '', MORNING: 'Mañana', AFTERNOON: 'Tarde' } as const
-const timeText = (time: string) => format12h(from24h(time))
+const timeText = (time: string) => (time ? format12h(from24h(time)) : 'Elegir hora')
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 /** Cierra una frase sin duplicar el punto cuando el texto ya termina en uno (p. ej. «8:30 p.m.»). */
 const endSentence = (text: string) => (text.endsWith('.') ? text : `${text}.`)
@@ -512,11 +512,13 @@ function Availability({ pending, failed, entries, weekdays, month }: { pending: 
 function DayFields({ weekday, double, value, issue, onChange }: { weekday: number; double: boolean; value: DayConfig; issue: string; onChange: (patch: Partial<DayConfig>) => void }) {
   const name = WEEKDAYS[weekday]!.replace(/^./, (letter) => letter.toUpperCase())
   const [wheel, setWheel] = useState<{ field: 'time' | 'time2'; value: Time12 } | null>(null)
+  // Sin hora, la rueda arranca como en el servicio individual; con '' abriría a medianoche, fuera de la franja de la tarde.
+  const fallback = { time: double ? '09:00' : '10:00', time2: '17:00' }
   const hour = (field: 'time' | 'time2', label: string) => (
     <Field label={label}>
       {(control) => (
         <button type="button" {...control} className={`${inputClass} cursor-pointer text-left`} aria-label={`${label}: ${timeText(value[field])}`}
-          onClick={() => setWheel({ field, value: from24h(value[field]) })}>
+          onClick={() => setWheel({ field, value: from24h(value[field] || fallback[field]) })}>
           {timeText(value[field])}
         </button>
       )}

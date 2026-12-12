@@ -330,6 +330,29 @@ test('the hour is picked on the wheel and the chosen time is the one sent', asyn
   expect(sent(calls).entries.map((entry) => entry.time)).toEqual(['20:30', '20:30'])
 })
 
+test('a day without a habitual hour says so instead of showing midnight, and the wheel starts mid-morning', async () => {
+  stubApi({ period: period(fridays('13', '20')) })
+  page()
+  await screen.findByText('2 fechas disponibles · viernes')
+  fireEvent.click(screen.getByRole('button', { name: 'lunes' }))
+  const empty = screen.getByRole('button', { name: 'Hora (lunes): Elegir hora' })
+  expect(empty.textContent).toBe('Elegir hora')
+  fireEvent.click(empty)
+  fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
+  expect(screen.getByRole('button', { name: 'Hora (lunes): 10:00 a.m.' })).toBeTruthy()
+})
+
+test('a double Sunday without habitual hours asks for both, and accepting each wheel keeps them on their side of noon', async () => {
+  stubApi({ church: { ...church, sundayDouble: true, days: [] }, period: period([]) })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'domingo' }))
+  for (const [label, hour] of [['Hora de la mañana', '9:00 a.m.'], ['Hora de la tarde', '5:00 p.m.']]) {
+    fireEvent.click(screen.getByRole('button', { name: `${label}: Elegir hora` }))
+    fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
+    expect(screen.getByRole('button', { name: `${label}: ${hour}` })).toBeTruthy()
+  }
+})
+
 test('a date label that ends in a period is not followed by a second one', async () => {
   stubApi({ period: period(fridays('13', '20')), directory: people })
   page()
