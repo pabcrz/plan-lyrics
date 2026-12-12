@@ -18,11 +18,16 @@ type Link = {
   church: { name: string; usesPreaching: boolean; congregationShowsPreacher: boolean }
 }
 type Row = {
-  date: Date; slot: string; time?: string | null
+  title: string; date: Date; slot: string; time?: string | null
   director?: { person: { name: string } }
   setlist?: Array<{ id: string; momentId: string | null; moment: string | null; key?: string | null; arrangement?: unknown; song: { id?: string; title: string; author: string; bpm?: number | null; lyrics?: { key: string | null } | null } | null }>
   preaching?: { topic: string; passages: string[]; notes?: string; preacher?: { person: { name: string } } | null } | null
 }
+
+// A title generated from the date («Viernes 13», and the old «Viernes 27 - Jairo», which names a person) is never sent.
+// Same pattern as apps/web/src/calendar/service-title.ts: there is no shared package.
+const GENERATED_TITLE = /^(domingo|lunes|martes|miércoles|jueves|viernes|sábado) \d{1,2}( mañana| tarde)?( - \S+)?$/i
+const specialName = (title: string) => (GENERATED_TITLE.test(title) ? '' : title)
 
 /** True when the song at `index` belongs to the moment that precedes it (past its sibling songs). Ids never leave this function. */
 function inMoment(setlist: NonNullable<Row['setlist']>, index: number) {
@@ -51,7 +56,7 @@ export async function buildView(db: PrismaClient, link: Link) {
     where: { churchId: link.churchId, status: { notIn: link.version === 'PREACHING' ? ['CANCELLED'] : ['CANCELLED', 'DRAFT'] }, ...(link.serviceId ? { id: link.serviceId } : { date: { gte: link.fromDate, lte: link.toDate } }) },
     orderBy: [{ date: 'asc' }, { slot: 'asc' }],
     select: {
-      date: true, slot: true,
+      title: true, date: true, slot: true,
       ...(full ? { time: true } : {}),
       ...(praise && link.showPeople ? { director: { select: { person: { select: { name: true } } } } } : {}),
       ...(praise ? { setlist: { orderBy: { position: 'asc' }, select: { id: true, momentId: true, moment: true, ...(link.showKeys ? { key: true } : {}), ...(congregation ? { arrangement: true } : {}), song: { select: { ...(congregation ? { id: true } : {}), title: true, author: true, ...(link.showKeys ? { bpm: true, lyrics: { select: { key: true } } } : {}) } } } } } : {}),
@@ -89,6 +94,7 @@ export async function buildView(db: PrismaClient, link: Link) {
     blocks: { keys: praise && link.showKeys, notes: preaching && link.showNotes, people: link.showPeople },
     services: rows.map(row => ({
       date: day(row.date), slot: row.slot,
+      ...(specialName(row.title) ? { name: row.title } : {}),
       ...(full ? { time: row.time ?? null } : {}),
       ...(row.director ? { director: row.director.person.name } : {}),
       ...(row.setlist ? { setlist: row.setlist.map((entry, index) => entry.song

@@ -178,6 +178,20 @@ test('a service can be created with only its preacher, with both, and never with
   } finally { await withPreaching(false) }
 })
 
+test('a topic is kept when the service is created before choosing who preaches', async () => {
+  await withPreaching(true)
+  try {
+    const response = await create('editor', { ...friday, preacher: { topic: '  La   gracia ' } })
+    expect(response.status).toBe(201)
+    const { id } = await response.json()
+    expect(await db.servicePreaching.findUniqueOrThrow({ where: { serviceId: id } })).toMatchObject({ preacherId: null, topic: 'La gracia' })
+    // Un tema solo no sustituye a quien dirige o predica.
+    expect((await create('editor', { ...noDirector, date: '2026-11-27', preacher: { topic: 'La fe' } })).status).toBe(400)
+    const blank = await create('editor', { ...friday, date: '2026-11-20', preacher: { topic: '   ' } })
+    expect(await db.servicePreaching.count({ where: { serviceId: (await blank.json()).id } })).toBe(0)
+  } finally { await withPreaching(false) }
+})
+
 test('a preacher is refused, and nothing is created, while the church does not use preaching or for people who cannot preach', async () => {
   expect((await create('editor', { ...friday, preacher: { personId: 'person-a' } })).status).toBe(409)
   expect(await db.service.count()).toBe(0)

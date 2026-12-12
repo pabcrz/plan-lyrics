@@ -309,14 +309,14 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
       if (preacher && !(await tx.church.findUniqueOrThrow({ where: { id: church.churchId }, select: { usesPreaching: true } })).usesPreaching) return 'off' as const
       // Each job only accepts people the church marked for it.
       if (directorId && !await tx.churchPerson.findFirst({ where: { ...activeLink(church.churchId), personId: directorId, canDirect: true }, select: { personId: true } })) return 'person' as const
-      if (preacher && !await tx.churchPerson.findFirst({ where: { ...activeLink(church.churchId), personId: preacher.personId, canPreach: true }, select: { personId: true } })) return 'person' as const
+      if (preacher?.personId && !await tx.churchPerson.findFirst({ where: { ...activeLink(church.churchId), personId: preacher.personId, canPreach: true }, select: { personId: true } })) return 'person' as const
       const taken = await tx.service.count({ where: { churchId: church.churchId, date: dateValue } })
       if (taken >= dateCapacity(date, church.sundayDouble)) return 'full' as const
       const created = await tx.service.create({
         data: { churchId: church.churchId, directorId: directorId ?? null, date: dateValue, slot: plan.slot, title: fields.title, time: fields.time ?? null, status: fields.status },
         select: { ...serviceSelect, id: true },
       })
-      if (preacher) await tx.servicePreaching.create({ data: { serviceId: created.id, churchId: church.churchId, preacherId: preacher.personId, topic } })
+      if (preacher?.personId || topic) await tx.servicePreaching.create({ data: { serviceId: created.id, churchId: church.churchId, preacherId: preacher?.personId ?? null, topic } })
       // Habitual people and the rotation's next turns, under the same church lock as the creation. Without a
       // director the musical side is still to plan: nothing is generated until one is chosen.
       if (directorId) await generateForServices(tx, church.churchId, [{ id: created.id, date, slot: plan.slot, directorId }])

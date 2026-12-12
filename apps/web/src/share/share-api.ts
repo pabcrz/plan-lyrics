@@ -39,7 +39,7 @@ export type PublicSection = { name: string; text: string; repeat: number }
 export type PublicSong = { kind: 'SONG'; title: string; author: string; key?: string | null; bpm?: number; lyrics?: PublicSection[]; inMoment?: boolean }
 export type PublicMoment = { kind: 'MOMENT'; name: string | null }
 export type PublicService = {
-  date: string; slot: 'SINGLE' | 'MORNING' | 'AFTERNOON'; time?: string | null; director?: string
+  date: string; slot: 'SINGLE' | 'MORNING' | 'AFTERNOON'; name?: string; time?: string | null; director?: string
   setlist?: Array<PublicSong | PublicMoment>
   // La vista de congregantes solo trae predicador y tema; la de predicación, también citas y (si el enlace las lleva) notas.
   preaching?: { topic?: string; passages?: string[]; preacher?: string; notes?: string } | null

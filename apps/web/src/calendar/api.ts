@@ -183,7 +183,7 @@ export function useServices(months: string[]) {
 
 /** Al menos `directorId` o `preacher`; el servidor lo vuelve a exigir. */
 export type NewService = {
-  title: string; date: string; directorId?: string; preacher?: { personId: string; topic?: string }
+  title: string; date: string; directorId?: string; preacher?: { personId?: string; topic?: string }
   time?: string | null; slot?: Exclude<Slot, 'SINGLE'>
 }
 

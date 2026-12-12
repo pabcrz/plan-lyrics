@@ -50,6 +50,7 @@ function ServiceCard({ service, congregation, onOpen }: { service: PublicService
     <li id={serviceId(service)} className="grid scroll-mt-3 gap-3 pt-3">
       <div>
         <h3 className="m-0 font-hymn text-2xl leading-tight font-bold first-letter:uppercase">{formatLongDay(service.date)}</h3>
+        {service.name && <p className="m-0 font-semibold [overflow-wrap:anywhere]">{service.name}</p>}
         <p className="m-0 text-[0.8125rem] text-text-2">
           {[service.time ? format12h(from24h(service.time)) : null, slotText[service.slot] || null].filter(Boolean).join(' · ')}
         </p>

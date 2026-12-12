@@ -47,7 +47,7 @@ function call(subject: string | undefined, method: string, path: string, body?: 
 const json = async <T = any>(response: Response) => (await response.json()) as T // eslint-disable-line @typescript-eslint/no-explicit-any
 const at = (date: string) => new Date(`${date}T00:00:00Z`)
 const service = (date: string, over: Record<string, unknown> = {}) =>
-  db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', date: at(date), time: '19:30', status: 'PUBLISHED', ...over } })
+  db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Viernes 13', date: at(date), time: '19:30', status: 'PUBLISHED', ...over } })
 const song = (title: string, author: string) => db.song.create({ data: { title, author, titleKey: nameKey(title), authorKey: nameKey(author) } })
 const range = { kind: 'range', from: '2026-11-01', to: '2026-11-30' }
 const create = (subject: string | undefined, over: Record<string, unknown> = {}) => call(subject, 'POST', '/api/share-links', { version: 'FULL', scope: range, ...over })
@@ -136,6 +136,15 @@ test('a range without services, a service of another church and a scope already 
   const cancelled = await service('2026-11-14', { status: 'CANCELLED' })
   expect((await create('editor', { scope: { kind: 'service', serviceId: cancelled.id } })).status).toBe(404)
   expect(await db.shareLink.count()).toBe(0)
+})
+
+test('every version shows the special name of a service, never a generated one', async () => {
+  const created = await fullService()
+  const version = async (name: string) => (await json(await open((await json(await create('editor', { version: name }))).path))).services[0]
+  await db.service.update({ where: { id: created.id }, data: { title: 'Viernes 13 - Jairo' } })
+  expect(await version('CONGREGATION')).not.toHaveProperty('name')
+  await db.service.update({ where: { id: created.id }, data: { title: 'Santa Cena' } })
+  for (const name of ['FULL', 'PRAISE', 'PREACHING', 'CONGREGATION']) expect(await version(name)).toMatchObject({ name: 'Santa Cena' })
 })
 
 test('the praise version shows dates, director and setlist; tones only when asked; never links, notes or ids', async () => {
