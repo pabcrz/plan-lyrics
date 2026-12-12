@@ -48,7 +48,7 @@ test('the detail shows the preacher, topic, passages as plain labels and the not
   const { sheet } = await openService()
   expect(sheet.getByRole('heading', { name: 'Predicación' })).toBeTruthy()
   expect(sheet.getByText('Luis Herrera', { selector: 'b' })).toBeTruthy()
-  expect(sheet.getByText('La fe')).toBeTruthy()
+  expect(within(sheet.getByRole('region', { name: 'Predicación' })).getByText('La fe')).toBeTruthy()
   expect(sheet.getAllByRole('listitem', { name: '' }).map((item) => item.textContent)).toEqual(expect.arrayContaining(['Hebreos 11:1', 'Romanos 10:17']))
   expect(sheet.getByText('uno').tagName).toBe('STRONG')
   expect(sheet.getByText('dos').tagName).toBe('U')
@@ -66,7 +66,7 @@ test('notes are text: markup typed in them is never turned into elements', async
 
 test('someone who may not read the notes sees no notes and no editing', async () => {
   const { sheet } = await openService({ church: { ...withPreaching, canEdit: false }, preaching: { s1: section({ canSeeNotes: false, notes: undefined }) } })
-  expect(sheet.getByText('La fe')).toBeTruthy()
+  expect(within(sheet.getByRole('region', { name: 'Predicación' })).getByText('La fe')).toBeTruthy()
   expect(sheet.queryByText('Notas internas')).toBeNull()
   expect(sheet.queryByText('Cierre')).toBeNull()
   expect(sheet.queryByRole('button', { name: /Editar predicación|Agregar predicación|Intercambiar predicador/ })).toBeNull()
@@ -178,6 +178,18 @@ test('with no other date to trade with there is nothing to confirm', async () =>
 test('a past service is a record: no editing and no swapping', async () => {
   vi.setSystemTime(new Date('2026-11-14T18:00:00Z'))
   const { sheet } = await openService()
-  expect(sheet.getByText('La fe')).toBeTruthy()
+  expect(within(sheet.getByRole('region', { name: 'Predicación' })).getByText('La fe')).toBeTruthy()
   expect(sheet.queryByRole('button', { name: /Editar predicación|Intercambiar predicador/ })).toBeNull()
+})
+
+test('saving a new topic also renews the header of the service', async () => {
+  const listed = { ...friday, preaching: { topic: 'La fe', preacher: luis } }
+  await openService({ services: [listed], preachingChange: () => { listed.preaching = { topic: 'La esperanza', preacher: luis }; return undefined } })
+  const header = screen.getByRole('heading', { level: 1 }).closest('header')!
+  await within(header).findByText('La fe')
+  fireEvent.click(screen.getByRole('button', { name: 'Editar predicación' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Predicación' }))
+  fireEvent.change(dialog.getByLabelText('Tema'), { target: { value: 'La esperanza' } })
+  fireEvent.click(dialog.getByRole('button', { name: /Guardar/ }))
+  expect(await within(header).findByText('La esperanza')).toBeTruthy()
 })

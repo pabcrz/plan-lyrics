@@ -2,14 +2,16 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { cx } from '../ui/cx'
-import { Avatar, Button, Icon, Notice, StatusChip, Toast, format12h, from24h } from '../ui'
+import { Button, Icon, Notice, StatusChip, Toast, format12h, from24h } from '../ui'
 import { AppShell } from '../calendar/AppShell'
 import { ChurchGate } from '../calendar/ChurchGate'
 import { ApiError, useApiFetch, useServices, useSwitchChurch, type AgendaService } from '../calendar/api'
 import { getActiveChurch } from '../calendar/active-church'
 import { ServiceNotice } from '../notices/ServiceNotice'
-import { formatLongDay, formatSavedAt, monthOf, todayIn } from '../calendar/dates'
-import type { Church } from '../calendar/model'
+import { formatSavedAt, monthOf, todayIn } from '../calendar/dates'
+import type { Church, Service } from '../calendar/model'
+import { NO_TOPIC, serviceSummary } from '../calendar/service-summary'
+import { longDayTitle, specialName } from '../calendar/service-title'
 import { saveService } from '../offline-cache'
 import { useOnline } from '../pwa'
 import { PreachingSection } from '../calendar/PreachingSection'
@@ -22,7 +24,6 @@ import { moveItem, useDragReorder, type Rect } from './reorder'
 import { entryBlocks, entryLabel, entryLinks, songCount, useSetlist, useSetlistActions, type Block, type Entry, type NewEntry, type Setlist } from './setlist-api'
 
 const slotText = { SINGLE: '', MORNING: ' · Mañana', AFTERNOON: ' · Tarde' } as const
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** Texto de un fallo al cambiar el setlist; el servidor decide siempre permisos, duplicados y versión. */
 export function failureText(error: unknown) {
@@ -119,26 +120,7 @@ function Screen({ church }: { church: Church }) {
                 {setlist.service.status === 'CANCELLED' && <StatusChip status="cancelled" />}
                 {setlist.service.status === 'DRAFT' && <StatusChip status="draft" />}
                 {other && <p className="m-0 text-sm font-semibold text-accent">Servicio de {other.churchName}</p>}
-                <div className="grid gap-1">
-                  <h1 className="m-0 font-display text-[1.75rem] leading-tight font-extrabold [overflow-wrap:anywhere]">{setlist.service.title}</h1>
-                  <p className="m-0 text-text-2">{capitalize(formatLongDay(setlist.service.date).replace(',', ''))}</p>
-                  <p className="m-0 flex items-center gap-1.5 text-text-2">
-                    <Icon name="clock" width={15} height={15} />
-                    <span className="tabular-nums">{setlist.service.time ? format12h(from24h(setlist.service.time)) : 'Sin hora fija'}{slotText[setlist.service.slot]}</span>
-                  </p>
-                </div>
-                {praise && service?.director && (
-                  <div className="flex w-full items-center gap-3 border-t border-line pt-3">
-                    <Avatar name={service.director.name} className="size-10" />
-                    <span className="leading-snug"><small className="block text-[0.8125rem] text-text-3">Dirige</small><b className="font-semibold">{service.director.name}</b></span>
-                  </div>
-                )}
-                {praise && service && !service.director && (
-                  <p className="m-0 flex w-full flex-wrap items-center gap-x-3 border-t border-line pt-3 text-[0.9375rem] text-text-2">
-                    <span>Sin director</span>
-                    {setlist.canEdit && <Button variant="secondary" onClick={() => setEditing(true)}>Asignar director</Button>}
-                  </p>
-                )}
+                <Heading setlist={setlist} service={service} usesPreaching={other ? Boolean(other.preaching) : church.usesPreaching} onAssign={() => setEditing(true)} />
               </div>
               {setlist.canEdit && setlist.service.status !== 'CANCELLED' && !other && <PendingProposal serviceId={serviceId} onReview={() => setProposing(true)} />}
               {setlist.canEdit && setlist.service.status !== 'CANCELLED' && !other && <ServiceNotice key={serviceId} serviceId={serviceId} churchId={church.id} draft={setlist.service.status === 'DRAFT'} />}
@@ -168,6 +150,37 @@ function Screen({ church }: { church: Church }) {
         )}
       </main>
     </AppShell>
+  )
+}
+
+/**
+ * Nombre especial o tema (según lo que le toca a quien mira), la fecha una sola vez y quién hace qué. Mientras llega la lista
+ * del mes no hay datos de personas ni de predicación: solo el nombre especial o la fecha.
+ */
+function Heading({ setlist, service, usesPreaching, onAssign }: { setlist: Setlist; service?: Service; usesPreaching: boolean; onAssign: () => void }) {
+  const { title, date, time, slot } = setlist.service
+  // Quien edita ve todo; a un integrante la API le dice qué parte es suya (`access`).
+  const summary = service && serviceSummary({ ...service, title, access: setlist.access }, 'full', usesPreaching)
+  const day = longDayTitle(date)
+  const headline = (summary ? summary.headline : specialName(title)) || day
+  return (
+    <>
+      <div className="grid gap-1">
+        <h1 className={cx('m-0 font-display text-[1.75rem] leading-tight font-extrabold [overflow-wrap:anywhere]', headline === NO_TOPIC && 'text-text-2')}>{headline}</h1>
+        {summary?.topic && <p className="m-0 text-lg text-text-2 [overflow-wrap:anywhere]">{summary.topic}</p>}
+        {headline !== day && <p className="m-0 text-text-2">{day}</p>}
+        <p className="m-0 flex items-center gap-1.5 text-text-2">
+          <Icon name="clock" width={15} height={15} />
+          <span className="tabular-nums">{time ? format12h(from24h(time)) : 'Sin hora fija'}{slotText[slot]}</span>
+        </p>
+      </div>
+      {summary && summary.people.length > 0 && (
+        <div className="grid w-full justify-items-start gap-1 border-t border-line pt-3 [overflow-wrap:anywhere]">
+          {summary.people.map(({ role, name }) => <p key={role} className="m-0"><span className="text-text-2">{role}:</span> <span className="font-semibold">{name}</span></p>)}
+          {setlist.canEdit && !service.director && <Button variant="secondary" onClick={onAssign}>Asignar director</Button>}
+        </div>
+      )}
+    </>
   )
 }
 
