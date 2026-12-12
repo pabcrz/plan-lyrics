@@ -49,7 +49,8 @@ Sin cambios de contrato: la vista pública y la consulta de letras publicadas **
 3. Texto con acordes: los corchetes literales no se admiten en una sección con acordes (toda marca debe ser un acorde válido).
 4. Lista cerrada de calidades; los acordes de otra forma se rechazan.
 5. Transponer a una tonalidad exige mismo modo; cambiar de modo (relativo) no se hace en silencio.
-6. La transposición es solo de lectura; nada se persiste.
+6. La transposición es solo de lectura. Los acordes guardados cambian únicamente cuando quien edita la biblioteca lo pide al cambiar el [tono base](#cambiar-el-tono-base).
+7. Un servicio sin tonalidad propia muestra la tonalidad base de la biblioteca (setlist, modo en vivo, documentos y enlaces del ministerio con el bloque de tonos).
 
 ## Pendientes y decisiones abiertas
 
@@ -76,6 +77,12 @@ Mockup: [acordes.html](design/pantallas/acordes.html) (ver [diseño](design.md#a
 - **Tono contextual.** Desde un setlist, «Ver letra» lleva la tonalidad de esa entrada (`SetlistEntry.key`). Si la letra tiene tonalidad base **del mismo modo** y es distinta, los acordes se muestran en ese tono. Sin tono contextual, o de otro modo, o sin tonalidad base guardada, muestra los acordes guardados y una línea lo explica. **Nunca se guarda una copia por servicio**: el tono es solo de lectura.
 - **Tu tono.** Si guardaste un tono preferido para el canto ([letras](letras.md#modo-en-vivo)) y es del mismo modo que la base, manda sobre el tono contextual.
 - **Transposición manual.** Medio tono arriba o abajo (−11 a +11), solo en pantalla y sin guardar. Se calcula **desde la base** (distancia al tono mostrado más lo movido); sin tonalidad base se mueve tal cual. «Volver al tono del servicio» (o «al tono base») la quita.
+
+### Cambiar el tono base
+
+- Al guardar un tono base distinto (del mismo modo) en una canción con acordes, se pregunta: **Transportar los acordes** (se reescriben para todos) o **Solo corregir el tono** (los acordes ya estaban bien y la etiqueta no).
+- En «Letra», quien edita puede mover el tono y usar **Guardar como tono base**, que transporta tras confirmar.
+- Se usa el `PUT` de la letra de siempre, con su control de versión; la API no cambia. Los tonos guardados por servicio y por persona no se tocan: son tonos, no distancias.
 
 ### Editar como texto plano
 

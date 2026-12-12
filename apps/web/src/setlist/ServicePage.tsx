@@ -2,14 +2,16 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { cx } from '../ui/cx'
-import { Avatar, Button, Icon, Notice, StatusChip, Toast, format12h, from24h } from '../ui'
+import { Button, Icon, Notice, StatusChip, Toast, format12h, from24h } from '../ui'
 import { AppShell } from '../calendar/AppShell'
 import { ChurchGate } from '../calendar/ChurchGate'
 import { ApiError, useApiFetch, useServices, useSwitchChurch, type AgendaService } from '../calendar/api'
 import { getActiveChurch } from '../calendar/active-church'
 import { ServiceNotice } from '../notices/ServiceNotice'
-import { formatLongDay, formatSavedAt, monthOf, todayIn } from '../calendar/dates'
-import type { Church } from '../calendar/model'
+import { formatSavedAt, monthOf, todayIn } from '../calendar/dates'
+import type { Church, Service } from '../calendar/model'
+import { NO_TOPIC, serviceSummary } from '../calendar/service-summary'
+import { longDayTitle, specialName } from '../calendar/service-title'
 import { saveService } from '../offline-cache'
 import { useOnline } from '../pwa'
 import { PreachingSection } from '../calendar/PreachingSection'
@@ -22,7 +24,6 @@ import { moveItem, useDragReorder, type Rect } from './reorder'
 import { entryBlocks, entryLabel, entryLinks, songCount, useSetlist, useSetlistActions, type Block, type Entry, type NewEntry, type Setlist } from './setlist-api'
 
 const slotText = { SINGLE: '', MORNING: ' · Mañana', AFTERNOON: ' · Tarde' } as const
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** Texto de un fallo al cambiar el setlist; el servidor decide siempre permisos, duplicados y versión. */
 export function failureText(error: unknown) {
@@ -119,26 +120,7 @@ function Screen({ church }: { church: Church }) {
                 {setlist.service.status === 'CANCELLED' && <StatusChip status="cancelled" />}
                 {setlist.service.status === 'DRAFT' && <StatusChip status="draft" />}
                 {other && <p className="m-0 text-sm font-semibold text-accent">Servicio de {other.churchName}</p>}
-                <div className="grid gap-1">
-                  <h1 className="m-0 font-display text-[1.75rem] leading-tight font-extrabold [overflow-wrap:anywhere]">{setlist.service.title}</h1>
-                  <p className="m-0 text-text-2">{capitalize(formatLongDay(setlist.service.date).replace(',', ''))}</p>
-                  <p className="m-0 flex items-center gap-1.5 text-text-2">
-                    <Icon name="clock" width={15} height={15} />
-                    <span className="tabular-nums">{setlist.service.time ? format12h(from24h(setlist.service.time)) : 'Sin hora fija'}{slotText[setlist.service.slot]}</span>
-                  </p>
-                </div>
-                {praise && service?.director && (
-                  <div className="flex w-full items-center gap-3 border-t border-line pt-3">
-                    <Avatar name={service.director.name} className="size-10" />
-                    <span className="leading-snug"><small className="block text-[0.8125rem] text-text-3">Dirige</small><b className="font-semibold">{service.director.name}</b></span>
-                  </div>
-                )}
-                {praise && service && !service.director && (
-                  <p className="m-0 flex w-full flex-wrap items-center gap-x-3 border-t border-line pt-3 text-[0.9375rem] text-text-2">
-                    <span>Sin director</span>
-                    {setlist.canEdit && <Button variant="secondary" onClick={() => setEditing(true)}>Asignar director</Button>}
-                  </p>
-                )}
+                <Heading setlist={setlist} service={service} usesPreaching={other ? Boolean(other.preaching) : church.usesPreaching} onAssign={() => setEditing(true)} />
               </div>
               {setlist.canEdit && setlist.service.status !== 'CANCELLED' && !other && <PendingProposal serviceId={serviceId} onReview={() => setProposing(true)} />}
               {setlist.canEdit && setlist.service.status !== 'CANCELLED' && !other && <ServiceNotice key={serviceId} serviceId={serviceId} churchId={church.id} draft={setlist.service.status === 'DRAFT'} />}
@@ -171,8 +153,42 @@ function Screen({ church }: { church: Church }) {
   )
 }
 
+/**
+ * Nombre especial o tema (según lo que le toca a quien mira), la fecha una sola vez y quién hace qué. Mientras llega la lista
+ * del mes no hay datos de personas ni de predicación: solo el nombre especial o la fecha.
+ */
+function Heading({ setlist, service, usesPreaching, onAssign }: { setlist: Setlist; service?: Service; usesPreaching: boolean; onAssign: () => void }) {
+  const { title, date, time, slot } = setlist.service
+  // Quien edita ve todo; a un integrante la API le dice qué parte es suya (`access`).
+  const summary = service && serviceSummary({ ...service, title, access: setlist.access }, 'full', usesPreaching)
+  const day = longDayTitle(date)
+  const headline = (summary ? summary.headline : specialName(title)) || day
+  return (
+    <>
+      <div className="grid gap-1">
+        <h1 className={cx('m-0 font-display text-[1.75rem] leading-tight font-extrabold [overflow-wrap:anywhere]', headline === NO_TOPIC && 'text-text-2')}>{headline}</h1>
+        {summary?.topic && <p className="m-0 text-lg text-text-2 [overflow-wrap:anywhere]">{summary.topic}</p>}
+        {headline !== day && <p className="m-0 text-text-2">{day}</p>}
+        <p className="m-0 flex items-center gap-1.5 text-text-2">
+          <Icon name="clock" width={15} height={15} />
+          <span className="tabular-nums">{time ? format12h(from24h(time)) : 'Sin hora fija'}{slotText[slot]}</span>
+        </p>
+      </div>
+      {summary && summary.people.length > 0 && (
+        <div className="grid w-full justify-items-start gap-1 border-t border-line pt-3 [overflow-wrap:anywhere]">
+          {summary.people.map(({ role, name }) => <p key={role} className="m-0"><span className="text-text-2">{role}:</span> <span className="font-semibold">{name}</span></p>)}
+          {setlist.canEdit && !service.director && <Button variant="secondary" onClick={onAssign}>Asignar director</Button>}
+        </div>
+      )}
+    </>
+  )
+}
+
 type Sheet = { kind: 'add'; moment?: Entry } | { kind: 'edit'; id: string } | null
 type Undo = { message: string; restore?: () => void }
+
+/** Con mouse o trackpad no hay un dedo que se desplace por la lista, así que las asas pueden estar siempre. */
+const hasPrecisePointer = () => window.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? false
 
 function SetlistSection({ setlist }: { setlist: Setlist }) {
   const { service, entries, canEdit, canCreateSongs } = setlist
@@ -181,9 +197,11 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
   const [notice, setNotice] = useState<Undo | null>(null)
   const [failure, setFailure] = useState('')
   const [announcement, setAnnouncement] = useState('')
-  // Las asas solo existen en el modo «Reordenar»: así un dedo que se desplaza por la lista no mueve nada sin querer.
+  // Con el dedo, las asas solo existen en el modo «Reordenar»: así un desplazamiento por la lista no mueve nada sin querer.
+  const [precise] = useState(hasPrecisePointer)
   const [ordering, setOrdering] = useState(false)
-  const sorting = canEdit && ordering && entries.length > 1
+  const sortable = canEdit && entries.length > 1
+  const sorting = sortable && (precise || ordering)
   const focusAfterMove = useRef<string | null>(null)
   const rows = useRef(new Map<string, HTMLElement>())
   const grips = useRef(new Map<string, HTMLElement>())
@@ -235,22 +253,25 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
     const label = entryLabel(entry)
     return (
       <li key={entry.id} ref={rowRef(entry.id)} style={position.style}
-        className={cx('relative grid min-h-[68px] items-center gap-1 py-0 pl-3 transition-transform duration-(--t-fast) ease-out',
+        className={cx('relative grid items-center gap-1 transition-transform duration-(--t-fast) ease-out',
           position.loose ? `mb-5 ml-7 rounded-lg last:mb-0 ${line} before:top-9 before:-bottom-[50px] before:-left-[22px] after:top-[27px] after:-left-7 ${dot(true)}` : 'border-b border-line last:border-b-0',
-          sorting ? 'grid-cols-[28px_1fr_44px] pr-1' : 'grid-cols-[28px_1fr] pr-3', position.dragging ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface')}>
-        <span className="text-center text-[0.8125rem] text-text-3 tabular-nums">{numbers.get(entry.id)}</span>
+          sorting ? 'grid-cols-[1fr_44px] pr-1' : 'grid-cols-1', position.dragging ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface hover:bg-surface-2')}>
         <button type="button" onClick={() => setSheet({ kind: 'edit', id: entry.id })} aria-label={`${canEdit ? 'Editar' : 'Ver'} ${label}`}
-          className="block min-h-14 w-full min-w-0 cursor-pointer rounded-md border-0 bg-transparent px-2 py-2 text-left hover:bg-surface-2">
-          <span className="flex items-start gap-2">
-            <b className="min-w-0 flex-1 text-[0.9375rem] leading-tight font-semibold [overflow-wrap:anywhere]">{label}</b>
-            {entry.key ? <span className="-mb-4 grid h-9 w-11 flex-none place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{entry.key}</span> : <span className="flex-none text-[0.8125rem] text-text-3">Sin tonalidad</span>}
+          className={cx('grid min-h-[68px] w-full min-w-0 cursor-pointer grid-cols-[28px_1fr] items-center gap-3 rounded-lg border-0 bg-transparent py-2 pl-3 text-left', sorting ? 'pr-2' : 'pr-5')}>
+          {/* El número va dentro: el botón es toda la fila, así que presionar y soltar caen en el mismo sitio. */}
+          <span className="text-center text-[0.8125rem] text-text-3 tabular-nums">{numbers.get(entry.id)}</span>
+          <span className="block min-w-0">
+            <span className="flex items-start gap-2">
+              <b className="min-w-0 flex-1 text-[0.9375rem] leading-tight font-semibold [overflow-wrap:anywhere]">{label}</b>
+              {entry.key ?? entry.song?.key ? <span className="-mb-4 grid h-9 w-11 flex-none place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{entry.key ?? entry.song?.key}</span> : <span className="flex-none text-[0.8125rem] text-text-3">Sin tonalidad</span>}
+            </span>
+            <small className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-text-2">
+              {entry.song?.author && <span>{entry.song.author}</span>}
+              {entry.song?.bpm != null && <span className="tabular-nums">{entry.song.bpm} BPM</span>}
+              {entry.order && <span className="font-medium text-accent">Orden propio</span>}
+              {origin && <span className="inline-flex items-center gap-1"><Icon name="link" width={13} height={13} />{origin}</span>}
+            </small>
           </span>
-          <small className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-text-2">
-            {entry.song?.author && <span>{entry.song.author}</span>}
-            {entry.song?.bpm != null && <span className="tabular-nums">{entry.song.bpm} BPM</span>}
-            {entry.order && <span className="font-medium text-accent">Orden propio</span>}
-            {origin && <span className="inline-flex items-center gap-1"><Icon name="link" width={13} height={13} />{origin}</span>}
-          </small>
         </button>
         {sorting && <Grip label={label} index={position.index} count={position.count} gripRef={gripRef(entry.id)} props={position.grip} />}
       </li>
@@ -299,7 +320,7 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
         <h2 id="setlist-title" className="m-0 flex-1 font-display text-xl leading-tight font-extrabold">
           Setlist<small aria-live="polite" className="block font-sans text-[0.8125rem] font-normal text-text-3">{summary}</small>
         </h2>
-        {canEdit && entries.length > 1 && <Button variant={sorting ? 'primary' : 'quiet'} aria-pressed={sorting} onClick={() => setOrdering(!ordering)}>{sorting ? 'Listo' : 'Reordenar'}</Button>}
+        {sortable && !precise && <Button variant={sorting ? 'primary' : 'quiet'} aria-pressed={sorting} onClick={() => setOrdering(!ordering)}>{sorting ? 'Listo' : 'Reordenar'}</Button>}
       </div>
       {entries.length > 0 && (
         <Link to={`/servicios/${encodeURIComponent(service.id)}/en-vivo`} className="flex min-h-14 items-center justify-center gap-2 rounded-full bg-accent font-extrabold text-on-accent no-underline hover:bg-accent-hover">
@@ -326,7 +347,7 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
                     onMove={moveInside(item)} songRow={songRow} />
                 ))}
             </ul>
-            {sorting && <p className="m-0 text-[0.8125rem] text-text-3">Arrastra el asa para reordenar. Con teclado, usa las flechas arriba y abajo sobre el asa.</p>}
+            {sorting && !precise && <p className="m-0 text-[0.8125rem] text-text-3">Arrastra el asa para reordenar. Con teclado, usa las flechas arriba y abajo sobre el asa.</p>}
           </>
         )}
       {canEdit && (
@@ -360,7 +381,7 @@ type GripProps = ReturnType<ReturnType<typeof useDragReorder>['gripProps']>
 function Grip({ label, index, count, gripRef, props }: { label: string; index: number; count: number; gripRef: (node: HTMLElement | null) => void; props: GripProps }) {
   return (
     <button type="button" ref={gripRef} {...props} aria-label={`Mover ${label}. Posición ${index + 1} de ${count}. Usa las flechas arriba y abajo.`}
-      className="grid min-h-14 w-11 cursor-grab touch-none place-items-center rounded-md border-0 bg-transparent text-text-3 hover:bg-surface-2 hover:text-text">
+      className="relative z-10 grid min-h-14 w-11 cursor-grab touch-none place-items-center rounded-md border-0 bg-transparent text-text-3 hover:bg-surface-2 hover:text-text">
       <Icon name="grip" />
     </button>
   )

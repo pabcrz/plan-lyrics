@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import { Avatar, Button, Field, Icon, Notice, PersonPicker, Sheet, Switch, TimeWheel, fold, format12h, from24h, inputClass, to24h, type Person, type Time12 } from '../ui'
+import { Avatar, Button, Field, Icon, Notice, PersonPicker, Sheet, Switch, TimeWheel, WeekdayPicker, DAY_NAMES as WEEKDAYS, fold, format12h, from24h, inputClass, to24h, type Person, type Time12 } from '../ui'
 import { ChurchGate, TopBar } from './ChurchGate'
 import { ApiError, usePeople, usePersonActions } from './api'
 import { serviceTitle } from './service-title'
@@ -21,10 +21,9 @@ type Panel =
   | { kind: 'picker'; target: 'add' | string; role?: 'preacher' } // `add`: al final de la lista; otro valor: la fecha (clave) a cambiar
   | { kind: 'partial' }
 
-const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 const plural = (weekday: number) => (WEEKDAYS[weekday]!.endsWith('s') ? WEEKDAYS[weekday]! : `${WEEKDAYS[weekday]}s`)
 const slotName = { SINGLE: '', MORNING: 'Mañana', AFTERNOON: 'Tarde' } as const
-const timeText = (time: string) => format12h(from24h(time))
+const timeText = (time: string) => (time ? format12h(from24h(time)) : 'Elegir hora')
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 /** Cierra una frase sin duplicar el punto cuando el texto ya termina en uno (p. ej. «8:30 p.m.»). */
 const endSentence = (text: string) => (text.endsWith('.') ? text : `${text}.`)
@@ -269,15 +268,7 @@ function Batch({ church }: { church: Church }) {
             </div>
             <fieldset className="m-0 grid gap-2 border-0 p-0">
               <legend className="mb-2 font-display text-xl font-extrabold">Días de la semana</legend>
-              <div className="grid grid-cols-7 gap-1.5">
-                {WEEKDAYS.map((name, weekday) => (
-                  <button key={name} type="button" aria-label={name} aria-pressed={weekdays.includes(weekday)} disabled={weekdays.length >= 3 && !weekdays.includes(weekday)}
-                    onClick={() => toggleWeekday(weekday)}
-                    className="min-h-12 cursor-pointer rounded-lg border-2 border-transparent bg-surface font-bold uppercase aria-pressed:border-accent aria-pressed:bg-accent-soft disabled:cursor-not-allowed disabled:text-text-3">
-                    {name.charAt(0)}
-                  </button>
-                ))}
-              </div>
+              <WeekdayPicker selected={weekdays} onToggle={toggleWeekday} full={weekdays.length >= 3} />
               <p className="m-0 text-[0.8125rem] text-text-3">{weekdays.length >= 3 ? 'Máximo 3 días. Quita uno para elegir otro.' : 'Puedes elegir hasta 3 días.'}</p>
             </fieldset>
             {weekdays.map((weekday) => (
@@ -512,11 +503,13 @@ function Availability({ pending, failed, entries, weekdays, month }: { pending: 
 function DayFields({ weekday, double, value, issue, onChange }: { weekday: number; double: boolean; value: DayConfig; issue: string; onChange: (patch: Partial<DayConfig>) => void }) {
   const name = WEEKDAYS[weekday]!.replace(/^./, (letter) => letter.toUpperCase())
   const [wheel, setWheel] = useState<{ field: 'time' | 'time2'; value: Time12 } | null>(null)
+  // Sin hora, la rueda arranca como en el servicio individual; con '' abriría a medianoche, fuera de la franja de la tarde.
+  const fallback = { time: double ? '09:00' : '10:00', time2: '17:00' }
   const hour = (field: 'time' | 'time2', label: string) => (
     <Field label={label}>
       {(control) => (
         <button type="button" {...control} className={`${inputClass} cursor-pointer text-left`} aria-label={`${label}: ${timeText(value[field])}`}
-          onClick={() => setWheel({ field, value: from24h(value[field]) })}>
+          onClick={() => setWheel({ field, value: from24h(value[field] || fallback[field]) })}>
           {timeText(value[field])}
         </button>
       )}
@@ -526,7 +519,8 @@ function DayFields({ weekday, double, value, issue, onChange }: { weekday: numbe
   const afternoon = double && wheel?.field === 'time2'
   return (
     <fieldset className="m-0 grid gap-3 rounded-lg bg-surface p-4">
-      <legend className="px-1 font-display text-lg font-extrabold">{double ? 'Domingo · dos servicios' : name}</legend>
+      {/* Flotado, el navegador no lo monta sobre el borde de la tarjeta: queda dentro, como un hijo más. */}
+      <legend className="float-left font-display text-lg font-extrabold">{double ? 'Domingo · dos servicios' : name}</legend>
       <div className={double ? 'grid grid-cols-2 gap-3' : ''}>
         {hour('time', double ? 'Hora de la mañana' : `Hora (${WEEKDAYS[weekday]})`)}
         {double && hour('time2', 'Hora de la tarde')}

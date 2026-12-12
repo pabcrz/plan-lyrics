@@ -24,3 +24,6 @@ apps/api/src/generated/
 .neon
 .vercel
 .env*
+
+# Índice de skills: cada herramienta lo regenera a su manera.
+.atl/

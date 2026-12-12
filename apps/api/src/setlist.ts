@@ -12,7 +12,10 @@ import { requireSession, type SessionConfig, type SessionEnvironment } from './s
 
 export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
 
-const entrySelect = { id: true, moment: true, momentId: true, key: true, link: true, arrangement: true, song: { select: { id: true, title: true, author: true, bpm: true, links: true } } } as const
+const entrySelect = { id: true, moment: true, momentId: true, key: true, link: true, arrangement: true, song: { select: { id: true, title: true, author: true, bpm: true, links: true, lyrics: { select: { key: true } } } } } as const
+
+/** The library key travels with the song: a service without its own key shows that one. */
+const withBaseKey = <T extends { lyrics: { key: string | null } | null }>({ lyrics, ...song }: T) => ({ ...song, key: lyrics?.key ?? null })
 
 /** The setlist as the client sees it: the array order is the order, and the version guards reordering. */
 export async function readSetlist(db: Pick<PrismaClient, 'service'>, church: Active, serviceId: string, canCreateSongs: boolean) {
@@ -30,7 +33,7 @@ export async function readSetlist(db: Pick<PrismaClient, 'service'>, church: Act
     ...(church.canEdit ? {} : { access }),
     service: { id: service.id, title: service.title, date: service.date.toISOString().slice(0, 10), slot: service.slot, time: service.time, status: service.status },
     version: service.setlistVersion, canEdit: church.canEdit, canCreateSongs,
-    entries: (access.praise ? service.setlist : []).map(entry => ({ id: entry.id, kind: entry.song ? 'SONG' : 'MOMENT', song: entry.song, moment: entry.moment, momentId: entry.momentId, key: entry.key, link: entry.link, order: entry.arrangement })),
+    entries: (access.praise ? service.setlist : []).map(entry => ({ id: entry.id, kind: entry.song ? 'SONG' : 'MOMENT', song: entry.song && withBaseKey(entry.song), moment: entry.moment, momentId: entry.momentId, key: entry.key, link: entry.link, order: entry.arrangement })),
   }
 }
 

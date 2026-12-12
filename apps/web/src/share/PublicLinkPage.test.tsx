@@ -54,6 +54,13 @@ test('shows the date, time, director, numbered setlist with authors, and the pre
   expect(within(preaching).getByRole('list', { name: 'Citas' }).textContent).toBe('Hebreos 11:1')
 })
 
+test('shows the special name of the service under its date', async () => {
+  serve(200, view({ services: [{ date: '2026-12-04', slot: 'SINGLE', name: 'Santa Cena', setlist: [] }] }))
+  open()
+  const card = (await screen.findByRole('heading', { name: /viernes,? 4 de diciembre/ })).closest('li')!
+  expect(card.textContent).toContain('Santa Cena')
+})
+
 test('tones appear only when the link carries them, and notes only when it includes them, as text', async () => {
   serve(200, view({ blocks: { keys: true, notes: true, people: true }, services: [{
     date: '2026-12-04', slot: 'SINGLE', setlist: [{ kind: 'SONG', title: 'Canción de ejemplo', author: 'Autora Uno', key: 'G', bpm: 72 }, { kind: 'SONG', title: 'Himno ficticio', author: '', key: 'D' }],

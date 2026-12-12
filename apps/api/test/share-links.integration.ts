@@ -47,7 +47,7 @@ function call(subject: string | undefined, method: string, path: string, body?: 
 const json = async <T = any>(response: Response) => (await response.json()) as T // eslint-disable-line @typescript-eslint/no-explicit-any
 const at = (date: string) => new Date(`${date}T00:00:00Z`)
 const service = (date: string, over: Record<string, unknown> = {}) =>
-  db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', date: at(date), time: '19:30', status: 'PUBLISHED', ...over } })
+  db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Viernes 13', date: at(date), time: '19:30', status: 'PUBLISHED', ...over } })
 const song = (title: string, author: string) => db.song.create({ data: { title, author, titleKey: nameKey(title), authorKey: nameKey(author) } })
 const range = { kind: 'range', from: '2026-11-01', to: '2026-11-30' }
 const create = (subject: string | undefined, over: Record<string, unknown> = {}) => call(subject, 'POST', '/api/share-links', { version: 'FULL', scope: range, ...over })
@@ -138,6 +138,15 @@ test('a range without services, a service of another church and a scope already 
   expect(await db.shareLink.count()).toBe(0)
 })
 
+test('every version shows the special name of a service, never a generated one', async () => {
+  const created = await fullService()
+  const version = async (name: string) => (await json(await open((await json(await create('editor', { version: name }))).path))).services[0]
+  await db.service.update({ where: { id: created.id }, data: { title: 'Viernes 13 - Jairo' } })
+  expect(await version('CONGREGATION')).not.toHaveProperty('name')
+  await db.service.update({ where: { id: created.id }, data: { title: 'Santa Cena' } })
+  for (const name of ['FULL', 'PRAISE', 'PREACHING', 'CONGREGATION']) expect(await version(name)).toMatchObject({ name: 'Santa Cena' })
+})
+
 test('the praise version shows dates, director and setlist; tones only when asked; never links, notes or ids', async () => {
   await fullService()
   const plain = await json(await open((await json(await create('editor', { version: 'PRAISE' }))).path))
@@ -156,6 +165,13 @@ test('the praise version shows dates, director and setlist; tones only when aske
   expect(withKeys.services[0].setlist.map((entry: { key?: string | null }) => entry.key)).toEqual(['G', undefined, 'Bbm'])
   // El BPM va con los tonos y solo cuando la canción lo tiene.
   expect(withKeys.services[0].setlist[0]).toMatchObject({ key: 'G', bpm: 72 })
+  // Sin tono propio en el servicio, sale el de la biblioteca.
+  await db.setlistEntry.updateMany({ where: { key: 'G' }, data: { key: null } })
+  await db.songLyrics.upsert({ where: { songId: (await db.setlistEntry.findFirstOrThrow({ where: { position: 0 } })).songId! }, create: { songId: (await db.setlistEntry.findFirstOrThrow({ where: { position: 0 } })).songId!, key: 'D' }, update: { key: 'D' } })
+  const fromLibrary = await json(await open((await json(await create('editor', { version: 'PRAISE', blocks: { keys: true } }))).path))
+  expect(fromLibrary.services[0].setlist[0]).toMatchObject({ key: 'D' })
+  await db.setlistEntry.updateMany({ where: { position: 0 }, data: { key: 'G' } })
+  await db.songLyrics.deleteMany()
   expect(withKeys.services[0].setlist[2]).not.toHaveProperty('bpm')
   const anonymous = await json(await open((await json(await create('editor', { version: 'PRAISE', blocks: { people: false } }))).path))
   expect(anonymous.services[0]).not.toHaveProperty('director')

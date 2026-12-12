@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Button, Field, Icon, Notice, Segmented, Sheet, Switch, TextField, TimeWheel, Toast, format12h, from24h, inputClass, to24h, type Time12 } from '../ui'
+import { Button, DAYS, DAY_NAMES, Field, Icon, Notice, Segmented, Sheet, Switch, TextField, TimeWheel, Toast, WeekdayPicker, format12h, from24h, inputClass, to24h, type Time12 } from '../ui'
 import { AccessLink, AccountsLink, AllPeopleLink } from '../access/AccessLinks'
 import { ChurchGate, PageHeader, TopBar } from './ChurchGate'
 import { ApiError, useSaveChurch } from './api'
@@ -17,8 +17,6 @@ function ParticipationsLink() {
   )
 }
 
-const DAYS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
-const DAY_NAMES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 const slotText = { SINGLE: '', MORNING: ' por la mañana', AFTERNOON: ' por la tarde' } as const
 type Entry = { time: string; title: string }
 type Form = { name: string; sundayDouble: boolean; usesPreaching: boolean; usesRotation: boolean; songRepeat: SongRepeat | null; newSongLeadWeeks: number; selected: number[]; entries: Record<string, Entry> }
@@ -178,14 +176,7 @@ function Settings({ church }: { church: Church }) {
 
         <fieldset className="m-0 grid gap-2 border-0 p-0">
           <legend className="mb-1.5 text-sm font-semibold">Días de servicio</legend>
-          <div className="grid grid-cols-7 gap-1.5">
-            {DAYS.map((label, weekday) => (
-              <button key={label} type="button" aria-pressed={form.selected.includes(weekday)} aria-label={DAY_NAMES[weekday]} onClick={() => toggleDay(weekday)}
-                className="min-h-touch-lg cursor-pointer rounded-md border border-transparent bg-surface px-0 text-sm font-semibold aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent">
-                {label}
-              </button>
-            ))}
-          </div>
+          <WeekdayPicker selected={form.selected} onToggle={toggleDay} />
           <p className="m-0 text-[0.8125rem] text-text-3">Solo precargan el formulario de servicio; no crean servicios solos.</p>
           {errors.days && <p role="alert" className="m-0 text-[0.8125rem] font-medium text-cancel-fg">{errors.days}</p>}
         </fieldset>

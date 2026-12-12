@@ -38,7 +38,7 @@ const initial = () => [
 ]
 
 type Lyr = { key: string | null; sections: Array<{ type: string; typeName: string; label: string | null; text: string; chordPro: string | null; repeat: number }> }
-type Options = { serviceStatus?: Setlist['service']['status']; blocked?: Record<string, string>; blockedWrite?: boolean; services?: unknown[]; lyrics?: Record<string, Lyr>; moved?: Record<string, Lyr & { semitones: number }>; canEdit?: boolean; canCreateSongs?: boolean; entries?: Entry[]; access?: Setlist['access']; usesPreaching?: boolean; status?: number; staleOnce?: boolean; createSong?: { status: number; body?: unknown } }
+type Options = { title?: string; serviceStatus?: Setlist['service']['status']; blocked?: Record<string, string>; blockedWrite?: boolean; services?: unknown[]; lyrics?: Record<string, Lyr>; moved?: Record<string, Lyr & { semitones: number }>; canEdit?: boolean; canCreateSongs?: boolean; entries?: Entry[]; access?: Setlist['access']; usesPreaching?: boolean; status?: number; staleOnce?: boolean; createSong?: { status: number; body?: unknown } }
 
 /** Servidor ficticio en memoria con las mismas reglas que la API: versión, orden y respuestas completas. */
 function stubSetlist(options: Options = {}) {
@@ -50,7 +50,7 @@ function stubSetlist(options: Options = {}) {
     return at
   }
   const snapshot = (): Setlist => ({
-    service: { id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: state.status },
+    service: { id: 's1', title: options.title ?? 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: state.status },
     ...(options.access ? { access: options.access } : {}),
     version: state.version, canEdit: options.canEdit ?? true, canCreateSongs: options.canCreateSongs ?? false, entries: structuredClone(state.entries),
   })
@@ -168,7 +168,7 @@ test('shows the service, the numbered entries in order, and what each one carrie
   const first = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')[0]
   expect(within(first).getByText('1')).toBeTruthy()
   // Arriba el título y el tono; abajo el autor y el BPM.
-  expect(within(first).getByRole('button', { name: /^Editar/ }).textContent).toMatch(/^Canción de ejemploGAutora Uno72 BPM/)
+  expect(within(first).getByRole('button', { name: /^Editar/ }).textContent).toMatch(/^1Canción de ejemploGAutora Uno72 BPM/)
   expect(within(first).getByText('Autora Uno')).toBeTruthy()
   expect(within(first).getByText('G')).toBeTruthy()
   expect(within(first).getByText('72 BPM')).toBeTruthy()
@@ -198,6 +198,31 @@ test('the Reordenar mode shows the handles and the hint, and Listo hides them ag
   fireEvent.click(done)
   expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
   expect(screen.getByRole('button', { name: 'Reordenar' })).toBeTruthy()
+})
+
+test('with a mouse the handles are always there: nothing to switch on', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(hover: hover) and (pointer: fine)' }))
+  stubSetlist()
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.getAllByRole('button', { name: /^Mover/ })).toHaveLength(3)
+  expect(screen.queryByRole('button', { name: 'Reordenar' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Listo' })).toBeNull()
+  cleanup()
+  // Who cannot edit gets no handles, mouse or not.
+  stubSetlist({ canEdit: false })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
+})
+
+test('the whole song row opens its sheet, the number included', async () => {
+  stubSetlist()
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  const first = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')[0]
+  fireEvent.click(within(first).getByText('1'))
+  expect(screen.getByRole('dialog')).toBeTruthy()
 })
 
 test('a setlist with a single entry has nothing to reorder, and a member never sees the button', async () => {
@@ -585,12 +610,12 @@ const withoutDirector = [{ id: 's1', title: 'Servicio dominical', date: '2026-11
 test('a service created with only its preaching says «Sin director» and lets editors assign one; members only read it', async () => {
   stubSetlist({ services: withoutDirector })
   page()
-  expect(await screen.findByText('Sin director')).toBeTruthy()
+  expect(await screen.findByText('Sin asignar')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Asignar director' })).toBeTruthy()
   cleanup(); vi.unstubAllGlobals()
   stubSetlist({ services: withoutDirector, canEdit: false })
   page()
-  expect(await screen.findByText('Sin director')).toBeTruthy()
+  expect(await screen.findByText('Sin asignar')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Asignar director' })).toBeNull()
 })
 
@@ -721,9 +746,9 @@ test('a moment is a block with its songs inside, «Ofrenda · 2 cantos», and th
   expect(blockTitles('Oración')).toEqual(['Canción de ejemplo'])
   expect(within(block('Anuncios')).queryAllByRole('listitem')).toEqual([])
   // Los cantos llevan número corrido; los momentos, ninguno.
-  expect(rowOf('Himno ficticio').firstElementChild?.textContent).toBe('2')
-  expect(rowOf('Tema inventado').firstElementChild?.textContent).toBe('3')
-  expect(within(block('Oración')).getAllByRole('listitem')[0].firstElementChild?.textContent).toBe('4')
+  expect(within(rowOf('Himno ficticio')).getByText('2')).toBeTruthy()
+  expect(within(rowOf('Tema inventado')).getByText('3')).toBeTruthy()
+  expect(within(within(block('Oración')).getAllByRole('listitem')[0]).getByText('4')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Editar Ofrenda' }).closest('li')!.textContent).not.toMatch(/^\d/)
   expect(screen.getByRole('button', { name: 'Agregar canto a Ofrenda' })).toBeTruthy()
 })
@@ -950,7 +975,7 @@ test('a member who only preaches sees no setlist and no team', async () => {
   expect(await screen.findByRole('heading', { name: 'Servicio dominical' })).toBeTruthy()
   await waitFor(() => expect(calls.some((call) => call.url.startsWith('/api/services?month='))).toBe(true))
   expect(screen.queryByRole('heading', { name: /^Setlist/ })).toBeNull()
-  expect(screen.queryByText('Sin director')).toBeNull()
+  expect(screen.queryByText('Dirige:')).toBeNull()
   expect(calls.some((call) => call.url.endsWith('/assignments'))).toBe(false)
 })
 
@@ -960,4 +985,72 @@ test('a member who only takes part in the praise sees no preaching', async () =>
   expect(await screen.findByRole('heading', { name: /^Setlist/ })).toBeTruthy()
   await waitFor(() => expect(calls.some((call) => call.url.endsWith('/assignments'))).toBe(true))
   expect(calls.some((call) => call.url.endsWith('/preaching'))).toBe(false)
+})
+
+test('a song without its own key in the service shows the library base key', async () => {
+  stubSetlist({ entries: [song('e1', { ...lib[0], key: 'D' }), song('e3', { ...lib[2], key: 'D' }, { key: 'Bb' })] })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.getByText('D')).toBeTruthy()
+  expect(screen.getByText('Bb')).toBeTruthy()
+  expect(screen.queryByText('Sin tonalidad')).toBeNull()
+})
+
+const praiseOnly = { praise: true, preaching: false }
+const preachingOnly = { praise: false, preaching: true }
+const both = { praise: true, preaching: true }
+
+/** El encabezado tal como lo recibe quien mira: la API manda vacío el lado que no le toca. */
+async function header({ title = 'Domingo 15', topic = 'La gracia', usesPreaching = true, access }: { title?: string; topic?: string; usesPreaching?: boolean; access?: Setlist['access'] } = {}) {
+  const listed = {
+    id: 's1', title, date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED', songCount: 2,
+    director: access?.praise === false ? null : { id: 'p1', name: 'Marta Soto' },
+    preaching: access?.preaching === false || !usesPreaching ? null : { topic, preacher: { id: 'p2', name: 'Luis Herrera' } },
+    ...(access ? { access } : {}),
+  }
+  stubSetlist({ title, usesPreaching, access, canEdit: !access, services: [listed] })
+  page()
+  await screen.findByText(access?.praise === false ? 'Luis Herrera' : 'Marta Soto', { exact: false, selector: 'header span' })
+  const heading = screen.getByRole('heading', { level: 1 })
+  return { heading: heading.textContent, box: heading.closest('header')!.firstElementChild as HTMLElement }
+}
+
+test.each([['edits', undefined], ['directs and preaches', both]])('the header of whoever %s is the topic, with who leads and who preaches and no initials', async (_, access) => {
+  const { heading, box } = await header({ access })
+  expect(heading).toBe('La gracia')
+  expect(box.textContent).toContain('Dirige: Marta Soto')
+  expect(box.textContent).toContain('Predica: Luis Herrera')
+  expect(box.textContent).not.toContain('MS')
+  expect(box.textContent!.match(/15 de noviembre/g)).toHaveLength(1)
+})
+
+test('a member who only takes part in the praise gets the date once as title and nothing of the preaching', async () => {
+  const { heading, box } = await header({ access: praiseOnly })
+  expect(heading).toBe('Domingo 15 de noviembre')
+  expect(box.textContent!.match(/15 de noviembre/g)).toHaveLength(1)
+  expect(box.textContent).not.toContain('La gracia')
+  expect(box.textContent).not.toContain('Predica')
+})
+
+test('a member who only preaches gets the topic and no «Dirige»', async () => {
+  const { heading, box } = await header({ access: preachingOnly })
+  expect(heading).toBe('La gracia')
+  expect(box.textContent).toContain('Predica: Luis Herrera')
+  expect(box.textContent).not.toContain('Dirige')
+})
+
+test('a special name is the title, with the topic below only for whoever sees the preaching', async () => {
+  const full = await header({ title: 'Santa Cena' })
+  expect(full.heading).toBe('Santa Cena')
+  expect(within(full.box).getByText('La gracia')).toBeTruthy()
+  cleanup(); vi.unstubAllGlobals()
+  const praise = await header({ title: 'Santa Cena', access: praiseOnly })
+  expect(praise.heading).toBe('Santa Cena')
+  expect(within(praise.box).queryByText('La gracia')).toBeNull()
+})
+
+test('without a topic the header says «Sin tema»; without preaching in the church it is the date', async () => {
+  expect((await header({ topic: '' })).heading).toBe('Sin tema')
+  cleanup(); vi.unstubAllGlobals()
+  expect((await header({ usesPreaching: false })).heading).toBe('Domingo 15 de noviembre')
 })

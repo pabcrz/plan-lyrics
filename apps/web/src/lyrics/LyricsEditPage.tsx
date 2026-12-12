@@ -6,13 +6,14 @@ import { useGoBack } from '../calendar/go-back'
 import { ApiError } from '../calendar/api'
 import { PasteSheet, UnknownChords } from './PasteSong'
 import { SongOrder } from './SongOrder'
-import { KeyPicker } from './KeyPicker'
+import { canTranspose, KeyPicker, TransposeSheet } from './KeyPicker'
+import { transposeLyrics } from './transpose'
 import { plainToLines } from './plain-text'
 import { LyricsHeader, LyricsLoadFailure } from './LyricsPage'
 import { useChordSuffixes, useLyrics, useReloadLyrics, useSaveLyrics, useSectionTypes } from './lyrics-api'
 import {
   blankSection, changed, copyLabel, entryFor, hasText, limits, navState, newKey, sectionName, toBody, toDraft, toDraftOrder, verseOf,
-  type DraftEntry, type DraftSection, type RefEntry, type Lyrics,
+  type DraftEntry, type DraftSection, type RefEntry, type Lyrics, type Section,
 } from './lyrics-model'
 
 /** Texto de un fallo al guardar; el servidor decide siempre permisos, versión y validez. */
@@ -90,10 +91,12 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
   const [published, setPublished] = useState(startsPublished)
   const [baseKey, setBaseKey] = useState(lyrics.key)
   const [pasting, setPasting] = useState(false)
+  const [asking, setAsking] = useState(false)
   const accepted = useChordSuffixes()
   const catalog = useSectionTypes().data
   const [invalid, setInvalid] = useState<ReadonlySet<string>>(new Set())
-  const [confirming, setConfirming] = useState(false)
+  // Pendiente de confirmar una letra publicada, con lo que se eligió hacer con los acordes.
+  const [confirming, setConfirming] = useState<{ transpose: boolean } | null>(null)
   // A dónde se iba al pedir salir con cambios sin guardar.
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
   const [sending, setSending] = useState(false)
@@ -139,7 +142,8 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
     setAnnouncement(`${sectionName(copy)} agregada al final del orden`)
   }
 
-  function requestSave() {
+  function requestSave(transpose?: boolean) {
+    setAsking(false)
     if (song && !song.validate()) return
     if (!lyricsDirty) return void send()
     const empty = sections.filter((section) => !hasText(section))
@@ -148,13 +152,14 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
       texts.current.get(empty[0].key)?.focus()
       return
     }
+    if (transpose === undefined && canTranspose(lyrics, lyrics.key, baseKey)) return setAsking(true)
     // Una letra que ya estaba publicada y sigue publicada cambia al instante lo que ve la congregación.
-    if (lyrics.published && effective) setConfirming(true)
-    else void send()
+    if (lyrics.published && effective) setConfirming({ transpose: Boolean(transpose) })
+    else void send(transpose)
   }
 
-  async function send() {
-    setConfirming(false)
+  async function send(transpose = false) {
+    setConfirming(null)
     setSending(true)
     setFailure('')
     // Primero la canción: si falla, la letra no se manda y todo sigue en pantalla.
@@ -169,7 +174,9 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
     }
     if (song && !lyricsDirty) return song.done()
     try {
-      await save(toBody(lyrics.version, sections, order, published, accepted, baseKey === lyrics.key ? undefined : baseKey))
+      const body = toBody(lyrics.version, sections, order, published, accepted, baseKey === lyrics.key ? undefined : baseKey)
+      // Lo escrito está en el tono anterior; transportar mueve solo los acordes, al tono elegido.
+      await save(transpose ? { ...body, sections: transposeLyrics({ key: lyrics.key, sections: body.sections as Section[] }, baseKey!)!.sections } : body)
       if (song) song.done()
       else {
         showToast('Letra guardada')
@@ -266,7 +273,7 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
             <Toast message={notice.message} onUndo={notice.restore} onDismiss={() => setNotice(null)} />
           </div>
         )}
-        <Button block loading={sending} disabled={!dirty || conflict} onClick={requestSave}>Guardar</Button>
+        <Button block loading={sending} disabled={!dirty || conflict} onClick={() => requestSave()}>Guardar</Button>
         {lyricsDirty && <Button variant="quiet" block onClick={() => { setSections(loaded.sections); setOrder(loaded.order); setBaseKey(lyrics.key); setPublished(startsPublished); setInvalid(new Set()); setFailure(''); setConflict(false) }}>Descartar cambios</Button>}
       </div>
       {pasting && (
@@ -278,12 +285,13 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
           setNotice({ message: 'Canto pegado', restore: () => { setSections(previous.sections); setOrder(previous.order) } })
         }} />
       )}
-      <Sheet open={confirming} onClose={() => setConfirming(false)} title="¿Guardar una letra publicada?">
+      <TransposeSheet open={asking} from={lyrics.key} to={baseKey} onClose={() => setAsking(false)} onChoose={requestSave} />
+      <Sheet open={confirming !== null} onClose={() => setConfirming(null)} title="¿Guardar una letra publicada?">
         <div className="grid gap-3">
           <p className="m-0 text-[0.9375rem] text-text-2">Esta letra ya está publicada. Al guardar, el cambio se verá de inmediato en todos los enlaces compartidos con la congregación.</p>
           <p className="m-0 text-[0.8125rem] text-text-3">Si aún no está lista, desactiva «Publicable» y guárdala sin que se vea.</p>
-          <Button block onClick={() => void send()}>Guardar y mantener publicada</Button>
-          <Button variant="quiet" block onClick={() => setConfirming(false)}>Seguir editando</Button>
+          <Button block onClick={() => void send(confirming?.transpose)}>Guardar y mantener publicada</Button>
+          <Button variant="quiet" block onClick={() => setConfirming(null)}>Seguir editando</Button>
         </div>
       </Sheet>
       <Sheet open={leaving !== null} onClose={() => setLeaving(null)} title="¿Salir sin guardar?">

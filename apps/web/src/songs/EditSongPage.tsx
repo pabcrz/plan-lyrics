@@ -6,7 +6,8 @@ import { useGoBack } from '../calendar/go-back'
 import { useLeaveGuard } from '../calendar/leave-guard'
 import { useSongs, type Song } from '../setlist/setlist-api'
 import { DuplicateSheet } from '../lyrics/DuplicateSheet'
-import { KeyPicker } from '../lyrics/KeyPicker'
+import { canTranspose, KeyPicker, TransposeSheet } from '../lyrics/KeyPicker'
+import { useTransposeSong } from '../lyrics/lyrics-api'
 import { EditHeader, Editor as LyricsEditor } from '../lyrics/LyricsEditPage'
 import { LyricsLoadFailure } from '../lyrics/LyricsPage'
 import { SongSections } from '../lyrics/SongSections'
@@ -67,6 +68,8 @@ function SongScreen({ songId }: { songId: string }) {
 function SongDetails({ songId, lyrics, back }: { songId: string; lyrics: Lyrics; back: () => void }) {
   const navigate = useNavigate()
   const update = useUpdateSong()
+  const transposeSong = useTransposeSong(songId)
+  const [asking, setAsking] = useState(false)
   const panel = useOutletContext<PanelContext | undefined>()
   const [prefs] = useViewPrefs()
   // Lo guardado empieza con lo que trae la letra y se actualiza al guardar; lo escrito es el estado de esta pantalla.
@@ -96,18 +99,26 @@ function SongDetails({ songId, lyrics, back }: { songId: string; lyrics: Lyrics;
     setTitle(saved.title); setAuthor(saved.author); setBpm(saved.bpm); setKey(saved.key); setLinks(saved.links); setVisible(saved.visible); setIsNew(saved.isNew); setErrors({}); setFailure('')
   }
 
-  async function save() {
+  async function save(transpose?: boolean) {
+    setAsking(false)
     const tempo = readBpm(bpm)
     const found = readLinks(links)
     const next = { title: !title.trim() ? 'Escribe el título.' : undefined, bpm: tempo === undefined ? BPM_ERROR : undefined, links: found ? undefined : LINKS_ERROR }
     setErrors(next)
     if (next.title || next.bpm || !found) return
+    if (transpose === undefined && canTranspose(lyrics, saved.key, key)) return setAsking(true)
     setSending(true)
     setFailure('')
     try {
-      await update(songId, { title: title.trim(), author: author.trim(), bpm: tempo, ...(visible === saved.visible ? {} : { visibleToCongregation: visible }), ...(isNew === saved.isNew ? {} : { isNew }), ...(key === saved.key ? {} : { key }), ...(JSON.stringify(found) === JSON.stringify(saved.links) ? {} : { links: found }) })
-      const now = { title: title.trim(), author: author.trim(), bpm: tempo == null ? '' : String(tempo), key, links: found, visible, isNew }
+      await update(songId, { title: title.trim(), author: author.trim(), bpm: tempo, ...(visible === saved.visible ? {} : { visibleToCongregation: visible }), ...(isNew === saved.isNew ? {} : { isNew }), ...(key === saved.key || transpose ? {} : { key }), ...(JSON.stringify(found) === JSON.stringify(saved.links) ? {} : { links: found }) })
+      const now = { title: title.trim(), author: author.trim(), bpm: tempo == null ? '' : String(tempo), key: transpose ? saved.key : key, links: found, visible, isNew }
       setSaved(now); setTitle(now.title); setAuthor(now.author); setBpm(now.bpm); setLinks(now.links)
+      // Los acordes van aparte: si fallan, lo demás ya quedó y el tono sigue pendiente de guardar.
+      if (transpose) {
+        const moved = await transposeSong(key!).then(() => true, () => false)
+        if (!moved) { setFailure('No se pudieron mover los acordes. El tono base no cambió; inténtalo de nuevo.'); setSending(false); return }
+        setSaved({ ...now, key })
+      }
       showToast('Cambios guardados')
     } catch (caught) {
       setFailure(caught instanceof ApiError && caught.status === 400 ? 'Revisa los datos e inténtalo de nuevo.' : songFailureText(caught))
@@ -163,6 +174,7 @@ function SongDetails({ songId, lyrics, back }: { songId: string; lyrics: Lyrics;
         <DuplicateSheet songId={songId} title={saved.title} onClose={() => setDuplicating(false)}
           onCreated={(song) => { setDuplicating(false); void navigate(lyricsPath(song.id), { replace: true, state: { title: song.title, back: '/canciones' } }) }} />
       )}
+      <TransposeSheet open={asking} from={saved.key} to={key} onClose={() => setAsking(false)} onChoose={(transpose) => void save(transpose)} />
       <Sheet open={leaving !== null} onClose={() => setLeaving(null)} title="¿Salir sin guardar?">
         <div className="grid gap-3">
           <p className="m-0 text-[0.9375rem] text-text-2">Tienes cambios sin guardar en esta canción. Si sales, se pierden.</p>

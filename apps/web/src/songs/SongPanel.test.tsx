@@ -4,7 +4,7 @@ import { Route, Routes } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { church, mount } from '../calendar/test-utils'
 import { LyricsEditPage } from '../lyrics/LyricsEditPage'
-import { stubLyrics, type LyricsOptions } from '../lyrics/lyrics-test-utils'
+import { chorded, stubLyrics, type LyricsOptions } from '../lyrics/lyrics-test-utils'
 import { EditSongPage } from './EditSongPage'
 import { SongsPage } from './SongsPage'
 
@@ -311,4 +311,76 @@ test('duplicates the song as a new arrangement and opens it; a taken title is ex
   fireEvent.change(within(sheet).getByLabelText('Título'), { target: { value: 'Canto acústico' } })
   fireEvent.click(within(sheet).getByRole('button', { name: 'Crear arreglo' }))
   expect(await screen.findByText('Vista de la letra')).toBeInTheDocument()
+})
+
+const roots = (body: unknown) => (body as { key: string; sections: Array<{ chordPro: string | null }> })
+
+test('on mobile, changing the base key of a song with chords can move them too', async () => {
+  desktop(false)
+  const api = server({ key: 'G', sections: chorded })
+  app('/canciones/s1/editar')
+  await screen.findByLabelText('Título')
+  fireEvent.click(screen.getByRole('button', { name: 'A' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  expect(api.patches).toEqual([])
+  fireEvent.click(await screen.findByRole('button', { name: 'Transportar los acordes' }))
+  expect(await screen.findByText('Cambios guardados')).toBeInTheDocument()
+  expect(api.patches).toEqual([{ title: 'Canción de ejemplo', author: 'Autora Uno', bpm: null }])
+  expect(roots(api.puts()[0]!.body).key).toBe('A')
+  expect(roots(api.puts()[0]!.body).sections.map((section) => section.chordPro)).toEqual([
+    '[A]Línea inventada [E]de la introducción', '[A]Primera línea [F#m]de una estrofa ficticia\nSegunda línea de la misma estrofa', null,
+  ])
+  expect(screen.getAllByText('F#m')).not.toHaveLength(0)
+})
+
+test('on mobile, the base key alone can still be corrected without touching the chords', async () => {
+  desktop(false)
+  const api = server({ key: 'G', sections: chorded })
+  app('/canciones/s1/editar')
+  await screen.findByLabelText('Título')
+  fireEvent.click(screen.getByRole('button', { name: 'A' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Solo corregir el tono' }))
+  expect(await screen.findByText('Cambios guardados')).toBeInTheDocument()
+  expect(api.patches).toEqual([{ title: 'Canción de ejemplo', author: 'Autora Uno', bpm: null, key: 'A' }])
+  expect(api.puts()).toHaveLength(0)
+})
+
+test('on desktop, changing the base key with chords asks whether to move them', async () => {
+  desktop(true)
+  const api = server({ key: 'G', sections: chorded })
+  await open()
+  fireEvent.click(screen.getByRole('button', { name: 'A' }))
+  fireEvent.click(save())
+  fireEvent.click(await screen.findByRole('button', { name: 'Transportar los acordes' }))
+  expect(await screen.findByText('Elige una canción')).toBeInTheDocument()
+  expect(roots(api.puts()[0]!.body).key).toBe('A')
+  expect(roots(api.puts()[0]!.body).sections[0]!.chordPro).toBe('[A]Línea inventada [E]de la introducción')
+})
+
+test('transposing to C# keeps the chosen name and spells the chords with sharps', async () => {
+  desktop(false)
+  const api = server({ key: 'G', sections: chorded })
+  app('/canciones/s1/editar')
+  await screen.findByLabelText('Título')
+  fireEvent.click(screen.getByRole('button', { name: 'C#' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Transportar los acordes' }))
+  expect(await screen.findByText('Cambios guardados')).toBeInTheDocument()
+  expect(roots(api.puts()[0]!.body).key).toBe('C#')
+  expect(roots(api.puts()[0]!.body).sections[0]!.chordPro).toBe('[C#]Línea inventada [G#]de la introducción')
+})
+
+test('on desktop, a published song still confirms after choosing what to do with the chords', async () => {
+  desktop(true)
+  const api = server({ key: 'G', sections: chorded, published: true })
+  await open()
+  fireEvent.click(screen.getByRole('button', { name: 'A' }))
+  fireEvent.click(save())
+  fireEvent.click(await screen.findByRole('button', { name: 'Solo corregir el tono' }))
+  expect(api.puts()).toHaveLength(0)
+  fireEvent.click(await screen.findByRole('button', { name: 'Guardar y mantener publicada' }))
+  expect(await screen.findByText('Elige una canción')).toBeInTheDocument()
+  expect(roots(api.puts()[0]!.body).key).toBe('A')
+  expect(roots(api.puts()[0]!.body).sections[0]!.chordPro).toBe('[G]Línea inventada [D]de la introducción')
 })

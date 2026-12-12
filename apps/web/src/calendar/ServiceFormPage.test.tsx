@@ -259,6 +259,21 @@ test('with preaching, a service can be created with only the preacher and a topi
   expect(body).not.toHaveProperty('directorId')
 })
 
+test('a topic typed before choosing who preaches is sent with the director', async () => {
+  const directory = [detail({ id: 'p1', name: 'Ana Ramírez', canDirect: true })]
+  const calls = stubApi({ church: preachingChurch, directory })
+  form()
+  fireEvent.click(await date(/vie 13 nov/))
+  typeIn(/Dirección/, 'Ana')
+  fireEvent.click(await screen.findByRole('option', { name: /Ana Ramírez/ }))
+  fireEvent.change(screen.getByLabelText('Tema'), { target: { value: 'La gracia' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Crear servicio' }))
+  expect(await screen.findByText('Calendario')).toBeTruthy()
+  const body = JSON.parse(String(posted(calls).find((call) => call.url === '/api/services')!.init!.body))
+  expect(body).toMatchObject({ directorId: 'p1', preacher: { topic: 'La gracia' } })
+  expect(body.preacher).not.toHaveProperty('personId')
+})
+
 test('with preaching, creating with neither a director nor a preacher is refused beside the field', async () => {
   const calls = stubApi({ church: preachingChurch })
   form()

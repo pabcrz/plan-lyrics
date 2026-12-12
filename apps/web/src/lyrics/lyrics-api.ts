@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
-import type { Lyrics, OrderEntry, Section, SectionType } from './lyrics-model'
+import { transposedBody, type Lyrics, type OrderEntry, type Section, type SectionType } from './lyrics-model'
 
 export const key = (songId: string) => ['lyrics', songId]
 export const path = (songId: string) => `/api/songs/${encodeURIComponent(songId)}/lyrics`
@@ -49,6 +49,17 @@ export function useSaveLyrics(songId: string) {
     client.removeQueries({ queryKey: [...key(songId), 'view'] })
     return saved
   }, [api, client, songId])
+}
+
+/** Mueve los acordes guardados a `toKey`, que queda como tono base. Lee lo último justo antes de escribir. */
+export function useTransposeSong(songId: string) {
+  const api = useApiFetch()
+  const save = useSaveLyrics(songId)
+  return useCallback(async (toKey: string) => {
+    const body = transposedBody(await api<Lyrics>(path(songId)), toKey)
+    if (!body) throw new Error('Cannot transpose')
+    return save(body)
+  }, [api, save, songId])
 }
 
 /** Vuelve a pedir la letra al servidor (tras un conflicto de versión). */
