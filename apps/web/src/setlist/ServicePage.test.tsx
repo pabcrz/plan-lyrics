@@ -961,3 +961,12 @@ test('a member who only takes part in the praise sees no preaching', async () =>
   await waitFor(() => expect(calls.some((call) => call.url.endsWith('/assignments'))).toBe(true))
   expect(calls.some((call) => call.url.endsWith('/preaching'))).toBe(false)
 })
+
+test('a song without its own key in the service shows the library base key', async () => {
+  stubSetlist({ entries: [song('e1', { ...lib[0], key: 'D' }), song('e3', { ...lib[2], key: 'D' }, { key: 'Bb' })] })
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.getByText('D')).toBeTruthy()
+  expect(screen.getByText('Bb')).toBeTruthy()
+  expect(screen.queryByText('Sin tonalidad')).toBeNull()
+})

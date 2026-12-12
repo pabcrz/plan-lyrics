@@ -1,6 +1,9 @@
+import { Button, Sheet } from '../ui'
 import { useState } from 'react'
 import { Icon, Segmented } from '../ui'
 import { keysOfMode, parseKey } from './chords'
+import type { Lyrics } from './lyrics-model'
+import { sameMode } from './transpose'
 
 /** Tonalidad base de la canción, plegada: modo y nota. Tocar de nuevo la elegida la quita. */
 export function KeyPicker({ value, onChange }: { value: string | null; onChange: (key: string | null) => void }) {
@@ -23,5 +26,25 @@ export function KeyPicker({ value, onChange }: { value: string | null; onChange:
         <p className="m-0 text-[0.8125rem] text-text-3">Toca de nuevo la tonalidad elegida para quitarla. Es un dato interno: la congregación nunca la ve.</p>
       </div>
     </details>
+  )
+}
+
+/** ¿Cambiar de `from` a `to` puede mover acordes? Solo con acordes guardados y entre tonos del mismo modo. */
+export const canTranspose = (lyrics: Pick<Lyrics, 'sections'>, from: string | null, to: string | null): boolean =>
+  Boolean(from && to && from !== to && sameMode(from, to) && lyrics.sections.some((section) => section.chordPro))
+
+/** Cambiar el tono base de una canción con acordes puede ser mover la canción o corregir una etiqueta equivocada: se pregunta. */
+export function TransposeSheet({ open, from, to, onClose, onChoose }: {
+  open: boolean; from: string | null; to: string | null; onClose: () => void; onChoose: (transpose: boolean) => void
+}) {
+  return (
+    <Sheet open={open} onClose={onClose} title="¿Mover también los acordes?">
+      <div className="grid gap-3">
+        <p className="m-0 text-[0.9375rem] text-text-2">{`El tono base cambia de ${from} a ${to}. Transportar reescribe los acordes para todos; corrige solo el tono si los acordes ya están en ${to}.`}</p>
+        <Button block onClick={() => onChoose(true)}>Transportar los acordes</Button>
+        <Button variant="secondary" block onClick={() => onChoose(false)}>Solo corregir el tono</Button>
+        <Button variant="quiet" block onClick={onClose}>Seguir editando</Button>
+      </div>
+    </Sheet>
   )
 }

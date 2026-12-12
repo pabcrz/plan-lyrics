@@ -310,7 +310,7 @@ export function EditSheet({ entry, canEdit, canEditSong = false, moments = [], s
         )}
         {song && !canEdit && (
           <>
-            <p className="m-0">Tonalidad: {entry.key ? <span className="rounded-sm bg-accent-soft px-2 py-0.5 font-medium text-accent-soft-text">{entry.key}</span> : 'sin definir'}</p>
+            <p className="m-0">Tonalidad: {entry.key ?? song.key ? <span className="rounded-sm bg-accent-soft px-2 py-0.5 font-medium text-accent-soft-text">{entry.key ?? song.key}</span> : 'sin definir'}</p>
             {reference}
           </>
         )}

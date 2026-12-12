@@ -156,6 +156,13 @@ test('the praise version shows dates, director and setlist; tones only when aske
   expect(withKeys.services[0].setlist.map((entry: { key?: string | null }) => entry.key)).toEqual(['G', undefined, 'Bbm'])
   // El BPM va con los tonos y solo cuando la canción lo tiene.
   expect(withKeys.services[0].setlist[0]).toMatchObject({ key: 'G', bpm: 72 })
+  // Sin tono propio en el servicio, sale el de la biblioteca.
+  await db.setlistEntry.updateMany({ where: { key: 'G' }, data: { key: null } })
+  await db.songLyrics.upsert({ where: { songId: (await db.setlistEntry.findFirstOrThrow({ where: { position: 0 } })).songId! }, create: { songId: (await db.setlistEntry.findFirstOrThrow({ where: { position: 0 } })).songId!, key: 'D' }, update: { key: 'D' } })
+  const fromLibrary = await json(await open((await json(await create('editor', { version: 'PRAISE', blocks: { keys: true } }))).path))
+  expect(fromLibrary.services[0].setlist[0]).toMatchObject({ key: 'D' })
+  await db.setlistEntry.updateMany({ where: { position: 0 }, data: { key: 'G' } })
+  await db.songLyrics.deleteMany()
   expect(withKeys.services[0].setlist[2]).not.toHaveProperty('bpm')
   const anonymous = await json(await open((await json(await create('editor', { version: 'PRAISE', blocks: { people: false } }))).path))
   expect(anonymous.services[0]).not.toHaveProperty('director')
