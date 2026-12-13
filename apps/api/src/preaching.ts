@@ -46,7 +46,7 @@ export function preachingRoutes(config: SessionConfig, db?: PrismaClient, now: (
   }
   const off = (c: Http) => c.json({ error: 'Preaching disabled' }, 409)
 
-  // The plan of a month: every service with who preaches and the topic. Notes and passages stay in each section.
+  // The plan of a month: every service with its whole section; notes only for whoever may read them.
   routes.get('/api/preaching', guarded(db, 'preaching_plan_failed', async (c, db, church) => {
     if (!church.usesPreaching) return off(c)
     const month = monthQuery.safeParse(c.req.query('month'))
@@ -55,11 +55,16 @@ export function preachingRoutes(config: SessionConfig, db?: PrismaClient, now: (
     const rows = await db.service.findMany({
       where: { churchId: church.churchId, date: { gte: new Date(Date.UTC(year, number - 1, 1)), lt: new Date(Date.UTC(year, number, 1)) }, ...visibleTo(church, 'preaching') },
       orderBy: [{ date: 'asc' }, { slot: 'asc' }],
-      select: { id: true, title: true, date: true, slot: true, time: true, status: true, preaching: { select: { topic: true, preacher: { select: { person: { select: { id: true, name: true } } } } } } },
+      select: { id: true, title: true, date: true, slot: true, time: true, status: true, preaching: { select: preachingSelect } },
     })
+    const viewer = { canEdit: church.canEdit, personId: await viewerPerson(db, church, c.get('clerkSubject')) }
+    const section = (row: Row) => {
+      const allowed = canSeeNotes(viewer, row.preacherId)
+      return { preacher: row.preacher?.person ?? null, topic: row.topic, passages: row.passages, canSeeNotes: allowed, ...(allowed ? { notes: row.notes } : {}) }
+    }
     return c.json(rows.map(row => ({
       service: { id: row.id, title: row.title, date: day(row.date), slot: row.slot, time: row.time, status: row.status },
-      preaching: row.preaching ? { preacher: row.preaching.preacher?.person ?? null, topic: row.preaching.topic } : null,
+      preaching: row.preaching ? section(row.preaching) : null,
     })))
   }))
 

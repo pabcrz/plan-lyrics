@@ -106,7 +106,7 @@ function TextArea({ label, help, error, rows, ...rest }: { label: string; help?:
   )
 }
 
-function EditBody({ service, data, onClose, onDone }: { service: Service; data: Preaching; onClose: () => void; onDone: (message: string) => void }) {
+export function EditBody({ service, data, onClose, onDone }: { service: Service; data: Preaching; onClose: () => void; onDone: (message: string) => void }) {
   const people = usePeople(true)
   const actions = usePreachingActions()
   const [form, setForm] = useState<PreachingForm>({ preacherId: data.preacher?.id ?? null, topic: data.topic, passages: passagesText(data.passages), notes: data.notes ?? '' })
@@ -169,7 +169,7 @@ function EditBody({ service, data, onClose, onDone }: { service: Service; data: 
   )
 }
 
-function SwapBody({ service, current, onClose, onDone }: { service: Service; current: { id: string; name: string }; onClose: () => void; onDone: (message: string) => void }) {
+export function SwapBody({ service, current, onClose, onDone }: { service: Service; current: { id: string; name: string }; onClose: () => void; onDone: (message: string) => void }) {
   const turns = usePreachingTurns(true)
   const actions = usePreachingActions()
   const [serviceId, setServiceId] = useState<string | null>(null)
