@@ -317,20 +317,21 @@ test('the printable document validates its range, other churches never appear, a
   await db.service.delete({ where: { id: other.id } })
 })
 
-test('the monthly plan lists every service with its preacher and topic, never notes, and follows the church switch', async () => {
+test('the monthly plan lists every service with everything the viewer may read, and follows the church switch', async () => {
   await db.church.update({ where: { id: 'church-a' }, data: { usesPreaching: false } })
   expect((await call('editor', 'GET', '/api/preaching?month=2026-11')).status).toBe(409)
   await db.church.update({ where: { id: 'church-a' }, data: { usesPreaching: true } })
   const planned = await db.service.create({ data: { churchId: 'church-a', title: 'Con predicación', date: new Date('2026-11-20T00:00:00Z'), status: 'PUBLISHED' } })
   await db.service.create({ data: { churchId: 'church-a', title: 'Sin predicación', date: new Date('2026-11-27T00:00:00Z'), status: 'PUBLISHED' } })
-  await db.servicePreaching.create({ data: { serviceId: planned.id, churchId: 'church-a', preacherId: pedro, topic: 'La gracia', notes: 'privadas' } })
+  await db.servicePreaching.create({ data: { serviceId: planned.id, churchId: 'church-a', preacherId: pedro, topic: 'La gracia', passages: ['Juan 3:16'], notes: 'privadas' } })
   const response = await call('editor', 'GET', '/api/preaching?month=2026-11')
   expect(response.status).toBe(200)
   const plan = await response.json()
   expect(plan.map((item: { service: { title: string } }) => item.service.title)).toEqual(['Con predicación', 'Sin predicación'])
-  expect(plan[0].preaching).toEqual({ preacher: { id: pedro, name: 'Pedro' }, topic: 'La gracia' })
+  expect(plan[0].preaching).toEqual({ preacher: { id: pedro, name: 'Pedro' }, topic: 'La gracia', passages: ['Juan 3:16'], canSeeNotes: true, notes: 'privadas' })
   expect(plan[1].preaching).toBeNull()
-  expect(JSON.stringify(plan)).not.toContain('privadas')
+  // Whoever neither edits nor preaches it never gets the notes.
+  expect(JSON.stringify(await (await call('member', 'GET', '/api/preaching?month=2026-11')).json())).not.toContain('privadas')
   expect((await call('member', 'GET', '/api/preaching?month=2026-13')).status).toBe(400)
   expect((await call(undefined, 'GET', '/api/preaching?month=2026-11')).status).toBe(401)
   // Another church's services never appear.

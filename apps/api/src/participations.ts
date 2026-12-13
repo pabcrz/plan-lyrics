@@ -41,7 +41,7 @@ async function presentRole(db: Tx | PrismaClient, church: Active, roleId: string
   const dates = upcomingDates(days, today)
   const turns = previewTurns(plan, dates.map(entry => entry.date), new Set(members))
   return {
-    roleId, name: role.name, takeTurns: plan.rotationOn, team,
+    roleId, name: role.name, takeTurns: plan.rotationOn, onePerService: role.onePerService, team,
     preview: dates.map((entry, index) => ({ ...entry, people: plan.rotationOn ? team.filter(who => who.id === turns[index].personId) : team })),
   }
 }
@@ -90,7 +90,9 @@ export function participationRoutes(config: SessionConfig, db?: PrismaClient, no
     const result = await db.$transaction(async tx => {
       await lockChurch(tx, church.churchId)
       if (!await tx.musicalRole.findFirst({ where: { id: roleId, churchId: church.churchId }, select: { id: true } })) return null
-      await tx.rolePlan.upsert({ where: { roleId }, update: body.data, create: { roleId, churchId: church.churchId, habitualIds: [], ...body.data } })
+      const { takeTurns, onePerService } = body.data
+      if (onePerService !== undefined) await tx.musicalRole.update({ where: { id: roleId }, data: { onePerService } })
+      await tx.rolePlan.upsert({ where: { roleId }, update: { takeTurns }, create: { roleId, churchId: church.churchId, habitualIds: [], takeTurns } })
       return presentRole(tx, church, roleId, today())
     })
     return result ? c.json(result) : c.json({ error: 'Not found' }, 404)
@@ -124,6 +126,9 @@ export function participationRoutes(config: SessionConfig, db?: PrismaClient, no
     const restrictions = await tx.roleRestriction.findMany({ where: { churchId: church.churchId }, select: { first: true, second: true } })
     return personFits(restrictions, roles, roleId, service.directorId === personId) ? null : 'Combination not allowed' as const
   }
+  /** Whether a role limited to one person per service already has somebody else in this one. */
+  const roleFull = async (tx: Tx, serviceId: string, roleId: string) =>
+    Boolean(await tx.assignment.findFirst({ where: { serviceId, roleId, personId: { not: null }, role: { onePerService: true } }, select: { id: true } }))
   const failure = (c: Http, error = 'Invalid request') => c.json({ error }, error === 'Invalid request' || error === 'Date in the past' ? 400 : 409)
 
   routes.post('/api/services/:serviceId/assignments', guarded('assignment_creation_failed', async (c, db, church) => {
@@ -138,6 +143,7 @@ export function participationRoutes(config: SessionConfig, db?: PrismaClient, no
       if (!role) return { error: 'Invalid request' }
       const problem = await fit(tx, church, service, role.id, body.data.personId)
       if (problem) return { error: problem }
+      if (await roleFull(tx, service.id, role.id)) return { error: 'Role full' }
       const row = await tx.assignment.create({ data: { churchId: church.churchId, serviceId: service.id, roleId: role.id, roleName: role.name, personId: body.data.personId, source: 'MANUAL' }, select: assignmentSelect })
       return { row }
     })
@@ -153,12 +159,14 @@ export function participationRoutes(config: SessionConfig, db?: PrismaClient, no
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const result = await db.$transaction(async tx => {
       await lockChurch(tx, church.churchId)
-      const current = await tx.assignment.findFirst({ where: { id: param(c, 'assignmentId'), churchId: church.churchId }, select: { id: true, roleId: true, service: { select: { id: true, date: true, directorId: true } } } })
+      const current = await tx.assignment.findFirst({ where: { id: param(c, 'assignmentId'), churchId: church.churchId }, select: { id: true, roleId: true, personId: true, service: { select: { id: true, date: true, directorId: true } } } })
       if (!current) return 'missing' as const
       // A role that no longer exists has nobody to replace: the marker can only be removed.
       if (!current.roleId) return { error: 'Role removed' }
       const problem = await fit(tx, church, current.service, current.roleId, body.data.personId, current.id)
       if (problem) return { error: problem }
+      // Changing who plays is fine; filling an empty marker would add a second person.
+      if (!current.personId && await roleFull(tx, current.service.id, current.roleId)) return { error: 'Role full' }
       const row = await tx.assignment.update({ where: { id: current.id }, data: { personId: body.data.personId, source: 'MANUAL', pending: null, proposedPersonId: null }, select: assignmentSelect })
       return { row }
     })

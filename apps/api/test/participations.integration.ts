@@ -51,6 +51,8 @@ const roleId = async (name: string, subject = 'member') => {
   return id
 }
 const [luis, pedro, juan, ana] = people
+/** The id alone: `roleId` would also hand the role to everybody and change the team just configured. */
+const idOfRole = async (name: string) => (await db.musicalRole.findFirstOrThrow({ where: { churchId: 'church-a', name }, select: { id: true } })).id
 // The team of a role is exactly `team`; with two or more, `takeTurns` says whether they alternate.
 const configure = async (name: string, team: string[], takeTurns = false) => {
   const id = await roleId(name)
@@ -142,6 +144,8 @@ test('a person proposed for two roles that the church does not combine leaves bo
 
 test('the director is never moved: a habitual drummer who directs that service stays pending in drums', async () => {
   await configure('Batería', ['person-a', pedro])
+  // Two drummers on the same service only where the church allows it.
+  expect((await call('editor', 'PUT', `/api/role-participations/${await idOfRole('Batería')}`, { takeTurns: false, onePerService: false })).status).toBe(200)
   const service = await json(await createService('2026-11-13'))
   expect(await pairs(service.id)).toEqual([`Batería:${pedro}`, 'Batería:pendiente(COMBINATION)'])
   expect((await createService('2026-11-20', { directorId: luis }).then(json)).id).toBeTruthy()
@@ -162,6 +166,24 @@ test('replacing a person changes only that service; the rotation and other servi
   expect(await pairs(await serviceOn('2026-11-13'))).toEqual([`Voces:${ana}`])
   // The cursor still points to the third person.
   expect((await db.rotationSequence.findFirstOrThrow()).nextPersonId).toBe(pedro)
+})
+
+test('batería admits one person per service: its team takes turns and a second one is refused', async () => {
+  await configure('Batería', [juan, pedro])
+  const drums = await idOfRole('Batería')
+  const read = (await json<{ roleId: string }[]>(await call('editor', 'GET', '/api/role-participations'))).find(role => role.roleId === drums)
+  expect(read).toMatchObject({ takeTurns: true, onePerService: true })
+  const service = await json(await createService('2026-11-13'))
+  expect(await pairs(service.id)).toEqual([`Batería:${juan}`])
+  await roleId('Batería') // everyone may now stand in
+  const second = await call('editor', 'POST', `/api/services/${service.id}/assignments`, { roleId: drums, personId: luis })
+  expect([second.status, await json(second)]).toEqual([409, { error: 'Role full' }])
+  // Replacing the one who plays is not adding a second one.
+  const [row] = await assignmentsOf(service.id)
+  expect((await call('editor', 'PUT', `/api/assignments/${row.id}`, { personId: luis })).status).toBe(200)
+  const open = await call('editor', 'PUT', `/api/role-participations/${drums}`, { takeTurns: false, onePerService: false })
+  expect(await json(open)).toMatchObject({ takeTurns: false, onePerService: false })
+  expect((await call('editor', 'POST', `/api/services/${service.id}/assignments`, { roleId: drums, personId: pedro })).status).toBe(201)
 })
 
 test('a replacement or an added person respects the forbidden combinations and duplicates', async () => {

@@ -17,10 +17,10 @@ export function usePreaching(serviceId: string, enabled: boolean) {
 /** Un servicio del mes con lo que se sabe de su predicación (`null`: aún no hay sección). */
 export type PreachingPlanItem = {
   service: Pick<Service, 'id' | 'title' | 'date' | 'slot' | 'time' | 'status'>
-  preaching: { preacher: Who | null; topic: string } | null
+  preaching: Omit<Preaching, 'serviceId'> | null
 }
 
-/** Plan del mes: quién predica y el tema de cada servicio, sin notas ni citas. */
+/** Plan del mes: la predicación completa de cada servicio; las notas solo llegan a quien puede leerlas. */
 export function usePreachingPlan(month: string, enabled: boolean) {
   const api = useApiFetch()
   return useQuery({ queryKey: ['preaching', 'plan', month], queryFn: () => api<PreachingPlanItem[]>(`/api/preaching?month=${month}`), enabled, retry: false })

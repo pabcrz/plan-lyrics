@@ -5,7 +5,7 @@ import { AppShell } from './AppShell'
 import { ChurchGate } from './ChurchGate'
 import { formatDay, monthOf, monthTitle, shiftMonth, todayIn } from './dates'
 import type { Church, Service } from './model'
-import { PreachingSection } from './PreachingSection'
+import { EditBody, Notes, SwapBody } from './PreachingSection'
 import { usePreachingPlan, type PreachingPlanItem } from './preaching-api'
 
 const slotText = { SINGLE: '', MORNING: ' · Mañana', AFTERNOON: ' · Tarde' } as const
@@ -45,27 +45,46 @@ function Plan({ church }: { church: Church }) {
           )}
           {church.canEdit && church.usesPreaching && <Button variant="primary" block onClick={() => void navigate('/servicios/nuevo')}>Nueva predicación</Button>}
           {plan.data?.length === 0 && <p className="m-0 text-text-2">No hay servicios en {monthTitle(month).toLowerCase()}. {church.canEdit ? 'Crea el primero con «Nueva predicación»: no necesita setlist ni director.' : ''}</p>}
-          {plan.data && plan.data.length > 0 && <ul className="m-0 grid list-none gap-2 p-0">{plan.data.map((item) => <Row key={item.service.id} item={item} onOpen={() => setOpenId(item.service.id)} />)}</ul>}
+          {plan.data && plan.data.length > 0 && <ul aria-label="Predicaciones del mes" className="m-0 grid list-none gap-2 p-0">{plan.data.map((item) => <Row key={item.service.id} item={item}
+            // Los servicios de fechas pasadas son un registro: la API tampoco los modifica.
+            onEdit={church.canEdit && item.service.date >= today ? () => setOpenId(item.service.id) : undefined} />)}</ul>}
         </div>
       </main>
       <Sheet open={Boolean(open)} onClose={() => setOpenId(null)} title={open ? `${formatDay(open.service.date)}${slotText[open.service.slot]}` : 'Predicación'}>
-        {open && <PreachingSection service={{ ...open.service, director: null, songCount: 0 } satisfies Service} canEdit={church.canEdit} />}
+        {open && <Editor key={open.service.id} item={open} onClose={() => setOpenId(null)} />}
       </Sheet>
     </AppShell>
   )
 }
 
-function Row({ item, onOpen }: { item: PreachingPlanItem; onOpen: () => void }) {
+/** Todo lo de la predicación a la vista; quien edita toca la tarjeta y entra directo a cambiarla. */
+function Row({ item, onEdit }: { item: PreachingPlanItem; onEdit?: () => void }) {
   const { service, preaching } = item
   return (
-    <li>
-      <button type="button" onClick={onOpen} className="grid min-h-20 w-full cursor-pointer grid-cols-[4rem_1fr] items-center gap-3 rounded-lg border-0 bg-surface p-3 text-left">
-        <span className="grid h-14 place-items-center rounded-md bg-accent-soft px-1 text-center font-display text-sm leading-tight font-extrabold text-accent-soft-text">{formatDay(service.date)}</span>
-        <span className="grid gap-0.5">
-          <span className="font-display text-lg leading-tight font-extrabold">{preaching?.topic || 'Sin tema'}</span>
-          <span className="text-[0.8125rem] text-text-2">{preaching?.preacher?.name ?? 'Sin predicador'}{slotText[service.slot]}</span>
-        </span>
-      </button>
+    <li className="relative grid min-h-20 grid-cols-[4rem_1fr] items-start gap-3 rounded-lg bg-surface p-3">
+      <span className="grid h-14 place-items-center rounded-md bg-accent-soft px-1 text-center font-display text-sm leading-tight font-extrabold text-accent-soft-text">{formatDay(service.date)}</span>
+      <div className="grid min-w-0 gap-1">
+        <span className="font-display text-lg leading-tight font-extrabold">{preaching?.topic || 'Sin tema'}</span>
+        <span className="text-[0.8125rem] text-text-2">{preaching?.preacher?.name ?? 'Sin predicador'}{slotText[service.slot]}</span>
+        {preaching && preaching.passages.length > 0 && <span className="text-[0.8125rem] font-semibold text-accent-soft-text">{preaching.passages.join(' · ')}</span>}
+        {preaching?.notes && <Notes notes={preaching.notes} />}
+      </div>
+      {onEdit && <button type="button" aria-label={`Editar predicación del ${formatDay(service.date)}${slotText[service.slot]}`} onClick={onEdit} className="absolute inset-0 cursor-pointer rounded-lg border-0 bg-transparent" />}
     </li>
+  )
+}
+
+/** La hoja de una fecha: el formulario de la predicación y, desde ahí, el intercambio de predicador. */
+function Editor({ item, onClose }: { item: PreachingPlanItem; onClose: () => void }) {
+  const [swapping, setSwapping] = useState(false)
+  const preaching = item.preaching
+  const data = { serviceId: item.service.id, preacher: null, topic: '', passages: [], canSeeNotes: true, notes: '', ...preaching }
+  const service = { ...item.service, director: null, songCount: 0 } satisfies Service
+  if (swapping && preaching?.preacher) return <SwapBody service={service} current={preaching.preacher} onClose={() => setSwapping(false)} onDone={onClose} />
+  return (
+    <div className="grid gap-2">
+      <EditBody service={service} data={data} onClose={onClose} onDone={onClose} />
+      {preaching?.preacher && <Button variant="quiet" block onClick={() => setSwapping(true)}>Intercambiar predicador con otra fecha</Button>}
+    </div>
   )
 }

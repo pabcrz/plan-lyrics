@@ -22,6 +22,8 @@ Errores de cambio por servicio: `400 {"error":"Date in the past"}` (los servicio
 `POST /api/services` y `POST /api/service-batches` llaman, dentro de su propia transacción y con el mismo bloqueo por iglesia, a `generateForServices` (`participation-generation.ts`). Para cada servicio, en orden de fecha (y franja):
 
 1. Cada rol propone a **todo su equipo** o, si el rol se turna (`takeTurns`), a la persona que **sigue**. El orden de los turnos es alfabético; el cursor avanza una persona por servicio generado y se guarda, así que continúa entre lotes y meses. Cada servicio cuenta un turno, también cada franja de un domingo doble. Con una sola persona en el equipo, siempre es ella.
+
+Un rol puede admitir **una sola persona por servicio** (`MusicalRole.onePerService`; batería empieza así, migración `20261214120000_role_one_per_service`). Su equipo siempre se turna, y agregar a una segunda persona a un servicio responde `409 Role full`; reemplazar a quien ya está sí se permite. Los servicios que ya tenían más de una se conservan.
 2. Una propuesta que formaría una combinación no permitida con otra propuesta de la misma persona, o con dirigir ese servicio, **no se asigna a nadie**: queda una fila pendiente (`COMBINATION`, sin persona) en ese rol con la persona propuesta anotada. Si dos roles chocan, ambos quedan pendientes: no hay prioridad entre roles (decisión de producto pendiente). El director elegido al crear el servicio nunca se mueve. El turno se consume aunque quede pendiente.
 3. Las personas dadas de baja del directorio no reciben participaciones.
 
@@ -42,7 +44,7 @@ El equipo de un rol son las personas que lo tienen en `ChurchPerson.roleIds`. `R
 
 ## Interfaz web
 
-- `/participaciones`: roles en orden alfabético con su resumen («Van todos», «Se turnan», «Siempre: …» o «Sin equipo») y «Agregar rol» para el administrador. `/participaciones/:roleId` muestra el equipo («Administrar equipo»), la opción **Van todos / Se turnan** cuando hay dos o más personas, la vista previa «Próximos servicios» y «Eliminar rol». Cada cambio se guarda al momento; un integrante solo ve un aviso, porque la pantalla dice quién toca en las próximas fechas.
+- `/participaciones`: roles en orden alfabético con su resumen («Van todos», «Se turnan», «Siempre: …» o «Sin equipo») y «Agregar rol» para el administrador. `/participaciones/:roleId` muestra el equipo («Administrar equipo»), el interruptor «Una sola persona por servicio», la opción **Van todos / Se turnan** cuando hay dos o más personas y el rol admite varias, la vista previa «Próximos servicios» y «Eliminar rol». Cada cambio se guarda al momento; un integrante solo ve un aviso, porque la pantalla dice quién toca en las próximas fechas.
 - Eliminar un rol con servicios futuros que lo usan muestra primero el aviso («N servicios próximos tienen asignaciones…») y solo tras confirmarlo las deja pendientes.
 - En el detalle de un servicio, «Participaciones» lista cada rol con su persona o un marcador «Pendiente» con su explicación. Quien edita toca una fila: «Solo este servicio» (predeterminado, «Reemplazar solo aquí») o «Intercambiar turnos», que muestra ambas fechas y personas antes de «Confirmar intercambio». También puede quitar la participación, agregar otra o configurar el rol. Los servicios pasados se ven sin controles.
 

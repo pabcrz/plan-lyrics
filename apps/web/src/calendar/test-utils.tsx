@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { render } from '@testing-library/react'
+import { render, fireEvent, screen, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { vi } from 'vitest'
@@ -53,7 +53,7 @@ export function stubApi(routes: {
   const restrictions = [...(routes.restrictions ?? defaultRestrictions)]
   const directoryPeople = () => (routes.directory ?? people.map((person) => detail(person))).map(({ id, name }) => ({ id, name }))
   const participations = routes.participations ?? roles.map((role): RoleParticipation => ({
-    roleId: role.id, name: role.name, takeTurns: false, team: [], preview: [],
+    roleId: role.id, name: role.name, takeTurns: false, onePerService: false, team: [], preview: [],
   }))
   const assignments = { ...routes.assignments }
   const preaching = { ...routes.preaching }
@@ -106,7 +106,8 @@ export function stubApi(routes: {
       if (result?.status && result.status >= 400) return reply(result.status, result.body ?? { error: 'x' })
       const id = decodeURIComponent(url.split('/').pop() ?? '')
       const index = participations.findIndex((role) => role.roleId === id)
-      participations[index] = { ...participations[index], ...(JSON.parse(String(init.body)) as { takeTurns: boolean }) }
+      participations[index] = { ...participations[index], ...(JSON.parse(String(init.body)) as { takeTurns: boolean; onePerService?: boolean }) }
+      if (participations[index]!.onePerService) participations[index] = { ...participations[index]!, takeTurns: true }
       return reply(200, participations[index])
     }
     if (url.startsWith('/api/services/') && url.endsWith('/preaching')) {
@@ -124,7 +125,7 @@ export function stubApi(routes: {
       const month = url.split('=')[1]
       return reply(200, (routes.services ?? []).filter((item) => item.date.startsWith(month)).map((item) => ({
         service: { id: item.id, title: item.title, date: item.date, slot: item.slot, time: item.time, status: item.status },
-        preaching: preaching[item.id] ? { preacher: preaching[item.id].preacher, topic: preaching[item.id].topic } : null,
+        preaching: preaching[item.id] ? { ...preaching[item.id], serviceId: undefined } : null,
       })))
     }
     if (url === '/api/preaching-turns') return reply(200, routes.preachingTurns ?? [])
@@ -232,4 +233,15 @@ export function mount(ui: ReactNode, path = '/') {
       <MemoryRouter initialEntries={[path]}>{ui}<Toaster /></MemoryRouter>
     </QueryClientProvider>,
   )
+}
+
+/** Elige una fecha en un campo de fecha: abre su calendario, avanza o retrocede de mes y toca el día. */
+export function pickDate(label: string, date: string) {
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${label}:`) }))
+  const dialog = () => within(screen.getByRole('dialog', { name: label }))
+  const shown = () => dialog().getByRole('group', { name: /^Días de/ }).getAttribute('data-month')!
+  for (let step = 0; step < 48 && shown() !== date.slice(0, 7); step += 1) {
+    fireEvent.click(dialog().getByRole('button', { name: shown() < date.slice(0, 7) ? 'Mes siguiente' : 'Mes anterior' }))
+  }
+  fireEvent.click(dialog().getByRole('button', { name: new RegExp(` ${Number(date.slice(8))} de `) }))
 }

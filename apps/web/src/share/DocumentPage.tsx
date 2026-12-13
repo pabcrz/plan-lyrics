@@ -15,6 +15,7 @@ import { arrange, withOrder, wordsOnly } from '../lyrics/view-prefs'
 import { docToPng, docToText, downloadBlob, fileName, periodLabel, rotaDoc, setlistDoc, type PaperDoc } from './documents'
 import { usePreachingDocument, type PreachingDocument } from './share-api'
 import { lastDateOf, monthsBetween } from './share-model'
+import { DateField } from '../calendar/PickerFields'
 
 const SLOT = { SINGLE: '', MORNING: ' · mañana', AFTERNOON: ' · tarde' } as const
 
@@ -122,8 +123,8 @@ function ImageActions({ doc, name, ready }: { doc: PaperDoc; name: string; ready
 function DateRange({ from, to, onFrom, onTo }: { from: string; to: string; onFrom: (value: string) => void; onTo: (value: string) => void }) {
   return (
     <div className="grid grid-cols-2 gap-3">
-      <TextField label="Desde" type="date" value={from} onChange={(event) => onFrom(event.target.value)} />
-      <TextField label="Hasta" type="date" value={to} onChange={(event) => onTo(event.target.value)} error={from > to ? 'Debe ser posterior a «Desde».' : undefined} />
+      <DateField label="Desde" value={from} onChange={onFrom} />
+      <DateField label="Hasta" value={to} onChange={onTo} error={from > to ? 'Debe ser posterior a «Desde».' : undefined} />
     </div>
   )
 }

@@ -22,6 +22,13 @@ const date = async (name: RegExp) => {
 }
 const posted = (calls: ReturnType<typeof stubApi>) => calls.filter((call) => call.init?.method === 'POST')
 
+/** Un día del calendario de «Otra fecha», ya con los datos del mes. */
+const pickable = async (name: RegExp) => {
+  const grid = await screen.findByRole('group', { name: 'Días de Noviembre 2026' })
+  await waitFor(() => expect(grid.getAttribute('aria-busy')).toBe('false'))
+  return within(grid).getByRole('button', { name }) as HTMLButtonElement
+}
+
 test('offers the habitual dates with their hour and preloads the hour for the chosen one, with no title to fill', async () => {
   stubApi({})
   form()
@@ -39,11 +46,12 @@ test('a full date is disabled and labelled, and a special date has no preloaded 
   const busy = await screen.findByRole('button', { name: /vie 13 nov\s*Completo/ })
   expect((busy as HTMLButtonElement).disabled).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: /Otra fecha/ }))
-  fireEvent.change(screen.getByLabelText('Día del servicio'), { target: { value: '2026-11-17' } })
+  // El calendario del inicio en lugar del campo de fecha del sistema.
+  expect(document.querySelector('input[type="date"]')).toBeNull()
+  expect((await pickable(/17 de noviembre/)).disabled).toBe(false)
+  fireEvent.click(await pickable(/17 de noviembre/))
   expect(screen.getByRole('button', { name: 'Hora de inicio: Sin hora fija' })).toBeTruthy()
-  fireEvent.change(screen.getByLabelText('Día del servicio'), { target: { value: '2026-11-13' } })
-  expect(await screen.findByText('Fecha completa')).toBeTruthy()
-  expect((screen.getByRole('button', { name: 'Crear servicio' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((await pickable(/13 de noviembre: completo/)).disabled).toBe(true)
 })
 
 test('does not create without a director and shows the error beside the field', async () => {
@@ -125,17 +133,13 @@ test('members who can only read see a notice instead of the form', async () => {
   expect(screen.queryByRole('button', { name: 'Crear servicio' })).toBeNull()
 })
 
-test('a past date is refused in «Otra fecha» and cannot be submitted; today is allowed', async () => {
+test('a past date cannot be picked in «Otra fecha»; today is allowed', async () => {
   const calls = stubApi({})
   form()
   fireEvent.click(await date(/Otra fecha/))
-  const day = screen.getByLabelText('Día del servicio') as HTMLInputElement
-  expect(day.min).toBe('2026-11-12')
-  fireEvent.change(day, { target: { value: '2026-11-11' } })
-  expect(await screen.findByText('No se pueden crear servicios en fechas pasadas.')).toBeTruthy()
-  expect((screen.getByRole('button', { name: 'Crear servicio' }) as HTMLButtonElement).disabled).toBe(true)
-  fireEvent.change(day, { target: { value: '2026-11-12' } })
-  expect(screen.queryByText('No se pueden crear servicios en fechas pasadas.')).toBeNull()
+  expect((await pickable(/11 de noviembre/)).disabled).toBe(true)
+  expect((await pickable(/12 de noviembre/)).disabled).toBe(false)
+  fireEvent.click(await pickable(/12 de noviembre/))
   expect((screen.getByRole('button', { name: 'Crear servicio' }) as HTMLButtonElement).disabled).toBe(false)
   expect(calls.filter((call) => call.init?.method === 'POST')).toHaveLength(0)
 })
@@ -147,9 +151,8 @@ test('a closed date is shown unavailable with «No hay culto» and cannot be cho
   expect((closed as HTMLButtonElement).disabled).toBe(true)
   expect((screen.getByRole('button', { name: /dom 15 nov/ }) as HTMLButtonElement).disabled).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: /Otra fecha/ }))
-  fireEvent.change(screen.getByLabelText('Día del servicio'), { target: { value: '2026-11-13' } })
-  expect(await screen.findByText('No hay culto', { selector: 'b' })).toBeTruthy()
-  expect((screen.getByRole('button', { name: 'Crear servicio' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((await pickable(/13 de noviembre: no hay culto/)).disabled).toBe(true)
+  fireEvent.click(await pickable(/13 de noviembre: no hay culto/))
   fireEvent.submit(screen.getByRole('button', { name: 'Crear servicio' }).closest('form')!)
   expect(posted(calls)).toHaveLength(0)
 })
@@ -222,7 +225,7 @@ test('arrives with the date chosen from the calendar and its habitual hour', asy
 test('a date outside the habitual ones arrives in «Otra fecha»', async () => {
   stubApi({})
   mount(<Routes><Route path="/servicios/nuevo" element={<ServiceFormPage />} /></Routes>, '/servicios/nuevo?fecha=2026-11-17')
-  expect(((await screen.findByLabelText('Día del servicio')) as HTMLInputElement).value).toBe('2026-11-17')
+  await waitFor(async () => expect((await pickable(/17 de noviembre/)).getAttribute('aria-pressed')).toBe('true'))
 })
 
 const preachingChurch = { ...church, usesPreaching: true }
