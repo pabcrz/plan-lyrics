@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { Avatar, Button, Icon, Notice, Segmented, Sheet } from '../ui'
+import { Avatar, Button, Icon, Notice, Segmented, Sheet, Switch } from '../ui'
 import { ChurchGate, PageHeader, TopBar } from './ChurchGate'
 import { ApiError, usePeople, usePersonActions } from './api'
 import { formatDay } from './dates'
@@ -113,17 +113,17 @@ function RoleDetail({ church, roleId }: { church: Church; roleId: string }) {
     )
   }
 
-  async function choose(takeTurns: boolean) {
-    if (busy || takeTurns === role!.takeTurns) return
+  async function choose(takeTurns: boolean, onePerService?: boolean) {
+    if (busy || (onePerService === undefined && takeTurns === role!.takeTurns)) return
     setBusy(true)
     setFailure('')
     try {
-      await save(roleId, takeTurns)
+      await save(roleId, takeTurns, onePerService)
     } catch (caught) {
       setFailure(caught instanceof ApiError && caught.status === 403 ? 'No tienes permiso para cambiar las participaciones.' : 'No se pudo guardar el cambio. Inténtalo de nuevo.')
     } finally { setBusy(false) }
   }
-  const { team, takeTurns } = role
+  const { team, takeTurns, onePerService } = role
 
   return (
     <Shell church={church} title={role.name} back="/participaciones" backLabel="Volver a participaciones">
@@ -141,7 +141,9 @@ function RoleDetail({ church, roleId }: { church: Church; roleId: string }) {
           {church.canConfigure && <Button variant="quiet" onClick={() => setTeamOpen(true)}>Administrar equipo</Button>}
         </div>
         {team.length === 1 && <p className="m-0 text-[0.9375rem] text-text-2">{team[0]!.name} entra en todos los servicios nuevos.</p>}
-        {team.length > 1 && (editable ? (
+        {editable && <Switch label="Una sola persona por servicio" description="El equipo se turna y no se puede agregar a una segunda persona."
+          checked={onePerService} disabled={busy} onCheckedChange={(value) => void choose(takeTurns, value)} />}
+        {team.length > 1 && (editable && !onePerService ? (
           <Segmented label="En cada servicio" value={takeTurns ? 'turns' : 'all'} onChange={(value) => void choose(value === 'turns')}
             options={[{ value: 'all', label: 'Van todos' }, { value: 'turns', label: 'Se turnan' }]} />
         ) : <p className="m-0 text-sm font-semibold">En cada servicio: {takeTurns ? 'se turnan' : 'van todos'}.</p>)}

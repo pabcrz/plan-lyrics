@@ -318,6 +318,8 @@ model MusicalRole {
   name String
   // Case- and accent-insensitive form of the name: unique per church.
   nameKey String
+  // At most one person per service; the team takes turns.
+  onePerService Boolean @default(false)
   church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
   plan RolePlan?
   assignments Assignment[]

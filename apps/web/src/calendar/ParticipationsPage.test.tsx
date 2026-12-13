@@ -13,7 +13,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 const [ana, luis, pedro, juan]: Who[] = [{ id: 'p1', name: 'Ana Ramírez' }, { id: 'p2', name: 'Luis Herrera' }, { id: 'p3', name: 'Pedro Castillo' }, { id: 'p4', name: 'Juan Pérez' }]
 const directory = [ana, luis, pedro, juan].map((person) => detail(person))
-const role = (id: string, name: string, over: Partial<RoleParticipation> = {}): RoleParticipation => ({ roleId: id, name, takeTurns: false, team: [], preview: [], ...over })
+const role = (id: string, name: string, over: Partial<RoleParticipation> = {}): RoleParticipation => ({ roleId: id, name, takeTurns: false, onePerService: false, team: [], preview: [], ...over })
 const voices = role('r-voices', 'Voces', {
   team: [ana, luis],
   preview: [{ date: '2026-11-13', slot: 'SINGLE', people: [ana, luis] }, { date: '2026-11-15', slot: 'SINGLE', people: [] }],
@@ -71,6 +71,16 @@ test('a team of two or more chooses between going all and taking turns', async (
   fireEvent.click(choice.getByRole('button', { name: 'Se turnan' }))
   await waitFor(() => expect(puts(calls)).toEqual([{ takeTurns: true }]))
   await waitFor(() => expect(choice.getByRole('button', { name: 'Se turnan' }).getAttribute('aria-pressed')).toBe('true'))
+})
+
+test('a role limited to one person per service takes turns and no longer offers «Van todos»', async () => {
+  const calls = stubApi({ participations: [voices], directory })
+  pages('/participaciones/r-voices')
+  const limit = await screen.findByRole('switch', { name: /Una sola persona por servicio/ })
+  expect(limit.getAttribute('aria-checked')).toBe('false')
+  fireEvent.click(limit)
+  await waitFor(() => expect(puts(calls)).toEqual([{ takeTurns: false, onePerService: true }]))
+  await waitFor(() => expect(screen.queryByRole('group', { name: 'En cada servicio' })).toBeNull())
 })
 
 test('with a single person there is nothing to choose: they are always assigned', async () => {

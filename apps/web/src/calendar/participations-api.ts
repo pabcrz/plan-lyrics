@@ -5,7 +5,7 @@ import { useApiFetch } from './api'
 export type Who = { id: string; name: string }
 /** El equipo de un rol, cómo entra a cada servicio y la vista previa de los próximos. */
 export type RoleParticipation = {
-  roleId: string; name: string; takeTurns: boolean; team: Who[]
+  roleId: string; name: string; takeTurns: boolean; onePerService: boolean; team: Who[]
   preview: { date: string; slot: string; people: Who[] }[]
 }
 
@@ -19,12 +19,12 @@ export function useParticipations() {
   return useQuery({ queryKey: ['participations'], queryFn: () => api<RoleParticipation[]>('/api/role-participations'), retry: false })
 }
 
-/** Guarda si el equipo del rol va completo o se turna; la respuesta del servidor reemplaza al rol en caché. */
+/** Guarda cómo entra el equipo del rol (completo, por turnos o una sola persona); la respuesta del servidor reemplaza al rol en caché. */
 export function useSaveParticipation() {
   const api = useApiFetch()
   const client = useQueryClient()
-  return useCallback(async (roleId: string, takeTurns: boolean) => {
-    const saved = await api<RoleParticipation>(`/api/role-participations/${encodeURIComponent(roleId)}`, { method: 'PUT', body: { takeTurns } })
+  return useCallback(async (roleId: string, takeTurns: boolean, onePerService?: boolean) => {
+    const saved = await api<RoleParticipation>(`/api/role-participations/${encodeURIComponent(roleId)}`, { method: 'PUT', body: { takeTurns, onePerService } })
     client.setQueryData<RoleParticipation[]>(['participations'], (list) => list?.map((role) => (role.roleId === roleId ? saved : role)))
     return saved
   }, [api, client])

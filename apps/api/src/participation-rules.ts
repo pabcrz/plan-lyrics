@@ -8,7 +8,7 @@ export const SHARED_WEEKDAY = -1
 const personId = z.string().trim().min(1).max(64)
 
 // La iglesia nunca forma parte del cuerpo: siempre es la iglesia activa de quien llama.
-export const participationBody = z.strictObject({ takeTurns: z.boolean() })
+export const participationBody = z.strictObject({ takeTurns: z.boolean(), onePerService: z.boolean().optional() })
 
 export type Sequence = { weekday: number; memberIds: string[]; nextPersonId: string | null }
 export type RolePlan = {
