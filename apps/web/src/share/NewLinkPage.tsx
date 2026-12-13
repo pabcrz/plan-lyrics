@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { Button, Field, Notice, Segmented, Switch, TextField, inputClass } from '../ui'
+import { Button, Field, Notice, Segmented, Switch, inputClass } from '../ui'
 import { ChurchGate, PageHeader, TopBar } from '../calendar/ChurchGate'
 import { ApiError, useServices } from '../calendar/api'
 import { formatDaySlot, monthOf, shiftMonth, todayIn } from '../calendar/dates'
@@ -8,6 +8,7 @@ import { compareSlots, type Church } from '../calendar/model'
 import { CreatedSheet } from './LinkSheets'
 import { useShareLinkActions } from './share-api'
 import { estimate, formatFull, lastDateOf, monthsBetween, versionHelp, versionLabel, type Blocks, type NewLink, type ShareLink, type Version } from './share-model'
+import { DateField } from '../calendar/PickerFields'
 
 const failureText = (error: unknown) => {
   const code = error instanceof ApiError ? error.code : ''
@@ -91,8 +92,8 @@ function Form({ church }: { church: Church }) {
             </Field>
           ) : (
             <div className="grid grid-cols-2 gap-3">
-              <TextField label="Desde" type="date" value={from} onChange={(event) => { setFrom(event.target.value); setFailure('') }} />
-              <TextField label="Hasta" type="date" value={to} onChange={(event) => { setTo(event.target.value); setFailure('') }} error={reversed ? 'Debe ser posterior a «Desde».' : undefined} />
+              <DateField label="Desde" value={from} onChange={(date) => { setFrom(date); setFailure('') }} />
+              <DateField label="Hasta" value={to} onChange={(date) => { setTo(date); setFailure('') }} error={reversed ? 'Debe ser posterior a «Desde».' : undefined} />
             </div>
           )}
         </fieldset>

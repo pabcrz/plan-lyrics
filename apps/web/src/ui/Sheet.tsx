@@ -37,6 +37,9 @@ export function Sheet({
     ;(first ?? node).focus()
 
     function onKeyDown(event: KeyboardEvent) {
+      // Con una hoja sobre otra, el teclado es solo de la de arriba (la última en montarse).
+      const open = document.querySelectorAll('[role="dialog"][aria-modal="true"]')
+      if (open[open.length - 1] !== node) return
       if (event.key === 'Escape') {
         event.stopPropagation()
         onCloseRef.current()

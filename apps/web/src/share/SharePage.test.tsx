@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { HomePage } from '../calendar/HomePage'
-import { service as calendarService, mount } from '../calendar/test-utils'
+import { service as calendarService, mount, pickDate } from '../calendar/test-utils'
 import { NewLinkPage } from './NewLinkPage'
 import { SharePage } from './SharePage'
 import { link, stubShare } from './share-test-utils'
@@ -123,8 +123,10 @@ test('a refused change is explained in the sheet', async () => {
 test('a new link for a range shows how many services it covers and until when, and sends exactly that', async () => {
   const { calls } = stubShare({ services, church: { usesPreaching: true } })
   create()
-  fireEvent.change(await screen.findByLabelText('Desde'), { target: { value: '2026-11-01' } })
-  fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-11-30' } })
+  await screen.findByRole('button', { name: /^Desde:/ })
+  pickDate('Desde', '2026-11-01')
+  await screen.findByRole('button', { name: /^Hasta:/ })
+  pickDate('Hasta', '2026-11-30')
   // The cancelled service of the 29th does not count: the last one is the 27th.
   expect(await screen.findByText('2 servicios · activo hasta 27 dic 2026')).toBeTruthy()
   expect(screen.getByRole('radio', { name: /Servicio completo/ }).getAttribute('aria-checked')).toBe('true')
@@ -188,11 +190,14 @@ test('the two services of a double Sunday are told apart and listed morning firs
 test('a range without services warns and cannot be created; a reversed one says why', async () => {
   const { calls } = stubShare({ services })
   create()
-  fireEvent.change(await screen.findByLabelText('Desde'), { target: { value: '2027-03-01' } })
-  fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2027-03-31' } })
+  await screen.findByRole('button', { name: /^Desde:/ })
+  pickDate('Desde', '2027-03-01')
+  await screen.findByRole('button', { name: /^Hasta:/ })
+  pickDate('Hasta', '2027-03-31')
   expect(await screen.findByText('No hay servicios en estas fechas')).toBeTruthy()
   expect((screen.getByRole('button', { name: 'Crear enlace' }) as HTMLButtonElement).disabled).toBe(true)
-  fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2027-02-01' } })
+  await screen.findByRole('button', { name: /^Hasta:/ })
+  pickDate('Hasta', '2027-02-01')
   expect(await screen.findByText('Debe ser posterior a «Desde».')).toBeTruthy()
   expect(requests(calls, 'POST')).toHaveLength(0)
 })
@@ -200,7 +205,8 @@ test('a range without services warns and cannot be created; a reversed one says 
 test('a server refusal is explained and nothing is shown as created', async () => {
   stubShare({ services, create: () => ({ status: 400, body: { error: 'Scope in the past' } }) })
   create()
-  fireEvent.change(await screen.findByLabelText('Hasta'), { target: { value: '2026-12-31' } })
+  await screen.findByRole('button', { name: /^Hasta:/ })
+  pickDate('Hasta', '2026-12-31')
   fireEvent.click(await screen.findByRole('button', { name: 'Crear enlace' }))
   expect((await screen.findByRole('alert')).textContent).toContain('Esas fechas ya pasaron')
   expect(screen.queryByText('Enlace creado')).toBeNull()
