@@ -28,7 +28,7 @@ Todas llevan `Cache-Control: no-store`. Administrar una iglesia o editar servici
 
 ### Vista pública
 
-La versión `CONGREGATION` de un enlace ([compartir](compartir.md#vista-de-congregantes)) añade `lyrics: [{name, text, repeat}]` a cada canción (`name` ya compuesto: «Coro 2») **solo si su letra está publicada**. Una letra sin publicar y una canción sin letra son indistinguibles (la clave `lyrics` no aparece). Las letras se leen en una consulta aparte filtrada por `published`, así que un texto privado nunca llega a la función que arma la respuesta. No se expone ningún id, versión ni la marca `published`. El `404` uniforme, la limitación de tasa y las cabeceras (`no-store`, `X-Robots-Tag`, `Referrer-Policy`) no cambian. Las versiones del ministerio (`PRAISE`, `FULL`, `PREACHING`) **no** llevan letras.
+Las versiones de un enlace con setlist (`CONGREGATION`, `PRAISE` y `FULL`; ver [compartir](compartir.md#vista-de-congregantes)) añaden `lyrics: [{name, text, repeat}]` a cada canción (`name` ya compuesto: «Coro 2») **solo si su letra está publicada**. Una letra sin publicar y una canción sin letra son indistinguibles (la clave `lyrics` no aparece). Las letras se leen en una consulta aparte filtrada por `published`, así que un texto privado nunca llega a la función que arma la respuesta. No se expone ningún id, versión ni la marca `published`. El `404` uniforme, la limitación de tasa y las cabeceras (`no-store`, `X-Robots-Tag`, `Referrer-Policy`) no cambian. La versión `PREACHING` no lleva setlist ni letras.
 
 ## Orden del canto y vistas
 
@@ -46,7 +46,7 @@ El producto no las resuelve; cada una se puede relajar con una decisión explíc
 1. **Quién escribe:** superadministrador, editores de biblioteca y quien administre una iglesia o edite servicios (decisión del superadministrador); un integrante, no.
 2. **Quién lee:** cualquier persona con membresía en alguna iglesia, sin exigir iglesia activa (la biblioteca no pertenece a ninguna). Una cuenta sin membresías ni acceso de biblioteca (por ejemplo, un gestor de cuentas) no la ve.
 3. **Publicar:** por decisión de producto (7 de diciembre de 2026) una letra nueva con secciones nace publicada y quien edita la retira con «Publicable»; retirarla sigue siendo una decisión explícita. La migración `20261207130000_lyrics_published_by_default` publicó además las letras existentes que tenían contenido propio, sin tocar las que solo repiten el título (relleno del plan de cantos) ni las vacías. Editar el texto de una letra ya publicada la mantiene publicada y el cambio se ve de inmediato en los enlaces existentes (coherente con «los cambios heredados siguen vigentes incluso en contenido publicado»). **En la interfaz**, guardar una letra que ya estaba publicada y sigue publicada exige una confirmación explícita («Guardar y mantener publicada»); quitar la marca «Publicable» antes de guardar la evita. La API no cambia: la confirmación es de la pantalla (criterio restrictivo, relajable con una decisión explícita).
-4. **Dónde se muestra:** solo la vista de congregantes, la única que el producto describe «con letras». Las versiones del ministerio no las incluyen.
+4. **Dónde se muestra:** en la vista de congregantes y en las versiones del ministerio con setlist (alabanza y servicio completo), para que nadie tenga que abrir dos enlaces.
 5. **Versionado:** solo control de concurrencia, sin historial ni restauración.
 6. **Repetición:** las veces se guardan en el [orden del canto](#orden-del-canto-y-vistas); `repeat` queda para letras sin orden.
 7. **Sin borrado:** no hay ruta para eliminar una letra (se deja vacía y sin publicar) y la base impide borrar una canción que tenga letra.
@@ -56,7 +56,7 @@ El producto no las resuelve; cada una se puede relajar con una decisión explíc
 - **Variaciones** (por ejemplo, un coro con otra letra en la segunda vuelta, o adaptaciones por iglesia o servicio que heredan de la base): no se modelan; el producto las prevé en etapas posteriores.
 - **Historial de versiones:** ¿se necesita ver o restaurar versiones anteriores, o basta el control de concurrencia?
 - **Quién publica:** hoy es quien edita. ¿Debe publicar una persona distinta, o requerir revisión?
-- **Letras en las versiones del ministerio** y en la imagen/PDF del setlist: hoy no.
+- **Letras en la imagen del setlist:** hoy no.
 - **Derechos de las letras:** el producto no dice si publicar exige alguna constancia de licencia; no se ha añadido ninguna.
 - **ChordPro como fuente única:** resuelto en lo esencial para las secciones en [acordes](acordes.md#representación); la exportación e importación de ChordPro completo siguen abiertas.
 - **Importación** de texto existente (TXT) y límites definitivos de tamaño.
