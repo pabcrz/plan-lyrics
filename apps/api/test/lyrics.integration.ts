@@ -312,13 +312,16 @@ test('the public view keeps its headers, and publishing or unpublishing is refle
   expect((await setlistOf(await view(made))).some(entry => 'lyrics' in entry)).toBe(false)
 })
 
-test('only the congregation view carries lyrics: the ministry versions keep their previous answer', async () => {
+test('the ministry versions with a setlist carry the published lyrics too, never chords', async () => {
   await sharedService()
   for (const version of ['PRAISE', 'FULL']) {
     const made = await link(version)
+    const setlist = await setlistOf(await view(made))
+    expect(setlist.map(entry => entry.lyrics), version).toEqual([
+      [{ name: 'Verso 1', text: 'Verso público inventado', repeat: 1 }, { name: 'Coro', text: 'Coro público inventado', repeat: 2 }], undefined, undefined,
+    ])
     const body = JSON.stringify(await json(await view(made)))
-    expect(body, version).not.toContain('Verso público inventado')
-    expect(body, version).not.toContain('lyrics')
+    for (const leaked of ['Texto privado inventado', 'published', '"id"', 'songId', 'chords', 'arrangement']) expect(body, version).not.toContain(leaked)
   }
 })
 

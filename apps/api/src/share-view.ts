@@ -59,7 +59,7 @@ export async function buildView(db: PrismaClient, link: Link) {
       title: true, date: true, slot: true,
       ...(full ? { time: true } : {}),
       ...(praise && link.showPeople ? { director: { select: { person: { select: { name: true } } } } } : {}),
-      ...(praise ? { setlist: { orderBy: { position: 'asc' }, select: { id: true, momentId: true, moment: true, ...(link.showKeys ? { key: true } : {}), ...(congregation ? { arrangement: true } : {}), song: { select: { ...(congregation ? { id: true } : {}), title: true, author: true, ...(link.showKeys ? { bpm: true, lyrics: { select: { key: true } } } : {}) } } } } } : {}),
+      ...(praise ? { setlist: { orderBy: { position: 'asc' }, select: { id: true, momentId: true, moment: true, ...(link.showKeys ? { key: true } : {}), arrangement: true, song: { select: { id: true, title: true, author: true, ...(link.showKeys ? { bpm: true, lyrics: { select: { key: true } } } : {}) } } } } } : {}),
       ...(preaching ? { preaching: { select: {
         topic: true, passages: true,
         ...(link.showNotes ? { notes: true } : {}),
@@ -68,10 +68,10 @@ export async function buildView(db: PrismaClient, link: Link) {
       ...(preacherAndTopic ? { preaching: { select: { topic: true, preacher: { select: { person: { select: { name: true } } } } } } } : {}),
     },
   }) as unknown as Row[]
-  // Lyrics travel only in the congregation view, and only the published ones: they are read in their own query
+  // Every version with a setlist carries the lyrics, and only the published ones: they are read in their own query
   // filtered by `published`, so an unpublished text never reaches this function. The song id is used to match
   // them and never leaves it.
-  const songIds = congregation ? [...new Set(rows.flatMap(row => (row.setlist ?? []).flatMap(entry => entry.song?.id ? [entry.song.id] : [])))] : []
+  const songIds = [...new Set(rows.flatMap(row => (row.setlist ?? []).flatMap(entry => entry.song?.id ? [entry.song.id] : [])))]
   const lyricsBySong = new Map<string, Parameters<typeof publicLyrics>[0]>()
   if (songIds.length > 0) {
     const published = await db.songLyrics.findMany({

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, useLocation, useParams } from 'react-router'
 import { Button, Field, Icon, Notice, Sheet, showToast, Switch, TextField, Toast, inputClass } from '../ui'
 import { useLeaveGuard } from '../calendar/leave-guard'
@@ -8,11 +9,14 @@ import { PasteSheet, UnknownChords } from './PasteSong'
 import { SongOrder } from './SongOrder'
 import { canTranspose, KeyPicker, TransposeSheet } from './KeyPicker'
 import { transposeLyrics } from './transpose'
+import { parseLines } from './chords'
+import { ChordLine, linesOf } from './ChordParts'
 import { plainToLines } from './plain-text'
+import { SongSections } from './SongSections'
 import { LyricsHeader, LyricsLoadFailure } from './LyricsPage'
 import { useChordSuffixes, useLyrics, useReloadLyrics, useSaveLyrics, useSectionTypes } from './lyrics-api'
 import {
-  blankSection, changed, copyLabel, entryFor, hasText, limits, navState, newKey, sectionName, toBody, toDraft, toDraftOrder, verseOf,
+  blankSection, changed, copyLabel, entryFor, hasText, limits, navState, newKey, sectionName, sectionNames, toBody, toDraft, toDraftOrder, verseOf,
   type DraftEntry, type DraftSection, type RefEntry, type Lyrics, type Section,
 } from './lyrics-model'
 
@@ -61,6 +65,11 @@ export function LyricsEditPage() {
   )
 }
 
+/** Se explica una vez por dispositivo cómo se escriben los acordes. */
+const CHORD_HINT = 'plan-lyrics.chord-hint'
+
+const PREVIEW_HIDDEN = 'plan-lyrics.preview-hidden'
+
 type Undo = { message: string; restore: () => void }
 
 /** Título y autor editados junto con la letra (panel de escritorio); quien la pasa los guarda y los conserva si la letra se recarga. */
@@ -105,6 +114,21 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
   const [notice, setNotice] = useState<Undo | null>(null)
   const [announcement, setAnnouncement] = useState('')
   const texts = useRef(new Map<string, HTMLTextAreaElement>())
+  const cards = useRef(new Map<string, HTMLDivElement>())
+  // Las secciones van plegadas y se edita una a la vez: en el teléfono el canto entero cabe de un vistazo.
+  const [openKey, setOpenKey] = useState(() => loaded.order[0]?.section ?? loaded.sections[0]?.key ?? '')
+  const [previewing, setPreviewing] = useState(false)
+  const [knowsChords, setKnowsChords] = useState(() => { try { return localStorage.getItem(CHORD_HINT) === '1' } catch { return false } })
+  // Plegarla vale para todas las secciones y se recuerda: en el teléfono ocupa casi tanto como el cuadro de texto.
+  const [previewShown, setPreviewShown] = useState(() => { try { return localStorage.getItem(PREVIEW_HIDDEN) !== '1' } catch { return true } })
+  function togglePreview() {
+    setPreviewShown(!previewShown)
+    try { localStorage.setItem(PREVIEW_HIDDEN, previewShown ? '1' : '0') } catch { /* sin espacio: vale hasta salir */ }
+  }
+  function learnChords() {
+    setKnowsChords(true)
+    try { localStorage.setItem(CHORD_HINT, '1') } catch { /* sin espacio: vale hasta salir */ }
+  }
   const effective = published && sections.length > 0
   const lyricsDirty = changed(lyrics, sections, order, published) || baseKey !== lyrics.key
   const dirty = lyricsDirty || Boolean(song?.dirty)
@@ -112,6 +136,20 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
   useEffect(() => { onDirty?.(dirty) }, [onDirty, dirty])
   useEffect(() => () => onDirty?.(false), [onDirty])
   const viewPath = `/canciones/${encodeURIComponent(songId)}/letra`
+
+  const names = sectionNames(sections)
+  // Lo que se vería al guardar: la vista previa sale de lo mismo que se manda.
+  const drafted = toBody(lyrics.version, sections, order, false, accepted)
+  const shown: Section[] = drafted.sections.map((section, index) => ({ ...section, typeName: sections[index]!.typeName, text: section.chordPro ? parseLines(section.chordPro).map((line) => line.text).join('\n') : section.text ?? '' }))
+  // Las tarjetas siguen el orden del canto; las que no están en él van al final.
+  const place = (key: string) => { const at = order.findIndex((entry) => entry.section === key); return at < 0 ? order.length : at }
+  const arranged = sections.map((section, index) => ({ section, index })).sort((a, b) => place(a.section.key) - place(b.section.key))
+
+  /** Abre una sección y la sube a la vista: al plegarse la anterior, la página se mueve. */
+  function show(key: string) {
+    flushSync(() => setOpenKey(key))
+    cards.current.get(key)?.scrollIntoView?.({ block: 'start' })
+  }
 
   const patch = (key: string, change: Partial<DraftSection>) => {
     setSections((current) => current.map((section) => (section.key === key ? { ...section, ...change } : section)))
@@ -130,6 +168,7 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
     const added = blankSection(verseOf(catalog))
     setSections([...sections, added])
     setOrder([...order, entryFor(added)])
+    setOpenKey(added.key)
     setAnnouncement(`Sección ${sections.length + 1} agregada`)
   }
 
@@ -139,6 +178,7 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
     const copy: DraftSection = { ...source, key: newKey(), ref: undefined, label: copyLabel(source, sections) }
     setSections([...sections.slice(0, index + 1), copy, ...sections.slice(index + 1)])
     setOrder([...order, entryFor(copy)])
+    setOpenKey(copy.key)
     setAnnouncement(`${sectionName(copy)} agregada al final del orden`)
   }
 
@@ -149,6 +189,7 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
     const empty = sections.filter((section) => !hasText(section))
     setInvalid(new Set(empty.map((section) => section.key)))
     if (empty.length > 0) {
+      show(empty[0].key)
       texts.current.get(empty[0].key)?.focus()
       return
     }
@@ -222,41 +263,74 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
               description={sections.length === 0 ? 'Agrega al menos una sección para poder publicarla.' : 'Si está activa, la congregación ve esta letra en la lista de cantos, el cancionero y los enlaces compartidos.'} />
           </div>
           <Button variant="secondary" block onClick={() => setPasting(true)}>Pegar canto completo</Button>
+          {sections.length > 0 && <Button variant="secondary" block onClick={() => setPreviewing(true)}>Vista previa del canto</Button>}
           {/* En su propia pantalla la tonalidad se edita en «Editar canción»; en el panel de escritorio, aquí. */}
           {song && <KeyPicker key={lyrics.version} value={baseKey} onChange={setBaseKey} />}
           {sections.length > 0 && <SongOrder sections={sections} order={order} onChange={(next, said) => { setOrder(next); setAnnouncement(said); setFailure('') }} />}
-          {sections.map((section, index) => {
-            const number = index + 1
-            const name = `Sección ${number} de ${sections.length}`
+          {arranged.map(({ section, index }) => {
+            const name = names[index]!
+            const open = section.key === openKey
             const error = invalid.has(section.key) && !hasText(section)
             return (
-              <div key={section.key} role="group" aria-label={name} className="grid gap-3 rounded-lg border border-line bg-surface px-4 pt-2 pb-4">
-                <div className="-mx-2 flex items-center gap-0.5">
-                  <b className="flex-1 pl-2 font-mono text-[0.8125rem] font-medium text-text-3" aria-hidden="true">{name}</b>
-                  <Button variant="quiet" aria-label={`Duplicar sección ${number}`} disabled={sections.length >= limits.maxSections} onClick={() => duplicate(index)}>Duplicar</Button>
-                  <Button variant="quiet" icon aria-label={`Quitar sección ${number}`} onClick={() => remove(index)}><Icon name="x" /></Button>
+              <div key={section.key} data-section role="group" aria-label={name} ref={(node) => { if (node) cards.current.set(section.key, node); else cards.current.delete(section.key) }}
+                className={`scroll-mt-3 rounded-lg border bg-surface ${error ? 'border-cancel-fg' : open ? 'border-accent' : 'border-line'}`}>
+                <button type="button" aria-expanded={open} onClick={() => (open ? setOpenKey('') : show(section.key))}
+                  className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent px-4 py-2 text-left">
+                  <span className="min-w-0 flex-1">
+                    <b className="block font-display text-base leading-tight font-extrabold text-accent">{name}</b>
+                    {!open && <span className="block truncate text-[0.8125rem] text-text-2">{shown[index]!.text.split('\n').find((line) => line.trim()) ?? 'Sin texto'}</span>}
+                  </span>
+                  <Icon name="down" className={open ? 'rotate-180 text-text-3' : 'text-text-3'} />
+                </button>
+                <div hidden={!open} className={open ? 'grid gap-3 px-4 pb-3' : undefined}>
+                  <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
+                    <Field label="Tipo">
+                      {(control) => (
+                        <select {...control} value={section.type} className={`${inputClass} bg-surface`}
+                          onChange={(event) => { const type = catalog?.find((item) => item.id === event.target.value); if (type) patch(section.key, { type: type.id, typeName: type.name }) }}>
+                          {/* Mientras el catálogo carga, el tipo actual es la única opción. */}
+                          {(catalog ?? [{ id: section.type, name: section.typeName }]).map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
+                        </select>
+                      )}
+                    </Field>
+                    <TextField label="Número" value={section.label} maxLength={limits.maxLabel} autoComplete="off"
+                      placeholder="Por ejemplo, 2" onChange={(event) => patch(section.key, { label: event.target.value })} />
+                  </div>
+                  {open && !knowsChords && (
+                    <Notice tone="info" icon="info">
+                      <span className="block">Los acordes van en la línea de arriba de la letra.</span>
+                      <Button variant="quiet" className="-ml-3" onClick={learnChords}>Entendido</Button>
+                    </Notice>
+                  )}
+                  {/* Sin ajuste de línea (wrap="off") cada línea de la letra es una del cuadro: crece de 3 a 10 y después se desplaza. */}
+                  <Field label="Texto" help={`${shown[index]!.text.length}/${limits.maxText}`} error={error ? 'Escribe el texto de la sección o quítala.' : undefined}>
+                    {(control) => (
+                      <textarea {...control} ref={(node) => { if (node) texts.current.set(section.key, node); else texts.current.delete(section.key) }} value={section.text}
+                        rows={Math.min(10, Math.max(3, section.text.split('\n').length + 1))}
+                        onChange={(event) => { patch(section.key, { text: event.target.value }); if (invalid.has(section.key)) setInvalid(new Set([...invalid].filter((key) => key !== section.key))) }}
+                        wrap="off" spellCheck={false} autoCapitalize="off" className={`${inputClass} resize-y overflow-x-auto py-3 font-mono text-sm leading-normal whitespace-pre`} />
+                    )}
+                  </Field>
+                  <UnknownChords chords={plainToLines(section.text, accepted).unknown} />
+                  {open && hasText(section) && (
+                    <div className="rounded-md bg-surface-2">
+                      <button type="button" aria-expanded={previewShown} onClick={togglePreview}
+                        className="flex min-h-touch w-full cursor-pointer items-center justify-between rounded-md border-0 bg-transparent px-3 text-left text-[0.8125rem] text-text-2">
+                        Así se verá
+                        <Icon name="down" className={previewShown ? 'rotate-180' : undefined} />
+                      </button>
+                      {previewShown && (
+                        <section aria-label={`Vista previa de ${name}`} className="grid gap-1 px-3 pb-3">
+                          {linesOf(shown[index]!).map((line, at) => <ChordLine key={at} line={line} />)}
+                        </section>
+                      )}
+                    </div>
+                  )}
+                  <div className="-mx-2 flex justify-between">
+                    <Button variant="quiet" aria-label={`Duplicar ${name}`} disabled={sections.length >= limits.maxSections} onClick={() => duplicate(index)}>Duplicar</Button>
+                    <Button variant="quiet" aria-label={`Quitar ${name}`} onClick={() => remove(index)}>Quitar</Button>
+                  </div>
                 </div>
-                <Field label="Tipo">
-                  {(control) => (
-                    <select {...control} value={section.type} className={`${inputClass} bg-surface`}
-                      onChange={(event) => { const type = catalog?.find((item) => item.id === event.target.value); if (type) patch(section.key, { type: type.id, typeName: type.name }) }}>
-                      {/* Mientras el catálogo carga, el tipo actual es la única opción. */}
-                      {(catalog ?? [{ id: section.type, name: section.typeName }]).map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
-                    </select>
-                  )}
-                </Field>
-                <TextField label={<>Número <span className="font-normal text-text-3">(opcional)</span></>} value={section.label} maxLength={limits.maxLabel} autoComplete="off"
-                  placeholder="Por ejemplo, 2" onChange={(event) => patch(section.key, { label: event.target.value })} />
-                {/* Sin ajuste de línea (wrap="off") cada línea de la letra es una del cuadro: crece de 3 a 10 y después se desplaza. */}
-                <Field label="Texto" help={`Los acordes van en la línea de arriba de la letra. ${plainToLines(section.text, accepted).lines.map((line) => line.text).join('\n').length} de ${limits.maxText} caracteres de letra`} error={error ? 'Escribe el texto de la sección o quítala.' : undefined}>
-                  {(control) => (
-                    <textarea {...control} ref={(node) => { if (node) texts.current.set(section.key, node); else texts.current.delete(section.key) }} value={section.text}
-                      rows={Math.min(10, Math.max(3, section.text.split('\n').length + 1))}
-                      onChange={(event) => { patch(section.key, { text: event.target.value }); if (invalid.has(section.key)) setInvalid(new Set([...invalid].filter((key) => key !== section.key))) }}
-                      wrap="off" spellCheck={false} autoCapitalize="off" className={`${inputClass} resize-y overflow-x-auto py-3 font-mono text-sm leading-normal whitespace-pre`} />
-                  )}
-                </Field>
-                <UnknownChords chords={plainToLines(section.text, accepted).unknown} />
               </div>
             )
           })}
@@ -281,10 +355,17 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
           const previous = { sections, order }
           setSections(pasted)
           setOrder(pastedOrder)
+          setOpenKey(pastedOrder[0]?.section ?? '')
           setPasting(false)
           setNotice({ message: 'Canto pegado', restore: () => { setSections(previous.sections); setOrder(previous.order) } })
         }} />
       )}
+      <Sheet open={previewing} onClose={() => setPreviewing(false)} title="Vista previa">
+        <div className="grid gap-3">
+          <SongSections lyrics={{ sections: shown, order: drafted.order }} prefs={{ full: false, chords: true }} label="Canto" />
+          <Button variant="quiet" block onClick={() => setPreviewing(false)}>Seguir editando</Button>
+        </div>
+      </Sheet>
       <TransposeSheet open={asking} from={lyrics.key} to={baseKey} onClose={() => setAsking(false)} onChoose={requestSave} />
       <Sheet open={confirming !== null} onClose={() => setConfirming(null)} title="¿Guardar una letra publicada?">
         <div className="grid gap-3">

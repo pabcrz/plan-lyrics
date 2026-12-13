@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { service as calendarService, mount } from '../calendar/test-utils'
+import { service as calendarService, mount, pickDate } from '../calendar/test-utils'
 import { DocumentPage } from './DocumentPage'
 import { stubShare } from './share-test-utils'
 
@@ -191,8 +191,10 @@ test('a range without dates warns and offers nothing to download', async () => {
   stubShare({ services })
   open('rol')
   await screen.findByText('Ana Torres')
-  fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2027-03-01' } })
-  fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2027-03-31' } })
+  await screen.findByRole('button', { name: /^Desde:/ })
+  pickDate('Desde', '2027-03-01')
+  await screen.findByRole('button', { name: /^Hasta:/ })
+  pickDate('Hasta', '2027-03-31')
   expect(await screen.findByText('No hay fechas en este rango')).toBeTruthy()
   expect((screen.getByRole('button', { name: 'Descargar imagen' }) as HTMLButtonElement).disabled).toBe(true)
 })

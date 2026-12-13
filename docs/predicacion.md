@@ -29,7 +29,7 @@ Errores: `400 {"error":"Date in the past"}` (los servicios de fechas pasadas son
 
 ## Interfaz web
 
-- **Pestaña «Predicaciones»** (`/predicaciones`, solo si la iglesia usa predicación): lista el mes con fecha, predicador y tema de cada servicio (`GET /api/preaching?month=YYYY-MM`, sin notas ni citas). Tocar una fecha abre la misma sección de predicación del detalle del servicio (un solo registro, dos entradas). «Nueva predicación» abre el formulario de servicio, donde la dirección y la predicación son opcionales (al menos una).
+- **Pestaña «Predicaciones»** (`/predicaciones`, solo si la iglesia usa predicación): lista el mes con fecha, predicador, tema, citas y notas de cada servicio (`GET /api/preaching?month=YYYY-MM`; las notas solo llegan a quien puede leerlas). Quien edita toca una fecha de hoy en adelante y entra directo al formulario, con «Intercambiar predicador con otra fecha» abajo; es el mismo registro que el detalle del servicio. «Nueva predicación» abre el formulario de servicio, donde la dirección y la predicación son opcionales (al menos una).
 
 Todo depende de `usesPreaching`: apagado, la interfaz no muestra la sección ni pide nada a la API.
 

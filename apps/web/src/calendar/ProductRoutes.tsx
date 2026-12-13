@@ -5,6 +5,7 @@ import { AccessPage } from '../access/AccessPage'
 import { AccountsPage } from '../access/AccountsPage'
 import { BatchPage } from './BatchPage'
 import { HomePage } from './HomePage'
+import { GuidePage } from '../guide/GuidePage'
 import { ShellLayout } from './ShellLayout'
 import { ParticipationsPage, RoleParticipationPage } from './ParticipationsPage'
 import { SettingsPage } from './SettingsPage'
@@ -62,6 +63,7 @@ export function ProductRoutes() {
       <Route path="/compartir" element={<SharePage />} />
       <Route path="/compartir/enlace" element={<NewLinkPage />} />
       <Route path="/compartir/documento/:kind" element={<DocumentPage />} />
+      <Route path="/guia/:topicId?" element={<GuidePage />} />
       <Route path="/ajustes" element={<SettingsPage />} />
       <Route path="/accesos" element={<AccessPage />} />
       <Route path="/cuentas" element={<AccountsPage />} />

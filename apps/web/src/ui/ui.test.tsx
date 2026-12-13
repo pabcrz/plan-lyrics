@@ -214,6 +214,22 @@ describe('Sheet', () => {
     expect(behind).not.toHaveBeenCalled()
   })
 
+  test('the back button of the phone closes the sheet instead of leaving the page', () => {
+    // Android entrega «atrás» a CloseWatcher; el último creado es la hoja de arriba.
+    const watchers: Array<{ onclose: null | (() => void); destroyed: boolean }> = []
+    vi.stubGlobal('CloseWatcher', class { onclose = null; destroyed = false; constructor() { watchers.push(this) } destroy() { this.destroyed = true } })
+    const onClose = vi.fn()
+    const view = render(<Sheet open onClose={onClose} title="Hoja"><button>Dentro</button></Sheet>)
+    expect(watchers).toHaveLength(1)
+    act(() => watchers[0]!.onclose!())
+    expect(onClose).toHaveBeenCalledOnce()
+    // Escape ya lo atiende la hoja: se cancela para que no llegue además como «atrás».
+    expect(fireEvent.keyDown(document, { key: 'Escape' })).toBe(false)
+    view.rerender(<Sheet open={false} onClose={onClose} title="Hoja">x</Sheet>)
+    expect(watchers[0]!.destroyed).toBe(true)
+    vi.unstubAllGlobals()
+  })
+
   test('the little bar on top is a control: tapping it closes the sheet', () => {
     const onClose = vi.fn()
     render(<Sheet open onClose={onClose} title="Hoja"><button>Dentro</button></Sheet>)

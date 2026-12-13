@@ -32,19 +32,29 @@ test('lists the month with who preaches and the topic, and says what is still mi
   expect(screen.getByText('Sin tema')).toBeTruthy()
   expect(calls.some((call) => call.url === '/api/preaching?month=2026-11')).toBe(true)
   // El tema encabeza la fila; el título del servicio no se repite debajo.
-  expect(screen.getByRole('button', { name: /La gracia/ }).textContent).toBe('vie 13 novLa graciaLuis Herrera')
+  expect(screen.getByText('La gracia').closest('li')!.textContent).toBe('vie 13 novLa graciaLuis Herrera')
 })
 
-test('a row opens its preaching section for editing, and «Nueva predicación» goes to the service form', async () => {
-  stubApi({ church: withPreaching, services, preaching: { s1: section() }, directory: [detail(luis)] })
+test('a row shows the whole preaching, passages and notes included', async () => {
+  stubApi({ church: withPreaching, services, preaching: { s1: section({ passages: ['Juan 3:16'], notes: '- Abrir con una pregunta' }) }, directory: [detail(luis)] })
   page()
-  fireEvent.click(await screen.findByRole('button', { name: /Luis Herrera/ }))
+  const list = within(await screen.findByRole('list', { name: 'Predicaciones del mes' }))
+  expect(list.getByText('Juan 3:16')).toBeTruthy()
+  expect(list.getByText('Abrir con una pregunta')).toBeTruthy()
+})
+
+test('clicking a row edits it straight away, and «Nueva predicación» goes to the service form', async () => {
+  stubApi({ church: withPreaching, services, preaching: { s1: section({ notes: 'Repasar' }) }, directory: [detail(luis)] })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar predicación del vie 13 nov' }))
   const dialog = within(await screen.findByRole('dialog', { name: 'vie 13 nov' }))
-  expect(await dialog.findByRole('heading', { name: 'Predicación' })).toBeTruthy()
-  expect(await dialog.findByRole('button', { name: /Editar/ })).toBeTruthy()
-  // Solo el nombre del predicador, sin círculo de iniciales.
-  expect(dialog.queryByText('LH')).toBeNull()
-  fireEvent.keyDown(document, { key: 'Escape' })
+  expect((dialog.getByLabelText('Tema') as HTMLInputElement).value).toBe('La gracia')
+  expect((dialog.getByLabelText('Notas internas') as HTMLTextAreaElement).value).toBe('Repasar')
+  expect(dialog.getByRole('button', { name: 'Intercambiar predicador con otra fecha' })).toBeTruthy()
+  fireEvent.change(dialog.getByLabelText('Tema'), { target: { value: 'La fe' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Guardar predicación' }))
+  expect(await screen.findByText('La fe')).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Nueva predicación' }))
   expect(await screen.findByText('Formulario')).toBeTruthy()
 })
@@ -54,6 +64,7 @@ test('members read the plan but cannot create; a church without preaching explai
   page()
   expect((await screen.findAllByText('Sin predicador')).length).toBe(2)
   expect(screen.queryByRole('button', { name: 'Nueva predicación' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Editar predicación/ })).toBeNull()
   cleanup(); vi.unstubAllGlobals()
   const calls = stubApi({ church, services })
   page()

@@ -13,6 +13,7 @@ const failureText = (error: unknown) => {
   if (code === 'Role not allowed') return 'Esa persona no tiene este rol. Un administrador lo asigna desde su ficha.'
   if (code === 'Combination not allowed') return 'Esa persona no puede tener esos dos roles a la vez en el mismo servicio.'
   if (code === 'Already assigned') return 'Esa persona ya tiene este rol en el servicio.'
+  if (code === 'Role full') return 'Ese rol admite una sola persona por servicio. Cambia a quien ya lo ocupa.'
   if (code === 'Date in the past') return 'Los servicios pasados se conservan como registro y ya no se modifican.'
   if (error instanceof ApiError && error.status === 403) return 'No tienes permiso para cambiar las participaciones.'
   return 'No se pudo aplicar el cambio. Inténtalo de nuevo.'

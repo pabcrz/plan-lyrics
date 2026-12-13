@@ -5,8 +5,8 @@ export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
 export const slotOrder = { SINGLE: 0, MORNING: 1, AFTERNOON: 2 } as const
 export const lockChurch = (tx: Tx, churchId: string) => tx.$queryRaw`SELECT id FROM "Church" WHERE id = ${churchId} FOR UPDATE`
 
-export const roleSelect = { id: true, name: true, plan: { select: { takeTurns: true, sequences: { where: { weekday: SHARED_WEEKDAY }, select: { nextPersonId: true } } } } } as const
-type Role = { id: string; name: string; plan: { takeTurns: boolean; sequences: { nextPersonId: string | null }[] } | null }
+export const roleSelect = { id: true, name: true, onePerService: true, plan: { select: { takeTurns: true, sequences: { where: { weekday: SHARED_WEEKDAY }, select: { nextPersonId: true } } } } } as const
+type Role = { id: string; name: string; onePerService: boolean; plan: { takeTurns: boolean; sequences: { nextPersonId: string | null }[] } | null }
 
 /** Who is in the church and which roles each one holds, by name: that is the order of the turns. */
 export const teamLinks = (db: Tx | PrismaClient, churchId: string) =>
@@ -14,7 +14,7 @@ export const teamLinks = (db: Tx | PrismaClient, churchId: string) =>
 
 export const planOf = (role: Role, links: readonly { personId: string; roleIds: string[] }[]): RolePlan => teamPlan(
   role.id, role.name, links.filter(link => link.roleIds.includes(role.id)).map(link => link.personId),
-  role.plan?.takeTurns ?? false, role.plan?.sequences[0]?.nextPersonId ?? null,
+  role.onePerService || (role.plan?.takeTurns ?? false), role.plan?.sequences[0]?.nextPersonId ?? null,
 )
 
 async function loadPlans(tx: Tx, churchId: string): Promise<RolePlan[]> {

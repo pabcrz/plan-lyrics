@@ -22,7 +22,7 @@ async function seedDefaults(tx: Tx, churchId: string) {
   const church = await tx.church.findUniqueOrThrow({ where: { id: churchId }, select: { rolesSeeded: true } })
   if (church.rolesSeeded) return
   const roles = await tx.musicalRole.createManyAndReturn({
-    data: DEFAULT_ROLES.map(name => ({ churchId, name, nameKey: nameKey(name) })), skipDuplicates: true, select: { id: true, nameKey: true },
+    data: DEFAULT_ROLES.map(name => ({ churchId, name, nameKey: nameKey(name), onePerService: name === 'Batería' })), skipDuplicates: true, select: { id: true, nameKey: true },
   })
   const drums = roles.find(role => role.nameKey === nameKey('Batería'))
   if (drums) await tx.roleRestriction.create({ data: { churchId, ...sortedPair(DIRECTOR_KEY, drums.id) } })
