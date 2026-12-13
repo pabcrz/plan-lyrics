@@ -20,6 +20,7 @@ export const sections = (church: Pick<Church, 'usesPreaching'>): ReadonlyArray<S
 export const extras = (church: Pick<Church, 'canEdit' | 'canConfigure'>) => [
   ...(church.canEdit ? [{ label: 'Compartir', icon: 'link' as const, path: '/compartir' }] : []),
   ...(church.canConfigure ? [{ label: 'Participaciones', icon: 'users' as const, path: '/participaciones' }, { label: 'Ajustes', icon: 'settings' as const, path: '/ajustes' }] : []),
+  { label: 'Guía', icon: 'info' as const, path: '/guia' },
 ]
 
 /** Hoja «Nuevo»: servicio individual o lote mensual. */
