@@ -46,7 +46,7 @@ const app = (path = '/canciones') => mount(
 async function open() {
   app()
   fireEvent.click(await screen.findByText('Canción de ejemplo'))
-  await screen.findByRole('group', { name: 'Sección 1 de 3' })
+  await screen.findByRole('group', { name: 'Intro' })
 }
 const save = () => screen.getByRole('button', { name: 'Guardar' })
 
@@ -201,7 +201,7 @@ test('on mobile «Editar canción» edits the song and only shows the lyrics; th
   expect(screen.queryByRole('button', { name: 'Pegar canto completo' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Editar letra y acordes' }))
-  expect(await screen.findByRole('group', { name: 'Sección 1 de 3' })).toBeInTheDocument()
+  expect(await screen.findByRole('group', { name: 'Intro' })).toBeInTheDocument()
   expect(screen.queryByLabelText('Título')).not.toBeInTheDocument()
 })
 
@@ -211,7 +211,7 @@ test('going back steps one screen at a time, however many times the lyrics edito
   app('/canciones/s1/editar')
   for (let round = 0; round < 3; round++) {
     fireEvent.click(await screen.findByRole('button', { name: 'Editar letra y acordes' }))
-    await screen.findByRole('group', { name: 'Sección 1 de 3' })
+    await screen.findByRole('group', { name: 'Intro' })
     fireEvent.click(screen.getByRole('button', { name: 'Volver' }))
     await screen.findByLabelText('Título')
   }

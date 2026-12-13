@@ -7,7 +7,7 @@ import { chorded, mountAt, sample, stubLyrics, type LyricsOptions } from './lyri
 
 vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-ficticio' }), UserButton: () => <button>Cuenta</button> }))
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 function page(options: LyricsOptions = {}) {
   const server = stubLyrics(options)
@@ -19,11 +19,16 @@ function page(options: LyricsOptions = {}) {
   return server
 }
 
-const cards = () => screen.getAllByRole('group', { name: /^Sección \d+ de \d+$/ })
+const cards = () => Array.from(document.querySelectorAll<HTMLElement>('[data-section]'))
+/** Las secciones llegan plegadas: se abre una tocando su nombre. */
+const open = (name: string) => {
+  const header = within(screen.getByRole('group', { name })).getByRole('button', { name: new RegExp(`^${name}`), expanded: undefined })
+  if (header.getAttribute('aria-expanded') !== 'true') fireEvent.click(header)
+}
 const panel = () => screen.getByRole('region', { name: 'Orden del canto' })
 const entries = () => within(panel()).getAllByRole('listitem').map((item) => item.textContent)
 const save = () => screen.getByRole('button', { name: 'Guardar' })
-const ready = async () => { await screen.findByRole('group', { name: 'Sección 1 de 3' }) }
+const ready = async () => { await screen.findByRole('group', { name: 'Verso 1' }) }
 const typeIn = (label: string | RegExp, value: string, index = 0) => fireEvent.change(screen.getAllByLabelText(label)[index], { target: { value } })
 
 test('loads every section into a card with its type, numbering, repetitions and text', async () => {
@@ -54,6 +59,7 @@ test('saves the sections in order with the version that was read', async () => {
   const server = page()
   await ready()
   typeIn('Texto', 'Texto nuevo de la intro', 0)
+  open('Coro')
   await within(cards()[2]).findByRole('option', { name: 'Puente' })
   fireEvent.change(within(cards()[2]).getByLabelText('Tipo'), { target: { value: 'puente' } })
   fireEvent.click(screen.getByRole('button', { name: 'Más veces: entrada 3' }))
@@ -94,9 +100,11 @@ test('builds the order from the labels: repeat, move and remove, from 1 to 8 tim
 test('duplicating a section makes an independent copy with its own name at the end of the order', async () => {
   const server = page({ sections: chorded, key: 'G' })
   await ready()
-  fireEvent.click(screen.getByRole('button', { name: 'Duplicar sección 2' }))
+  open('Verso 1')
+  fireEvent.click(screen.getByRole('button', { name: 'Duplicar Verso 1' }))
   expect(cards()).toHaveLength(4)
-  expect(within(cards()[2]).getByLabelText(/Número/)).toHaveValue('2')
+  // Las tarjetas siguen el orden del canto: la copia entra al final.
+  expect(within(cards()[3]).getByLabelText(/Número/)).toHaveValue('2')
   expect(entries().at(-1)).toBe('4. Verso 2×1')
   fireEvent.click(save())
   await screen.findByText('Vista de la letra')
@@ -108,6 +116,7 @@ test('duplicating a section makes an independent copy with its own name at the e
 test('the type select lists the types of the catalog in its order', async () => {
   page()
   await ready()
+  open('Intro')
   const select = within(cards()[0]).getByLabelText('Tipo')
   await within(select).findByRole('option', { name: 'Precoro' })
   expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual(['Intro', 'Verso', 'Precoro', 'Coro', 'Puente', 'Instrumental', 'Outro', 'Final'])
@@ -116,7 +125,8 @@ test('the type select lists the types of the catalog in its order', async () => 
 test('duplicating a chorus gives «Coro 2»', async () => {
   page()
   await ready()
-  fireEvent.click(screen.getByRole('button', { name: 'Duplicar sección 3' }))
+  open('Coro')
+  fireEvent.click(screen.getByRole('button', { name: 'Duplicar Coro' }))
   expect(within(cards()[3]).getByLabelText(/Número/)).toHaveValue('2')
   expect(entries().at(-1)).toBe('4. Coro 2×1')
 })
@@ -169,7 +179,8 @@ test('adds a section at the end and writes into it', async () => {
 test('removes a section and brings it back with Deshacer', async () => {
   const server = page()
   await ready()
-  fireEvent.click(screen.getByRole('button', { name: 'Quitar sección 2' }))
+  open('Verso 1')
+  fireEvent.click(screen.getByRole('button', { name: 'Quitar Verso 1' }))
   expect(cards()).toHaveLength(2)
   fireEvent.click(screen.getByRole('button', { name: 'Deshacer' }))
   expect(cards()).toHaveLength(3)
@@ -203,14 +214,17 @@ test('the publicable switch is found before the sections, not after them', async
   page({ published: true })
   await ready()
   const switchControl = screen.getByRole('switch', { name: 'Publicable' })
-  const firstSection = screen.getByRole('group', { name: /^Sección 1 de/ })
+  const firstSection = cards()[0]
   expect(switchControl.compareDocumentPosition(firstSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test('a letter without sections cannot be marked publicable and is saved unpublished', async () => {
   const server = page({ published: true })
   await ready()
-  for (let index = 3; index >= 1; index -= 1) fireEvent.click(screen.getByRole('button', { name: `Quitar sección ${index}` }))
+  for (const name of ['Coro', 'Verso 1', 'Intro']) {
+    open(name)
+    fireEvent.click(screen.getByRole('button', { name: `Quitar ${name}` }))
+  }
   expect(screen.getByRole('switch', { name: 'Publicable' })).toBeDisabled()
   expect(screen.getByRole('switch', { name: 'Publicable' })).toHaveAttribute('aria-checked', 'false')
   fireEvent.click(save())
@@ -339,7 +353,7 @@ test('going back leaves at once when nothing changed and asks first when there a
 test('an empty letter starts with no cards and offers to add the first section', async () => {
   page({ sections: [], published: false })
   await screen.findByRole('button', { name: 'Agregar sección' })
-  expect(screen.queryAllByRole('group', { name: /^Sección/ })).toHaveLength(0)
+  expect(cards()).toHaveLength(0)
   expect(screen.getByRole('switch', { name: 'Publicable' })).toBeDisabled()
 })
 
@@ -431,4 +445,66 @@ test('the text box grows with the lyrics, from 3 to 10 lines, and then scrolls',
   expect(text()).toHaveAttribute('rows', '9')
   fireEvent.change(text(), { target: { value: lines(20) } })
   expect(text()).toHaveAttribute('rows', '10')
+})
+
+test('sections are folded under their own name, one open at a time, with a preview of the chords', async () => {
+  page({ sections: chorded, key: 'G' })
+  await ready()
+  expect(screen.queryByText(/Sección \d de/)).not.toBeInTheDocument()
+  expect(cards().map((card) => card.getAttribute('aria-label'))).toEqual(['Intro', 'Verso 1', 'Coro'])
+  expect(screen.getAllByRole('button', { name: /^(Intro|Verso 1|Coro)/, expanded: true })).toHaveLength(1)
+  open('Verso 1')
+  expect(screen.getAllByRole('button', { name: /^(Intro|Verso 1|Coro)/, expanded: true })).toHaveLength(1)
+  fireEvent.change(within(cards()[1]).getByLabelText('Texto'), { target: { value: 'G       D\nLetra inventada' } })
+  const preview = within(screen.getByRole('region', { name: 'Vista previa de Verso 1' }))
+  // Cada acorde queda sobre el tramo de letra donde cae.
+  expect(preview.getByText('D').parentElement?.textContent).toBe('Dventada')
+  expect(preview.getByText('G')).toBeInTheDocument()
+})
+
+test('the cards follow the order of the song when it changes', async () => {
+  page()
+  await ready()
+  fireEvent.keyDown(screen.getByRole('button', { name: /^Mover entrada 3\./ }), { key: 'ArrowUp' })
+  await waitFor(() => expect(cards().map((card) => card.getAttribute('aria-label'))).toEqual(['Intro', 'Coro', 'Verso 1']))
+})
+
+test('the whole song can be previewed in its order before saving', async () => {
+  page({ sections: chorded, key: 'G' })
+  await ready()
+  typeIn('Texto', 'Cambio que aún no se guarda', 0)
+  fireEvent.click(screen.getByRole('button', { name: 'Vista previa del canto' }))
+  const sheet = within(screen.getByRole('dialog', { name: 'Vista previa' }))
+  expect(sheet.getAllByRole('listitem').map((item) => item.getAttribute('data-part'))).toEqual(['Intro', 'Verso 1', 'Coro'])
+  expect(sheet.getByText('Cambio que aún no se guarda')).toBeInTheDocument()
+})
+
+test('how to write chords is explained once; afterwards only the character count stays', async () => {
+  page()
+  await ready()
+  const hint = 'Los acordes van en la línea de arriba de la letra.'
+  expect(screen.getByText(hint)).toBeInTheDocument()
+  expect(within(cards()[0]).getByLabelText('Texto')).toHaveAccessibleDescription(`${sample[0].text.length}/4000`)
+  fireEvent.click(screen.getByRole('button', { name: 'Entendido' }))
+  expect(screen.queryByText(hint)).not.toBeInTheDocument()
+  // Se recuerda en el dispositivo: al volver a entrar ya no aparece.
+  cleanup()
+  page()
+  await ready()
+  expect(screen.queryByText(hint)).not.toBeInTheDocument()
+})
+
+test('the preview of a section can be hidden, and stays hidden', async () => {
+  page({ sections: chorded, key: 'G' })
+  await ready()
+  const preview = () => screen.queryByRole('region', { name: 'Vista previa de Intro' })
+  expect(preview()).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Así se verá', expanded: true }))
+  expect(preview()).not.toBeInTheDocument()
+  cleanup()
+  page({ sections: chorded, key: 'G' })
+  await ready()
+  expect(preview()).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Así se verá', expanded: false }))
+  expect(preview()).toBeInTheDocument()
 })
