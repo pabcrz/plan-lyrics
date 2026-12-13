@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useCloseRequest } from './useCloseRequest'
 
 const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
@@ -29,6 +30,8 @@ export function Sheet({
     onCloseRef.current = onClose
   })
 
+  useCloseRequest(open, onClose)
+
   useEffect(() => {
     if (!open) return
     const opener = document.activeElement as HTMLElement | null
@@ -41,6 +44,8 @@ export function Sheet({
       const open = document.querySelectorAll('[role="dialog"][aria-modal="true"]')
       if (open[open.length - 1] !== node) return
       if (event.key === 'Escape') {
+        // Se cancela para que `useCloseRequest` no lo reciba además como petición de cierre.
+        event.preventDefault()
         event.stopPropagation()
         onCloseRef.current()
         return

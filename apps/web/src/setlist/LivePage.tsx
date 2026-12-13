@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router'
-import { Button, Icon, Notice, Sheet, Switch, TextSize } from '../ui'
+import { Button, Icon, Notice, Sheet, Switch, TextSize, useCloseRequest } from '../ui'
 import { cx } from '../ui/cx'
 import { useSwipe } from '../ui/use-swipe'
 import { ChurchGate, PageHeader } from '../calendar/ChurchGate'
@@ -215,11 +215,13 @@ function SettingsPopup({ open, onOpenChange, children }: { open: boolean; onOpen
   const button = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const close = () => { onOpenChange(false); button.current?.focus() }
+  useCloseRequest(open, close)
   useEffect(() => {
     if (!open) return
     panel.current?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
+      event.preventDefault()
       onOpenChange(false)
       button.current?.focus()
     }

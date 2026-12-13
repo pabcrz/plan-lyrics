@@ -201,23 +201,36 @@ function KeyPicker({ song, selected, onSelect }: { song: Song; selected: string 
   const minor = base ? parseKey(base)!.minor : freeMinor
   const root = selected?.replace(/m$/, '') ?? null
   const mismatch = base && selected && parseKey(selected) && parseKey(selected)!.minor !== minor
+  // A la vista, solo el tono que suena; las opciones aparecen al pedir cambiarlo.
+  const [choosing, setChoosing] = useState(false)
   return (
     <div role="group" aria-label="Tonalidad en este servicio" className="grid gap-2">
       <span className="text-sm font-semibold">Tonalidad en este servicio</span>
-      {!base && <Segmented label="Modo" value={minor ? 'minor' : 'major'} onChange={(value) => { setFreeMinor(value === 'minor'); if (root) onSelect(`${root}${value === 'minor' ? 'm' : ''}`) }} options={[{ value: 'major', label: 'Mayor' }, { value: 'minor', label: 'Menor' }]} />}
-      <div className="grid grid-cols-4 gap-1.5">
-        {keysOfMode(minor).map((name) => (
-          <button key={name} type="button" aria-pressed={selected === name} onClick={() => onSelect(selected === name ? null : name)}
-            className={`min-h-touch cursor-pointer rounded-md border text-[0.9375rem] font-semibold ${selected === name ? 'border-accent bg-accent text-on-accent' : 'border-line-strong bg-surface text-text'}`}>
-            {name}
-          </button>
-        ))}
+      <div className="flex min-h-14 items-center gap-3 rounded-lg bg-surface-2 px-3">
+        <span className="flex-1">
+          {selected ?? base ? <b className="font-display text-lg">{selected ?? base}</b> : <span className="text-text-3">Sin definir</span>}
+          {!selected && base && <small className="ml-2 text-[0.8125rem] text-text-3">la de la canción</small>}
+        </span>
+        <Button variant="quiet" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>{choosing ? 'Ocultar tonos' : 'Cambiar tono'}</Button>
       </div>
-      <p className="m-0 text-[0.8125rem] text-text-3">
-        {base ? `La canción está en ${base} (${minor ? 'menor' : 'mayor'}), así que solo se ofrecen tonalidades ${minor ? 'menores' : 'mayores'}. ` : ''}Toca de nuevo la tonalidad elegida para quitarla.
-      </p>
       {mismatch && <p className="m-0 text-[0.8125rem] font-medium">{selected} es de otro modo que la base ({base}): no se transpone y la letra se muestra en {base}.</p>}
-      {base && selected && !mismatch && <KeyPreview songId={song.id} selected={selected} base={base} />}
+      {choosing && (
+        <div role="group" aria-label="Tonalidades" className="grid gap-2">
+          {!base && <Segmented label="Modo" value={minor ? 'minor' : 'major'} onChange={(value) => { setFreeMinor(value === 'minor'); if (root) onSelect(`${root}${value === 'minor' ? 'm' : ''}`) }} options={[{ value: 'major', label: 'Mayor' }, { value: 'minor', label: 'Menor' }]} />}
+          <div className="grid grid-cols-4 gap-1.5">
+            {keysOfMode(minor).map((name) => (
+              <button key={name} type="button" aria-pressed={selected === name} onClick={() => onSelect(selected === name ? null : name)}
+                className={`min-h-touch cursor-pointer rounded-md border text-[0.9375rem] font-semibold ${selected === name ? 'border-accent bg-accent text-on-accent' : 'border-line-strong bg-surface text-text'}`}>
+                {name}
+              </button>
+            ))}
+          </div>
+          <p className="m-0 text-[0.8125rem] text-text-3">
+            {base ? `La canción está en ${base} (${minor ? 'menor' : 'mayor'}), así que solo se ofrecen tonalidades ${minor ? 'menores' : 'mayores'}. ` : ''}Toca de nuevo la tonalidad elegida para quitarla.
+          </p>
+          {base && selected && !mismatch && <KeyPreview songId={song.id} selected={selected} base={base} />}
+        </div>
+      )}
     </div>
   )
 }
