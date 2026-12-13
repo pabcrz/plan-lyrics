@@ -112,11 +112,11 @@ test('offers creation to editors with the floating button', async () => {
   expect(await screen.findByRole('button', { name: 'Nuevo servicio' })).toBeTruthy()
 })
 
-test('the mobile bar has the same sections for every role, and «Más» only when it has something', async () => {
+test('the mobile bar has the same sections for every role, and «Más» for everyone', async () => {
   stubApi({ church: { ...church, canEdit: false, canConfigure: false } })
   mount(<HomePage />)
   const bar = await screen.findByRole('navigation', { name: 'Principal' })
-  expect(within(bar).getAllByRole('button').map((button) => button.textContent)).toEqual(['Inicio', 'Canciones', 'Personas'])
+  expect(within(bar).getAllByRole('button').map((button) => button.textContent)).toEqual(['Inicio', 'Canciones', 'Personas', 'Más'])
   cleanup()
   stubApi({})
   mount(<HomePage />)

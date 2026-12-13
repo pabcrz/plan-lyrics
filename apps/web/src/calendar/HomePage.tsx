@@ -14,6 +14,7 @@ import { ChurchFilter, SwitchNotice, useSwitchNotice } from './ChurchFilter'
 import { ChurchColorNotice } from './church-identity'
 import { useChurchColors } from './church-colors'
 import { homeAll } from './home-filter'
+import { GuideInvite } from '../guide/GuideInvite'
 import { allWindowEnd, churchWindowEnd } from './home-window'
 import { useViewProfile } from './profile'
 import type { Church, ClosedDate, Service } from './model'
@@ -124,6 +125,7 @@ function Home({ church }: { church: Church }) {
             <ChurchColorNotice />
           </div>
         )}
+        <div className="empty:hidden lg:col-start-1"><GuideInvite /></div>
         {next && <div className="lg:col-start-1"><NextService service={next} profile={profile} usesPreaching={church.usesPreaching} /></div>}
         <div className="empty:hidden lg:col-start-1"><PushToggle /></div>
         <div className="mt-1 flex items-center gap-2 lg:col-start-1">
@@ -156,7 +158,7 @@ function Home({ church }: { church: Church }) {
             </ul>
           )}
         </div>
-        {!united && <div className="lg:col-start-2 lg:row-span-5 lg:row-start-1">{calendar}</div>}
+        {!united && <div className="lg:col-start-2 lg:row-span-6 lg:row-start-1">{calendar}</div>}
       </main>
       <NewSheet open={creating} onClose={() => setCreating(false)} />
       {toast !== '' && <div className="px-4 pb-2"><Toast message={toast} onDismiss={() => setToast('')} /></div>}

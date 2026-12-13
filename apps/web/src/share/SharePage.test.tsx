@@ -231,7 +231,8 @@ test('the menu offers «Compartir» to whoever edits and not to members', async 
   stubShare({ church: { canEdit: false, canConfigure: false } })
   mount(<HomePage />)
   await screen.findByRole('heading', { level: 1 })
-  expect(screen.queryByRole('button', { name: 'Más' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Más' }))
+  expect(within(screen.getByRole('dialog', { name: 'Más' })).queryByRole('button', { name: 'Compartir' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'Compartir' })).toBeNull()
 })
 

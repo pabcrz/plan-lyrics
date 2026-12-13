@@ -21,7 +21,7 @@ test('the sidebar frames every screen, secondary ones included, and marks where 
   stubApi({})
   app('/')
   const nav = await screen.findByRole('navigation', { name: 'Secciones' })
-  expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Inicio', 'Canciones', 'Personas', 'Compartir', 'Participaciones', 'Ajustes'])
+  expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Inicio', 'Canciones', 'Personas', 'Compartir', 'Participaciones', 'Ajustes', 'Guía'])
   expect(within(nav).getByRole('link', { name: 'Inicio' }).getAttribute('aria-current')).toBe('page')
   expect(within(nav).getByRole('link', { name: 'Canciones' }).getAttribute('href')).toBe('/canciones')
   cleanup()
@@ -58,13 +58,14 @@ test('«Nuevo servicio» opens the creation choices for whoever edits', async ()
   expect(within(screen.getByRole('dialog', { name: 'Nuevo' })).getByRole('button', { name: /Lote mensual/ })).toBeTruthy()
 })
 
-test('a reader gets the three sections with no creation and no «Más» group', async () => {
+test('a reader gets the three sections with no creation and only the guide under «Más»', async () => {
   stubApi({ church: { ...church, canEdit: false, canConfigure: false } })
   app('/')
   const nav = await screen.findByRole('navigation', { name: 'Secciones' })
-  expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Inicio', 'Canciones', 'Personas'])
+  expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Inicio', 'Canciones', 'Personas', 'Guía'])
   expect(screen.queryByRole('button', { name: 'Nuevo servicio' })).toBeNull()
-  expect(within(nav).queryByText('Más')).toBeNull()
+  expect(screen.getByRole('link', { name: 'Guía' })).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Ajustes' })).toBeNull()
 })
 
 test('without a church there is no sidebar and the screen keeps its own explanation', async () => {
