@@ -486,8 +486,8 @@ test('after adding songs from General, Mi iglesia and the missing filter show th
   fireEvent.click(screen.getByRole('checkbox', { name: /Canto general/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Agregar a Mi iglesia' }))
   expect(await screen.findByText('Se agregó 1 canto a Mi iglesia.')).toBeTruthy()
-  // La lista de Mi iglesia, aunque no se esté viendo, se vuelve a pedir en el acto: nunca se enseña vieja.
-  expect(churchReads).toBe(2)
+  // La lista de Mi iglesia, que no se está viendo, se descarta sin pedirla ahora: al abrirla carga de cero, nunca se enseña vieja.
+  expect(churchReads).toBe(1)
   // El filtro «Faltan» ya no lo muestra y Mi iglesia sí.
   await waitFor(() => expect(screen.queryByText('Canto general')).toBeNull())
   fireEvent.click(screen.getByRole('button', { name: 'Mi iglesia' }))
