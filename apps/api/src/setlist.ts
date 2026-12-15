@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { Prisma, type PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
 import { guarded } from './active-guard.js'
+import { rememberSongs } from './church-songs.js'
 import { MAX_ENTRIES, POSITION_OFFSET, addEntryBody, blockEnd, entryPatch, intactBlocks, looseSpot, orderBody, placeAt, sameIds } from './setlist-rules.js'
 import { keptOrder } from './lyrics-rules.js'
 import { canEditLibrary } from './songs.js'
@@ -105,6 +106,7 @@ export function setlistRoutes(config: SessionConfig, db?: PrismaClient) {
         data = { songId: fields.songId, key: fields.key ?? null, link: fields.link ?? null, arrangement: await storedOrder(tx, fields.songId, fields.order), momentId: momentId ?? null }
       } else data = { moment: fields.moment }
       const created = await tx.setlistEntry.create({ data: { serviceId, position: ids.length, ...data }, select: { id: true } })
+      if ('songId' in data) await rememberSongs(tx, church.churchId, [data.songId])
       if (spot < ids.length) await renumber(tx, serviceId, placeAt(ids, created.id, spot))
       await bump(tx, serviceId)
       return 'ok' as const

@@ -137,6 +137,24 @@ Es un comando local para una carga inicial desde una carpeta de archivos `.cho`.
 - Un archivo sin bloques entra como una sola sección Verso sin etiqueta, para ordenarla después en el editor. El texto suelto fuera de los bloques también.
 - Se reportan como problema los archivos sin letra, con más de 60 secciones o con una sección de más de 4000 caracteres.
 
+## Mi iglesia y General
+
+La biblioteca de `Song` es **General**, común a todas las iglesias. Cada iglesia tiene además su repertorio, **Mi iglesia** (`ChurchSong`: iglesia, canto y la marca `isNew`). Un vínculo es una referencia, no una copia. Diseño y entregas: [biblioteca por iglesia](superpowers/specs/2026-12-13-biblioteca-por-iglesia-design.md).
+
+- **Llenado.** La migración vincula a cada iglesia con los cantos que ya aparecen en sus setlists. Después se agrega solo al poner un canto en un setlist, al aceptar una propuesta y al crear o duplicar un canto, y a mano con la selección múltiple.
+- **Lista.** `GET /api/songs?scope=church|missing|general|all` (sin `scope`, `all`): `church` solo trae los cantos de la iglesia activa; `missing`, los de la biblioteca que aún no están en ella; cada fila lleva `inChurch` e `isNew` (de la iglesia activa). La pantalla abre en «Mi iglesia»; «General» (`?lista=general`) muestra toda la biblioteca y marca «En Mi iglesia»; dentro de General, el filtro «Faltan en Mi iglesia» (`&faltan=1`, pide `scope=missing`) deja solo lo que la iglesia aún no tiene, de modo que lo que se agrega sale de esa lista.
+- **Rutas** (la iglesia sale de la sesión, nunca del cuerpo):
+
+| Ruta | Quién | Resultado |
+| --- | --- | --- |
+| `POST /api/songs/church` `{songIds}` | Administrador o editor de servicios | De 1 a 200 ids; agrega los que falten. `{added}`; `400` si algún id no existe (no agrega ninguno); `403` a un integrante. |
+| `GET /api/songs/:songId/church` | Cualquier integrante | `{inChurch, isNew, canEdit}`; `404` si el canto no existe. |
+| `PUT /api/songs/:songId/church` `{isNew}` | Administrador o editor de servicios | Marca o quita «Canto nuevo» para esta iglesia (y agrega el canto si faltaba). `{inChurch: true, isNew}`. |
+
+- **Selección múltiple.** En «General», quien edita servicios toca «Seleccionar», marca cantos (los que ya están en Mi iglesia aparecen deshabilitados) o usa «Seleccionar todo» (los cargados) y pulsa «Agregar a Mi iglesia»: una sola petición.
+- **Cambio respecto a antes.** `isNew` ya no existe en `Song` ni en `PATCH /api/songs/:id` (responde `400`) ni en la lectura de la letra. La migración `20261215130000_drop_song_is_new` borra la columna después de copiarla a los vínculos; los cantos que ninguna iglesia usaba pierden la marca.
+- **No cambia todavía:** quién edita General, la lista pública `/cantos` (una sola para toda la plataforma) y «Visible para la congregación» (sigue en el canto).
+
 ## Aplicar un plan de cambios a la biblioteca
 
 También es un comando local, para ajustes masivos después de una importación: tonalidades, autores, títulos, versiones nuevas y cantos descartados. Recibe un archivo JSON con una lista de pasos (el formato está en `apps/api/src/song-plan.ts`) que se arma fuera del repositorio.

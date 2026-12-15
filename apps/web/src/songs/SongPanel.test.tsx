@@ -20,18 +20,23 @@ function server(options: LyricsOptions & { songFailure?: Response } = {}) {
   const lyrics = stubLyrics({ song: { title: 'Canción de ejemplo', author: 'Autora Uno', bpm: null }, ...options })
   const lyricsFetch = globalThis.fetch
   const patches: unknown[] = []
+  const marks: unknown[] = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
     if (url === '/api/active-church') return reply(200, church)
     if (url === '/api/songs/access') return reply(200, { canCreate: true })
     if (url.startsWith('/api/songs?')) return reply(200, library)
+    if (url === '/api/songs/s1/church') {
+      if (init?.method === 'PUT') { marks.push(JSON.parse(String(init.body))); return reply(200, { inChurch: true, ...JSON.parse(String(init.body)) }) }
+      return reply(200, { inChurch: true, isNew: false, canEdit: true })
+    }
     if (url === '/api/songs/s1' && init?.method === 'PATCH') {
       patches.push(JSON.parse(String(init.body)))
       return options.songFailure ?? reply(200, { id: 's1', ...JSON.parse(String(init.body)) })
     }
     return lyricsFetch(url, init)
   }))
-  return { patches, puts: lyrics.writes }
+  return { patches, marks, puts: lyrics.writes }
 }
 
 const app = (path = '/canciones') => mount(
@@ -267,7 +272,7 @@ test('the switch «Visible para la congregación» starts on and is sent only wh
   expect(api.patches[1]).not.toHaveProperty('visibleToCongregation')
 })
 
-test('the switch «Canto nuevo» starts off and is sent only when it changes', async () => {
+test('the switch «Canto nuevo» starts off and is saved on the church only when it changes', async () => {
   desktop(false)
   const api = server()
   app('/canciones/s1/editar')
@@ -275,12 +280,13 @@ test('the switch «Canto nuevo» starts off and is sent only when it changes', a
   expect(isNew).not.toBeChecked()
   fireEvent.click(isNew)
   fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
-  await waitFor(() => expect(api.patches).toHaveLength(1))
-  expect(api.patches[0]).toEqual({ title: 'Canción de ejemplo', author: 'Autora Uno', bpm: null, isNew: true })
+  await waitFor(() => expect(api.marks).toHaveLength(1))
+  expect(api.marks[0]).toEqual({ isNew: true })
+  expect(api.patches[0]).toEqual({ title: 'Canción de ejemplo', author: 'Autora Uno', bpm: null })
   fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Otro título' } })
   fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
   await waitFor(() => expect(api.patches).toHaveLength(2))
-  expect(api.patches[1]).not.toHaveProperty('isNew')
+  expect(api.marks).toHaveLength(1)
 })
 
 test('leaving with unsaved changes asks first', async () => {

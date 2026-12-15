@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
 import type { Song } from '../setlist/setlist-api'
 
@@ -9,26 +9,57 @@ export function useLibraryAccess() {
   return useQuery({ queryKey: ['songs', 'access'], queryFn: () => api<{ canCreate: boolean }>('/api/songs/access'), retry: false })
 }
 
+/**
+ * Lo que cambia en Mi iglesia o en la biblioteca deja viejas las listas de cantos. La que se está viendo se vuelve a pedir; las
+ * demás (otra pestaña, búsquedas anteriores) se descartan: al abrirlas cargan de cero y nunca enseñan datos viejos. No se
+ * piden todas a la vez, porque la caché guarda cada búsqueda hecha y pedirlas juntas satura y deja avisos falsos de falla.
+ */
+export function refreshSongs(client: QueryClient) {
+  client.removeQueries({ queryKey: ['songs', 'library'], type: 'inactive' })
+  client.removeQueries({ queryKey: ['songs', 'church'], type: 'inactive' })
+  return client.invalidateQueries({ queryKey: ['songs'] })
+}
+
 export function useCreateSong() {
   const api = useApiFetch()
   const client = useQueryClient()
   return useCallback(async (song: { title: string; author: string; bpm?: number; links?: string[] }) => {
     const created = await api<Song>('/api/songs', { method: 'POST', body: song })
-    await client.invalidateQueries({ queryKey: ['songs'] })
+    await refreshSongs(client)
     return created
   }, [api, client])
 }
 
 export const lyricsPath = (songId: string) => `/canciones/${encodeURIComponent(songId)}/letra`
 
+/** Lo que esta iglesia dice de un canto: si está en Mi iglesia, si lo marcó como nuevo y si quien mira puede marcarlo. */
+export type ChurchSongMark = { inChurch: boolean; isNew: boolean; canEdit: boolean }
+export function useChurchSong(songId: string) {
+  const api = useApiFetch()
+  return useQuery({ queryKey: ['songs', 'church', songId], queryFn: () => api<ChurchSongMark>(`/api/songs/${encodeURIComponent(songId)}/church`), retry: false })
+}
+
+/** Agrega cantos de General a Mi iglesia, todos en una sola petición. */
+export function useAddToChurch() {
+  const api = useApiFetch()
+  const client = useQueryClient()
+  return useCallback(async (songIds: string[]) => {
+    const result = await api<{ added: number }>('/api/songs/church', { method: 'POST', body: { songIds } })
+    await refreshSongs(client)
+    return result
+  }, [api, client])
+}
+
 export function useUpdateSong() {
   const api = useApiFetch()
   const client = useQueryClient()
-  // `key` es la tonalidad base de la letra: sin ella no cambia; con null se quita.
-  return useCallback(async (songId: string, song: { title: string; author: string; bpm?: number | null; links?: string[]; key?: string | null; visibleToCongregation?: boolean; isNew?: boolean }) => {
+  // `key` es la tonalidad base de la letra: sin ella no cambia; con null se quita. `isNew` es de la iglesia, no del canto:
+  // va aparte y solo cuando cambia.
+  return useCallback(async (songId: string, { isNew, ...song }: { title: string; author: string; bpm?: number | null; links?: string[]; key?: string | null; visibleToCongregation?: boolean; isNew?: boolean }) => {
     const saved = await api<Song>(`/api/songs/${encodeURIComponent(songId)}`, { method: 'PATCH', body: song })
+    if (isNew !== undefined) await api(`/api/songs/${encodeURIComponent(songId)}/church`, { method: 'PUT', body: { isNew } })
     // La letra trae los datos de la canción: queda vieja pero no se vuelve a pedir ya, para no reiniciar un editor abierto.
-    await Promise.all([client.invalidateQueries({ queryKey: ['songs'] }), client.invalidateQueries({ queryKey: ['lyrics', songId], refetchType: 'none' })])
+    await Promise.all([refreshSongs(client), client.invalidateQueries({ queryKey: ['lyrics', songId], refetchType: 'none' })])
     return saved
   }, [api, client])
 }
@@ -38,7 +69,7 @@ export function useDeleteSong() {
   const client = useQueryClient()
   return useCallback(async (songId: string) => {
     await api<void>(`/api/songs/${encodeURIComponent(songId)}`, { method: 'DELETE' })
-    await client.invalidateQueries({ queryKey: ['songs'] })
+    await refreshSongs(client)
   }, [api, client])
 }
 
@@ -47,21 +78,26 @@ export type LibraryOrder = 'title' | 'most' | 'least'
 /** Canciones por página; una página llena indica que puede haber más. */
 export const PAGE = 50
 
+/** Qué lista se ve: los cantos de esta iglesia, toda la biblioteca general o lo que de ella aún no está en Mi iglesia. */
+export type LibraryScope = 'church' | 'general' | 'missing'
+
 /** La biblioteca por páginas, con búsqueda y orden; conserva la lista anterior mientras llega la nueva. */
-export function useLibrary(term: string, order: LibraryOrder, inverted: boolean) {
+export function useLibrary(term: string, order: LibraryOrder, inverted: boolean, scope: LibraryScope = 'church') {
   const api = useApiFetch()
   const query = useInfiniteQuery({
-    queryKey: ['songs', 'library', term, order, inverted],
+    queryKey: ['songs', 'library', term, order, inverted, scope],
     queryFn: ({ pageParam }) => {
       // «Más usadas» baja por número de usos; «Menos usadas» sube; invertir voltea cualquiera de los tres.
       const base = order === 'most' ? 'desc' : 'asc'
       const dir = inverted ? (base === 'asc' ? 'desc' : 'asc') : base
-      return api<Song[]>(`/api/songs?q=${encodeURIComponent(term)}&sort=${order === 'title' ? 'title' : 'uses'}&dir=${dir}&offset=${pageParam}`)
+      return api<Song[]>(`/api/songs?q=${encodeURIComponent(term)}&sort=${order === 'title' ? 'title' : 'uses'}&dir=${dir}&offset=${pageParam}&scope=${scope}`)
     },
     initialPageParam: 0,
     getNextPageParam: (last, all) => (last.length === PAGE ? all.length * PAGE : undefined),
     retry: false,
-    placeholderData: keepPreviousData,
+    // Buscar u ordenar conserva la lista anterior mientras llega la nueva; cambiar entre Mi iglesia y General, no: esas filas son de otra lista.
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[5] === scope ? previous : undefined),
+    refetchOnMount: 'always',
   })
   return { ...query, rows: query.data?.pages.flat() ?? [] }
 }
