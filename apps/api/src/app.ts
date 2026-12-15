@@ -116,7 +116,7 @@ export function createApp(config: SessionConfig = {}, database?: PrismaClient, n
     }
   })
   app.route('/', accountRoutes(config, database, options.identity))
-  app.route('/', platformPeopleRoutes(config, database))
+  app.route('/', platformPeopleRoutes(config, database, now))
   app.route('/', memberRoutes(config, database, options.identity))
   app.route('/', serviceRoutes(config, database, now))
   app.route('/', roleRoutes(config, database, now))

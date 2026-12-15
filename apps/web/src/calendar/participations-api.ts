@@ -9,7 +9,7 @@ export type RoleParticipation = {
   preview: { date: string; slot: string; people: Who[] }[]
 }
 
-export type Pending = 'COMBINATION' | 'ROLE_REMOVED'
+export type Pending = 'COMBINATION' | 'ROLE_REMOVED' | 'PERSON_REMOVED'
 export type Assignment = { id: string; roleId: string | null; roleName: string; source: 'HABITUAL' | 'ROTATION' | 'MANUAL'; pending: Pending | null; person: Who | null; proposed: Who | null }
 export type ServiceAssignments = { service: { id: string; title: string; date: string; slot: string; director: Who | null }; assignments: Assignment[] }
 export type Turn = { id: string; serviceId: string; date: string; slot: string; person: Who }

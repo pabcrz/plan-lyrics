@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
 import { batchPeriod, createBatch } from './batches.js'
-import { generateForServices } from './participation-generation.js'
+import { generateForServices, leaveAhead, servicesAhead } from './participation-generation.js'
 import { checkSettings } from './settings-rules.js'
 import { findSameName, newPersonBody, peopleRoleQuery, personPatch, personRolesBody } from './people-rules.js'
 import { singleLine, TOPIC_MAX } from './preaching-rules.js'
@@ -165,16 +165,18 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
     const personId = c.req.param('personId')
     const link = await db.churchPerson.findFirst({ where: { ...activeLink(church.churchId), personId }, select: { ...linkSelect, person: { select: personSelect } } })
     if (!link) return c.json({ error: 'Not found' }, 404)
-    const [me, elsewhere, upcoming] = await Promise.all([
+    const today = new Date(`${todayInZone(now())}T00:00:00Z`)
+    const [me, elsewhere, upcoming, ahead] = await Promise.all([
       db.user.findUnique({ where: { clerkSubject: c.get('clerkSubject') }, select: { id: true } }),
       db.churchPerson.count({ where: { personId, removedAt: null, churchId: { not: church.churchId } } }),
-      db.service.count({ where: { churchId: church.churchId, directorId: personId, status: { not: 'CANCELLED' }, date: { gte: new Date(`${todayInZone(now())}T00:00:00Z`) } } }),
+      db.service.count({ where: { churchId: church.churchId, directorId: personId, status: { not: 'CANCELLED' }, date: { gte: today } } }),
+      servicesAhead(db, church.churchId, personId ?? '', today),
     ])
     const isYou = me !== null && link.person.userId === me.id
     // Contact data is for whoever edits services and for the person themselves; what is ahead, only for who edits.
     return c.json({
       ...presentPerson(link.person, link), ...(church.canEdit || isYou ? {} : { phone: null, email: null }),
-      isYou, sharedWithOtherChurches: elsewhere > 0, upcomingServices: church.canEdit ? upcoming : 0,
+      isYou, sharedWithOtherChurches: elsewhere > 0, upcomingServices: church.canEdit ? upcoming : 0, upcomingAssignments: church.canEdit ? ahead.size : 0,
     })
   }))
 
@@ -246,11 +248,17 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
     return c.json({ roleIds: body.data.roleIds })
   }))
 
-  // Removing only ends the person's membership of this directory; the person and past services stay.
+  // Removing ends the person's membership of this directory; the person and past services stay, and in services ahead their roles turn pending and they stop directing or preaching.
   routes.delete('/api/people/:personId', guarded('person_removal_failed', async (c, db, church) => {
     if (!church.canConfigure) return c.json({ error: 'Forbidden' }, 403)
-    const removed = await db.churchPerson.updateMany({ where: { ...activeLink(church.churchId), personId: c.req.param('personId') }, data: { removedAt: new Date() } })
-    return removed.count > 0 ? c.body(null, 204) : c.json({ error: 'Not found' }, 404)
+    const personId = c.req.param('personId')
+    const today = new Date(`${todayInZone(now())}T00:00:00Z`)
+    const removed = await db.$transaction(async tx => {
+      const link = await tx.churchPerson.updateMany({ where: { ...activeLink(church.churchId), personId }, data: { removedAt: new Date() } })
+      if (link.count > 0) await leaveAhead(tx, church.churchId, personId ?? '', today)
+      return link.count
+    })
+    return removed > 0 ? c.body(null, 204) : c.json({ error: 'Not found' }, 404)
   }))
 
   // The next services of every church the caller belongs to (never support-mode churches): the home of people with several churches.

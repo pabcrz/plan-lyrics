@@ -26,6 +26,7 @@ const pendingChip = (
 /** Por qué una participación no tiene persona, sin inventar una prioridad entre roles. */
 function pendingExplanation(row: Assignment) {
   if (row.pending === 'ROLE_REMOVED') return `El rol «${row.roleName}» se eliminó y nadie lo ocupa ahora. Quita este marcador cuando ya no haga falta.`
+  if (row.pending === 'PERSON_REMOVED') return `La persona que tenía «${row.roleName}» ya no está en la iglesia. Elige a quien lo ocupe.`
   const who = row.proposed ? row.proposed.name : 'La persona propuesta'
   return `${who} coincide aquí con otro rol que esta iglesia no permite combinar en el mismo servicio. Todavía no hay una regla para decidir cuál conserva, así que este rol queda sin persona: elige a alguien.`
 }
