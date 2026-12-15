@@ -179,7 +179,7 @@ test('the removal sheet says how many upcoming services will have a pending role
   stubApi({ directory: [detail({ id: 'p1', upcomingAssignments: 2 }), ...directory.slice(1)], church: { ...church, canEdit: true, canConfigure: true } })
   app('/personas/p1')
   fireEvent.click(await screen.findByRole('button', { name: 'Quitar de Betel' }))
-  expect(await screen.findByText(/Participa en 2 servicios próximos: esos roles quedarán como «Pendiente»/)).toBeTruthy()
+  expect(await screen.findByText(/Participa en 2 servicios próximos \(rol, dirección o prédica\): su lugar quedará «Pendiente» o sin asignar/)).toBeTruthy()
 })
 
 test('an editor who is not administrator does not see the removal action', async () => {

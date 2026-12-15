@@ -28,9 +28,26 @@ async function loadPlans(tx: Tx, churchId: string): Promise<RolePlan[]> {
 /** Services of today onward where the person still holds a role: what removing them from the church affects. */
 export const aheadOf = (churchId: string, personId: string, today: Date) => ({ churchId, personId, service: { date: { gte: today } } })
 
-/** Past services keep the person's name as a record; the ones ahead keep the role but with a pending marker instead of them. */
-export const leaveAheadPending = (tx: Tx, churchId: string, personId: string, today: Date) =>
-  tx.assignment.updateMany({ where: aheadOf(churchId, personId, today), data: { personId: null, pending: 'PERSON_REMOVED', proposedPersonId: null } })
+/** Ids of the services from today on where the person holds a role, directs or preaches. */
+export async function servicesAhead(db: Tx | PrismaClient, churchId: string, personId: string, today: Date) {
+  const ahead = { date: { gte: today } }
+  const [roles, directed, preached] = await Promise.all([
+    db.assignment.findMany({ where: aheadOf(churchId, personId, today), select: { serviceId: true } }),
+    db.service.findMany({ where: { churchId, directorId: personId, ...ahead }, select: { id: true } }),
+    db.servicePreaching.findMany({ where: { churchId, preacherId: personId, service: ahead }, select: { serviceId: true } }),
+  ])
+  return new Set([...roles.map(row => row.serviceId), ...directed.map(row => row.id), ...preached.map(row => row.serviceId)])
+}
+
+/**
+ * Past services keep the person's name as a record. In the ones ahead their roles keep a pending marker instead of them,
+ * and they stop directing or preaching (both fields may be empty).
+ */
+export async function leaveAhead(tx: Tx, churchId: string, personId: string, today: Date) {
+  await tx.assignment.updateMany({ where: aheadOf(churchId, personId, today), data: { personId: null, pending: 'PERSON_REMOVED', proposedPersonId: null } })
+  await tx.service.updateMany({ where: { churchId, directorId: personId, date: { gte: today } }, data: { directorId: null } })
+  await tx.servicePreaching.updateMany({ where: { churchId, preacherId: personId, service: { date: { gte: today } } }, data: { preacherId: null } })
+}
 
 export const activePeople = async (tx: Tx | PrismaClient, churchId: string) =>
   new Set((await tx.churchPerson.findMany({ where: { churchId, removedAt: null }, select: { personId: true } })).map(link => link.personId))

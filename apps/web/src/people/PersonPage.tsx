@@ -191,12 +191,12 @@ function Record({ church, person }: { church: Church; person: PersonDetail }) {
         <div className="grid gap-3">
           {person.upcomingServices > 0 && (
             <Notice tone="warn" icon="alert" role="status">
-              Tiene {person.upcomingServices} {person.upcomingServices === 1 ? 'servicio próximo' : 'servicios próximos'} a su cargo. Conviene revisar quién dirige {person.upcomingServices === 1 ? 'ese servicio' : 'esos servicios'}.
+              Tiene {person.upcomingServices} {person.upcomingServices === 1 ? 'servicio próximo' : 'servicios próximos'} a su cargo. Al quitarla, {person.upcomingServices === 1 ? 'ese servicio queda' : 'esos servicios quedan'} sin director.
             </Notice>
           )}
           {person.upcomingAssignments > 0 && (
             <Notice tone="warn" icon="alert" role="status">
-              Participa en {person.upcomingAssignments} {person.upcomingAssignments === 1 ? 'servicio próximo' : 'servicios próximos'}: {person.upcomingAssignments === 1 ? 'ese rol quedará' : 'esos roles quedarán'} como «Pendiente» para que elijas a otra persona.
+              Participa en {person.upcomingAssignments} {person.upcomingAssignments === 1 ? 'servicio próximo' : 'servicios próximos'} (rol, dirección o prédica): su lugar quedará «Pendiente» o sin asignar para que elijas a otra persona.
             </Notice>
           )}
           <p className="m-0 text-[0.9375rem] text-text-2">

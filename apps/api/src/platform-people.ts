@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
 import { findSameName, platformLinkBody, platformPersonBody, platformPersonPatch } from './people-rules.js'
-import { leaveAheadPending } from './participation-generation.js'
+import { leaveAhead } from './participation-generation.js'
 import { todayInZone } from './service-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 import { userCapability } from './users.js'
@@ -98,7 +98,7 @@ export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, n
     const today = new Date(`${todayInZone(now())}T00:00:00Z`)
     const removed = await db.$transaction(async tx => {
       const link = await tx.churchPerson.updateMany({ where: { personId, churchId, removedAt: null }, data: { removedAt: new Date() } })
-      if (link.count > 0) await leaveAheadPending(tx, churchId, personId, today)
+      if (link.count > 0) await leaveAhead(tx, churchId, personId, today)
       return link.count
     })
     return removed > 0 ? c.body(null, 204) : c.json({ error: 'Not found' }, 404)
