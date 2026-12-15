@@ -10,10 +10,15 @@ export function useLibraryAccess() {
 }
 
 /**
- * Lo que cambia en Mi iglesia o en la biblioteca invalida todas las listas de cantos, vistas o no: se vuelven a pedir en el
- * acto, así ninguna enseña datos viejos cuando se abre después.
+ * Lo que cambia en Mi iglesia o en la biblioteca deja viejas las listas de cantos. La que se está viendo se vuelve a pedir; las
+ * demás (otra pestaña, búsquedas anteriores) se descartan: al abrirlas cargan de cero y nunca enseñan datos viejos. No se
+ * piden todas a la vez, porque la caché guarda cada búsqueda hecha y pedirlas juntas satura y deja avisos falsos de falla.
  */
-export const refreshSongs = (client: QueryClient) => client.invalidateQueries({ queryKey: ['songs'], refetchType: 'all' })
+export function refreshSongs(client: QueryClient) {
+  client.removeQueries({ queryKey: ['songs', 'library'], type: 'inactive' })
+  client.removeQueries({ queryKey: ['songs', 'church'], type: 'inactive' })
+  return client.invalidateQueries({ queryKey: ['songs'] })
+}
 
 export function useCreateSong() {
   const api = useApiFetch()

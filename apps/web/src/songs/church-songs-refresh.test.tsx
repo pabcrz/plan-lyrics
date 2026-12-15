@@ -9,7 +9,8 @@ vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-
 afterEach(() => vi.unstubAllGlobals())
 
 // Poner un canto en un setlist o aceptar una propuesta lo agrega a Mi iglesia en el servidor: las listas de la biblioteca,
-// aunque no se estén viendo, se vuelven a pedir en el acto.
+// que no se están viendo se descartan (sin pedirlas todas a la vez): al abrirlas cargan de cero y nunca se enseñan viejas.
+const LIST = ['songs', 'library', '', 'title', false, 'church']
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })
   const reads: string[] = []
@@ -19,23 +20,23 @@ function setup() {
     return new Response('{}', { status: 200 })
   }))
   // Una lista de la biblioteca ya vista y sin observadores (otra pantalla).
-  client.setQueryData(['songs', 'library', '', 'title', false, 'church'], { pages: [[]], pageParams: [0] })
+  client.setQueryData(LIST, { pages: [[]], pageParams: [0] })
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
   return { client, reads, wrapper }
 }
 
-test('adding a song to a setlist refreshes the library lists', async () => {
+test('adding a song to a setlist discards the library lists that are not on screen', async () => {
   const { client, reads, wrapper } = setup()
-  client.getQueryCache().find({ queryKey: ['songs', 'library', '', 'title', false, 'church'] })!.setOptions({ queryFn: () => fetch('/api/songs?q=').then((response) => response.json()) })
   const { result } = renderHook(() => useSetlistActions('v1'), { wrapper })
   await act(async () => { await result.current.add({ songId: 's1' }) })
-  await vi.waitFor(() => expect(reads.length).toBeGreaterThan(0))
+  expect(client.getQueryData(LIST)).toBeUndefined()
+  expect(reads).toEqual([])
 })
 
-test('accepting a proposal refreshes the library lists', async () => {
+test('accepting a proposal discards the library lists that are not on screen', async () => {
   const { client, reads, wrapper } = setup()
-  client.getQueryCache().find({ queryKey: ['songs', 'library', '', 'title', false, 'church'] })!.setOptions({ queryFn: () => fetch('/api/songs?q=').then((response) => response.json()) })
   const { result } = renderHook(() => useProposalActions('v1'), { wrapper })
   await act(async () => { await result.current.accept('l1', ['s1'], '2026-11-12T18:00:00.000Z') })
-  await vi.waitFor(() => expect(reads.length).toBeGreaterThan(0))
+  expect(client.getQueryData(LIST)).toBeUndefined()
+  expect(reads).toEqual([])
 })
