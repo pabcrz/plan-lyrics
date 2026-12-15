@@ -194,6 +194,11 @@ function Record({ church, person }: { church: Church; person: PersonDetail }) {
               Tiene {person.upcomingServices} {person.upcomingServices === 1 ? 'servicio próximo' : 'servicios próximos'} a su cargo. Conviene revisar quién dirige {person.upcomingServices === 1 ? 'ese servicio' : 'esos servicios'}.
             </Notice>
           )}
+          {person.upcomingAssignments > 0 && (
+            <Notice tone="warn" icon="alert" role="status">
+              Participa en {person.upcomingAssignments} {person.upcomingAssignments === 1 ? 'servicio próximo' : 'servicios próximos'}: {person.upcomingAssignments === 1 ? 'ese rol quedará' : 'esos roles quedarán'} como «Pendiente» para que elijas a otra persona.
+            </Notice>
+          )}
           <p className="m-0 text-[0.9375rem] text-text-2">
             Dejará de aparecer al buscar personas y al elegir quién dirige en {church.name}. Los servicios pasados conservan su nombre y sus datos personales se mantienen para sus otras iglesias.
           </p>

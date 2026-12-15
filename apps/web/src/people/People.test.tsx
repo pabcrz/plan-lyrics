@@ -175,6 +175,13 @@ test('only the administrator removes a person, after confirming; upcoming servic
   expect(sent(calls, 'DELETE')).toEqual([{ url: '/api/people/p1', body: undefined }])
 })
 
+test('the removal sheet says how many upcoming services will have a pending role', async () => {
+  stubApi({ directory: [detail({ id: 'p1', upcomingAssignments: 2 }), ...directory.slice(1)], church: { ...church, canEdit: true, canConfigure: true } })
+  app('/personas/p1')
+  fireEvent.click(await screen.findByRole('button', { name: 'Quitar de Betel' }))
+  expect(await screen.findByText(/Participa en 2 servicios próximos: esos roles quedarán como «Pendiente»/)).toBeTruthy()
+})
+
 test('an editor who is not administrator does not see the removal action', async () => {
   stubApi({ directory, church: editor })
   app('/personas/p1')

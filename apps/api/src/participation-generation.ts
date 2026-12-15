@@ -25,6 +25,13 @@ async function loadPlans(tx: Tx, churchId: string): Promise<RolePlan[]> {
   return roles.map(role => planOf(role, links))
 }
 
+/** Services of today onward where the person still holds a role: what removing them from the church affects. */
+export const aheadOf = (churchId: string, personId: string, today: Date) => ({ churchId, personId, service: { date: { gte: today } } })
+
+/** Past services keep the person's name as a record; the ones ahead keep the role but with a pending marker instead of them. */
+export const leaveAheadPending = (tx: Tx, churchId: string, personId: string, today: Date) =>
+  tx.assignment.updateMany({ where: aheadOf(churchId, personId, today), data: { personId: null, pending: 'PERSON_REMOVED', proposedPersonId: null } })
+
 export const activePeople = async (tx: Tx | PrismaClient, churchId: string) =>
   new Set((await tx.churchPerson.findMany({ where: { churchId, removedAt: null }, select: { personId: true } })).map(link => link.personId))
 

@@ -2,6 +2,8 @@ import { Hono, type Context } from 'hono'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
 import { findSameName, platformLinkBody, platformPersonBody, platformPersonPatch } from './people-rules.js'
+import { leaveAheadPending } from './participation-generation.js'
+import { todayInZone } from './service-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 import { userCapability } from './users.js'
 
@@ -11,7 +13,7 @@ const present = (person: PersonRow) => ({ id: person.id, name: person.name, phon
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'es')
 
 /** Personas y sus iglesias vistas desde arriba: solo el superadministrador. Cualquier otra persona recibe el 404 genérico. */
-export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient) {
+export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, now: () => Date = () => new Date()) {
   const routes = new Hono<SessionEnvironment>()
   routes.use('/api/platform/*', requireSession(config))
   routes.use('/api/platform/*', async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
@@ -92,8 +94,14 @@ export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient) {
   }))
 
   routes.delete('/api/platform/people/:personId/churches/:churchId', owned('platform_unlink_failed', async (c, db) => {
-    const removed = await db.churchPerson.updateMany({ where: { personId: c.req.param('personId')!, churchId: c.req.param('churchId')!, removedAt: null }, data: { removedAt: new Date() } })
-    return removed.count > 0 ? c.body(null, 204) : c.json({ error: 'Not found' }, 404)
+    const personId = c.req.param('personId')!, churchId = c.req.param('churchId')!
+    const today = new Date(`${todayInZone(now())}T00:00:00Z`)
+    const removed = await db.$transaction(async tx => {
+      const link = await tx.churchPerson.updateMany({ where: { personId, churchId, removedAt: null }, data: { removedAt: new Date() } })
+      if (link.count > 0) await leaveAheadPending(tx, churchId, personId, today)
+      return link.count
+    })
+    return removed > 0 ? c.body(null, 204) : c.json({ error: 'Not found' }, 404)
   }))
 
   return routes

@@ -8,7 +8,7 @@ Misma regla de iglesia que [servicios y calendario](servicios-calendario.md#igle
 | --- | --- | --- |
 | `GET /api/role-participations` | Editor | Un elemento por rol: `{roleId, name, takeTurns, team:[{id,name}], preview:[{date, slot, people}]}`. La vista previa son los próximos seis servicios de los días habituales de la iglesia: no crea nada ni mueve los turnos. |
 | `PUT /api/role-participations/:roleId` | Editor | `{takeTurns}`: `false`, todo el equipo entra en cada servicio; `true`, una persona por servicio, por turnos. Responde como el `GET` de ese rol. |
-| `GET /api/services/:serviceId/assignments` | Cualquier miembro | `{service, assignments:[{id, roleId, roleName, source, pending, person, proposed}]}`. `pending` es `COMBINATION`, `ROLE_REMOVED` o `null`; `proposed` es la persona que propuso el rol cuando quedó pendiente por combinación. |
+| `GET /api/services/:serviceId/assignments` | Cualquier miembro | `{service, assignments:[{id, roleId, roleName, source, pending, person, proposed}]}`. `pending` es `COMBINATION`, `ROLE_REMOVED`, `PERSON_REMOVED` o `null`; `proposed` es la persona que propuso el rol cuando quedó pendiente por combinación. |
 | `POST /api/services/:serviceId/assignments` | Editor | Agrega una persona a un rol de este servicio: `{roleId, personId}`. `201`. |
 | `PUT /api/assignments/:assignmentId` | Editor | **Reemplazar solo en este servicio**: `{personId}`. Sirve también para dar persona a un rol pendiente por combinación. No toca la rotación ni otros servicios. |
 | `DELETE /api/assignments/:assignmentId` | Editor | `204`; quita la fila (incluido un marcador de rol eliminado). |
@@ -32,6 +32,8 @@ Cambiar el equipo o la opción del rol no cambia servicios ya creados.
 ## Eliminar un rol con asignaciones
 
 `DELETE /api/roles/:roleId` (solo administrador): si hay asignaciones del rol en servicios de hoy en adelante responde `409 {"error":"Future assignments","services":N}` sin borrar nada. Con `?confirm=future-assignments` procede: esas asignaciones quedan como pendientes `ROLE_REMOVED` (sin rol ni persona, con el nombre del rol como registro) y las de servicios pasados se conservan intactas con el nombre del rol. La base de datos garantiza que una fila nunca tiene a la vez persona y marcador pendiente.
+
+`DELETE /api/people/:personId` (administrador) y `DELETE /api/platform/people/:personId/churches/:churchId` (propietario) quitan a la persona del directorio de la iglesia. Sus asignaciones en servicios de hoy en adelante quedan como pendientes `PERSON_REMOVED` (sin persona, con el rol como registro); las de servicios pasados se conservan con su nombre. `GET /api/people/:personId` devuelve `upcomingAssignments`, los servicios próximos donde participa, para avisar antes de confirmar. Quien dirige o predica un servicio próximo no cambia: el aviso de `upcomingServices` sigue siendo solo informativo.
 
 ## Modelo
 
