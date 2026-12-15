@@ -121,7 +121,7 @@ La administración de una iglesia y la edición de la biblioteca compartida son 
 
 Estado: el servidor ya aplica esta política (crear cuentas, invitar, vincular y desvincular solo el superadministrador y los gestores de cuentas; el administrador de iglesia solo gestiona membresías de su iglesia) y existe la pantalla correspondiente; ver [gestión de accesos](accesos.md). Sigue pendiente comprobar el envío real de invitaciones con Clerk y cerrar el registro público en su panel (modo Invite-only): no está comprobado que el registro público esté deshabilitado en la configuración actual.
 
-El acceso público mediante enlace no requiere cuenta y se limita al setlist y las letras publicables. Estos accesos no crean bibliotecas separadas por iglesia ni adelantan letras o acordes a la primera etapa. Queda pendiente definir quién otorga el acceso de editor de biblioteca (de forma provisional y restrictiva, solo el superadministrador; ver [accesos](accesos.md#decisiones-con-criterio-restrictivo)) y completar las capacidades no especificadas.
+El acceso público mediante enlace no requiere cuenta y se limita al setlist y las letras publicables. Estos accesos no adelantan letras o acordes a la primera etapa. La biblioteca sigue siendo una sola (General); cada iglesia tiene además su repertorio, «Mi iglesia» (ver más abajo). Queda pendiente definir quién otorga el acceso de editor de biblioteca (de forma provisional y restrictiva, solo el superadministrador; ver [accesos](accesos.md#decisiones-con-criterio-restrictivo)) y completar las capacidades no especificadas.
 
 ### Etapa 2 — letras
 
@@ -133,7 +133,7 @@ Preservar la relación entre letra y acordes, permitir transposición respetando
 
 ### Requisitos transversales
 
-- Biblioteca musical compartida; no clonar canciones por iglesia o servicio como requisito.
+- Biblioteca musical compartida (**General**) más el repertorio de cada iglesia (**Mi iglesia**). Un canto de Mi iglesia es una **referencia** a General, no una copia: recibe sus mejoras mientras la iglesia no lo edite (la copia al editar llega en una entrega posterior). Poner un canto en un setlist o en una propuesta aceptada, o crearlo, lo agrega solo a Mi iglesia; también se agregan varios a la vez con la selección múltiple. La marca «Canto nuevo» es de cada iglesia: puede ser conocido para una y nuevo para otra. Quedan por entregar la edición propia con copia, las solicitudes de cambios a General y la lista pública por iglesia (hoy `/cantos` es una sola lista para toda la plataforma). Diseño: [biblioteca por iglesia](superpowers/specs/2026-12-13-biblioteca-por-iglesia-design.md).
 - Adaptaciones opcionales de iglesia y servicio heredan de la base. Los cambios heredados siguen vigentes incluso en contenido publicado; los overrides explícitos se conservan. No se exigen snapshots ni clones obligatorios.
 - La edición editorial global es distinta de la administración local de iglesia.
 - Un setlist público de servicio y sus letras podrán consultarse sin iniciar sesión. La vista pública no expondrá datos personales, listas de miembros, tonalidades internas, asignaciones privadas, BPM, acordes ni notas internas; la única excepción es el nombre y tema del predicador, si la iglesia lo activa (ver [Compartir servicios](#compartir-servicios)).

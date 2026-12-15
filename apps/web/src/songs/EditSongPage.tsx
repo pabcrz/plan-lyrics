@@ -16,7 +16,7 @@ import type { Lyrics } from '../lyrics/lyrics-model'
 import { useViewPrefs } from '../lyrics/view-prefs'
 import { BPM_ERROR, LINKS_ERROR, LinksField, readBpm, readLinks, songFailureText } from './SongForm'
 import { useDesktop, type PanelContext } from './SongsPage'
-import { lyricsPath, useDeleteSong, useLibraryAccess, useUpdateSong } from './songs-api'
+import { lyricsPath, useChurchSong, useDeleteSong, useLibraryAccess, useUpdateSong, type ChurchSongMark } from './songs-api'
 
 /**
  * «Editar canción». En el teléfono es una pantalla propia: los datos de la canción y su letra para leer; la letra se edita en
@@ -40,19 +40,21 @@ function DesktopPanel({ songId }: { songId: string }) {
 function Panel({ song }: { song: Song }) {
   const access = useLibraryAccess()
   const lyrics = useLyrics(song.id, true)
-  if (access.isPending || lyrics.isPending) return <p role="status" className="p-4">Cargando…</p>
+  const mark = useChurchSong(song.id)
+  if (access.isPending || lyrics.isPending || mark.isPending) return <p role="status" className="p-4">Cargando…</p>
   // Al recargar la letra (tras un conflicto) el editor empieza de nuevo; título y autor viven aquí y se conservan.
-  if (access.data?.canCreate && lyrics.data?.canEdit) return <Unified song={{ ...song, bpm: lyrics.data.bpm ?? song.bpm, links: lyrics.data.links ?? song.links, visibleToCongregation: lyrics.data.visibleToCongregation ?? song.visibleToCongregation, isNew: lyrics.data.isNew ?? song.isNew }} lyrics={lyrics.data} loadedAt={lyrics.dataUpdatedAt} />
+  if (access.data?.canCreate && lyrics.data?.canEdit) return <Unified song={{ ...song, bpm: lyrics.data.bpm ?? song.bpm, links: lyrics.data.links ?? song.links, visibleToCongregation: lyrics.data.visibleToCongregation ?? song.visibleToCongregation, isNew: mark.data?.isNew ?? false }} canMark={mark.data?.canEdit ?? false} lyrics={lyrics.data} loadedAt={lyrics.dataUpdatedAt} />
   return <SongScreen songId={song.id} />
 }
 
 /** Los datos de la canción (título, autor, tonalidad y BPM) con su letra para leer; «Editar letra y acordes» abre el editor. */
 function SongScreen({ songId }: { songId: string }) {
   const query = useLyrics(songId, true)
+  const mark = useChurchSong(songId)
   const goBack = useGoBack()
   const back = () => goBack(lyricsPath(songId))
   return query.data?.canEdit
-    ? <SongDetails key={songId} songId={songId} lyrics={query.data} back={back} />
+    ? (mark.isPending ? <p role="status" className="p-4">Cargando…</p> : <SongDetails key={songId} songId={songId} lyrics={query.data} mark={mark.data} back={back} />)
     : (
       <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col sm:max-w-[720px] lg:min-h-full lg:max-w-[480px]">
         <div className="lg:hidden"><EditHeader title="Editar canción" onBack={back} /></div>
@@ -65,7 +67,7 @@ function SongScreen({ songId }: { songId: string }) {
     )
 }
 
-function SongDetails({ songId, lyrics, back }: { songId: string; lyrics: Lyrics; back: () => void }) {
+function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: Lyrics; mark?: ChurchSongMark; back: () => void }) {
   const navigate = useNavigate()
   const update = useUpdateSong()
   const transposeSong = useTransposeSong(songId)
@@ -73,7 +75,7 @@ function SongDetails({ songId, lyrics, back }: { songId: string; lyrics: Lyrics;
   const panel = useOutletContext<PanelContext | undefined>()
   const [prefs] = useViewPrefs()
   // Lo guardado empieza con lo que trae la letra y se actualiza al guardar; lo escrito es el estado de esta pantalla.
-  const [saved, setSaved] = useState({ title: lyrics.title ?? '', author: lyrics.author ?? '', bpm: lyrics.bpm == null ? '' : String(lyrics.bpm), key: lyrics.key, links: lyrics.links ?? [], visible: lyrics.visibleToCongregation ?? true, isNew: lyrics.isNew ?? false })
+  const [saved, setSaved] = useState({ title: lyrics.title ?? '', author: lyrics.author ?? '', bpm: lyrics.bpm == null ? '' : String(lyrics.bpm), key: lyrics.key, links: lyrics.links ?? [], visible: lyrics.visibleToCongregation ?? true, isNew: mark?.isNew ?? false })
   const [title, setTitle] = useState(saved.title)
   const [author, setAuthor] = useState(saved.author)
   const [bpm, setBpm] = useState(saved.bpm)
@@ -139,7 +141,7 @@ function SongDetails({ songId, lyrics, back }: { songId: string; lyrics: Lyrics;
           <KeyPicker value={key} onChange={setKey} />
           <LinksField key={saved.links.join()} saved={saved.links} value={links} error={errors.links} onChange={setLinks} />
           <Switch checked={visible} onCheckedChange={setVisible} label="Visible para la congregación" description="Aparece en la lista pública de cantos que se comparte con la iglesia." />
-          <Switch checked={isNew} onCheckedChange={setIsNew} label="Canto nuevo" description="Se puede proponer en un setlist solo con la anticipación que fijan los Ajustes. Quita la marca cuando deje de ser nuevo." />
+          {mark?.canEdit && <Switch checked={isNew} onCheckedChange={setIsNew} label="Canto nuevo" description="Se puede proponer en un setlist solo con la anticipación que fijan los Ajustes. Quita la marca cuando deje de ser nuevo." />}
           {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
         </form>
 
@@ -186,7 +188,7 @@ function SongDetails({ songId, lyrics, back }: { songId: string; lyrics: Lyrics;
   )
 }
 
-function Unified({ song, lyrics, loadedAt }: { song: Song; lyrics: Lyrics; loadedAt: number }) {
+function Unified({ song, lyrics, loadedAt, canMark }: { song: Song; lyrics: Lyrics; loadedAt: number; canMark: boolean }) {
   const navigate = useNavigate()
   const update = useUpdateSong()
   const panel = useOutletContext<PanelContext | undefined>()
@@ -229,7 +231,7 @@ function Unified({ song, lyrics, loadedAt }: { song: Song; lyrics: Lyrics; loade
           </div>
           <LinksField key={saved.links.join()} saved={saved.links} value={links} error={errors.links} onChange={setLinks} />
           <Switch checked={visible} onCheckedChange={setVisible} label="Visible para la congregación" description="Aparece en la lista pública de cantos que se comparte con la iglesia." />
-          <Switch checked={isNew} onCheckedChange={setIsNew} label="Canto nuevo" description="Se puede proponer en un setlist solo con la anticipación que fijan los Ajustes. Quita la marca cuando deje de ser nuevo." />
+          {canMark && <Switch checked={isNew} onCheckedChange={setIsNew} label="Canto nuevo" description="Se puede proponer en un setlist solo con la anticipación que fijan los Ajustes. Quita la marca cuando deje de ser nuevo." />}
         </div>
       ),
       footer: <DeleteSong song={song} />,

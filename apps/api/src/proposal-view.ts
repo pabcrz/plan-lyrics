@@ -43,14 +43,14 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
 
   /** Each visible song with what the rules say for this service, today. Hidden songs never get here. */
   const judge = async (db: PrismaClient, { row, today }: Open) => {
-    const songs = await db.song.findMany({ where: { visibleToCongregation: true }, select: { id: true, title: true, author: true, isNew: true } })
+    const songs = await db.song.findMany({ where: { visibleToCongregation: true }, select: { id: true, title: true, author: true, churches: { where: { churchId: row.churchId }, select: { isNew: true } } } })
     const rule = row.church.songRepeatUnit && row.church.songRepeatAmount ? { unit: row.church.songRepeatUnit, amount: row.church.songRepeatAmount } : null
     const repeats = await blockedDetail(db, { churchId: row.churchId, songRepeat: rule }, row.serviceId, songs.map(song => song.id))
     const serviceDate = day(row.service.date)
     return songs.map(song => {
       const hit = repeats.get(song.id)
       const lastUsed = hit?.date
-      const availableFrom = tooSoon(row.church.newSongLeadWeeks, song.isNew, today, serviceDate)
+      const availableFrom = tooSoon(row.church.newSongLeadWeeks, song.churches[0]?.isNew ?? false, today, serviceDate)
       const verdict: { reason: 'REPEAT' | 'TOO_SOON' | null; date: string | null; freeFrom?: string } = lastUsed ? { reason: 'REPEAT', date: lastUsed, ...(hit?.freeFrom ? { freeFrom: hit.freeFrom } : {}) } : availableFrom ? { reason: 'TOO_SOON', date: availableFrom } : { reason: null, date: null }
       return { id: song.id, title: song.title, author: song.author, ...verdict }
     })

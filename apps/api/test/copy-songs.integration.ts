@@ -22,7 +22,7 @@ const sourceOf = (songs: unknown[]) => ({ song: { findMany: async () => songs } 
 const known = await db.sectionType.findFirstOrThrow({ where: { system: { not: null } }, orderBy: { position: 'asc' } })
 const section = (position: number, type: { name: string; nameKey: string; keywords: string[] }) =>
   ({ position, ref: `ref-${position}`, label: String(position + 1), text: `texto ${position}`, chordPro: `[G]texto ${position}`, repeat: 2, type })
-const song = (title: string, lyrics: unknown = null) => ({ title, author: 'Ana', titleKey: nameKey(title), authorKey: nameKey('Ana'), bpm: 72, links: ['https://youtu.be/ejemplo'], visibleToCongregation: false, isNew: true, lyrics })
+const song = (title: string, lyrics: unknown = null) => ({ title, author: 'Ana', titleKey: nameKey(title), authorKey: nameKey('Ana'), bpm: 72, links: ['https://youtu.be/ejemplo'], visibleToCongregation: false, lyrics })
 const lyrics = (...sections: ReturnType<typeof section>[]) => ({ version: 3, published: false, key: 'G', arrangement: [{ ref: 'ref-0', times: 2 }], sections })
 const custom = { name: 'Etiqueta', nameKey: 'etiqueta', keywords: ['et'] }
 const sources = () => [
@@ -38,13 +38,13 @@ test('a dry run reports the counts and writes nothing', async () => {
   expect(await db.sectionType.count({ where: { nameKey: custom.nameKey } })).toBe(0)
 })
 
-test('applying creates the songs with their lyrics, sections, key, order and marks, and the missing section type', async () => {
+test('applying creates the songs with their lyrics, sections, key, order and visibility, and the missing section type', async () => {
   const last = (await db.sectionType.aggregate({ _max: { position: true } }))._max.position ?? -1
   expect(await copySongs(sourceOf(sources()), db, true)).toEqual({ created: 2, skipped: 0, sectionTypesCreated: 1 })
   const [one, two] = await stored()
-  expect(one).toMatchObject({ title: 'Canto Dos', bpm: 72, links: ['https://youtu.be/ejemplo'], visibleToCongregation: false, isNew: true, lyrics: null })
+  expect(one).toMatchObject({ title: 'Canto Dos', bpm: 72, links: ['https://youtu.be/ejemplo'], visibleToCongregation: false, lyrics: null })
   expect(two).toMatchObject({
-    title: 'Canto Uno', bpm: 72, visibleToCongregation: false, isNew: true,
+    title: 'Canto Uno', bpm: 72, visibleToCongregation: false,
     lyrics: { version: 3, published: false, key: 'G', arrangement: [{ ref: 'ref-0', times: 2 }] },
   })
   const created = await db.sectionType.findUniqueOrThrow({ where: { nameKey: custom.nameKey } })
@@ -58,7 +58,7 @@ test('applying creates the songs with their lyrics, sections, key, order and mar
 test('a song the target already has is never touched, and running it again creates nothing', async () => {
   await db.song.create({ data: { title: 'Canto Dos', author: 'Ana', titleKey: nameKey('Canto Dos'), authorKey: nameKey('Ana'), bpm: 99 } })
   expect(await copySongs(sourceOf(sources()), db, true)).toEqual({ created: 1, skipped: 1, sectionTypesCreated: 1 })
-  expect((await stored()).find(row => row.title === 'Canto Dos')).toMatchObject({ bpm: 99, isNew: false, lyrics: null })
+  expect((await stored()).find(row => row.title === 'Canto Dos')).toMatchObject({ bpm: 99, lyrics: null })
   expect(await copySongs(sourceOf(sources()), db, true)).toEqual({ created: 0, skipped: 2, sectionTypesCreated: 0 })
   expect(await db.song.count()).toBe(2)
 })

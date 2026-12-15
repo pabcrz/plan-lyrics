@@ -30,7 +30,7 @@ export async function copySongs(source: PrismaClient, target: PrismaClient, appl
     await target.song.create({
       data: {
         title: song.title, author: song.author, titleKey: song.titleKey, authorKey: song.authorKey, bpm: song.bpm, links: song.links,
-        visibleToCongregation: song.visibleToCongregation, isNew: song.isNew,
+        visibleToCongregation: song.visibleToCongregation,
         ...(lyrics ? {
           lyrics: { create: {
             version: lyrics.version, published: lyrics.published, key: lyrics.key,

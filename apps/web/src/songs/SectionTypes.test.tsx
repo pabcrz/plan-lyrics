@@ -119,6 +119,6 @@ test('the songs page links to the types only for who can edit the library', asyn
   unmount()
   stub(false)
   mount(<Routes><Route path="/canciones" element={<SongsPage />} /></Routes>, '/canciones')
-  expect(await screen.findByText('Aún no hay canciones')).toBeTruthy()
+  expect(await screen.findByText('Mi iglesia aún no tiene cantos')).toBeTruthy()
   expect(screen.queryByRole('link', { name: 'Tipos de sección' })).toBeNull()
 })
