@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { guarded } from './active-guard.js'
+import { rememberSongs } from './church-songs.js'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { acceptBody, newProposalLinkBody } from './proposal-rules.js'
 import { todayInZone } from './service-rules.js'
@@ -110,6 +111,7 @@ export function proposalLinkRoutes(config: SessionConfig, db: PrismaClient | und
         await tx.setlistEntry.createMany({ data: added.map((songId, index) => ({ serviceId: link.serviceId, position: entries.length + index, songId })) })
         await bump(tx, link.serviceId)
       }
+      await rememberSongs(tx, church.churchId, songIds)
       return { kind: 'ok' as const, serviceId: link.serviceId }
     })
     if (result.kind === 'missing') return c.json({ error: 'Not found' }, 404)

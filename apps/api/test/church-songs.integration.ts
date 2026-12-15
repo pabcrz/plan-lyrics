@@ -147,3 +147,35 @@ test('PATCH song with isNew is a 400 and the lyrics read no longer carries it', 
   expect((await call('editor', 'PATCH', `/api/songs/${song.id}`, { title: song.title, author: song.author, isNew: true })).status).toBe(400)
   expect(await (await call('editor', 'GET', `/api/songs/${song.id}/lyrics`)).json()).not.toHaveProperty('isNew')
 })
+
+const newService = () => db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', status: 'PUBLISHED', title: 'Servicio de ejemplo', date: new Date('2026-11-15T00:00:00Z') } })
+
+test('adding a song to a setlist links it to the church', async () => {
+  const [song, other] = [await newSong('Canción de ejemplo'), await newSong('Himno ficticio')]
+  const service = await newService()
+  expect((await call('editor', 'POST', `/api/services/${service.id}/setlist/entries`, { songId: song.id })).status).toBe(201)
+  expect((await links('church-a')).map(row => row.songId)).toEqual([song.id])
+  expect(await links('church-b')).toEqual([])
+  expect(other.id).not.toBe(song.id)
+})
+
+test('a rejected add to a setlist leaves no link', async () => {
+  const song = await newSong('Canción de ejemplo')
+  const service = await newService()
+  expect((await call('editor', 'POST', `/api/services/${service.id}/setlist/entries`, { songId: song.id })).status).toBe(201)
+  await db.churchSong.deleteMany()
+  expect((await call('editor', 'POST', `/api/services/${service.id}/setlist/entries`, { songId: song.id })).status).toBe(409)
+  expect(await db.churchSong.count()).toBe(0)
+  expect((await call('member', 'POST', `/api/services/${service.id}/setlist/entries`, { songId: song.id })).status).toBe(403)
+  expect(await db.churchSong.count()).toBe(0)
+})
+
+test('creating a song links it to the creator church and duplicating links the copy', async () => {
+  const created = await (await call('editor', 'POST', '/api/songs', { title: 'Canción de ejemplo', author: 'Autora Uno' })).json() as { id: string }
+  expect((await links('church-a')).map(row => row.songId)).toEqual([created.id])
+  const copy = await (await call('editor', 'POST', `/api/songs/${created.id}/duplicate`, { title: 'Canción de ejemplo', author: 'Autor Dos' })).json() as { id: string }
+  expect((await links('church-a')).map(row => row.songId).sort()).toEqual([created.id, copy.id].sort())
+  expect(await links('church-b')).toEqual([])
+  expect((await call('editor', 'POST', '/api/songs', { title: 'Canción de ejemplo', author: 'Autora Uno' })).status).toBe(409)
+  expect(await db.churchSong.count()).toBe(2)
+})

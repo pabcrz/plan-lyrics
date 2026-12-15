@@ -6,6 +6,7 @@ import { visibleTo } from './service-rules.js'
 import { guarded } from './active-guard.js'
 import { todayInZone } from './service-rules.js'
 import { blockedSongs } from './song-rules.js'
+import { rememberSongs } from './church-songs.js'
 import { churchSongBody, churchSongsBody, newSongBody, songListQuery, songPatchBody } from './setlist-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
@@ -21,6 +22,13 @@ export async function canEditLibrary(db: PrismaClient, subject: string) {
   const user = await db.user.findUnique({ where: { clerkSubject: subject }, select: { libraryEditor: true, ownership: { select: { id: true } }, memberships: { select: { role: true } } } })
   return Boolean(user && (user.libraryEditor || user.ownership || user.memberships.some(({ role }) => role === 'ADMIN' || role === 'EDITOR')))
 }
+
+/** A new song enters the library and the repertoire of the church that created it, or neither. */
+const createdForChurch = (db: PrismaClient, churchId: string, data: Prisma.SongCreateInput) => db.$transaction(async tx => {
+  const created = await tx.song.create({ data, select: songSelect })
+  await rememberSongs(tx, churchId, [created.id])
+  return created
+})
 
 export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => Date = () => new Date()) {
   const routes = new Hono<SessionEnvironment>()
@@ -114,7 +122,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
   }))
 
   // Whoever may edit the library creates songs (see canEditLibrary).
-  routes.post('/api/songs', guarded(db, 'song_creation_failed', async (c, db) => {
+  routes.post('/api/songs', guarded(db, 'song_creation_failed', async (c, db, church) => {
     if (!await canEditLibrary(db, c.get('clerkSubject'))) return c.json({ error: 'Forbidden' }, 403)
     const body = newSongBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
@@ -123,7 +131,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     const found = await existing()
     if (found) return c.json({ error: 'Song exists', existing: found }, 409)
     try {
-      return c.json(await db.song.create({ data: { ...body.data, ...keys }, select: songSelect }), 201)
+      return c.json(await createdForChurch(db, church.churchId, { ...body.data, ...keys }), 201)
     } catch (error) {
       if (safeErrorCode(error) !== 'P2002') throw error
       return c.json({ error: 'Song exists', existing: await existing() }, 409)
@@ -154,7 +162,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
   }))
 
   // A permanent variant: a new song with its own copy of the sections and the order. It starts unpublished.
-  routes.post('/api/songs/:songId/duplicate', guarded(db, 'song_duplication_failed', async (c, db) => {
+  routes.post('/api/songs/:songId/duplicate', guarded(db, 'song_duplication_failed', async (c, db, church) => {
     if (!await canEditLibrary(db, c.get('clerkSubject'))) return c.json({ error: 'Forbidden' }, 403)
     const body = newSongBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
@@ -167,7 +175,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     const { key, arrangement, sections } = source.lyrics ?? {}
     const lyrics = sections ? { create: { key, published: false, ...(arrangement ? { arrangement } : {}), sections: { create: sections } } } : undefined
     try {
-      return c.json(await db.song.create({ data: { ...body.data, ...keys, lyrics }, select: songSelect }), 201)
+      return c.json(await createdForChurch(db, church.churchId, { ...body.data, ...keys, lyrics }), 201)
     } catch (error) {
       if (safeErrorCode(error) !== 'P2002') throw error
       return c.json({ error: 'Song exists', existing: await db.song.findUnique({ where: { titleKey_authorKey: keys }, select: songSelect }) }, 409)

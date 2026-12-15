@@ -91,6 +91,14 @@ test('the editor sees what the director sent, in order, and how many of those so
   expect(await json(await call('b-editor', 'GET', `/api/proposal-links?serviceId=${target.id}`))).toEqual([])
 })
 
+test('accepting links every accepted song to the church, and only that church', async () => {
+  const { one, two, three, link } = await scene()
+  await direct(link.path, [one.id, two.id])
+  expect((await accept(link.id, [three.id, one.id])).status).toBe(200)
+  expect((await db.churchSong.findMany({ where: { churchId: 'church-a' }, select: { songId: true } })).map(row => row.songId).sort()).toEqual([one.id, three.id].sort())
+  expect(await db.churchSong.count({ where: { churchId: 'church-b' } })).toBe(0)
+})
+
 test('accepting copies the final list to the end of the setlist in order and moves the version', async () => {
   const { target, one, two, three, link } = await scene()
   const existing = await song('Canto existente')
