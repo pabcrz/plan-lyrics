@@ -139,6 +139,7 @@ model Church {
   assignments Assignment[]
   preachings ServicePreaching[]
   memberships Membership[]
+  songs ChurchSong[]
   services Service[]
   serviceDays ServiceDay[]
   closedDates ClosedDate[]
@@ -370,9 +371,23 @@ model Song {
   entries SetlistEntry[]
   lyrics SongLyrics?
   preferences SongPreference[]
+  churches ChurchSong[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@unique([titleKey, authorKey])
+}
+
+// The repertoire of a church («Mi iglesia»): the songs of the shared library that it uses. A link is a reference, never a copy.
+// `isNew` is marked by hand while the song is new to this church; the proposal rules ask for notice before it is sung.
+model ChurchSong {
+  churchId String
+  songId String
+  isNew Boolean @default(false)
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  song Song @relation(fields: [songId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@id([churchId, songId])
+  @@index([songId])
 }
 
 // A kind of section (Verso, Coro, Final…), one catalog for the whole library. A section is shown as its type's name plus
