@@ -106,7 +106,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     const songId = c.req.param('songId')!
     if (!await db.song.findUnique({ where: { id: songId }, select: { id: true } })) return c.json({ error: 'Not found' }, 404)
     const link = await db.churchSong.findUnique({ where: { churchId_songId: { churchId: church.churchId, songId } }, select: { isNew: true } })
-    return c.json({ inChurch: link !== null, isNew: link?.isNew ?? false })
+    return c.json({ inChurch: link !== null, isNew: link?.isNew ?? false, canEdit: church.canEdit })
   }))
 
   // «New» is a mark of the church: it also puts the song in the repertoire when it was not there.

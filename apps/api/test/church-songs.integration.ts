@@ -133,12 +133,13 @@ test('PUT by a member is a 403 and PUT on an unknown song is a 404', async () =>
   expect(await db.churchSong.count()).toBe(0)
 })
 
-test('GET tells every member whether the song is in the church and whether it is new', async () => {
+test('GET tells every member whether the song is in the church, whether it is new and whether they may mark it', async () => {
   const song = await newSong('Canción de ejemplo')
-  expect(await (await call('member', 'GET', `/api/songs/${song.id}/church`)).json()).toEqual({ inChurch: false, isNew: false })
+  expect(await (await call('member', 'GET', `/api/songs/${song.id}/church`)).json()).toEqual({ inChurch: false, isNew: false, canEdit: false })
   await db.churchSong.create({ data: { churchId: 'church-a', songId: song.id, isNew: true } })
-  expect(await (await call('member', 'GET', `/api/songs/${song.id}/church`)).json()).toEqual({ inChurch: true, isNew: true })
-  expect(await (await call('b-editor', 'GET', `/api/songs/${song.id}/church`)).json()).toEqual({ inChurch: false, isNew: false })
+  expect(await (await call('member', 'GET', `/api/songs/${song.id}/church`)).json()).toEqual({ inChurch: true, isNew: true, canEdit: false })
+  expect(await (await call('editor', 'GET', `/api/songs/${song.id}/church`)).json()).toEqual({ inChurch: true, isNew: true, canEdit: true })
+  expect(await (await call('b-editor', 'GET', `/api/songs/${song.id}/church`)).json()).toEqual({ inChurch: false, isNew: false, canEdit: true })
   expect((await call('member', 'GET', '/api/songs/no-existe/church')).status).toBe(404)
 })
 
