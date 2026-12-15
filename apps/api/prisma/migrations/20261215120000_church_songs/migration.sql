@@ -20,3 +20,11 @@ FROM "SetlistEntry" e
 JOIN "Service" s ON s."id" = e."serviceId"
 JOIN "Song" song ON song."id" = e."songId"
 WHERE e."songId" IS NOT NULL;
+
+-- A song marked «new» that no church has used yet keeps its mark in every church (the mark used to be global).
+INSERT INTO "ChurchSong" ("churchId", "songId", "isNew")
+SELECT church."id", song."id", true
+FROM "Song" song
+CROSS JOIN "Church" church
+WHERE song."isNew"
+ON CONFLICT DO NOTHING;

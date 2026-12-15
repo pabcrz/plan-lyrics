@@ -111,8 +111,8 @@ function Library({ church }: { church: Church }) {
   async function addSelected() {
     setAdding(true)
     try {
-      await addToChurch(selected)
-      setOutcome({ tone: 'ok', text: selected.length === 1 ? 'Se agregó 1 canto a Mi iglesia.' : `Se agregaron ${selected.length} cantos a Mi iglesia.` })
+      await addToChurch(chosen)
+      setOutcome({ tone: 'ok', text: chosen.length === 1 ? 'Se agregó 1 canto a Mi iglesia.' : `Se agregaron ${chosen.length} cantos a Mi iglesia.` })
       stopSelecting()
     } catch {
       setOutcome({ tone: 'warn', text: 'No se pudo agregar. Inténtalo de nuevo.' })
@@ -120,10 +120,12 @@ function Library({ church }: { church: Church }) {
     setAdding(false)
   }
   const rows = songs.rows
+  // Solo cuentan los marcados que siguen en pantalla: tras otra búsqueda, los que ya no se ven no se mandan.
+  const chosen = selected.filter((id) => rows.some((song) => song.id === id))
   // El panel avisa si tiene cambios sin guardar; antes de cambiar de canción o empezar una nueva se pregunta.
   const [dirty, setDirty] = useState(false)
   const [pending, setPending] = useState<(() => void) | null>(null)
-  const ask = useCallback((go: () => void) => setPending(() => go), [])
+  const ask = useCallback((go: () => void) => setPending(() => go), [setPending])
   useLeaveGuard(dirty ? ask : null)
   const guarded = (go: () => void) => (dirty ? ask(go) : go())
   const add = () => guarded(() => void navigate({ pathname: '/canciones/nueva', search }, { state: { title: text.trim() } }))
@@ -192,7 +194,7 @@ function Library({ church }: { church: Church }) {
                 {rows.map((song) => (
                   <li key={song.id} className={cx('flex items-center border-b border-line last:border-b-0', editing === song.id && 'bg-accent-soft')}>
                     {/* Escritorio con permiso: elegir abre el panel que edita la canción y su letra; en móvil abre la letra. */}
-                    <button type="button" role={selecting ? 'checkbox' : undefined} aria-checked={selecting ? selected.includes(song.id) : undefined} disabled={selecting && song.inChurch === true}
+                    <button type="button" role={selecting ? 'checkbox' : undefined} aria-checked={selecting ? chosen.includes(song.id) : undefined} disabled={selecting && song.inChurch === true}
                       aria-current={editing === song.id ? 'true' : undefined} onClick={() => (selecting ? toggle(song.id) : desktop && canCreate ? edit(song) : void navigate(lyricsPath(song.id)))}
                       className="flex min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-3 border-0 bg-transparent px-4 py-3 text-left hover:bg-surface-2">
                       <SongRowBody song={song} count={order !== 'title'} showChurch={scope === 'general'} />
@@ -202,7 +204,7 @@ function Library({ church }: { church: Church }) {
                 ))}
               </ul>
             )}
-            {selecting && <SelectionBar count={selected.length} busy={adding} onCancel={stopSelecting} onAdd={() => void addSelected()} onSelectAll={() => setSelected(rows.filter((song) => !song.inChurch).map((song) => song.id))} />}
+            {selecting && <SelectionBar count={chosen.length} busy={adding} onCancel={stopSelecting} onAdd={() => void addSelected()} onSelectAll={() => setSelected(rows.filter((song) => !song.inChurch).map((song) => song.id))} />}
             {songs.hasNextPage && <Button variant="secondary" block loading={songs.isFetchingNextPage} onClick={() => void songs.fetchNextPage()}>Cargar más</Button>}
             {songs.data && rows.length === 0 && (
               <div className="grid justify-items-center gap-2 py-6 text-center">
