@@ -48,8 +48,10 @@ const json = async <T = any>(response: Response) => (await response.json()) as T
 async function scene() {
   const target = await service('2026-11-22')
   const earlier = await service('2026-11-15')
-  const [free, used, fresh, hidden] = [await song('Canto libre'), await song('Canto usado'), await song('Canto estrenado', { isNew: true }), await song('Canto oculto', { visibleToCongregation: false })]
+  const [free, used, fresh, hidden] = [await song('Canto libre'), await song('Canto usado'), await song('Canto estrenado'), await song('Canto oculto', { visibleToCongregation: false })]
   await db.setlistEntry.create({ data: { serviceId: earlier.id, position: 0, songId: used.id } })
+  // «New» is a mark of the church, not of the song.
+  await db.churchSong.create({ data: { churchId: 'church-a', songId: fresh.id, isNew: true } })
   return { target, free, used, fresh, hidden, ...(await link(target.id)) }
 }
 

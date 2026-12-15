@@ -6,7 +6,7 @@ import { visibleTo } from './service-rules.js'
 import { guarded } from './active-guard.js'
 import { todayInZone } from './service-rules.js'
 import { blockedSongs } from './song-rules.js'
-import { newSongBody, songListQuery, songPatchBody } from './setlist-rules.js'
+import { churchSongBody, churchSongsBody, newSongBody, songListQuery, songPatchBody } from './setlist-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 const songSelect = { id: true, title: true, author: true, bpm: true } as const
@@ -82,6 +82,36 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
 
   // Lets the library screen show «Nueva» only to who can create songs (the POST below still decides).
   routes.get('/api/songs/access', guarded(db, 'songs_access_failed', async (c, db) => c.json({ canCreate: await canEditLibrary(db, c.get('clerkSubject')) })))
+
+  // «Mi iglesia»: the songs of the library that the active church uses. Whoever edits services of the church adds to it.
+  routes.post('/api/songs/church', guarded(db, 'church_songs_add_failed', async (c, db, church) => {
+    if (!church.canEdit) return c.json({ error: 'Forbidden' }, 403)
+    const body = churchSongsBody.safeParse(await c.req.json().catch(() => undefined))
+    if (!body.success) return c.json({ error: 'Invalid request' }, 400)
+    const ids = [...new Set(body.data.songIds)]
+    if (await db.song.count({ where: { id: { in: ids } } }) !== ids.length) return c.json({ error: 'Invalid request' }, 400)
+    const { count } = await db.churchSong.createMany({ data: ids.map(songId => ({ churchId: church.churchId, songId })), skipDuplicates: true })
+    return c.json({ added: count })
+  }))
+
+  routes.get('/api/songs/:songId/church', guarded(db, 'church_song_read_failed', async (c, db, church) => {
+    const songId = c.req.param('songId')!
+    if (!await db.song.findUnique({ where: { id: songId }, select: { id: true } })) return c.json({ error: 'Not found' }, 404)
+    const link = await db.churchSong.findUnique({ where: { churchId_songId: { churchId: church.churchId, songId } }, select: { isNew: true } })
+    return c.json({ inChurch: link !== null, isNew: link?.isNew ?? false })
+  }))
+
+  // «New» is a mark of the church: it also puts the song in the repertoire when it was not there.
+  routes.put('/api/songs/:songId/church', guarded(db, 'church_song_mark_failed', async (c, db, church) => {
+    if (!church.canEdit) return c.json({ error: 'Forbidden' }, 403)
+    const body = churchSongBody.safeParse(await c.req.json().catch(() => undefined))
+    if (!body.success) return c.json({ error: 'Invalid request' }, 400)
+    const songId = c.req.param('songId')!
+    if (!await db.song.findUnique({ where: { id: songId }, select: { id: true } })) return c.json({ error: 'Not found' }, 404)
+    const { isNew } = body.data
+    await db.churchSong.upsert({ where: { churchId_songId: { churchId: church.churchId, songId } }, create: { churchId: church.churchId, songId, isNew }, update: { isNew }, select: { songId: true } })
+    return c.json({ inChurch: true, isNew })
+  }))
 
   // Whoever may edit the library creates songs (see canEditLibrary).
   routes.post('/api/songs', guarded(db, 'song_creation_failed', async (c, db) => {

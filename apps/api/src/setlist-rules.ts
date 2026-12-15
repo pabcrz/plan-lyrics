@@ -28,11 +28,14 @@ export const newSongBody = z.strictObject({
   title: text(120), author: z.string().transform(value => value.trim().replace(/\s+/g, ' ')).pipe(z.string().max(120)).default(''),
   bpm: z.number().int().min(20).max(300).nullable().optional(),
   visibleToCongregation: z.boolean().optional(),
-  isNew: z.boolean().optional(),
   links: songLinks.optional(),
 })
 /** Editing a song may also set (or, with null, clear) the base key of its lyrics; leaving `key` out keeps it. */
 export const songPatchBody = newSongBody.extend({ key: z.string().refine(value => parseKey(value) !== null).nullable().optional() })
+/** Adding songs to the repertoire of the active church; the church itself never comes in the body. */
+export const churchSongsBody = z.strictObject({ songIds: z.array(z.string().min(1).max(64)).min(1).max(200) })
+/** The mark «new» of a song for the active church. */
+export const churchSongBody = z.strictObject({ isNew: z.boolean() })
 export const songSearch = z.string().max(120)
 /** The library list: a search, the order (title or how much the church used it, either way), the service being planned and an offset (pages of 50). */
 export const songListQuery = z.object({

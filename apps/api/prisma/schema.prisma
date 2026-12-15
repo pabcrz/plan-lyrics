@@ -366,8 +366,6 @@ model Song {
   links String[] @default([])
   // Whether the public list of songs for the congregation shows this song. On by default: the whole library is shown until an editor hides a song.
   visibleToCongregation Boolean @default(true)
-  // Marked by hand by an editor while the song is new to the church; the proposal rules ask for notice before it is sung.
-  isNew Boolean @default(false)
   entries SetlistEntry[]
   lyrics SongLyrics?
   preferences SongPreference[]
