@@ -9,7 +9,8 @@ import type { Church } from '../calendar/model'
 import { formatSavedAt } from '../calendar/dates'
 import { useOnline } from '../pwa'
 import { LibraryStorageUnavailable, useDownloadLibrary, useOfflineLibrary } from './offline-library'
-import { lyricsPath, useLibrary, useLibraryAccess, type LibraryOrder, type LibraryScope } from './songs-api'
+import { lyricsPath, useAddToChurch, useLibrary, useLibraryAccess, type LibraryOrder, type LibraryScope } from './songs-api'
+import { SelectionBar } from './SelectionBar'
 import { SongRowBody } from './SongRow'
 
 /** Lo que el panel le dice a la lista: si tiene cambios sin guardar. */
@@ -99,6 +100,25 @@ function Library({ church }: { church: Church }) {
   const songs = useLibrary(term, order, inverted, scope)
   const access = useLibraryAccess()
   const canCreate = Boolean(access.data?.canCreate)
+  // Selección múltiple (solo en General): los cantos marcados se agregan a Mi iglesia de una vez.
+  const addToChurch = useAddToChurch()
+  const [selecting, setSelecting] = useState(false)
+  const [selected, setSelected] = useState<string[]>([])
+  const [adding, setAdding] = useState(false)
+  const [outcome, setOutcome] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null)
+  const stopSelecting = () => { setSelecting(false); setSelected([]) }
+  const toggle = (id: string) => setSelected((current) => (current.includes(id) ? current.filter((other) => other !== id) : [...current, id]))
+  async function addSelected() {
+    setAdding(true)
+    try {
+      await addToChurch(selected)
+      setOutcome({ tone: 'ok', text: selected.length === 1 ? 'Se agregó 1 canto a Mi iglesia.' : `Se agregaron ${selected.length} cantos a Mi iglesia.` })
+      stopSelecting()
+    } catch {
+      setOutcome({ tone: 'warn', text: 'No se pudo agregar. Inténtalo de nuevo.' })
+    }
+    setAdding(false)
+  }
   const rows = songs.rows
   // El panel avisa si tiene cambios sin guardar; antes de cambiar de canción o empezar una nueva se pregunta.
   const [dirty, setDirty] = useState(false)
@@ -126,7 +146,7 @@ function Library({ church }: { church: Church }) {
             </div>
             <div role="group" aria-label="Lista de canciones" className="flex items-center gap-1 sm:gap-1.5">
               {SCOPES.map((item) => (
-                <button key={item.value} type="button" aria-pressed={scope === item.value} onClick={() => setParams(withParams({ lista: item.value === 'general' ? 'general' : null }), { replace: true })}
+                <button key={item.value} type="button" aria-pressed={scope === item.value} onClick={() => { stopSelecting(); setOutcome(null); setParams(withParams({ lista: item.value === 'general' ? 'general' : null }), { replace: true }) }}
                   className={cx('min-h-11 cursor-pointer rounded-full border px-3.5 text-sm font-medium whitespace-nowrap', scope === item.value ? 'border-accent bg-accent text-on-accent' : 'border-transparent bg-surface text-text hover:bg-surface-2')}>
                   {item.label}
                 </button>
@@ -158,6 +178,7 @@ function Library({ church }: { church: Church }) {
                 <p aria-live="polite" className="m-0 flex-1 text-[0.8125rem] text-text-2">
                   {songs.data && rows.length > 0 && <>{rows.length} {rows.length === 1 && !songs.hasNextPage ? 'canción' : 'canciones'}{songs.hasNextPage ? ' o más' : ''}</>}
                 </p>
+                {church.canEdit && scope === 'general' && !selecting && rows.length > 0 && <Button variant="quiet" onClick={() => { setOutcome(null); setSelecting(true) }}>Seleccionar</Button>}
                 {canCreate && (
                   <Link to="/canciones/tipos" className="inline-flex min-h-touch items-center gap-1.5 rounded-md px-2 text-sm font-semibold whitespace-nowrap text-accent no-underline hover:bg-accent-soft">
                     <Icon name="settings" width={18} height={18} />Tipos de sección
@@ -165,12 +186,14 @@ function Library({ church }: { church: Church }) {
                 )}
               </div>
             )}
+            {outcome && <Notice tone={outcome.tone === 'ok' ? 'info' : 'warn'} icon={outcome.tone === 'ok' ? 'check' : 'alert'} role={outcome.tone === 'ok' ? 'status' : 'alert'}>{outcome.text}</Notice>}
             {rows.length > 0 && (
               <ul className="m-0 list-none overflow-hidden rounded-lg bg-surface p-0">
                 {rows.map((song) => (
                   <li key={song.id} className={cx('flex items-center border-b border-line last:border-b-0', editing === song.id && 'bg-accent-soft')}>
                     {/* Escritorio con permiso: elegir abre el panel que edita la canción y su letra; en móvil abre la letra. */}
-                    <button type="button" aria-current={editing === song.id ? 'true' : undefined} onClick={() => (desktop && canCreate ? edit(song) : void navigate(lyricsPath(song.id)))}
+                    <button type="button" role={selecting ? 'checkbox' : undefined} aria-checked={selecting ? selected.includes(song.id) : undefined} disabled={selecting && song.inChurch === true}
+                      aria-current={editing === song.id ? 'true' : undefined} onClick={() => (selecting ? toggle(song.id) : desktop && canCreate ? edit(song) : void navigate(lyricsPath(song.id)))}
                       className="flex min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-3 border-0 bg-transparent px-4 py-3 text-left hover:bg-surface-2">
                       <SongRowBody song={song} count={order !== 'title'} showChurch={scope === 'general'} />
                       {!canCreate && <Icon name="right" className="text-text-3" />}
@@ -179,6 +202,7 @@ function Library({ church }: { church: Church }) {
                 ))}
               </ul>
             )}
+            {selecting && <SelectionBar count={selected.length} busy={adding} onCancel={stopSelecting} onAdd={() => void addSelected()} onSelectAll={() => setSelected(rows.filter((song) => !song.inChurch).map((song) => song.id))} />}
             {songs.hasNextPage && <Button variant="secondary" block loading={songs.isFetchingNextPage} onClick={() => void songs.fetchNextPage()}>Cargar más</Button>}
             {songs.data && rows.length === 0 && (
               <div className="grid justify-items-center gap-2 py-6 text-center">

@@ -8,7 +8,7 @@ import { fakeCaches } from './offline-library-test-utils'
 import { SongsPage } from './SongsPage'
 
 vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-ficticio' }), UserButton: () => <button>Cuenta</button> }))
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); activeChurch = church })
 
 // Solo datos ficticios.
 type Row = { id: string; title: string; author: string; key?: string | null; hasLyrics?: boolean; hasChords?: boolean; lastUsed?: string | null; uses?: number; inChurch?: boolean; isNew?: boolean }
@@ -17,22 +17,28 @@ const library: Row[] = [
   { id: 's2', title: 'Himno ficticio', author: 'Autor Dos', hasLyrics: true, hasChords: false, lastUsed: null, uses: 0, inChurch: true },
 ]
 // Lo que solo está en General: la lista lo trae únicamente con `scope=general`.
-const general: Row[] = [{ id: 's3', title: 'Canto general', author: 'Autor Tres', hasLyrics: true, hasChords: false, lastUsed: null, uses: 0, inChurch: false }]
+const general: Row[] = [
+  { id: 's3', title: 'Canto general', author: 'Autor Tres', hasLyrics: true, hasChords: false, lastUsed: null, uses: 0, inChurch: false },
+  { id: 's4', title: 'Otro canto general', author: 'Autor Cuatro', hasLyrics: false, hasChords: false, lastUsed: null, uses: 0, inChurch: false },
+]
+// La iglesia activa; una prueba la cambia para quien no edita servicios.
+let activeChurch = church
 
-function stub(canCreate: boolean, post?: () => Response, write?: (method: string) => Response) {
+function stub(canCreate: boolean, post?: () => Response, write?: (method: string) => Response, church_post?: () => Response) {
   const calls: string[] = []
   const bodies: unknown[] = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
     calls.push(`${init?.method ?? 'GET'} ${url}`)
     if (init?.body) bodies.push(JSON.parse(String(init.body)))
-    if (url === '/api/active-church') return reply(200, church)
+    if (url === '/api/active-church') return reply(200, activeChurch)
     if (url === '/api/songs/access') return reply(200, { canCreate })
     if (url === '/api/songs/library') return reply(200, library.map(({ id, title, author }) => ({ id, title, author, lyrics: null })))
     if (url === '/api/me/song-preferences') return reply(200, [])
     const lyrics = library.find((song) => url === `/api/songs/${song.id}/lyrics`)
     if (lyrics) return reply(200, { title: lyrics.title, author: lyrics.author, bpm: null, version: 1, published: false, key: null, canEdit: canCreate, sections: [] })
     if (url.startsWith('/api/songs/s') && (init?.method === 'PATCH' || init?.method === 'DELETE')) return write?.(init.method) ?? (init.method === 'DELETE' ? new Response(null, { status: 204 }) : reply(200, { id: 's1', ...JSON.parse(String(init.body)) }))
+    if (url === '/api/songs/church' && init?.method === 'POST') return church_post?.() ?? reply(200, { added: JSON.parse(String(init.body)).songIds.length })
     if (url === '/api/songs' && init?.method === 'POST') return post?.() ?? reply(201, { id: 's9', ...JSON.parse(String(init.body)) })
     if (url.startsWith('/api/songs?')) {
       const params = new URL(url, 'http://servidor.invalid').searchParams
@@ -348,4 +354,55 @@ test('a song the church marked as new shows «Nuevo»', async () => {
   app('/canciones')
   expect(within((await screen.findByText('Canción de ejemplo')).closest('li')!).getByText('Nuevo')).toBeTruthy()
   expect(within(screen.getByText('Himno ficticio').closest('li')!).queryByText('Nuevo')).toBeNull()
+})
+
+const selecting = async () => {
+  app('/canciones?lista=general')
+  expect(await screen.findByText('Canto general')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Seleccionar' }))
+}
+
+test('whoever edits the church can select songs; a member cannot', async () => {
+  stub(false)
+  app('/canciones?lista=general')
+  expect(await screen.findByText('Canto general')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Seleccionar' })).toBeTruthy()
+  cleanup()
+  activeChurch = { ...church, canEdit: false }
+  app('/canciones?lista=general')
+  expect(await screen.findByText('Canto general')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Seleccionar' })).toBeNull()
+})
+
+test('marking songs of General and pressing «Agregar a Mi iglesia» sends every id in one request', async () => {
+  const calls = stub(false)
+  await selecting()
+  // Lo que ya está en Mi iglesia no se puede marcar.
+  expect((screen.getByRole('checkbox', { name: /Canción de ejemplo/ }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('checkbox', { name: /Canto general/ }))
+  fireEvent.click(screen.getByRole('checkbox', { name: /Otro canto general/ }))
+  expect(screen.getByText('2 seleccionados')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar a Mi iglesia' }))
+  expect(await screen.findByText('Se agregaron 2 cantos a Mi iglesia.')).toBeTruthy()
+  expect(calls.filter((call) => call === 'POST /api/songs/church')).toHaveLength(1)
+  expect(calls.bodies.at(-1)).toEqual({ songIds: ['s3', 's4'] })
+  expect(screen.getByRole('button', { name: 'Seleccionar' })).toBeTruthy()
+})
+
+test('«Seleccionar todo» marks the loaded songs that are not in Mi iglesia yet', async () => {
+  stub(false)
+  await selecting()
+  fireEvent.click(screen.getByRole('button', { name: 'Seleccionar todo' }))
+  expect(screen.getByText('2 seleccionados')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+  expect(screen.queryByText('2 seleccionados')).toBeNull()
+})
+
+test('when adding fails the selection is kept and the screen says so', async () => {
+  stub(false, undefined, undefined, () => new Response('{}', { status: 500 }))
+  await selecting()
+  fireEvent.click(screen.getByRole('checkbox', { name: /Canto general/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar a Mi iglesia' }))
+  expect(await screen.findByText('No se pudo agregar. Inténtalo de nuevo.')).toBeTruthy()
+  expect(screen.getByText('1 seleccionado')).toBeTruthy()
 })

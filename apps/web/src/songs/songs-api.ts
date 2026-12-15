@@ -28,6 +28,17 @@ export function useChurchSong(songId: string) {
   return useQuery({ queryKey: ['songs', 'church', songId], queryFn: () => api<ChurchSongMark>(`/api/songs/${encodeURIComponent(songId)}/church`), retry: false })
 }
 
+/** Agrega cantos de General a Mi iglesia, todos en una sola petición. */
+export function useAddToChurch() {
+  const api = useApiFetch()
+  const client = useQueryClient()
+  return useCallback(async (songIds: string[]) => {
+    const result = await api<{ added: number }>('/api/songs/church', { method: 'POST', body: { songIds } })
+    await client.invalidateQueries({ queryKey: ['songs'] })
+    return result
+  }, [api, client])
+}
+
 export function useUpdateSong() {
   const api = useApiFetch()
   const client = useQueryClient()
