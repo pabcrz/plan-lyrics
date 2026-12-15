@@ -32,10 +32,10 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
   // Any member reads the shared library (it belongs to no church). Search ignores case and accents,
   // and every word must appear in the title or the author.
   routes.get('/api/songs', guarded(db, 'songs_list_failed', async (c, db, church) => {
-    const query = songListQuery.safeParse({ q: c.req.query('q') ?? '', sort: c.req.query('sort'), dir: c.req.query('dir'), serviceId: c.req.query('serviceId'), offset: c.req.query('offset') })
+    const query = songListQuery.safeParse({ q: c.req.query('q') ?? '', sort: c.req.query('sort'), dir: c.req.query('dir'), scope: c.req.query('scope'), serviceId: c.req.query('serviceId'), offset: c.req.query('offset') })
     if (!query.success) return c.json({ error: 'Invalid request' }, 400)
     const words = nameKey(query.data.q).split(' ').filter(Boolean).slice(0, 8)
-    const where: Prisma.SongWhereInput = { AND: words.map(word => ({ OR: [{ titleKey: { contains: word } }, { authorKey: { contains: word } }] })) }
+    const where: Prisma.SongWhereInput = { AND: [...words.map(word => ({ OR: [{ titleKey: { contains: word } }, { authorKey: { contains: word } }] })), ...(query.data.scope === 'church' ? [{ churches: { some: { churchId: church.churchId } } }] : [])] }
     const offset = query.data.offset ?? 0
     // Use is by the date of the service, not the hour: a song sung on Sunday counts from that Sunday on. Only this church's
     // services that are not cancelled count. `lastUsed` is the latest date up to today and `uses` how many services up to today.
@@ -55,7 +55,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
       }
       return usage
     }
-    const select = { ...songSelect, visibleToCongregation: true, isNew: true, lyrics: { select: { key: true, _count: { select: { sections: true } }, sections: { where: { chordPro: { not: null } }, select: { id: true }, take: 1 } } } } as const
+    const select = { ...songSelect, visibleToCongregation: true, churches: { where: { churchId: church.churchId }, select: { isNew: true } }, lyrics: { select: { key: true, _count: { select: { sections: true } }, sections: { where: { chordPro: { not: null } }, select: { id: true }, take: 1 } } } } as const
     let rows
     let usage: Map<string, { lastUsed: string | null; uses: number }>
     if (query.data.sort === 'uses') {
@@ -73,8 +73,8 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     // With the service being planned, the strict repetition rule of the church marks the songs that cannot go in it.
     // Only whoever plans sees it: the date of a conflict can come from a draft.
     const blocked = query.data.serviceId && church.canEdit ? await blockedSongs(db, church, query.data.serviceId, rows.map(row => row.id)) : new Map<string, string>()
-    return c.json(rows.map(({ lyrics, ...song }) => ({
-      ...song, key: lyrics?.key ?? null, hasLyrics: (lyrics?._count.sections ?? 0) > 0, hasChords: (lyrics?.sections.length ?? 0) > 0,
+    return c.json(rows.map(({ lyrics, churches, ...song }) => ({
+      ...song, inChurch: churches.length > 0, isNew: churches[0]?.isNew ?? false, key: lyrics?.key ?? null, hasLyrics: (lyrics?._count.sections ?? 0) > 0, hasChords: (lyrics?.sections.length ?? 0) > 0,
       lastUsed: usage.get(song.id)?.lastUsed ?? null, uses: usage.get(song.id)?.uses ?? 0,
       ...(query.data.serviceId ? { blockedBy: blocked.get(song.id) ?? null } : {}),
     })))

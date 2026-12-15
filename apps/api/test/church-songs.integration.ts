@@ -51,3 +51,37 @@ test('a link of church-a does not exist for church-b', async () => {
   await rememberSongs(db, 'church-a', [song.id])
   expect(await links('church-b')).toEqual([])
 })
+
+type Row = { id: string; title: string; inChurch: boolean; isNew: boolean }
+const list = async (subject: string, query = '') => (await (await call(subject, 'GET', `/api/songs${query}`)).json()) as Row[]
+
+test('scope=church lists only the songs of the active church', async () => {
+  const [mine, theirs] = [await newSong('Canción de ejemplo'), await newSong('Himno ficticio')]
+  await newSong('Otro canto')
+  await rememberSongs(db, 'church-a', [mine.id])
+  await rememberSongs(db, 'church-b', [theirs.id])
+  expect((await list('editor', '?scope=church')).map(song => song.id)).toEqual([mine.id])
+  expect((await list('b-editor', '?scope=church')).map(song => song.id)).toEqual([theirs.id])
+})
+
+test('scope=general and no scope list every song and flag the ones in the church', async () => {
+  const [mine, other] = [await newSong('Canción de ejemplo'), await newSong('Himno ficticio')]
+  await rememberSongs(db, 'church-a', [mine.id])
+  for (const query of ['', '?scope=general', '?scope=all']) {
+    const rows = await list('editor', query)
+    expect(Object.fromEntries(rows.map(song => [song.id, song.inChurch]))).toEqual({ [mine.id]: true, [other.id]: false })
+    expect(rows).toHaveLength(2)
+  }
+})
+
+test('isNew comes from the active church only', async () => {
+  const song = await newSong('Canción de ejemplo')
+  await db.churchSong.create({ data: { churchId: 'church-a', songId: song.id, isNew: true } })
+  await rememberSongs(db, 'church-b', [song.id])
+  expect((await list('editor', '?scope=church'))[0]).toMatchObject({ isNew: true, inChurch: true })
+  expect((await list('b-editor', '?scope=church'))[0]).toMatchObject({ isNew: false, inChurch: true })
+})
+
+test('an invalid scope is a 400', async () => {
+  expect((await call('editor', 'GET', '/api/songs?scope=otra')).status).toBe(400)
+})

@@ -37,6 +37,8 @@ export const songSearch = z.string().max(120)
 /** The library list: a search, the order (title or how much the church used it, either way), the service being planned and an offset (pages of 50). */
 export const songListQuery = z.object({
   q: songSearch,
+  // `church`: only the repertoire of the active church; `general` and `all` (the default): the whole library.
+  scope: z.enum(['church', 'general', 'all']).optional(),
   sort: z.enum(['title', 'uses']).optional(),
   dir: z.enum(['asc', 'desc']).optional(),
   serviceId: z.string().min(1).max(64).optional(),
