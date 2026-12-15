@@ -21,12 +21,21 @@ export function useCreateSong() {
 
 export const lyricsPath = (songId: string) => `/canciones/${encodeURIComponent(songId)}/letra`
 
+/** Lo que esta iglesia dice de un canto: si está en Mi iglesia, si lo marcó como nuevo y si quien mira puede marcarlo. */
+export type ChurchSongMark = { inChurch: boolean; isNew: boolean; canEdit: boolean }
+export function useChurchSong(songId: string) {
+  const api = useApiFetch()
+  return useQuery({ queryKey: ['songs', 'church', songId], queryFn: () => api<ChurchSongMark>(`/api/songs/${encodeURIComponent(songId)}/church`), retry: false })
+}
+
 export function useUpdateSong() {
   const api = useApiFetch()
   const client = useQueryClient()
-  // `key` es la tonalidad base de la letra: sin ella no cambia; con null se quita.
-  return useCallback(async (songId: string, song: { title: string; author: string; bpm?: number | null; links?: string[]; key?: string | null; visibleToCongregation?: boolean; isNew?: boolean }) => {
+  // `key` es la tonalidad base de la letra: sin ella no cambia; con null se quita. `isNew` es de la iglesia, no del canto:
+  // va aparte y solo cuando cambia.
+  return useCallback(async (songId: string, { isNew, ...song }: { title: string; author: string; bpm?: number | null; links?: string[]; key?: string | null; visibleToCongregation?: boolean; isNew?: boolean }) => {
     const saved = await api<Song>(`/api/songs/${encodeURIComponent(songId)}`, { method: 'PATCH', body: song })
+    if (isNew !== undefined) await api(`/api/songs/${encodeURIComponent(songId)}/church`, { method: 'PUT', body: { isNew } })
     // La letra trae los datos de la canción: queda vieja pero no se vuelve a pedir ya, para no reiniciar un editor abierto.
     await Promise.all([client.invalidateQueries({ queryKey: ['songs'] }), client.invalidateQueries({ queryKey: ['lyrics', songId], refetchType: 'none' })])
     return saved
@@ -47,16 +56,19 @@ export type LibraryOrder = 'title' | 'most' | 'least'
 /** Canciones por página; una página llena indica que puede haber más. */
 export const PAGE = 50
 
+/** Qué lista se ve: los cantos de esta iglesia o toda la biblioteca general. */
+export type LibraryScope = 'church' | 'general'
+
 /** La biblioteca por páginas, con búsqueda y orden; conserva la lista anterior mientras llega la nueva. */
-export function useLibrary(term: string, order: LibraryOrder, inverted: boolean) {
+export function useLibrary(term: string, order: LibraryOrder, inverted: boolean, scope: LibraryScope = 'church') {
   const api = useApiFetch()
   const query = useInfiniteQuery({
-    queryKey: ['songs', 'library', term, order, inverted],
+    queryKey: ['songs', 'library', term, order, inverted, scope],
     queryFn: ({ pageParam }) => {
       // «Más usadas» baja por número de usos; «Menos usadas» sube; invertir voltea cualquiera de los tres.
       const base = order === 'most' ? 'desc' : 'asc'
       const dir = inverted ? (base === 'asc' ? 'desc' : 'asc') : base
-      return api<Song[]>(`/api/songs?q=${encodeURIComponent(term)}&sort=${order === 'title' ? 'title' : 'uses'}&dir=${dir}&offset=${pageParam}`)
+      return api<Song[]>(`/api/songs?q=${encodeURIComponent(term)}&sort=${order === 'title' ? 'title' : 'uses'}&dir=${dir}&offset=${pageParam}&scope=${scope}`)
     },
     initialPageParam: 0,
     getNextPageParam: (last, all) => (last.length === PAGE ? all.length * PAGE : undefined),

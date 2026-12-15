@@ -9,12 +9,13 @@ import type { Church } from '../calendar/model'
 import { formatSavedAt } from '../calendar/dates'
 import { useOnline } from '../pwa'
 import { LibraryStorageUnavailable, useDownloadLibrary, useOfflineLibrary } from './offline-library'
-import { lyricsPath, useLibrary, useLibraryAccess, type LibraryOrder } from './songs-api'
+import { lyricsPath, useLibrary, useLibraryAccess, type LibraryOrder, type LibraryScope } from './songs-api'
 import { SongRowBody } from './SongRow'
 
 /** Lo que el panel le dice a la lista: si tiene cambios sin guardar. */
 export type PanelContext = { setDirty: (dirty: boolean) => void }
 
+const SCOPES: ReadonlyArray<{ value: LibraryScope; label: string }> = [{ value: 'church', label: 'Mi iglesia' }, { value: 'general', label: 'General' }]
 const ORDERS: ReadonlyArray<{ value: LibraryOrder; label: string }> = [{ value: 'title', label: 'A–Z' }, { value: 'most', label: 'Más usadas' }, { value: 'least', label: 'Menos usadas' }]
 const DESKTOP = '(min-width: 1024px)'
 
@@ -75,9 +76,19 @@ function Library({ church }: { church: Church }) {
   // Si la dirección cambia por «atrás», el campo la sigue (ajuste durante el render, sin efecto).
   const [seen, setSeen] = useState(query)
   if (seen !== query) { setSeen(query); setText(query) }
+  // Qué lista se ve también vive en la dirección (?lista=general); sin ella, la de esta iglesia.
+  const scope: LibraryScope = params.get('lista') === 'general' ? 'general' : 'church'
+  const withParams = (patch: Record<string, string | null>) => {
+    const next = new URLSearchParams(params)
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === null) next.delete(key)
+      else next.set(key, value)
+    }
+    return next
+  }
   const type = (value: string) => {
     setText(value)
-    setParams(value ? { q: value } : {}, { replace: query !== '' || value === '' })
+    setParams(withParams({ q: value || null }), { replace: query !== '' || value === '' })
   }
   useEffect(() => {
     const timer = setTimeout(() => setTerm(text.trim()), 200)
@@ -85,7 +96,7 @@ function Library({ church }: { church: Church }) {
   }, [text])
   const [order, setOrder] = useState<LibraryOrder>('title')
   const [inverted, setInverted] = useState(false)
-  const songs = useLibrary(term, order, inverted)
+  const songs = useLibrary(term, order, inverted, scope)
   const access = useLibraryAccess()
   const canCreate = Boolean(access.data?.canCreate)
   const rows = songs.rows
@@ -112,6 +123,14 @@ function Library({ church }: { church: Church }) {
               <Icon name="search" className="pointer-events-none absolute top-3.5 left-3 text-text-3" />
               <input type="search" autoComplete="off" placeholder="Buscar por título o autor" aria-label="Buscar canciones"
                 value={text} onChange={(event) => type(event.target.value)} className={`${inputClass} rounded-full! border-transparent! pl-10`} />
+            </div>
+            <div role="group" aria-label="Lista de canciones" className="flex items-center gap-1 sm:gap-1.5">
+              {SCOPES.map((item) => (
+                <button key={item.value} type="button" aria-pressed={scope === item.value} onClick={() => setParams(withParams({ lista: item.value === 'general' ? 'general' : null }), { replace: true })}
+                  className={cx('min-h-11 cursor-pointer rounded-full border px-3.5 text-sm font-medium whitespace-nowrap', scope === item.value ? 'border-accent bg-accent text-on-accent' : 'border-transparent bg-surface text-text hover:bg-surface-2')}>
+                  {item.label}
+                </button>
+              ))}
             </div>
             <div role="group" aria-label="Ordenar canciones" className="flex flex-wrap items-center gap-1 sm:gap-1.5">
               {ORDERS.map((item) => (
@@ -153,7 +172,7 @@ function Library({ church }: { church: Church }) {
                     {/* Escritorio con permiso: elegir abre el panel que edita la canción y su letra; en móvil abre la letra. */}
                     <button type="button" aria-current={editing === song.id ? 'true' : undefined} onClick={() => (desktop && canCreate ? edit(song) : void navigate(lyricsPath(song.id)))}
                       className="flex min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-3 border-0 bg-transparent px-4 py-3 text-left hover:bg-surface-2">
-                      <SongRowBody song={song} count={order !== 'title'} />
+                      <SongRowBody song={song} count={order !== 'title'} showChurch={scope === 'general'} />
                       {!canCreate && <Icon name="right" className="text-text-3" />}
                     </button>
                   </li>
@@ -163,8 +182,8 @@ function Library({ church }: { church: Church }) {
             {songs.hasNextPage && <Button variant="secondary" block loading={songs.isFetchingNextPage} onClick={() => void songs.fetchNextPage()}>Cargar más</Button>}
             {songs.data && rows.length === 0 && (
               <div className="grid justify-items-center gap-2 py-6 text-center">
-                <h2 className="m-0 text-lg font-bold">{term ? 'Sin resultados' : 'Aún no hay canciones'}</h2>
-                <p className="m-0 text-text-2">{term ? 'Prueba con otro título o autor.' : canCreate ? 'Agrega la primera con «Nueva».' : 'La biblioteca la edita quien tenga ese acceso.'}</p>
+                <h2 className="m-0 text-lg font-bold">{term ? 'Sin resultados' : scope === 'church' ? 'Mi iglesia aún no tiene cantos' : 'Aún no hay canciones'}</h2>
+                <p className="m-0 text-text-2">{term ? 'Prueba con otro título o autor.' : scope === 'church' ? 'Aquí aparecen los cantos que tu iglesia usa. Agrégalos desde «General» o ponlos en un setlist.' : canCreate ? 'Agrega la primera con «Nueva».' : 'La biblioteca la edita quien tenga ese acceso.'}</p>
                 {term && canCreate && <Button variant="secondary" onClick={add}>Agregar «{term}»</Button>}
               </div>
             )}

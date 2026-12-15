@@ -11,10 +11,13 @@ vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 // Solo datos ficticios.
-const library: Array<{ id: string; title: string; author: string; key?: string | null; hasLyrics?: boolean; hasChords?: boolean; lastUsed?: string | null; uses?: number }> = [
-  { id: 's1', title: 'Canción de ejemplo', author: 'Autora Uno', key: 'G', hasLyrics: true, hasChords: true, lastUsed: '2026-01-04', uses: 3 },
-  { id: 's2', title: 'Himno ficticio', author: 'Autor Dos', hasLyrics: true, hasChords: false, lastUsed: null, uses: 0 },
+type Row = { id: string; title: string; author: string; key?: string | null; hasLyrics?: boolean; hasChords?: boolean; lastUsed?: string | null; uses?: number; inChurch?: boolean; isNew?: boolean }
+const library: Row[] = [
+  { id: 's1', title: 'Canción de ejemplo', author: 'Autora Uno', key: 'G', hasLyrics: true, hasChords: true, lastUsed: '2026-01-04', uses: 3, inChurch: true, isNew: true },
+  { id: 's2', title: 'Himno ficticio', author: 'Autor Dos', hasLyrics: true, hasChords: false, lastUsed: null, uses: 0, inChurch: true },
 ]
+// Lo que solo está en General: la lista lo trae únicamente con `scope=general`.
+const general: Row[] = [{ id: 's3', title: 'Canto general', author: 'Autor Tres', hasLyrics: true, hasChords: false, lastUsed: null, uses: 0, inChurch: false }]
 
 function stub(canCreate: boolean, post?: () => Response, write?: (method: string) => Response) {
   const calls: string[] = []
@@ -36,7 +39,7 @@ function stub(canCreate: boolean, post?: () => Response, write?: (method: string
       const q = (params.get('q') ?? '').toLowerCase()
       const offset = Number(params.get('offset') ?? 0)
       const filter = params.get('filter')
-      const rows = library.filter((song) => `${song.title} ${song.author}`.toLowerCase().includes(q)
+      const rows = (params.get('scope') === 'general' ? [...library, ...general] : library).filter((song) => `${song.title} ${song.author}`.toLowerCase().includes(q)
         && (filter === 'no-lyrics' ? song.hasLyrics === false : filter === 'no-chords' ? song.hasChords === false : true))
       return reply(200, rows.slice(offset, offset + 50))
     }
@@ -208,14 +211,21 @@ test('on desktop an editor picks a song and edits it beside the list, keeping th
 
 test('an empty library invites an editor to add the first song, and tells a reader who edits it', async () => {
   const kept = library.splice(0, library.length)
-  stub(true)
-  app('/canciones')
-  expect(await screen.findByText('Agrega la primera con «Nueva».')).toBeTruthy()
-  cleanup()
-  stub(false)
-  app('/canciones')
-  expect(await screen.findByText('La biblioteca la edita quien tenga ese acceso.')).toBeTruthy()
-  library.push(...kept)
+  const keptGeneral = general.splice(0, general.length)
+  try {
+    stub(true)
+    app('/canciones?lista=general')
+    expect(await screen.findByText('Agrega la primera con «Nueva».')).toBeTruthy()
+    cleanup()
+    stub(false)
+    app('/canciones?lista=general')
+    expect(await screen.findByText('La biblioteca la edita quien tenga ese acceso.')).toBeTruthy()
+    cleanup()
+    // La lista de la iglesia vacía no es la biblioteca vacía: manda a «General» o a los setlists.
+    stub(true)
+    app('/canciones')
+    expect(await screen.findByText('Mi iglesia aún no tiene cantos')).toBeTruthy()
+  } finally { library.push(...kept); general.push(...keptGeneral) }
 })
 
 test('the library is ordered by use, either way, and each song says how long ago it was used', async () => {
@@ -317,4 +327,25 @@ test('when the browser cannot keep the library, or saving fails, the screen says
   app('/canciones')
   fireEvent.click(await screen.findByRole('button', { name: 'Descargar biblioteca' }))
   expect(await screen.findByText('No se pudo guardar la biblioteca; se conserva la copia anterior.')).toBeTruthy()
+})
+
+test('the list opens on «Mi iglesia» and «General» shows the rest of the library, marking what the church already has', async () => {
+  const calls = stub(false)
+  app('/canciones')
+  expect(await screen.findByText('Canción de ejemplo')).toBeTruthy()
+  expect(calls.some((call) => call.includes('scope=church'))).toBe(true)
+  expect(screen.getByRole('button', { name: 'Mi iglesia' }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.queryByText('Canto general')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'General' }))
+  expect(await screen.findByText('Canto general')).toBeTruthy()
+  expect(calls.some((call) => call.includes('scope=general'))).toBe(true)
+  expect(within(screen.getByText('Canción de ejemplo').closest('li')!).getByText('En Mi iglesia')).toBeTruthy()
+  expect(within(screen.getByText('Canto general').closest('li')!).queryByText('En Mi iglesia')).toBeNull()
+})
+
+test('a song the church marked as new shows «Nuevo»', async () => {
+  stub(false)
+  app('/canciones')
+  expect(within((await screen.findByText('Canción de ejemplo')).closest('li')!).getByText('Nuevo')).toBeTruthy()
+  expect(within(screen.getByText('Himno ficticio').closest('li')!).queryByText('Nuevo')).toBeNull()
 })

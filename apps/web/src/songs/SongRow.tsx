@@ -19,7 +19,7 @@ export function usageShort(song: Song, count = false): string {
 }
 
 /** Lo que dice una fila de canción: a la izquierda el título y, debajo, el autor y cuándo la usó esta iglesia; el tono base, a la derecha en una columna fija. */
-export function SongRowBody({ song, count = false, blocked = false }: { song: Song; count?: boolean; blocked?: boolean }) {
+export function SongRowBody({ song, count = false, blocked = false, showChurch = false }: { song: Song; count?: boolean; blocked?: boolean; showChurch?: boolean }) {
   return (
     // El tono va antes del autor en el documento (así se lee en voz alta) y la rejilla lo coloca a la derecha.
     <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-1">
@@ -32,6 +32,12 @@ export function SongRowBody({ song, count = false, blocked = false }: { song: So
           {song.lastUsed ? <><span aria-hidden="true">{usageShort(song, count)}</span><span className="sr-only">{usageText(song, count)}</span></> : 'Sin usar'}
         </span>
       </span>
+      {(song.isNew || (showChurch && song.inChurch)) && (
+        <span className="col-span-2 flex flex-wrap gap-1.5 text-[0.75rem] leading-tight font-semibold">
+          {song.isNew && <span className="rounded-full bg-accent px-2 py-0.5 text-on-accent">Nuevo</span>}
+          {showChurch && song.inChurch && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-accent-soft-text">En Mi iglesia</span>}
+        </span>
+      )}
       {blocked && song.blockedBy && (
         <small className="col-span-2 flex items-center gap-1 text-[0.8125rem] font-medium text-text-2"><Icon name="lock" width={14} height={14} />No disponible: usada el {formatDay(song.blockedBy)}</small>
       )}
