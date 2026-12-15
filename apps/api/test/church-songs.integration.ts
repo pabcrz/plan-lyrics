@@ -74,6 +74,17 @@ test('scope=general and no scope list every song and flag the ones in the church
   }
 })
 
+test('scope=missing lists only the general songs the church does not have yet', async () => {
+  const [mine, other, theirs] = [await newSong('Canción de ejemplo'), await newSong('Himno ficticio'), await newSong('Otro canto')]
+  await rememberSongs(db, 'church-a', [mine.id])
+  await rememberSongs(db, 'church-b', [theirs.id])
+  expect((await list('editor', '?scope=missing')).map(song => song.id).sort()).toEqual([other.id, theirs.id].sort())
+  expect((await list('editor', '?scope=missing')).every(song => !song.inChurch)).toBe(true)
+  expect((await list('editor', '?scope=missing&q=himno')).map(song => song.id)).toEqual([other.id])
+  await rememberSongs(db, 'church-a', [other.id])
+  expect((await list('editor', '?scope=missing')).map(song => song.id)).toEqual([theirs.id])
+})
+
 test('isNew comes from the active church only', async () => {
   const song = await newSong('Canción de ejemplo')
   await db.churchSong.create({ data: { churchId: 'church-a', songId: song.id, isNew: true } })

@@ -43,7 +43,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     const query = songListQuery.safeParse({ q: c.req.query('q') ?? '', sort: c.req.query('sort'), dir: c.req.query('dir'), scope: c.req.query('scope'), serviceId: c.req.query('serviceId'), offset: c.req.query('offset') })
     if (!query.success) return c.json({ error: 'Invalid request' }, 400)
     const words = nameKey(query.data.q).split(' ').filter(Boolean).slice(0, 8)
-    const where: Prisma.SongWhereInput = { AND: [...words.map(word => ({ OR: [{ titleKey: { contains: word } }, { authorKey: { contains: word } }] })), ...(query.data.scope === 'church' ? [{ churches: { some: { churchId: church.churchId } } }] : [])] }
+    const where: Prisma.SongWhereInput = { AND: [...words.map(word => ({ OR: [{ titleKey: { contains: word } }, { authorKey: { contains: word } }] })), ...(query.data.scope === 'church' ? [{ churches: { some: { churchId: church.churchId } } }] : query.data.scope === 'missing' ? [{ churches: { none: { churchId: church.churchId } } }] : [])] }
     const offset = query.data.offset ?? 0
     // Use is by the date of the service, not the hour: a song sung on Sunday counts from that Sunday on. Only this church's
     // services that are not cancelled count. `lastUsed` is the latest date up to today and `uses` how many services up to today.

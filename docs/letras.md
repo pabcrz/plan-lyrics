@@ -142,7 +142,7 @@ Es un comando local para una carga inicial desde una carpeta de archivos `.cho`.
 La biblioteca de `Song` es **General**, común a todas las iglesias. Cada iglesia tiene además su repertorio, **Mi iglesia** (`ChurchSong`: iglesia, canto y la marca `isNew`). Un vínculo es una referencia, no una copia. Diseño y entregas: [biblioteca por iglesia](superpowers/specs/2026-12-13-biblioteca-por-iglesia-design.md).
 
 - **Llenado.** La migración vincula a cada iglesia con los cantos que ya aparecen en sus setlists. Después se agrega solo al poner un canto en un setlist, al aceptar una propuesta y al crear o duplicar un canto, y a mano con la selección múltiple.
-- **Lista.** `GET /api/songs?scope=church|general|all` (sin `scope`, `all`): `church` solo trae los cantos de la iglesia activa; cada fila lleva `inChurch` e `isNew` (de la iglesia activa). La pantalla abre en «Mi iglesia»; «General» (`?lista=general`) muestra toda la biblioteca y marca «En Mi iglesia».
+- **Lista.** `GET /api/songs?scope=church|missing|general|all` (sin `scope`, `all`): `church` solo trae los cantos de la iglesia activa; `missing`, los de la biblioteca que aún no están en ella; cada fila lleva `inChurch` e `isNew` (de la iglesia activa). La pantalla abre en «Mi iglesia»; «General» (`?lista=general`) muestra toda la biblioteca y marca «En Mi iglesia»; dentro de General, el filtro «Faltan en Mi iglesia» (`&faltan=1`, pide `scope=missing`) deja solo lo que la iglesia aún no tiene, de modo que lo que se agrega sale de esa lista.
 - **Rutas** (la iglesia sale de la sesión, nunca del cuerpo):
 
 | Ruta | Quién | Resultado |

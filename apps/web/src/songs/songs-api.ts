@@ -67,8 +67,8 @@ export type LibraryOrder = 'title' | 'most' | 'least'
 /** Canciones por página; una página llena indica que puede haber más. */
 export const PAGE = 50
 
-/** Qué lista se ve: los cantos de esta iglesia o toda la biblioteca general. */
-export type LibraryScope = 'church' | 'general'
+/** Qué lista se ve: los cantos de esta iglesia, toda la biblioteca general o lo que de ella aún no está en Mi iglesia. */
+export type LibraryScope = 'church' | 'general' | 'missing'
 
 /** La biblioteca por páginas, con búsqueda y orden; conserva la lista anterior mientras llega la nueva. */
 export function useLibrary(term: string, order: LibraryOrder, inverted: boolean, scope: LibraryScope = 'church') {

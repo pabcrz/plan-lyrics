@@ -45,7 +45,8 @@ function stub(canCreate: boolean, post?: () => Response, write?: (method: string
       const q = (params.get('q') ?? '').toLowerCase()
       const offset = Number(params.get('offset') ?? 0)
       const filter = params.get('filter')
-      const rows = (params.get('scope') === 'general' ? [...library, ...general] : library).filter((song) => `${song.title} ${song.author}`.toLowerCase().includes(q)
+      const scope = params.get('scope')
+      const rows = (scope === 'general' || scope === 'missing' ? [...library, ...general].filter((song) => scope === 'general' || song.inChurch === false) : library).filter((song) => `${song.title} ${song.author}`.toLowerCase().includes(q)
         && (filter === 'no-lyrics' ? song.hasLyrics === false : filter === 'no-chords' ? song.hasChords === false : true))
       return reply(200, rows.slice(offset, offset + 50))
     }
@@ -419,4 +420,37 @@ test('a song marked before searching is not sent when it is no longer on screen'
   fireEvent.click(screen.getByRole('button', { name: 'Agregar a Mi iglesia' }))
   expect(await screen.findByText('Se agregó 1 canto a Mi iglesia.')).toBeTruthy()
   expect(calls.bodies.at(-1)).toEqual({ songIds: ['s4'] })
+})
+
+test('inside General a filter shows only the songs Mi iglesia does not have', async () => {
+  const calls = stub(false)
+  app('/canciones?lista=general')
+  expect(await screen.findByText('Canto general')).toBeTruthy()
+  expect(screen.getByText('Canción de ejemplo')).toBeTruthy()
+  const filter = screen.getByRole('button', { name: 'Faltan en Mi iglesia' })
+  expect(filter.getAttribute('aria-pressed')).toBe('false')
+  fireEvent.click(filter)
+  await waitFor(() => expect(screen.queryByText('Canción de ejemplo')).toBeNull())
+  expect(calls.some((call) => call.includes('scope=missing'))).toBe(true)
+  expect(screen.getByText('Canto general')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Faltan en Mi iglesia' }).getAttribute('aria-pressed')).toBe('true')
+})
+
+test('the «Faltan en Mi iglesia» filter exists only in General and is dropped when going back to Mi iglesia', async () => {
+  const calls = stub(false)
+  app('/canciones?lista=general&faltan=1')
+  expect(await screen.findByText('Canto general')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Mi iglesia' }))
+  expect(await screen.findByText('Canción de ejemplo')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Faltan en Mi iglesia' })).toBeNull()
+  expect(calls.at(-1)).toContain('scope=church')
+})
+
+test('with the «Faltan en Mi iglesia» filter and nothing left, the screen says General is all in Mi iglesia', async () => {
+  const kept = general.splice(0, general.length)
+  try {
+    stub(false)
+    app('/canciones?lista=general&faltan=1')
+    expect(await screen.findByText('Ya tienes todo General en Mi iglesia')).toBeTruthy()
+  } finally { general.push(...kept) }
 })

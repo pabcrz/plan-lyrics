@@ -79,6 +79,8 @@ function Library({ church }: { church: Church }) {
   if (seen !== query) { setSeen(query); setText(query) }
   // Qué lista se ve también vive en la dirección (?lista=general); sin ella, la de esta iglesia.
   const scope: LibraryScope = params.get('lista') === 'general' ? 'general' : 'church'
+  // Dentro de General, «Faltan en Mi iglesia» deja solo lo que la iglesia aún no tiene (?faltan=1).
+  const missing = scope === 'general' && params.get('faltan') === '1'
   const withParams = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params)
     for (const [key, value] of Object.entries(patch)) {
@@ -97,7 +99,7 @@ function Library({ church }: { church: Church }) {
   }, [text])
   const [order, setOrder] = useState<LibraryOrder>('title')
   const [inverted, setInverted] = useState(false)
-  const songs = useLibrary(term, order, inverted, scope)
+  const songs = useLibrary(term, order, inverted, missing ? 'missing' : scope)
   const access = useLibraryAccess()
   const canCreate = Boolean(access.data?.canCreate)
   // Selección múltiple (solo en General): los cantos marcados se agregan a Mi iglesia de una vez.
@@ -148,12 +150,18 @@ function Library({ church }: { church: Church }) {
             </div>
             <div role="group" aria-label="Lista de canciones" className="flex items-center gap-1 sm:gap-1.5">
               {SCOPES.map((item) => (
-                <button key={item.value} type="button" aria-pressed={scope === item.value} onClick={() => { stopSelecting(); setOutcome(null); setParams(withParams({ lista: item.value === 'general' ? 'general' : null }), { replace: true }) }}
+                <button key={item.value} type="button" aria-pressed={scope === item.value} onClick={() => { stopSelecting(); setOutcome(null); setParams(withParams({ lista: item.value === 'general' ? 'general' : null, faltan: null }), { replace: true }) }}
                   className={cx('min-h-11 cursor-pointer rounded-full border px-3.5 text-sm font-medium whitespace-nowrap', scope === item.value ? 'border-accent bg-accent text-on-accent' : 'border-transparent bg-surface text-text hover:bg-surface-2')}>
                   {item.label}
                 </button>
               ))}
             </div>
+            {scope === 'general' && (
+              <button type="button" aria-pressed={missing} onClick={() => setParams(withParams({ faltan: missing ? null : '1' }), { replace: true })}
+                className={cx('min-h-11 w-fit cursor-pointer rounded-full border px-3.5 text-sm font-medium whitespace-nowrap', missing ? 'border-accent bg-accent text-on-accent' : 'border-transparent bg-surface text-text hover:bg-surface-2')}>
+                Faltan en Mi iglesia
+              </button>
+            )}
             <div role="group" aria-label="Ordenar canciones" className="flex flex-wrap items-center gap-1 sm:gap-1.5">
               {ORDERS.map((item) => (
                 <button key={item.value} type="button" aria-pressed={order === item.value} onClick={() => setOrder(item.value)}
@@ -197,7 +205,7 @@ function Library({ church }: { church: Church }) {
                     <button type="button" role={selecting ? 'checkbox' : undefined} aria-checked={selecting ? chosen.includes(song.id) : undefined} disabled={selecting && song.inChurch === true}
                       aria-current={editing === song.id ? 'true' : undefined} onClick={() => (selecting ? toggle(song.id) : desktop && canCreate ? edit(song) : void navigate(lyricsPath(song.id)))}
                       className="flex min-h-16 min-w-0 flex-1 cursor-pointer items-center gap-3 border-0 bg-transparent px-4 py-3 text-left hover:bg-surface-2">
-                      <SongRowBody song={song} count={order !== 'title'} showChurch={scope === 'general'} />
+                      <SongRowBody song={song} count={order !== 'title'} showChurch={scope === 'general' && !missing} />
                       {!canCreate && <Icon name="right" className="text-text-3" />}
                     </button>
                   </li>
@@ -208,8 +216,8 @@ function Library({ church }: { church: Church }) {
             {songs.hasNextPage && <Button variant="secondary" block loading={songs.isFetchingNextPage} onClick={() => void songs.fetchNextPage()}>Cargar más</Button>}
             {songs.data && rows.length === 0 && (
               <div className="grid justify-items-center gap-2 py-6 text-center">
-                <h2 className="m-0 text-lg font-bold">{term ? 'Sin resultados' : scope === 'church' ? 'Mi iglesia aún no tiene cantos' : 'Aún no hay canciones'}</h2>
-                <p className="m-0 text-text-2">{term ? 'Prueba con otro título o autor.' : scope === 'church' ? 'Aquí aparecen los cantos que tu iglesia usa. Agrégalos desde «General» o ponlos en un setlist.' : canCreate ? 'Agrega la primera con «Nueva».' : 'La biblioteca la edita quien tenga ese acceso.'}</p>
+                <h2 className="m-0 text-lg font-bold">{term ? 'Sin resultados' : scope === 'church' ? 'Mi iglesia aún no tiene cantos' : missing ? 'Ya tienes todo General en Mi iglesia' : 'Aún no hay canciones'}</h2>
+                <p className="m-0 text-text-2">{term ? 'Prueba con otro título o autor.' : scope === 'church' ? 'Aquí aparecen los cantos que tu iglesia usa. Agrégalos desde «General» o ponlos en un setlist.' : missing ? 'Cuando General reciba cantos nuevos, aparecerán aquí.' : canCreate ? 'Agrega la primera con «Nueva».' : 'La biblioteca la edita quien tenga ese acceso.'}</p>
                 {term && canCreate && <Button variant="secondary" onClick={add}>Agregar «{term}»</Button>}
               </div>
             )}
