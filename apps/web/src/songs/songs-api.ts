@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
 import type { Song } from '../setlist/setlist-api'
 
@@ -9,12 +9,18 @@ export function useLibraryAccess() {
   return useQuery({ queryKey: ['songs', 'access'], queryFn: () => api<{ canCreate: boolean }>('/api/songs/access'), retry: false })
 }
 
+/**
+ * Lo que cambia en Mi iglesia o en la biblioteca invalida todas las listas de cantos, vistas o no: se vuelven a pedir en el
+ * acto, así ninguna enseña datos viejos cuando se abre después.
+ */
+export const refreshSongs = (client: QueryClient) => client.invalidateQueries({ queryKey: ['songs'], refetchType: 'all' })
+
 export function useCreateSong() {
   const api = useApiFetch()
   const client = useQueryClient()
   return useCallback(async (song: { title: string; author: string; bpm?: number; links?: string[] }) => {
     const created = await api<Song>('/api/songs', { method: 'POST', body: song })
-    await client.invalidateQueries({ queryKey: ['songs'] })
+    await refreshSongs(client)
     return created
   }, [api, client])
 }
@@ -34,7 +40,7 @@ export function useAddToChurch() {
   const client = useQueryClient()
   return useCallback(async (songIds: string[]) => {
     const result = await api<{ added: number }>('/api/songs/church', { method: 'POST', body: { songIds } })
-    await client.invalidateQueries({ queryKey: ['songs'] })
+    await refreshSongs(client)
     return result
   }, [api, client])
 }
@@ -48,7 +54,7 @@ export function useUpdateSong() {
     const saved = await api<Song>(`/api/songs/${encodeURIComponent(songId)}`, { method: 'PATCH', body: song })
     if (isNew !== undefined) await api(`/api/songs/${encodeURIComponent(songId)}/church`, { method: 'PUT', body: { isNew } })
     // La letra trae los datos de la canción: queda vieja pero no se vuelve a pedir ya, para no reiniciar un editor abierto.
-    await Promise.all([client.invalidateQueries({ queryKey: ['songs'] }), client.invalidateQueries({ queryKey: ['lyrics', songId], refetchType: 'none' })])
+    await Promise.all([refreshSongs(client), client.invalidateQueries({ queryKey: ['lyrics', songId], refetchType: 'none' })])
     return saved
   }, [api, client])
 }
@@ -58,7 +64,7 @@ export function useDeleteSong() {
   const client = useQueryClient()
   return useCallback(async (songId: string) => {
     await api<void>(`/api/songs/${encodeURIComponent(songId)}`, { method: 'DELETE' })
-    await client.invalidateQueries({ queryKey: ['songs'] })
+    await refreshSongs(client)
   }, [api, client])
 }
 
@@ -84,7 +90,9 @@ export function useLibrary(term: string, order: LibraryOrder, inverted: boolean,
     initialPageParam: 0,
     getNextPageParam: (last, all) => (last.length === PAGE ? all.length * PAGE : undefined),
     retry: false,
-    placeholderData: keepPreviousData,
+    // Buscar u ordenar conserva la lista anterior mientras llega la nueva; cambiar entre Mi iglesia y General, no: esas filas son de otra lista.
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[5] === scope ? previous : undefined),
+    refetchOnMount: 'always',
   })
   return { ...query, rows: query.data?.pages.flat() ?? [] }
 }

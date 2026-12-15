@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
+import { refreshSongs } from '../songs/songs-api'
 import { key as setlistKey, type Setlist } from '../setlist/setlist-api'
 
 /** Un enlace de propuesta como lo ve quien edita: la dirección solo mientras funciona, y lo que envió el director. */
@@ -31,6 +32,8 @@ export function useProposalActions(serviceId: string) {
     try {
       const setlist = await api<Setlist>(`/api/proposal-links/${encodeURIComponent(id)}/accept`, { method: 'POST', body: { songIds, sentAt } })
       client.setQueryData(setlistKey(serviceId), setlist)
+      // Aceptar agrega los cantos a Mi iglesia en el servidor.
+      void refreshSongs(client)
       return setlist
     } finally { await refresh() }
   }, [api, client, refresh, serviceId])

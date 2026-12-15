@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
+import { refreshSongs } from '../songs/songs-api'
 import type { Slot, Status, Access } from '../calendar/model'
 import type { RefEntry } from '../lyrics/lyrics-model'
 
@@ -103,13 +104,14 @@ export function useSetlistActions(serviceId: string) {
   const accept = useCallback((saved: Setlist) => { client.setQueryData(key(serviceId), saved); return saved }, [client, serviceId])
   const reload = useCallback(() => client.invalidateQueries({ queryKey: key(serviceId) }), [client, serviceId])
 
-  const add = useCallback((entry: NewEntry) => api<Setlist>(`${base}/entries`, { method: 'POST', body: entry }).then(accept), [api, base, accept])
+  // Un canto puesto en el setlist entra a Mi iglesia en el servidor: las listas de la biblioteca se renuevan.
+  const add = useCallback((entry: NewEntry) => api<Setlist>(`${base}/entries`, { method: 'POST', body: entry }).then((saved) => { void refreshSongs(client); return accept(saved) }), [api, base, accept, client])
   const edit = useCallback((entryId: string, patch: EntryPatch) =>
     api<Setlist>(`${base}/entries/${encodeURIComponent(entryId)}`, { method: 'PATCH', body: patch }).then(accept), [api, base, accept])
   const remove = useCallback((entryId: string) => api<Setlist>(`${base}/entries/${encodeURIComponent(entryId)}`, { method: 'DELETE' }).then(accept), [api, base, accept])
   const createSong = useCallback(async (song: { title: string; author?: string; bpm?: number }) => {
     const created = await api<Song>('/api/songs', { method: 'POST', body: song })
-    await client.invalidateQueries({ queryKey: ['songs'] })
+    await refreshSongs(client)
     return created
   }, [api, client])
 
