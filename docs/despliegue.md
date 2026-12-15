@@ -198,7 +198,7 @@ Sirve para llenar un entorno con los cantos de otro (por ejemplo, producción co
    Comprueba que el `Origen` y el `Destino` que imprime son los que esperas (si están al revés, copiaría en sentido contrario) y que los conteos tienen sentido.
 3. **Aplicar.** Repite el mismo comando con `--aplicar` y, al terminar, `unset SOURCE_DATABASE_URL DATABASE_URL`.
 
-Crea solo los cantos que el destino no tiene (mismo título y autor); los que ya existen no se tocan. Copia la letra con sus secciones, el tono, el orden y las marcas «Publicable» y «Canto nuevo», y crea los tipos de sección que falten. No imprime letras. No es transaccional: si se interrumpe, repite el comando; retoma lo que falte sin duplicar.
+Crea solo los cantos que el destino no tiene (mismo título y autor); los que ya existen no se tocan. Copia la letra con sus secciones, el tono, el orden y la marca «Publicable» (la marca «Canto nuevo» es de cada iglesia y no se copia), y crea los tipos de sección que falten. No imprime letras. No es transaccional: si se interrumpe, repite el comando; retoma lo que falte sin duplicar.
 
 ## Problemas frecuentes
 
