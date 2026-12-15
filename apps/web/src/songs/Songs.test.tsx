@@ -432,7 +432,7 @@ test('inside General a filter shows only the songs Mi iglesia does not have', as
   fireEvent.click(filter)
   await waitFor(() => expect(screen.queryByText('Canción de ejemplo')).toBeNull())
   expect(calls.some((call) => call.includes('scope=missing'))).toBe(true)
-  expect(screen.getByText('Canto general')).toBeTruthy()
+  expect(await screen.findByText('Canto general')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Faltan en Mi iglesia' }).getAttribute('aria-pressed')).toBe('true')
 })
 
@@ -453,4 +453,64 @@ test('with the «Faltan en Mi iglesia» filter and nothing left, the screen says
     app('/canciones?lista=general&faltan=1')
     expect(await screen.findByText('Ya tienes todo General en Mi iglesia')).toBeTruthy()
   } finally { general.push(...kept) }
+})
+
+test('after adding songs from General, Mi iglesia and the missing filter show the new state without reloading', async () => {
+  const inChurch = new Set<string>(['s1'])
+  let churchReads = 0
+  const all: Row[] = [...library, ...general]
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
+    if (url === '/api/active-church') return reply(200, church)
+    if (url === '/api/songs/access') return reply(200, { canCreate: false })
+    if (url === '/api/songs/church' && init?.method === 'POST') {
+      for (const id of (JSON.parse(String(init.body)) as { songIds: string[] }).songIds) inChurch.add(id)
+      return reply(200, { added: 1 })
+    }
+    if (url.startsWith('/api/songs?')) {
+      const scope = new URL(url, 'http://servidor.invalid').searchParams.get('scope')
+      if (scope === 'church') churchReads += 1
+      const rows = all.map((song) => ({ ...song, inChurch: inChurch.has(song.id) }))
+        .filter((song) => scope === 'church' ? song.inChurch : scope === 'missing' ? !song.inChurch : true)
+      return reply(200, rows)
+    }
+    return reply(404, {})
+  }))
+  app('/canciones')
+  expect(await screen.findByText('Canción de ejemplo')).toBeTruthy()
+  expect(screen.queryByText('Canto general')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'General' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Faltan en Mi iglesia' }))
+  expect(await screen.findByText('Canto general')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Seleccionar' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: /Canto general/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar a Mi iglesia' }))
+  expect(await screen.findByText('Se agregó 1 canto a Mi iglesia.')).toBeTruthy()
+  // La lista de Mi iglesia, aunque no se esté viendo, se vuelve a pedir en el acto: nunca se enseña vieja.
+  expect(churchReads).toBe(2)
+  // El filtro «Faltan» ya no lo muestra y Mi iglesia sí.
+  await waitFor(() => expect(screen.queryByText('Canto general')).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: 'Mi iglesia' }))
+  expect(await screen.findByText('Canto general')).toBeTruthy()
+})
+
+test('changing between Mi iglesia and General never shows the rows of the other list while the new one loads', async () => {
+  let release: (() => void) | undefined
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
+    if (url === '/api/active-church') return reply(200, church)
+    if (url === '/api/songs/access') return reply(200, { canCreate: false })
+    if (url.startsWith('/api/songs?')) {
+      if (url.includes('scope=general')) await new Promise<void>((resolve) => { release = resolve })
+      return reply(200, url.includes('scope=general') ? [...library, ...general] : library)
+    }
+    return reply(404, {})
+  }))
+  app('/canciones')
+  expect(await screen.findByText('Himno ficticio')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'General' }))
+  expect(await screen.findByText('Cargando canciones…')).toBeTruthy()
+  expect(screen.queryByText('Himno ficticio')).toBeNull()
+  release?.()
+  expect(await screen.findByText('Canto general')).toBeTruthy()
 })
