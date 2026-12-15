@@ -87,7 +87,7 @@ test('reads one person with account state, upcoming services and sharing, hiding
   await db.service.create({ data: { churchId: 'church-a', directorId: 'person-no-account', title: 'Culto', date: new Date('2026-11-20T00:00:00Z'), status: 'PUBLISHED' } })
   await db.service.create({ data: { churchId: 'church-a', directorId: 'person-no-account', title: 'Pasado', date: new Date('2026-11-06T00:00:00Z'), status: 'PUBLISHED' } })
   const shared = await (await call('member', 'GET', '/api/people/person-no-account')).json()
-  expect(shared).toEqual({ id: 'person-no-account', name: 'Fixture Participant', phone: null, email: null, roleIds: [], canDirect: true, canPreach: true, canPlay: false, hasAccount: false, isYou: false, sharedWithOtherChurches: true, upcomingServices: 0 })
+  expect(shared).toEqual({ id: 'person-no-account', name: 'Fixture Participant', phone: null, email: null, roleIds: [], canDirect: true, canPreach: true, canPlay: false, hasAccount: false, isYou: false, sharedWithOtherChurches: true, upcomingServices: 0, upcomingAssignments: 0 })
   expect((await (await call('editor', 'GET', '/api/people/person-no-account')).json()).upcomingServices).toBe(1)
   const own = await (await call('member', 'GET', '/api/people/person-a')).json()
   expect(own).toMatchObject({ sharedWithOtherChurches: false, upcomingServices: 0 })
@@ -149,7 +149,37 @@ test('a person with upcoming services can be removed; the count tells the admini
   await db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Futuro', date: new Date('2026-11-27T00:00:00Z'), status: 'PUBLISHED' } })
   expect((await call('admin', 'GET', '/api/people/person-a').then(r => r.json())).upcomingServices).toBe(1)
   expect((await call('admin', 'DELETE', '/api/people/person-a')).status).toBe(204)
-  expect(await db.service.count({ where: { directorId: 'person-a' } })).toBe(1)
+  // The service stays, without director.
+  expect(await db.service.count({ where: { title: 'Futuro', directorId: null } })).toBe(1)
+})
+
+test('removing a person leaves their assignments pending from today on and keeps the past ones', async () => {
+  const role = await db.musicalRole.create({ data: { churchId: 'church-a', name: 'Prueba Guitarra', nameKey: 'prueba guitarra' }, select: { id: true, name: true } })
+  const mk = (title: string, date: string) => db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title, date: new Date(`${date}T00:00:00Z`), status: 'PUBLISHED' } })
+  const [past, today, ahead] = [await mk('Pasado', '2026-11-06'), await mk('Hoy', '2026-11-12'), await mk('Futuro', '2026-11-27')]
+  for (const service of [past, today, ahead]) await db.assignment.create({ data: { churchId: 'church-a', serviceId: service.id, roleId: role.id, roleName: role.name, personId: 'person-no-account', source: 'MANUAL' } })
+  expect((await call('admin', 'GET', '/api/people/person-no-account').then(r => r.json())).upcomingAssignments).toBe(2)
+  expect((await call('admin', 'DELETE', '/api/people/person-no-account')).status).toBe(204)
+  const rows = await db.assignment.findMany({ where: { churchId: 'church-a' }, orderBy: { service: { date: 'asc' } }, select: { personId: true, pending: true, roleName: true } })
+  expect(rows).toEqual([
+    { personId: 'person-no-account', pending: null, roleName: role.name },
+    { personId: null, pending: 'PERSON_REMOVED', roleName: role.name },
+    { personId: null, pending: 'PERSON_REMOVED', roleName: role.name },
+  ])
+  await db.musicalRole.delete({ where: { id: role.id } })
+})
+
+test('removing a person also leaves them without directing or preaching the services from today on', async () => {
+  const mk = (title: string, date: string) => db.service.create({ data: { churchId: 'church-a', directorId: 'person-no-account', title, date: new Date(`${date}T00:00:00Z`), status: 'PUBLISHED' } })
+  const [past, ahead] = [await mk('Pasado', '2026-11-06'), await mk('Futuro', '2026-11-27')]
+  for (const service of [past, ahead]) await db.servicePreaching.create({ data: { churchId: 'church-a', serviceId: service.id, preacherId: 'person-no-account' } })
+  expect((await call('admin', 'GET', '/api/people/person-no-account').then(r => r.json())).upcomingAssignments).toBe(1)
+  expect((await call('admin', 'DELETE', '/api/people/person-no-account')).status).toBe(204)
+  const rows = await db.service.findMany({ where: { churchId: 'church-a' }, orderBy: { date: 'asc' }, select: { directorId: true, preaching: { select: { preacherId: true } } } })
+  expect(rows).toEqual([
+    { directorId: 'person-no-account', preaching: { preacherId: 'person-no-account' } },
+    { directorId: null, preaching: { preacherId: null } },
+  ])
 })
 
 test('the roles of a person select who the pickers offer, and are set by editors on this church only', async () => {

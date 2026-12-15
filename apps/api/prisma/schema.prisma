@@ -47,6 +47,7 @@ enum AssignmentSource {
 enum PendingReason {
   COMBINATION
   ROLE_REMOVED
+  PERSON_REMOVED
 }
 
 // What a link shows: the praise side, the preaching side, both with schedule and song order, or the congregation view.
