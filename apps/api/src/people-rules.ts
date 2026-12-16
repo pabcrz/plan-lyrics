@@ -25,7 +25,7 @@ export const personRolesBody = z.strictObject({ roleIds: z.array(z.string().trim
 const roles = { canDirect: z.boolean().optional(), canPreach: z.boolean().optional(), canPlay: z.boolean().optional() }
 export const newPersonBody = z.strictObject({ name, phone: phone.optional(), email: email.optional(), ...roles })
 // Información personal general y los dos roles de esta iglesia; roles musicales, turnos y cuentas no se editan por aquí.
-export const personPatch = z.strictObject({ name: name.optional(), phone: phone.nullable().optional(), email: email.nullable().optional(), ...roles })
+export const personPatch = z.strictObject({ name: name.optional(), phone: phone.nullable().optional(), email: email.nullable().optional(), ...roles, availableDays: z.array(z.number().int().min(0).max(6)).max(7).refine(days => new Set(days).size === days.length).optional() })
   .refine(body => Object.values(body).some(value => value !== undefined))
 export const peopleRoleQuery = z.enum(['direct', 'preach', 'play'])
 

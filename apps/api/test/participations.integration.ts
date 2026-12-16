@@ -23,7 +23,7 @@ const reset = async () => {
   await db.musicalRole.deleteMany({ where: { churchId: { in: churches } } })
   // The rotation is opt-in per church: these tests are about it, so they start with it on (one test turns it off).
   await db.church.updateMany({ where: { id: { in: churches } }, data: { rolesSeeded: false, usesRotation: true } })
-  await db.churchPerson.updateMany({ data: { removedAt: null, roleIds: [] } })
+  await db.churchPerson.updateMany({ data: { removedAt: null, roleIds: [], availableDays: [] } })
 }
 beforeAll(async () => {
   await seedFixtures(db)
@@ -316,4 +316,35 @@ test('the database never keeps a person together with a pending marker, nor an e
   const row = await db.assignment.findFirstOrThrow()
   await expect(db.assignment.update({ where: { id: row.id }, data: { pending: 'COMBINATION' } })).rejects.toThrow()
   await expect(db.assignment.update({ where: { id: row.id }, data: { personId: null } })).rejects.toThrow()
+})
+
+// Church A holds services on Fridays (5) and Sundays (0); who can go which day is set from the person.
+const goesOn = (personId: string, availableDays: number[]) => call('editor', 'PATCH', `/api/people/${personId}`, { availableDays })
+
+test('a turn passes over whoever cannot go that day and keeps rotating through the whole team', async () => {
+  await configure('Batería', trio, true)
+  expect((await goesOn(juan, [5])).status).toBe(200)
+  expect((await goesOn(pedro, [0])).status).toBe(200)
+  for (const date of ['2026-11-15', '2026-11-20', '2026-11-22', '2026-11-29']) expect((await createService(date)).status).toBe(201)
+  expect(await Promise.all(['2026-11-15', '2026-11-20', '2026-11-22', '2026-11-29'].map(date => holder(date, 'Batería')))).toEqual([luis, juan, luis, pedro])
+})
+
+test('when the whole team goes, only those who can that day are loaded, and a manual assignment is still allowed', async () => {
+  await configure('Voces', [ana, luis, pedro])
+  expect((await goesOn(ana, [0])).status).toBe(200)
+  const friday = await json(await createService('2026-11-13'))
+  const sunday = await json(await createService('2026-11-15'))
+  expect(await pairs(friday.id)).toEqual([`Voces:${luis}`, `Voces:${pedro}`])
+  expect(await pairs(sunday.id)).toEqual([`Voces:${ana}`, `Voces:${luis}`, `Voces:${pedro}`])
+  const voices = await idOfRole('Voces')
+  expect((await call('editor', 'POST', `/api/services/${friday.id}/assignments`, { roleId: voices, personId: ana })).status).toBe(201)
+})
+
+test('a role nobody can fill that day gets no one, and an unrestricted person is unaffected by the others', async () => {
+  await configure('Piano', [ana])
+  await goesOn(ana, [5])
+  const sunday = await json(await createService('2026-11-15'))
+  expect(await pairs(sunday.id)).toEqual([])
+  const friday = await json(await createService('2026-11-20'))
+  expect(await pairs(friday.id)).toEqual([`Piano:${ana}`])
 })

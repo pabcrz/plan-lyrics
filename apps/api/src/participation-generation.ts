@@ -10,11 +10,12 @@ type Role = { id: string; name: string; onePerService: boolean; plan: { takeTurn
 
 /** Who is in the church and which roles each one holds, by name: that is the order of the turns. */
 export const teamLinks = (db: Tx | PrismaClient, churchId: string) =>
-  db.churchPerson.findMany({ where: { churchId, removedAt: null }, orderBy: [{ person: { name: 'asc' } }, { personId: 'asc' }], select: { personId: true, roleIds: true } })
+  db.churchPerson.findMany({ where: { churchId, removedAt: null }, orderBy: [{ person: { name: 'asc' } }, { personId: 'asc' }], select: { personId: true, roleIds: true, availableDays: true } })
 
-export const planOf = (role: Role, links: readonly { personId: string; roleIds: string[] }[]): RolePlan => teamPlan(
+export const planOf = (role: Role, links: readonly { personId: string; roleIds: string[]; availableDays: number[] }[]): RolePlan => teamPlan(
   role.id, role.name, links.filter(link => link.roleIds.includes(role.id)).map(link => link.personId),
   role.onePerService || (role.plan?.takeTurns ?? false), role.plan?.sequences[0]?.nextPersonId ?? null,
+  Object.fromEntries(links.filter(link => link.availableDays.length > 0).map(link => [link.personId, link.availableDays])),
 )
 
 async function loadPlans(tx: Tx, churchId: string): Promise<RolePlan[]> {
