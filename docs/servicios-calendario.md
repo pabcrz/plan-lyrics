@@ -92,7 +92,8 @@ Quien administra o edita servicios ve todo. Un integrante solo ve los servicios 
 ## Avisos
 
 - Cada persona toca **Activar avisos** en el inicio, una vez por dispositivo. En iPhone la aplicación debe estar en la pantalla de inicio.
-- Ese botón es una invitación: solo se muestra mientras los avisos están apagados y desaparece al activarlos. Lo mismo aplica al aviso de «bloqueados», que ya no ocupa el inicio.
+- Ese botón es una sola fila, debajo del siguiente servicio y de la invitación a la guía («¿Primera vez aquí? Ver la guía», también una fila). Solo se muestra mientras los avisos se pueden activar y desaparece al activarlos; la explicación, el aviso de «bloqueados» y el de iPhone viven solo en la campanita.
+- La **guía** (`/guia`) muestra el rol en una línea, y la lista de partes que corresponden a ese rol; quien solo tiene una parte (integrante) ve sus pasos directos. Dentro de cada parte los temas van plegados: solo la primera viene abierta.
 - La **campanita** de la barra superior (móvil) y del pie de la barra lateral (escritorio), junto a «Apariencia», abre la hoja «Avisos»: muestra el estado de este dispositivo y permite activarlos o **desactivarlos**, o explica que están bloqueados. No aparece donde el navegador no soporta avisos o el servidor no tiene llaves. Cambiar el estado desde la campanita o desde el inicio actualiza a la otra de inmediato.
 - **Publicar y avisar** publica el borrador y manda un mensaje a cada persona que dirige, toca o canta: «Viernes 18: tocas Batería. Ya está la lista». Al tocarlo se abre el servicio. Quienes predican no reciben aviso.
 - Si después cambian el setlist o las asignaciones aparece **Avisar cambios**: un cambio de lista avisa a todo el equipo; uno de asignación, solo a quien entró, salió o cambió de rol. Un servicio publicado del que nunca se avisó ofrece **Avisar al equipo**. Nada se envía solo, y los servicios pasados no avisan.
