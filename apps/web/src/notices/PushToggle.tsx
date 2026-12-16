@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Notice } from '../ui'
+import { Button, Icon, Notice } from '../ui'
 import { usePush } from './push'
 
 type Push = ReturnType<typeof usePush>
@@ -18,7 +18,16 @@ export function PushPanel({ push: { state, enable, disable }, invite = false }: 
     setBusy(false)
   }
   if (state === 'loading' || state === 'unsupported') return null
-  if (invite && (state === 'on' || state === 'denied')) return null
+  // La invitación del inicio es una sola fila y solo mientras se pueden activar; lo demás (explicación, bloqueados, iPhone) está en la campanita.
+  if (invite) {
+    if (state !== 'off') return null
+    return (
+      <>
+        <Button variant="secondary" block loading={busy} onClick={() => void run(enable)}><Icon name="bell" />Activar avisos</Button>
+        {failed && <Notice tone="warn" icon="alert" role="alert">No se pudo cambiar los avisos. Inténtalo de nuevo.</Notice>}
+      </>
+    )
+  }
   const help = 'm-0 text-[0.8125rem] text-text-3'
   if (state === 'ios-browser') return <p className={help}>Para recibir avisos en iPhone, agrega la aplicación a tu pantalla de inicio.</p>
   if (state === 'denied') return <p className={help}>Los avisos están bloqueados. Puedes permitirlos en los ajustes de tu navegador.</p>

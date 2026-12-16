@@ -2,17 +2,16 @@ import { Link } from 'react-router'
 import { Button, Icon } from '../ui'
 import { guideSeen } from './guide-seen'
 
-/** Tarjeta de bienvenida en Inicio: se quita al cerrarla o al abrir la guía. */
+/** Invitación compacta a la guía en Inicio: una fila que se quita al cerrarla o al abrir la guía. */
 export function GuideInvite() {
   if (guideSeen.use()) return null
   return (
-    <section aria-label="Guía para empezar" className="grid gap-2 rounded-lg bg-accent-soft p-4 text-accent-soft-text">
-      <div className="flex items-center gap-2">
-        <h2 className="m-0 flex-1 font-display text-lg font-extrabold">¿Primera vez aquí?</h2>
-        <Button variant="quiet" icon aria-label="Cerrar la invitación a la guía" onClick={() => guideSeen.set(true)}><Icon name="x" /></Button>
-      </div>
-      <p className="m-0 text-sm">Aprende lo básico en unos minutos.</p>
-      <Link to="/guia" className="flex min-h-touch-lg items-center justify-center rounded-md bg-accent font-semibold text-on-accent no-underline hover:bg-accent-hover">Ver la guía</Link>
+    <section aria-label="Guía para empezar" className="flex items-center rounded-lg bg-accent-soft text-accent-soft-text">
+      <Link to="/guia" className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-lg px-4 text-inherit no-underline">
+        <Icon name="info" className="flex-none" />
+        <span className="min-w-0 flex-1">¿Primera vez aquí? <b>Ver la guía</b></span>
+      </Link>
+      <Button variant="quiet" icon aria-label="Cerrar la invitación a la guía" onClick={() => guideSeen.set(true)}><Icon name="x" /></Button>
     </section>
   )
 }

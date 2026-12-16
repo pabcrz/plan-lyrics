@@ -11,11 +11,11 @@ const Glyph = ({ name }: { name: IconName }) => <Icon name={name} width={17} hei
 
 export type Step = { text: ReactNode; shot?: { src: string; alt: string } }
 /** `needs`: permiso de la iglesia sin el que la parte no se ofrece. */
-export type Topic = { id: string; title: string; hint: string; needs?: 'canEdit' | 'canConfigure'; link: { to: string; label: string }; parts: Array<{ title: string; steps: Step[] }> }
+export type Topic = { id: string; title: string; hint: string; needs?: 'canEdit' | 'canConfigure'; link?: { to: string; label: string }; parts: Array<{ title: string; steps: Step[] }> }
 
 export const TOPICS: Topic[] = [
   {
-    id: 'lo-basico', title: 'Lo básico', hint: 'Tus servicios, las letras y el modo en vivo', link: { to: '/', label: 'Ir a Inicio' },
+    id: 'lo-basico', title: 'Lo básico', hint: 'Tus servicios, las letras y el modo en vivo',
     parts: [
       { title: 'Ver tus servicios', steps: [
         { text: <>En <b>Inicio</b> <Glyph name="home" /> el siguiente servicio aparece primero y después los demás.</> },
@@ -32,7 +32,7 @@ export const TOPICS: Topic[] = [
         { text: <>Cambia de canto con las flechas <Glyph name="right" />. Con <b>Ajustes</b> cambias cómo se ve la letra.</>, shot: { src: liveControls, alt: 'Controles del modo en vivo: flechas, nombre del canto y botón «Ajustes»' } },
       ] },
       { title: 'Recibir avisos', steps: [
-        { text: <>En <b>Inicio</b>, toca <b>Activar avisos</b>. Se activan una vez en cada teléfono.</> },
+        { text: <>En <b>Inicio</b>, toca <b>Activar avisos</b>, o la campanita <Glyph name="bell" /> de arriba. Se activan una vez en cada teléfono.</> },
         { text: 'En iPhone, primero agrega la app a tu pantalla de inicio.' },
       ] },
     ],
