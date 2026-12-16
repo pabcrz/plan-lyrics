@@ -8,11 +8,17 @@ const supported = () => 'serviceWorker' in navigator && 'PushManager' in window 
 const missing = (): PushState => (/iphone|ipad|ipod/i.test(navigator.userAgent) ? 'ios-browser' : 'unsupported')
 const registration = () => navigator.serviceWorker.getRegistration()
 
+/** Cada pantalla que muestra los avisos tiene su propia copia del estado; lo que se activa o desactiva se avisa a las demás. */
+const peers = new Set<(state: PushState) => void>()
+const publish = (state: PushState) => peers.forEach((set) => set(state))
+
 /** Los avisos de este dispositivo: si están activos y cómo activarlos o quitarlos. */
 export function usePush() {
   const api = useApiFetch()
   const [state, setState] = useState<PushState>(() => (supported() ? 'loading' : missing()))
   const save = useCallback((subscription: PushSubscription) => api('/api/me/push-subscription', { method: 'PUT', body: subscription.toJSON() }), [api])
+
+  useEffect(() => { peers.add(setState); return () => { peers.delete(setState) } }, [])
 
   const checked = useRef(false)
   useEffect(() => {
@@ -32,12 +38,12 @@ export function usePush() {
 
   const enable = async () => {
     // El permiso se pide primero: Safari solo lo permite justo después del toque.
-    if (await Notification.requestPermission() !== 'granted') return setState(Notification.permission === 'denied' ? 'denied' : 'off')
+    if (await Notification.requestPermission() !== 'granted') return publish(Notification.permission === 'denied' ? 'denied' : 'off')
     const { key } = await api<{ key: string }>('/api/push/key')
     const worker = await registration()
     if (!worker) throw new Error('No service worker')
     await save(await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }))
-    setState('on')
+    publish('on')
   }
   const disable = async () => {
     const current = await (await registration())?.pushManager.getSubscription()
@@ -45,7 +51,7 @@ export function usePush() {
       await api('/api/me/push-subscription', { method: 'DELETE', body: { endpoint: current.endpoint } })
       await current.unsubscribe()
     }
-    setState('off')
+    publish('off')
   }
   return { state, enable, disable }
 }

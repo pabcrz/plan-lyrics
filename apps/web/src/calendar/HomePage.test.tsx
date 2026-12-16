@@ -72,13 +72,25 @@ test('navigates between months, loads each from the API, and shows that month in
   const calls = stubApi({ services })
   mount(<HomePage />)
   await openCalendar()
-  fireEvent.click(await screen.findByRole('button', { name: 'Mes siguiente' }))
+  fireEvent.click(within(document.getElementById('calendar-body')!).getByRole('button', { name: 'Mes siguiente' }))
   expect(await screen.findByRole('button', { name: /Diciembre 2026/ })).toBeTruthy()
   expect(await screen.findByText('Servicios de diciembre')).toBeTruthy()
   expect(await screen.findByRole('link', { name: /Servicio de diciembre/ })).toBeTruthy()
   expect(calls.map((call) => call.url)).toContain('/api/services?month=2026-12')
-  fireEvent.click(screen.getByRole('button', { name: 'Hoy' }))
+  fireEvent.click(within(document.getElementById('calendar-body')!).getByRole('button', { name: 'Hoy' }))
   expect(await screen.findByText('Después')).toBeTruthy()
+})
+
+test('the month can also be changed from the top of the screen, so nobody scrolls down to the calendar to do it', async () => {
+  stubApi({ services })
+  mount(<HomePage />)
+  const bar = (await screen.findByText('Noviembre 2026', { selector: 'span.font-semibold' })).parentElement!
+  fireEvent.click(within(bar).getByRole('button', { name: 'Mes siguiente' }))
+  expect(await screen.findByText('Servicios de diciembre')).toBeTruthy()
+  expect(within(bar).getByText('Diciembre 2026')).toBeTruthy()
+  fireEvent.click(within(bar).getByRole('button', { name: 'Hoy' }))
+  expect(await screen.findByText('Después')).toBeTruthy()
+  expect(within(bar).getByText('Noviembre 2026')).toBeTruthy()
 })
 
 test('a card and a day with a service lead to the service screen', async () => {
@@ -430,4 +442,24 @@ test('opening home downloads nothing for offline use', async () => {
   await new Promise((done) => setTimeout(done, 50))
   expect(calls.filter((call) => /\/(setlist|assignments|preaching|lyrics)$/.test(call.url))).toEqual([])
   expect(screen.queryByRole('button', { name: 'Actualizar copia sin conexión' })).toBeNull()
+})
+
+test('«Todas» keeps its two weeks and offers the rest of that month on request', async () => {
+  stubApi({ services: [], myChurches: two, agenda })
+  mount(<HomePage />)
+  await screen.findByRole('link', { name: /Culto norte/ })
+  expect(screen.queryByRole('link', { name: /Culto lejano/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Ver el resto de noviembre (1)' }))
+  expect(screen.getByRole('link', { name: /Culto lejano/ })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Ocultar' }).getAttribute('aria-expanded')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'Ocultar' }))
+  expect(screen.queryByRole('link', { name: /Culto lejano/ })).toBeNull()
+})
+
+test('«Todas» has neither the month bar nor the rest-of-month button when nothing is left', async () => {
+  stubApi({ services: [], myChurches: two, agenda: agenda.slice(0, 2) })
+  mount(<HomePage />)
+  await screen.findByRole('link', { name: /Culto norte/ })
+  expect(screen.queryByRole('button', { name: /Ver el resto/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Mes siguiente' })).toBeNull()
 })
