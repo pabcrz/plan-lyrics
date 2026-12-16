@@ -14,24 +14,17 @@ const church = (patch: { id: string; name: string }) => ({ ...base, ...patch })
 beforeEach(() => { localStorage.clear(); churchColorsStore.set({}); delete root.dataset.accent })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-test('the header always shows which church you are in, with its own color when there are several', async () => {
+test('the header shows the church name, which opens the switch when there are several churches', async () => {
   stubApi({ church: church({ id: 'c2', name: 'Iglesia de Cristo' }), myChurches: two })
   mount(<TopBar name="Iglesia de Cristo" />)
   expect(await screen.findByRole('button', { name: /Iglesia de Cristo\. Cambiar de iglesia/ })).toBeTruthy()
-  await waitFor(() => expect(document.querySelector('[data-church-badge].tone')).not.toBeNull())
-})
-
-test('with one church the header badge keeps the app color', async () => {
-  stubApi({ church: church({ id: 'church-a', name: 'Betel' }), myChurches: [two[0]!] })
-  mount(<TopBar name="Betel" />)
-  await screen.findByText('Betel')
-  expect(document.querySelector('[data-church-badge]')?.classList.contains('tone')).toBe(false)
+  expect(document.querySelector('[data-church-badge]')).toBeNull()
 })
 
 test('the appearance sheet offers fixed or by church only with several churches, and picks each church color', async () => {
   stubApi({ church: church({ id: 'church-a', name: 'Betel' }), myChurches: two })
   mount(<><ChurchAccentSync /><TopBar name="Betel" /></>)
-  await waitFor(() => expect(document.querySelector('[data-church-badge].tone')).not.toBeNull())
+  await screen.findByRole('button', { name: /Betel\. Cambiar de iglesia/ })
   fireEvent.click(screen.getByRole('button', { name: 'Apariencia' }))
   expect(await screen.findByRole('button', { name: 'Fijo' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Según la iglesia' }))

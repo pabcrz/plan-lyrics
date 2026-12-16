@@ -20,21 +20,6 @@ export function ChurchAccentSync() {
   return null
 }
 
-/**
- * Inicial de la iglesia en la que se trabaja, junto a su nombre en el encabezado: con varias iglesias lleva el color de la iglesia aunque la
- * aplicación use un color fijo, así siempre se sabe en cuál se está. Con una sola, el del tema.
- */
-export function ChurchBadge({ name }: { name?: string }) {
-  const church = useChurch().data
-  const { several, colors } = useChurchChoices()
-  const look = several && church ? 'tone border border-[color:var(--tone-dot)] bg-[var(--tone-bg)] text-[var(--tone-fg)]' : 'bg-accent text-on-accent'
-  return (
-    <span aria-hidden="true" data-church-badge="" style={several && church ? colors.style(church.id) : undefined} className={`grid size-8 flex-none place-items-center rounded-md text-sm font-bold ${look}`}>
-      {name?.charAt(0).toUpperCase() ?? ''}
-    </span>
-  )
-}
-
 /** Hoja de apariencia con la opción de color por iglesia cuando la persona tiene varias. */
 export function ChurchAppearanceSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { choices, set, several } = useChurchChoices()
