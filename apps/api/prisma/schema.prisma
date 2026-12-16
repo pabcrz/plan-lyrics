@@ -178,6 +178,8 @@ model ChurchPerson {
   canPlay Boolean @default(false)
   // Musical roles (MusicalRole ids, not foreign keys) this person may hold in this church; only an administrator changes them.
   roleIds String[] @default([])
+  // Weekdays (0 = Sunday) the person can go to services; empty means any day. Only automatic generation reads it.
+  availableDays Int[] @default([])
   // Removed from this church's directory: hidden from lists and pickers, kept for past services.
   removedAt DateTime?
   createdAt DateTime @default(now())

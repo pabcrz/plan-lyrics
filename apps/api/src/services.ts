@@ -81,10 +81,10 @@ const presentFor = (viewer: Viewer, row: Row & { directorId: string | null; assi
 
 const personSelect = { id: true, name: true, phone: true, email: true, userId: true } as const
 // `roleIds` are the musical roles the person may hold; `canDirect`/`canPreach` say who the director and preacher pickers offer.
-type Link = { roleIds: string[]; canDirect: boolean; canPreach: boolean; canPlay: boolean }
-const linkSelect = { roleIds: true, canDirect: true, canPreach: true, canPlay: true } as const
+type Link = { roleIds: string[]; canDirect: boolean; canPreach: boolean; canPlay: boolean; availableDays: number[] }
+const linkSelect = { roleIds: true, canDirect: true, canPreach: true, canPlay: true, availableDays: true } as const
 const presentPerson = (person: { id: string; name: string; phone: string | null; email: string | null; userId: string | null }, link: Link) =>
-  ({ id: person.id, name: person.name, phone: person.phone, email: person.email, hasAccount: person.userId !== null, roleIds: link.roleIds, canDirect: link.canDirect, canPreach: link.canPreach, canPlay: link.canPlay })
+  ({ id: person.id, name: person.name, phone: person.phone, email: person.email, hasAccount: person.userId !== null, roleIds: link.roleIds, canDirect: link.canDirect, canPreach: link.canPreach, canPlay: link.canPlay, availableDays: link.availableDays })
 // A removed link stays for past services but is invisible everywhere else.
 const activeLink = (churchId: string) => ({ churchId, removedAt: null })
 
@@ -190,7 +190,7 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
       const links = await tx.churchPerson.findMany({ where: activeLink(church.churchId), select: { person: { select: { id: true, name: true } } } })
       const same = findSameName(links.map(link => link.person), body.data.name)
       if (same) return { same }
-      const link = { roleIds: [] as string[], canDirect: body.data.canDirect ?? false, canPreach: body.data.canPreach ?? false, canPlay: body.data.canPlay ?? false }
+      const link = { roleIds: [] as string[], availableDays: [] as number[], canDirect: body.data.canDirect ?? false, canPreach: body.data.canPreach ?? false, canPlay: body.data.canPlay ?? false }
       return { link, person: await tx.person.create({
         data: { name: body.data.name, phone: body.data.phone ?? null, email: body.data.email ?? null, churches: { create: { churchId: church.churchId, canDirect: link.canDirect, canPreach: link.canPreach, canPlay: link.canPlay } } }, select: personSelect,
       }) }
@@ -208,21 +208,29 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
     const result = await db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "Church" WHERE id = ${church.churchId} FOR UPDATE`
       if (!await tx.churchPerson.findFirst({ where: { ...activeLink(church.churchId), personId }, select: { personId: true } })) return 'missing' as const
-      const { canDirect, canPreach, canPlay, ...personal } = body.data
+      const { canDirect, canPreach, canPlay, availableDays, ...personal } = body.data
       if (body.data.name !== undefined) {
         const links = await tx.churchPerson.findMany({ where: activeLink(church.churchId), select: { person: { select: { id: true, name: true } } } })
         const same = findSameName(links.map(link => link.person), body.data.name, personId)
         if (same) return { same }
       }
+      // Days are the church's service weekdays; all of them is the same as no restriction.
+      let days: number[] | undefined
+      if (availableDays !== undefined) {
+        const serviceWeekdays = new Set((await tx.serviceDay.findMany({ where: { churchId: church.churchId }, select: { weekday: true } })).map(day => day.weekday))
+        if (availableDays.some(day => !serviceWeekdays.has(day))) return 'invalid-days' as const
+        days = [...serviceWeekdays].every(day => availableDays.includes(day)) ? [] : [...availableDays].sort((a, b) => a - b)
+      }
       // Roles belong to this church's link; personal data is shared by every church of the person.
       // Leaving the worship group takes the musical roles away.
-      const link = await tx.churchPerson.update({ where: { churchId_personId: { churchId: church.churchId, personId } }, data: { canDirect, canPreach, canPlay, ...(canPlay === false ? { roleIds: [] } : {}) }, select: linkSelect })
+      const link = await tx.churchPerson.update({ where: { churchId_personId: { churchId: church.churchId, personId } }, data: { canDirect, canPreach, canPlay, availableDays: days, ...(canPlay === false ? { roleIds: [] } : {}) }, select: linkSelect })
       const person = Object.keys(personal).length > 0
         ? await tx.person.update({ where: { id: personId }, data: personal, select: personSelect })
         : await tx.person.findUniqueOrThrow({ where: { id: personId }, select: personSelect })
       return { person, link }
     })
     if (result === 'missing') return c.json({ error: 'Not found' }, 404)
+    if (result === 'invalid-days') return c.json({ error: 'Invalid request' }, 400)
     if ('same' in result) return c.json({ error: 'Name exists', existing: result.same }, 409)
     return c.json(presentPerson(result.person, result.link))
   }))

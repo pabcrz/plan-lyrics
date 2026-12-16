@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { generateAssignments, participationBody, personFits, previewTurns, SHARED_WEEKDAY, takeTurn, teamPlan, type RolePlan } from './participation-rules.js'
 import { DIRECTOR_KEY } from './role-rules.js'
 
-const everyone = new Set(['luis', 'pedro', 'juan', 'ana', 'sofia', 'dir'])
+const everyone = new Set(['luis', 'pedro', 'juan', 'ana', 'sofia', 'dir', 'beto', 'carla'])
 const plan = (over: Partial<RolePlan> = {}): RolePlan => ({
   roleId: 'voices', roleName: 'Voces', habitualIds: [], rotationOn: true, mode: 'SHARED', startsOn: '2026-11-01',
   sequences: [{ weekday: SHARED_WEEKDAY, memberIds: ['luis', 'pedro', 'juan'], nextPersonId: 'luis' }], ...over,
@@ -113,4 +113,34 @@ test('a team goes complete to every service, or one person per service in turn; 
   expect(assigned(teamPlan('drums', 'Batería', ['juan', 'pedro'], true, 'pedro'))[0]).toEqual(['pedro'])
   expect(assigned(teamPlan('bass', 'Bajo', ['juan'], true, null))).toEqual(dates.map(() => ['juan']))
   expect(assigned(teamPlan('bass', 'Bajo', [], false, null))).toEqual(dates.map(() => []))
+})
+
+// Friday is 5 and Sunday is 0. People with no entry (or an empty one) can go any day.
+const drummers = { ana: [5], beto: [0] }
+
+test('a turn skips whoever cannot go that day and the cursor keeps following the whole team', () => {
+  const drums = teamPlan('drums', 'Batería', ['ana', 'beto', 'carla'], true, null, drummers)
+  expect(dates.map(date => takeTurn(drums, date, everyone))).toEqual(['ana', 'beto', 'carla', 'beto'])
+})
+
+test('a turn nobody can take that day stays empty and does not move the cursor', () => {
+  const drums = teamPlan('drums', 'Batería', ['ana', 'beto'], true, 'ana', { ana: [5], beto: [5] })
+  expect(takeTurn(drums, '2026-11-08', everyone)).toBeNull()
+  expect(drums.sequences[0].nextPersonId).toBe('ana')
+})
+
+test('when everybody goes, only those who can that day are proposed', () => {
+  const voices = teamPlan('voices', 'Voces', ['ana', 'luis'], false, null, { ana: [0] })
+  const [friday, sunday] = generateAssignments([{ date: '2026-11-06', directorId: 'dir' }, { date: '2026-11-08', directorId: 'dir' }], [voices], [], everyone)
+  expect([friday, sunday].map(rows => rows.map(row => row.personId))).toEqual([['luis'], ['ana', 'luis']])
+})
+
+test('an empty list means the person can go any day', () => {
+  const voices = teamPlan('voices', 'Voces', ['ana', 'luis'], false, null, { ana: [] })
+  expect(generateAssignments([{ date: '2026-11-06', directorId: 'dir' }], [voices], [], everyone)[0].map(row => row.personId)).toEqual(['ana', 'luis'])
+})
+
+test('a preview follows the same days', () => {
+  const drums = teamPlan('drums', 'Batería', ['ana', 'beto', 'carla'], true, null, drummers)
+  expect(previewTurns(drums, dates, everyone).map(turn => turn.personId)).toEqual(['ana', 'beto', 'carla', 'beto'])
 })
