@@ -23,42 +23,43 @@ export function GuidePage() {
   )
 }
 
-/** Lo que puede hacer cada rol; los permisos de verdad los decide el servidor. */
-const CAN: Record<Role, string[]> = {
-  MEMBER: ['Ver los servicios, las letras y el modo en vivo'],
-  EDITOR: ['Ver los servicios, las letras y el modo en vivo', 'Crear y editar servicios y setlists', 'Editar canciones, letras y acordes', 'Compartir con tu equipo'],
-  ADMIN: ['Ver los servicios, las letras y el modo en vivo', 'Crear y editar servicios y setlists', 'Editar canciones, letras y acordes', 'Compartir con tu equipo', 'Administrar las personas y quién tiene acceso', 'Cambiar los ajustes de la iglesia y la rotación'],
+/** Una línea por rol: lo que puede hacer cada quien lo muestra la lista de partes de abajo; los permisos de verdad los decide el servidor. */
+const SUMMARY: Record<Role, string> = {
+  MEMBER: 'Consultas los servicios, las letras y el modo en vivo.',
+  EDITOR: 'Además armas servicios, setlists y canciones, y compartes con tu equipo.',
+  ADMIN: 'Además administras las personas, los accesos y los ajustes.',
 }
 
 function YourRole({ church }: { church: Church }) {
   const role: Role = church.canConfigure ? 'ADMIN' : church.canEdit ? 'EDITOR' : 'MEMBER'
   const title = `Tu rol: ${ROLE_LABEL[role]}`
   return (
-    <section aria-label={title} className="m-4 mb-0 grid gap-2 rounded-lg bg-accent-soft p-4 text-accent-soft-text">
+    <section aria-label={title} className="mx-4 mt-4 grid gap-0.5 rounded-lg bg-accent-soft px-4 py-3 text-accent-soft-text">
       <h2 className="m-0 font-display text-lg font-extrabold">{title}</h2>
-      <p className="m-0 text-sm">En esta iglesia puedes:</p>
-      <ul className="m-0 grid list-none gap-1.5 p-0 text-sm">
-        {CAN[role].map((item) => <li key={item} className="flex gap-2"><Icon name="check" width={16} height={16} className="mt-0.5 flex-none" />{item}</li>)}
-      </ul>
+      <p className="m-0 text-sm">{SUMMARY[role]}</p>
     </section>
   )
 }
 
 function Topics({ church }: { church: Church }) {
+  const topics = TOPICS.filter((topic) => !topic.needs || church[topic.needs])
   return (
     <>
       <PageHeader title="Guía" />
       <YourRole church={church} />
-      <ul aria-label="Partes de la guía" className="m-4 list-none divide-y divide-line overflow-hidden rounded-lg bg-surface p-0">
-        {TOPICS.filter((topic) => !topic.needs || church[topic.needs]).map((topic) => (
-          <li key={topic.id}>
-            <Link to={`/guia/${topic.id}`} className="flex min-h-16 items-center gap-3 px-4 py-3 text-text no-underline hover:bg-surface-2">
-              <span className="grid flex-1"><b>{topic.title}</b><small className="text-sm text-text-2">{topic.hint}</small></span>
-              <Icon name="right" className="text-text-3" />
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {/* Con una sola parte (un integrante) no hay nada que elegir: sus pasos van directo, sin una lista de un elemento. */}
+      {topics.length === 1 ? <StepList topic={topics[0]!} /> : (
+        <ul aria-label="Partes de la guía" className="m-4 list-none divide-y divide-line overflow-hidden rounded-lg bg-surface p-0">
+          {topics.map((topic) => (
+            <li key={topic.id}>
+              <Link to={`/guia/${topic.id}`} className="flex min-h-16 items-center gap-3 px-4 py-3 text-text no-underline hover:bg-surface-2">
+                <span className="grid flex-1"><b>{topic.title}</b><small className="text-sm text-text-2">{topic.hint}</small></span>
+                <Icon name="right" className="text-text-3" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   )
 }
@@ -67,25 +68,35 @@ function Steps({ topic }: { topic: Topic }) {
   return (
     <>
       <PageHeader title={topic.title} back="/guia" backLabel="Volver a la guía" />
-      <div className="grid gap-6 p-4">
-        {topic.parts.map((part) => (
-          <section key={part.title} className="grid gap-3">
-            <h2 className="m-0 font-display text-lg font-extrabold">{part.title}</h2>
-            <ol className="m-0 grid list-none gap-3 p-0">
-              {part.steps.map((step, index) => (
-                <li key={index} className="flex gap-3">
-                  <span aria-hidden="true" className="grid h-7 w-7 flex-none place-items-center rounded-full bg-accent-soft text-sm font-bold text-accent-soft-text">{index + 1}</span>
-                  <div className="grid min-w-0 flex-1 gap-2">
-                    <p className="m-0">{step.text}</p>
-                    {step.shot && <img src={step.shot.src} alt={step.shot.alt} loading="lazy" className="w-full rounded-lg border-2 border-line" />}
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </section>
-        ))}
-        <Link to={topic.link.to} className="flex min-h-touch-lg items-center justify-center rounded-md bg-accent font-semibold text-on-accent no-underline hover:bg-accent-hover">{topic.link.label}</Link>
-      </div>
+      <StepList topic={topic} />
     </>
+  )
+}
+
+/** Las partes de un tema, plegadas: se ven sus títulos y se abre la que se necesita (la primera ya viene abierta). */
+function StepList({ topic }: { topic: Topic }) {
+  return (
+    <div className="grid gap-3 p-4">
+      {topic.parts.map((part, partIndex) => (
+        <details key={part.title} open={partIndex === 0} className="group rounded-lg bg-surface">
+          <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 [&::-webkit-details-marker]:hidden">
+            <h2 className="m-0 flex-1 font-display text-lg font-extrabold">{part.title}</h2>
+            <Icon name="down" className="flex-none text-text-3 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+          </summary>
+          <ol className="m-0 grid list-none gap-3 px-4 pt-1 pb-4">
+            {part.steps.map((step, index) => (
+              <li key={index} className="flex gap-3">
+                <span aria-hidden="true" className="grid h-7 w-7 flex-none place-items-center rounded-full bg-accent-soft text-sm font-bold text-accent-soft-text">{index + 1}</span>
+                <div className="grid min-w-0 flex-1 gap-2">
+                  <p className="m-0">{step.text}</p>
+                  {step.shot && <img src={step.shot.src} alt={step.shot.alt} loading="lazy" className="w-full rounded-lg border-2 border-line" />}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </details>
+      ))}
+      {topic.link && <Link to={topic.link.to} className="flex min-h-touch-lg items-center justify-center rounded-md bg-accent font-semibold text-on-accent no-underline hover:bg-accent-hover">{topic.link.label}</Link>}
+    </div>
   )
 }

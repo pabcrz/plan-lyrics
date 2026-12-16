@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { Avatar, Button, Icon, Notice, Sheet, TextField } from '../ui'
+import { Avatar, Button, Icon, Notice, Sheet, TextField, WeekdayPicker } from '../ui'
 import { ChurchGate, PageHeader, TopBar } from '../calendar/ChurchGate'
 import { ApiError, usePerson, usePersonActions } from '../calendar/api'
 import { useRoles } from '../calendar/roles-api'
@@ -178,6 +178,8 @@ function Record({ church, person }: { church: Church; person: PersonDetail }) {
 
         <JobsSection church={church} person={person} />
 
+        {church.canEdit && <AvailabilitySection church={church} person={person} />}
+
         {person.canPlay
           ? <RolesSection key={String(person.canPlay)} church={church} person={person} />
           : church.canEdit && <Notice icon="info" title="Sin roles de alabanza">Para asignarle roles como batería, guitarra o voces, actívala en el «Grupo de alabanza» de arriba. Si solo dirige o predica, no los necesita.</Notice>}
@@ -254,6 +256,36 @@ function RolesSection({ church, person }: { church: Church; person: PersonDetail
       ) : (
         <p className="m-0 text-[0.9375rem]">{catalog.filter((role) => saved.includes(role.id)).map((role) => role.name).join(', ') || 'Sin roles asignados.'}</p>
       ))}
+    </section>
+  )
+}
+
+/** Días de servicio en que se la propone al armar los servicios; vacío es cualquier día. Asignarla a mano siempre se puede. */
+function AvailabilitySection({ church, person }: { church: Church; person: PersonDetail }) {
+  const { update } = usePersonActions()
+  const serviceDays = [...new Set(church.days.map((day) => day.weekday))].sort((a, b) => a - b)
+  const [days, setDays] = useState<number[]>(person.availableDays.length > 0 ? person.availableDays : serviceDays)
+  const [failure, setFailure] = useState('')
+  if (serviceDays.length < 2) return null
+  async function toggle(weekday: number) {
+    const next = days.includes(weekday) ? days.filter((day) => day !== weekday) : [...days, weekday]
+    if (next.length === 0) return
+    const previous = days
+    setDays(next)
+    setFailure('')
+    try {
+      await update(person.id, { availableDays: next })
+    } catch {
+      setDays(previous)
+      setFailure('No se pudieron guardar los días. Inténtalo de nuevo.')
+    }
+  }
+  return (
+    <section className="grid gap-2" aria-labelledby="availability">
+      <h2 id="availability" className="m-0 font-display text-xl font-extrabold">Días en que puede ir</h2>
+      <WeekdayPicker selected={days} onToggle={(weekday) => void toggle(weekday)} only={serviceDays} />
+      <Notice icon="info">Al armar los servicios solo se la propone los días marcados. Puedes asignarla a mano a cualquier otro día.</Notice>
+      {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
     </section>
   )
 }

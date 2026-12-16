@@ -409,3 +409,19 @@ test('a reader cannot manage groups', async () => {
   fireEvent.click(screen.getByRole('button', { name: /^Alabanza/ }))
   expect(screen.queryByRole('button', { name: /^Gestionar/ })).toBeNull()
 })
+
+test('an editor limits the days a person can go to the service days of the church, and cannot leave none', async () => {
+  const calls = stubApi({ directory: [detail({ id: 'p1', hasAccount: true })], church: editor })
+  app('/personas/p1')
+  const sunday = await screen.findByRole('button', { name: 'domingo' })
+  // Solo se ofrecen los días de servicio de la iglesia (viernes y domingo).
+  expect(screen.queryByRole('button', { name: 'jueves' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'viernes' }).getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(screen.getByRole('button', { name: 'viernes' }))
+  await waitFor(() => expect(calls.filter((call) => call.init?.method === 'PATCH').map((call) => JSON.parse(String(call.init?.body)))).toEqual([{ availableDays: [0] }]))
+  expect(screen.getByRole('button', { name: 'viernes' }).getAttribute('aria-pressed')).toBe('false')
+  // El último día marcado no se puede quitar: vacío significaría cualquier día.
+  fireEvent.click(sunday)
+  expect(calls.filter((call) => call.init?.method === 'PATCH')).toHaveLength(1)
+  expect(sunday.getAttribute('aria-pressed')).toBe('true')
+})

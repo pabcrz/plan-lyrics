@@ -10,7 +10,8 @@ import { useChurch } from './api'
 import { InstallBar } from '../InstallBar'
 import { StatusBars } from '../StatusBars'
 import { ChurchName } from './ChurchGate'
-import { ChurchAccentSync, ChurchAppearanceSheet, ChurchBadge } from './church-identity'
+import { PushBell } from '../notices/PushBell'
+import { ChurchAccentSync, ChurchAppearanceSheet } from './church-identity'
 import { clearActiveChurch } from './active-church'
 
 /** Sección del menú a la que pertenece una ruta; las pantallas de crear servicio cuelgan de Inicio y las de configuración, de «Más». */
@@ -63,7 +64,6 @@ export function ShellLayout() {
       {church && (
         <aside className="sticky top-0 hidden h-dvh flex-col gap-1 border-r border-line bg-surface p-4 lg:flex">
           <div className="flex items-center gap-3 px-2 pb-4">
-            <ChurchBadge name={church.name} />
             <ChurchName name={church.name} className="text-lg font-bold" />
           </div>
           {church.canEdit && <Button variant="primary" block onClick={() => setCreating(true)}><Icon name="plus" />Nuevo servicio</Button>}
@@ -81,6 +81,7 @@ export function ShellLayout() {
           </nav>
           <div className="mt-auto flex items-center gap-3 border-t border-line px-2 pt-3 text-sm text-text-2">
             <UserButton /><span className="flex-1">Cuenta</span>
+            <PushBell />
             <Button variant="quiet" icon aria-label="Apariencia" title="Apariencia" onClick={() => setLooking(true)}><Icon name="palette" /></Button>
           </div>
           <ChurchAppearanceSheet open={looking} onClose={() => setLooking(false)} />

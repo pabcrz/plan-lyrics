@@ -38,7 +38,11 @@ export type Person = {
   canPlay: boolean
 }
 /** Ficha: datos personales generales y lo que el servidor sabe de ella en esta iglesia. */
-export type PersonDetail = Person & { phone: string | null; email: string | null; sharedWithOtherChurches: boolean; upcomingServices: number; upcomingAssignments: number }
+export type PersonDetail = Person & {
+  phone: string | null; email: string | null; sharedWithOtherChurches: boolean; upcomingServices: number; upcomingAssignments: number
+  /** Días de la semana (0 = domingo) en que puede ir a los servicios; vacío significa cualquier día. */
+  availableDays: number[]
+}
 
 /** Fecha «No hay culto»: no es un servicio; `reason` es un motivo breve opcional. */
 export type ClosedDate = { date: string; reason: string | null }

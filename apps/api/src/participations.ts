@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
 import { lockChurch, planOf, roleSelect, slotOrder, teamLinks, type Tx } from './participation-generation.js'
-import { assignmentBody, newAssignmentBody, participationBody, personFits, previewTurns, swapBody } from './participation-rules.js'
+import { assignmentBody, canGo, newAssignmentBody, participationBody, personFits, previewTurns, swapBody } from './participation-rules.js'
 import { ensureSeeded } from './roles.js'
 import { isoDate, todayInZone, visibleTo, weekdayOf, ownAssignments, partsOf } from './service-rules.js'
 import { activeChurch, type Active } from './services.js'
@@ -42,7 +42,7 @@ async function presentRole(db: Tx | PrismaClient, church: Active, roleId: string
   const turns = previewTurns(plan, dates.map(entry => entry.date), new Set(members))
   return {
     roleId, name: role.name, takeTurns: plan.rotationOn, onePerService: role.onePerService, team,
-    preview: dates.map((entry, index) => ({ ...entry, people: plan.rotationOn ? team.filter(who => who.id === turns[index].personId) : team })),
+    preview: dates.map((entry, index) => ({ ...entry, people: plan.rotationOn ? team.filter(who => who.id === turns[index].personId) : team.filter(who => canGo(plan, who.id, entry.date)) })),
   }
 }
 

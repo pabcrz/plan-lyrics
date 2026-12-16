@@ -87,7 +87,7 @@ test('reads one person with account state, upcoming services and sharing, hiding
   await db.service.create({ data: { churchId: 'church-a', directorId: 'person-no-account', title: 'Culto', date: new Date('2026-11-20T00:00:00Z'), status: 'PUBLISHED' } })
   await db.service.create({ data: { churchId: 'church-a', directorId: 'person-no-account', title: 'Pasado', date: new Date('2026-11-06T00:00:00Z'), status: 'PUBLISHED' } })
   const shared = await (await call('member', 'GET', '/api/people/person-no-account')).json()
-  expect(shared).toEqual({ id: 'person-no-account', name: 'Fixture Participant', phone: null, email: null, roleIds: [], canDirect: true, canPreach: true, canPlay: false, hasAccount: false, isYou: false, sharedWithOtherChurches: true, upcomingServices: 0, upcomingAssignments: 0 })
+  expect(shared).toEqual({ id: 'person-no-account', name: 'Fixture Participant', phone: null, email: null, roleIds: [], canDirect: true, canPreach: true, canPlay: false, availableDays: [], hasAccount: false, isYou: false, sharedWithOtherChurches: true, upcomingServices: 0, upcomingAssignments: 0 })
   expect((await (await call('editor', 'GET', '/api/people/person-no-account')).json()).upcomingServices).toBe(1)
   const own = await (await call('member', 'GET', '/api/people/person-a')).json()
   expect(own).toMatchObject({ sharedWithOtherChurches: false, upcomingServices: 0 })
@@ -237,5 +237,21 @@ test('only the worship group holds musical roles: the group is chosen per church
   } finally {
     await db.musicalRole.deleteMany({ where: { id: 'rol-grupo' } })
     await db.churchPerson.updateMany({ where: { churchId: 'church-a', personId: 'person-a' }, data: { canPlay: false, roleIds: [] } })
+  }
+})
+
+test('the days a person can go are the church service days: all of them means any day, others are refused, only an editor sets them', async () => {
+  const patch = (subject: string, availableDays: unknown) => call(subject, 'PATCH', '/api/people/person-a', { availableDays })
+  try {
+    expect(await (await patch('editor', [0])).json()).toMatchObject({ availableDays: [0] })
+    expect(await (await call('member', 'GET', '/api/people/person-a')).json()).toMatchObject({ availableDays: [0] })
+    expect(await (await patch('editor', [5, 0])).json()).toMatchObject({ availableDays: [] })
+    expect((await patch('editor', [3])).status).toBe(400)
+    expect((await patch('editor', [0, 0])).status).toBe(400)
+    expect((await patch('editor', [7])).status).toBe(400)
+    expect((await patch('member', [0])).status).toBe(403)
+    expect(await (await patch('editor', [])).json()).toMatchObject({ availableDays: [] })
+  } finally {
+    await db.churchPerson.updateMany({ where: { personId: 'person-a' }, data: { availableDays: [] } })
   }
 })

@@ -38,6 +38,7 @@ function Home({ church }: { church: Church }) {
   const [toast, setToast] = useState(created ? 'Servicio creado' : '')
   const [openDate, setOpenDate] = useState<string | null>(null)
   const [showPast, setShowPast] = useState(false)
+  const [showRest, setShowRest] = useState(false)
   const [creating, setCreating] = useState(false)
   const profile = useViewProfile(church)
   const [expanded, setExpanded] = useState(() => window.matchMedia?.(DESKTOP).matches ?? false)
@@ -85,7 +86,17 @@ function Home({ church }: { church: Church }) {
   const rest = next ? items.slice(1) : items
   const heading = united ? 'Esta semana y la siguiente' : next ? (rest.length > 0 ? 'Después' : '') : current ? 'Próximos servicios' : `Servicios de ${monthTitle(month).split(' ')[0].toLowerCase()}`
   const weekEnd = allWindowEnd(today)
-  const agendaShown = (agenda.data ?? []).filter((item) => item.date <= weekEnd)
+  // «Todas» sigue en dos semanas; el resto del mes (el de la última fecha mostrada) se abre a petición.
+  const restMonth = monthOf(weekEnd)
+  const agendaRest = (agenda.data ?? []).filter((item) => item.date > weekEnd && monthOf(item.date) === restMonth)
+  const agendaShown = (agenda.data ?? []).filter((item) => item.date <= weekEnd || (showRest && agendaRest.includes(item)))
+  const monthButtons = (
+    <>
+      <Button variant="quiet" icon aria-label="Mes anterior" onClick={() => go(shiftMonth(month, -1))}><Icon name="right" className="-scale-x-100" /></Button>
+      {!current && <Button variant="quiet" onClick={() => go(monthOf(today))}>Hoy</Button>}
+      <Button variant="quiet" icon aria-label="Mes siguiente" onClick={() => go(shiftMonth(month, 1))}><Icon name="right" /></Button>
+    </>
+  )
   const calendar = (
     <section aria-label="Calendario" className="rounded-lg bg-surface lg:sticky lg:top-4">
       <div className="p-1">
@@ -99,11 +110,7 @@ function Home({ church }: { church: Church }) {
       <div id="calendar-body" inert={!expanded} className={cx('grid transition-[grid-template-rows] duration-(--t-base) ease-out motion-reduce:transition-none', expanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
         <div className="overflow-hidden">
           <div className="pb-3">
-            <div className="flex items-center justify-between px-2">
-              <Button variant="quiet" icon aria-label="Mes anterior" onClick={() => go(shiftMonth(month, -1))}><Icon name="right" className="-scale-x-100" /></Button>
-              {!current && <Button variant="quiet" onClick={() => go(monthOf(today))}>Hoy</Button>}
-              <Button variant="quiet" icon aria-label="Mes siguiente" onClick={() => go(shiftMonth(month, 1))}><Icon name="right" /></Button>
-            </div>
+            <div className="flex items-center justify-between px-2">{monthButtons}</div>
             <MonthGrid month={month} today={today} services={gridServices} closed={gridClosed} canEdit={church.canEdit}
               onOpen={(id) => void navigate(`/servicios/${id}`)} onOpenDate={setOpenDate} />
           </div>
@@ -125,9 +132,17 @@ function Home({ church }: { church: Church }) {
             <ChurchColorNotice />
           </div>
         )}
-        <div className="empty:hidden lg:col-start-1"><GuideInvite /></div>
+        {/* En móvil el calendario queda al final de la lista: los meses se cambian también desde arriba. En escritorio ya está a la vista. */}
+        {!united && (
+          <div className="flex items-center justify-between lg:hidden">
+            <Button variant="quiet" icon aria-label="Mes anterior" onClick={() => go(shiftMonth(month, -1))}><Icon name="right" className="-scale-x-100" /></Button>
+            <span className="flex items-center gap-1 font-semibold">{monthTitle(month)}{!current && <Button variant="quiet" onClick={() => go(monthOf(today))}>Hoy</Button>}</span>
+            <Button variant="quiet" icon aria-label="Mes siguiente" onClick={() => go(shiftMonth(month, 1))}><Icon name="right" /></Button>
+          </div>
+        )}
         {next && <div className="lg:col-start-1"><NextService service={next} profile={profile} usesPreaching={church.usesPreaching} /></div>}
-        <div className="empty:hidden lg:col-start-1"><PushToggle /></div>
+        {/* Una sola fila por invitación, después de lo que la persona vino a ver. */}
+        <div className="grid gap-2 empty:hidden lg:col-start-1"><GuideInvite /><PushToggle invite /></div>
         <div className="mt-1 flex items-center gap-2 lg:col-start-1">
           <h2 className="m-0 flex-1 font-display text-lg font-extrabold">{heading}</h2>
           {!united && past.length > 0 && <Button variant="quiet" onClick={() => setShowPast(!showPast)}>{showPast ? 'Ocultar anteriores' : `Ver anteriores (${past.length})`}</Button>}
@@ -158,7 +173,14 @@ function Home({ church }: { church: Church }) {
             </ul>
           )}
         </div>
-        {!united && <div className="lg:col-start-2 lg:row-span-6 lg:row-start-1">{calendar}</div>}
+        {united && agendaRest.length > 0 && agenda.data && (
+          <div className="lg:col-start-1">
+            <Button variant="quiet" block aria-expanded={showRest} onClick={() => setShowRest(!showRest)}>
+              {showRest ? 'Ocultar' : `Ver el resto de ${monthTitle(restMonth).split(' ')[0].toLowerCase()} (${agendaRest.length})`}
+            </Button>
+          </div>
+        )}
+        {!united && <div className="lg:col-start-2 lg:row-span-5 lg:row-start-1">{calendar}</div>}
       </main>
       <NewSheet open={creating} onClose={() => setCreating(false)} />
       {toast !== '' && <div className="px-4 pb-2"><Toast message={toast} onDismiss={() => setToast('')} /></div>}
