@@ -7,6 +7,7 @@ import { AccountsLink, AllPeopleLink } from '../access/AccessLinks'
 import { useAccess } from '../access/access-api'
 import { ApiError, useApiFetch, useChurch, useMyChurches, useSwitchChurch } from './api'
 import type { Church } from './model'
+import { PushBell } from '../notices/PushBell'
 import { ChurchAppearanceSheet } from './church-identity'
 
 /** Lista de iglesias de la cuenta; al elegir una pasa a ser la activa de este dispositivo. */
@@ -56,6 +57,7 @@ export function TopBar({ name, settings, share }: { name?: string; settings?: bo
       <ChurchName name={name} className="min-w-0 flex-1 truncate font-semibold" />
       {share && <Button variant="quiet" icon aria-label="Compartir" onClick={() => void navigate('/compartir')}><Icon name="share" /></Button>}
       {settings && <Button variant="quiet" icon aria-label="Ajustes" onClick={() => void navigate('/ajustes')}><Icon name="settings" /></Button>}
+      <PushBell />
       <Button variant="quiet" icon aria-label="Apariencia" onClick={() => setLooking(true)}><Icon name="palette" /></Button>
       <UserButton />
       <ChurchAppearanceSheet open={looking} onClose={() => setLooking(false)} />
