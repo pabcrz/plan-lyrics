@@ -32,7 +32,7 @@ afterAll(async () => {
 const at = (date: string) => new Date(`${date}T00:00:00Z`)
 const service = (date: string, over: Record<string, unknown> = {}) =>
   db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', date: at(date), time: '19:30', ...over } })
-const song = (title: string, over: Record<string, unknown> = {}) => db.song.create({ data: { title, author: 'Autora Uno', titleKey: nameKey(title), authorKey: nameKey('Autora Uno'), ...over } })
+const song = (title: string, over: Record<string, unknown> = {}) => db.song.create({ data: { title, author: 'Autora Uno', titleKey: nameKey(title), authorKey: nameKey('Autora Uno'), churches: { create: { churchId: 'church-a' } }, ...over } })
 // A link the way the editor's route will create it: the database keeps the nonce and the hash, the director gets the token.
 async function link(serviceId: string, over: Record<string, unknown> = {}) {
   const nonce = newNonce()
@@ -48,15 +48,15 @@ const json = async <T = any>(response: Response) => (await response.json()) as T
 async function scene() {
   const target = await service('2026-11-22')
   const earlier = await service('2026-11-15')
-  const [free, used, fresh, hidden] = [await song('Canto libre'), await song('Canto usado'), await song('Canto estrenado'), await song('Canto oculto', { visibleToCongregation: false })]
+  // The church's repertoire is what the director sees; `outside` is in the shared library but not in this church's repertoire.
+  const [free, used, fresh, hidden, outside] = [await song('Canto libre'), await song('Canto usado'), await song('Canto estrenado', { churches: { create: { churchId: 'church-a', isNew: true } } }), await song('Canto oculto', { visibleToCongregation: false }), await song('Canto ajeno', { churches: undefined })]
   await db.setlistEntry.create({ data: { serviceId: earlier.id, position: 0, songId: used.id } })
   // «New» is a mark of the church, not of the song.
-  await db.churchSong.create({ data: { churchId: 'church-a', songId: fresh.id, isNew: true } })
-  return { target, free, used, fresh, hidden, ...(await link(target.id)) }
+  return { target, free, used, fresh, hidden, outside, ...(await link(target.id)) }
 }
 
 test('the director sees the service and every visible song with its state for that date', async () => {
-  const { token, free, used, fresh, hidden } = await scene()
+  const { token, free, used, fresh, hidden, outside } = await scene()
   const response = await get(token)
   expect(response.status).toBe(200)
   const view = await json(response)
@@ -69,6 +69,7 @@ test('the director sees the service and every visible song with its state for th
     ],
   })
   expect(JSON.stringify(view)).not.toContain(hidden.id)
+  expect(JSON.stringify(view)).not.toContain(outside.id)
   expect(JSON.stringify(view)).not.toContain('church-a')
 })
 
@@ -95,11 +96,11 @@ test('sending saves the proposal in order, and each send replaces the one before
 })
 
 test('a proposal with a blocked, too-soon, hidden or unknown song is refused whole and saves nothing', async () => {
-  const { token, free, used, fresh, hidden } = await scene()
+  const { token, free, used, fresh, hidden, outside } = await scene()
   const refused = await send(token, { songIds: [free.id, used.id, fresh.id] })
   expect(refused.status).toBe(409)
   expect(await json(refused)).toEqual({ error: 'Song rules', blocked: [{ songId: used.id, reason: 'REPEAT', date: '2026-11-15' }, { songId: fresh.id, reason: 'TOO_SOON', date: '2026-11-26' }] })
-  for (const bad of [hidden.id, 'no-such-song']) expect((await send(token, { songIds: [free.id, bad] })).status).toBe(409)
+  for (const bad of [hidden.id, outside.id, 'no-such-song']) expect((await send(token, { songIds: [free.id, bad] })).status).toBe(409)
   expect(await db.proposalLink.findFirstOrThrow()).toMatchObject({ songIds: [], submissions: 0, proposedAt: null })
 })
 
