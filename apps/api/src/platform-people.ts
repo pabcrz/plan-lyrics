@@ -3,6 +3,7 @@ import type { PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
 import { findSameAfterEdit, findSamePerson, lockPeople, platformLinkBody, platformPersonBody, platformPersonPatch } from './people-rules.js'
 import { leaveAhead } from './participation-generation.js'
+import { rewriteIds } from './person-ids.js'
 import { todayInZone } from './service-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 import { userCapability } from './users.js'
@@ -70,6 +71,42 @@ export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, n
     if (result === 'missing') return c.json({ error: 'Not found' }, 404)
     if ('same' in result) return c.json({ error: 'Name exists', existing: result.same }, 409)
     return c.json(present(result.person))
+  }))
+
+  // Lo que dejaría sin persona eliminarla: se muestra antes de confirmar.
+  routes.get('/api/platform/people/:personId/impact', owned('platform_person_impact_failed', async (c, db) => {
+    const personId = c.req.param('personId')!
+    const person = await db.person.findUnique({ where: { id: personId }, select: { userId: true } })
+    if (!person) return c.json({ error: 'Not found' }, 404)
+    const [directed, preached, assigned] = await Promise.all([
+      db.service.findMany({ where: { directorId: personId }, select: { id: true } }),
+      db.servicePreaching.findMany({ where: { preacherId: personId }, select: { serviceId: true } }),
+      db.assignment.findMany({ where: { personId }, select: { serviceId: true } }),
+    ])
+    const services = new Set([...directed.map(row => row.id), ...preached.map(row => row.serviceId), ...assigned.map(row => row.serviceId)])
+    return c.json({ services: services.size, assignments: assigned.length, hasAccount: person.userId !== null })
+  }))
+
+  // Elimina a la persona de la plataforma. Sus servicios quedan sin director o predicador y sus asignaciones sin persona
+  // (con el aviso de «persona eliminada»), pasados incluidos. Con cuenta de acceso no se elimina: quedaría un acceso huérfano.
+  routes.delete('/api/platform/people/:personId', owned('platform_person_removal_failed', async (c, db) => {
+    const personId = c.req.param('personId')!
+    const result = await db.$transaction(async tx => {
+      await lockPeople(tx)
+      const person = await tx.person.findUnique({ where: { id: personId }, select: { userId: true } })
+      if (!person) return 'missing' as const
+      if (person.userId) return 'account' as const
+      await tx.assignment.updateMany({ where: { personId }, data: { personId: null, pending: 'PERSON_REMOVED', proposedPersonId: null } })
+      await tx.assignment.updateMany({ where: { proposedPersonId: personId }, data: { proposedPersonId: null } })
+      await tx.service.updateMany({ where: { directorId: personId }, data: { directorId: null } })
+      await tx.servicePreaching.updateMany({ where: { preacherId: personId }, data: { preacherId: null } })
+      await rewriteIds(tx, personId, null)
+      await tx.person.delete({ where: { id: personId } })
+      return 'removed' as const
+    })
+    if (result === 'missing') return c.json({ error: 'Not found' }, 404)
+    if (result === 'account') return c.json({ error: 'Has account' }, 409)
+    return c.body(null, 204)
   }))
 
   // Crea o reactiva el enlace de la persona con la iglesia, con sus grupos y roles musicales.

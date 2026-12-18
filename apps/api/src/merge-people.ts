@@ -1,6 +1,7 @@
 import type { PrismaClient } from './generated/prisma/client.ts'
 import type { Tx } from './participation-generation.js'
 import { findSamePerson, lockPeople } from './people-rules.js'
+import { rewriteIds } from './person-ids.js'
 
 type Row = { id: string; name: string; email: string | null; phone: string | null; userId: string | null; createdAt: Date }
 type Named = { id: string; name: string; email: string | null }
@@ -24,8 +25,6 @@ export function duplicateGroups(people: readonly Row[]): Row[][] {
   people.forEach((person, index) => groups.set(root(index), [...(groups.get(root(index)) ?? []), person]))
   return [...groups.values()].filter(group => group.length > 1)
 }
-
-const swap = (ids: string[], from: string, to: string) => [...new Set(ids.map(id => (id === from ? to : id)))]
 
 /** Moves everything the loser has into the keeper and deletes the loser. All of it runs inside the caller's transaction. */
 async function absorb(tx: Tx, keeper: Row, loser: Row) {
@@ -59,16 +58,7 @@ async function absorb(tx: Tx, keeper: Row, loser: Row) {
     })
     await tx.churchPerson.delete({ where: { churchId_personId: { ...at, personId: loser.id } } })
   }
-  // Ids kept as plain text (not foreign keys) in the rotation and batch state.
-  for (const plan of await tx.rolePlan.findMany({ where: { habitualIds: { has: loser.id } }, select: { roleId: true, habitualIds: true } })) {
-    await tx.rolePlan.update({ where: { roleId: plan.roleId }, data: { habitualIds: swap(plan.habitualIds, loser.id, keeper.id) } })
-  }
-  for (const row of await tx.rotationSequence.findMany({ where: { OR: [{ memberIds: { has: loser.id } }, { nextPersonId: loser.id }] } })) {
-    await tx.rotationSequence.update({ where: { roleId_weekday: { roleId: row.roleId, weekday: row.weekday } }, data: { memberIds: swap(row.memberIds, loser.id, keeper.id), nextPersonId: row.nextPersonId === loser.id ? keeper.id : row.nextPersonId } })
-  }
-  for (const row of await tx.batchDirectors.findMany({ where: { OR: [{ directorIds: { has: loser.id } }, { lastDirectorId: loser.id }] } })) {
-    await tx.batchDirectors.update({ where: { churchId: row.churchId }, data: { directorIds: swap(row.directorIds, loser.id, keeper.id), lastDirectorId: row.lastDirectorId === loser.id ? keeper.id : row.lastDirectorId } })
-  }
+  await rewriteIds(tx, loser.id, keeper.id)
   await tx.person.delete({ where: { id: loser.id } })
 }
 
