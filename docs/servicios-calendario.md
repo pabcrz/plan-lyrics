@@ -117,6 +117,7 @@ Quien administra o edita servicios ve todo. Un integrante solo ve los servicios 
 Quien administra o edita ve cada servicio **en lectura**: estado, título, fecha y hora, quién dirige y predica, el tema, el setlist y los enlaces de referencia de cada canción como enlaces que se abren. Se ocultan las herramientas de edición (asas y «Reordenar», «Agregar canto o momento», «Asignar director», «Editar servicio», «Propuesta del director», el aviso al equipo, las participaciones y la predicación). El aviso «Llegó una propuesta de cantos» sigue visible porque requiere una acción.
 
 - El botón **Editar** abre las herramientas; **Terminar** vuelve a la lectura. Cada visita arranca en lectura: el modo no se recuerda ni pasa de un servicio a otro.
+- En lectura, tocar un canto abre **su pantalla** (letra, tono del servicio y orden propio, con el servicio como regreso). Los momentos y el modo de edición siguen abriendo la hoja del servicio.
 - Quien no edita ve lo mismo que antes, con los enlaces de las canciones abribles.
 - No hay cambios en la API ni en los permisos: el servidor sigue decidiendo qué se puede modificar.
 
