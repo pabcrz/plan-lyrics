@@ -6,12 +6,6 @@ export function nameKey(name: string) {
   return name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
 }
 
-/** Persona de la lista con el mismo nombre completo (el nombre es lo único que desambigua). */
-export function findSameName<T extends { id: string; name: string }>(people: readonly T[], name: string, exceptId?: string) {
-  const key = nameKey(name)
-  return people.find(person => person.id !== exceptId && nameKey(person.name) === key)
-}
-
 /**
  * La persona de la plataforma que ya es la misma: el mismo correo, o el mismo nombre completo cuando los correos no los
  * distinguen (si los dos tienen correo y son distintos, son personas distintas).
@@ -22,6 +16,13 @@ export function findSamePerson<T extends { id: string; name: string; email: stri
   const byMail = mail ? others.find(person => person.email?.trim().toLowerCase() === mail) : undefined
   const key = nameKey(candidate.name)
   return byMail ?? others.find(person => nameKey(person.name) === key && !(mail && person.email))
+}
+
+/** La persona con la que chocaría editar el nombre o el correo de `current`; no compara nada si ninguno de los dos cambia. */
+export function findSameAfterEdit<T extends { id: string; name: string; email: string | null }>(people: readonly T[], current: { id: string; name: string; email: string | null }, patch: { name?: string; email?: string | null }) {
+  const lower = (value: string | null | undefined) => value?.trim().toLowerCase() ?? null
+  const changed = (patch.name !== undefined && nameKey(patch.name) !== nameKey(current.name)) || (patch.email !== undefined && lower(patch.email) !== lower(current.email))
+  return changed ? findSamePerson(people, { name: patch.name ?? current.name, email: patch.email === undefined ? current.email : patch.email }, current.id) : undefined
 }
 
 /** El nombre y el correo son únicos en toda la plataforma: las altas se serializan con este candado. */

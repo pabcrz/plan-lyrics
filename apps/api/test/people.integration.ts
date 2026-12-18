@@ -102,6 +102,26 @@ test('the e-mail tells people apart: the same one is the same person, a differen
   expect(await db.person.count({ where: { name: 'Otro Nombre' } })).toBe(0)
 })
 
+test('editing a name or an e-mail cannot make a person the same as another, in this church or in another', async () => {
+  const mine = await (await add('editor', { name: 'Prueba Uno', email: 'uno@example.com' })).json() as { id: string }
+  const second = await (await add('editor', { name: 'Prueba Dos', email: 'dos@example.com' })).json() as { id: string }
+  expect((await add('b-editor', { name: 'Prueba Lejana', email: 'lejana@example.com' })).status).toBe(201)
+  const patch = (id: string, body: unknown) => call('editor', 'PATCH', `/api/people/${id}`, body)
+  const here = await patch(second.id, { email: 'UNO@example.com' })
+  expect(here.status).toBe(409)
+  expect(await here.json()).toEqual({ error: 'Name exists', existing: { id: mine.id, name: 'Prueba Uno' } })
+  const away = await patch(second.id, { email: 'lejana@example.com' })
+  expect(away.status).toBe(409)
+  expect(await away.json()).toEqual({ error: 'Name exists', elsewhere: { name: 'Prueba Lejana' } })
+  // Without an e-mail the name is what counts; with different e-mails the same name is allowed.
+  const bare = await (await add('editor', { name: 'Prueba Tres' })).json() as { id: string }
+  expect((await patch(bare.id, { name: 'Prueba Lejana' })).status).toBe(409)
+  expect((await patch(second.id, { name: 'Prueba Lejana' })).status).toBe(200)
+  expect((await patch(second.id, { email: 'nueva@example.com' })).status).toBe(200)
+  expect((await patch(second.id, { name: 'Prueba Lejana', phone: '+525550100000' })).status).toBe(200)
+  expect(await db.person.findUniqueOrThrow({ where: { id: second.id } })).toMatchObject({ name: 'Prueba Lejana', email: 'nueva@example.com' })
+})
+
 test('adding a person who left this church brings the link back without roles', async () => {
   const first = await (await add('editor', { name: 'Prueba Regreso', canPlay: true })).json() as { id: string }
   expect((await call('admin', 'DELETE', `/api/people/${first.id}`)).status).toBe(204)

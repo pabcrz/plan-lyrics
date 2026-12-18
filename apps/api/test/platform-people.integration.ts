@@ -59,6 +59,9 @@ test('edits the general data of any person, refusing only a name another person 
   expect(await edited.json()).toMatchObject({ name: 'Prueba Carlos', phone: '+525550101234', email: null })
   expect((await call('owner', 'PATCH', `/api/platform/people/${carlos.id}`, { name: 'Prueba Luis' })).status).toBe(409)
   expect((await call('owner', 'PATCH', `/api/platform/people/${luis.id}`, { name: 'Prueba Luis' })).status).toBe(200)
+  // An e-mail another person has is refused too; the person's own e-mail never collides with itself.
+  expect((await call('owner', 'PATCH', `/api/platform/people/${carlos.id}`, { email: 'luis@example.com' })).status).toBe(200)
+  expect((await call('owner', 'PATCH', `/api/platform/people/${luis.id}`, { email: 'LUIS@example.com' })).status).toBe(409)
   expect((await call('owner', 'PATCH', `/api/platform/people/${luis.id}`, {})).status).toBe(400)
   expect((await call('owner', 'PATCH', '/api/platform/people/no-existe', { name: 'Prueba X' })).status).toBe(404)
 })

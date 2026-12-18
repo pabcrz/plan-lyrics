@@ -1,21 +1,10 @@
 import { describe, expect, test } from 'vitest'
-import { findSameName, findSamePerson, newPersonBody, nameKey, personPatch, personRolesBody } from './people-rules.js'
+import { findSameAfterEdit, findSamePerson, newPersonBody, nameKey, personPatch, personRolesBody } from './people-rules.js'
 
 describe('nameKey', () => {
   test('ignores case, accents and extra spaces', () => {
     expect(nameKey('  JUAN  Pérez   Rodríguez ')).toBe(nameKey('juan perez rodriguez'))
     expect(nameKey('Sofía')).not.toBe(nameKey('Sofia Torres'))
-  })
-})
-
-describe('findSameName', () => {
-  const people = [{ id: 'a', name: 'Juan Pérez Rodríguez' }, { id: 'b', name: 'Ana Ramírez' }]
-  test('finds an existing person regardless of case and accents', () => {
-    expect(findSameName(people, 'JUAN PEREZ RODRIGUEZ')?.id).toBe('a')
-  })
-  test('does not match a partial name and can skip one person', () => {
-    expect(findSameName(people, 'Juan Pérez')).toBeUndefined()
-    expect(findSameName(people, 'ana ramirez', 'b')).toBeUndefined()
   })
 })
 
@@ -33,6 +22,21 @@ describe('findSamePerson', () => {
   })
   test('can skip one person', () => {
     expect(findSamePerson(people, { name: 'Pablo Cruz' }, 'a')).toBeUndefined()
+  })
+})
+
+describe('findSameAfterEdit', () => {
+  const people = [{ id: 'a', name: 'Pablo Cruz', email: 'pablo@example.com' }, { id: 'b', name: 'Pablo Cruz', email: 'otro@example.com' }, { id: 'c', name: 'Ana Ramírez', email: null }]
+  test('compares only what changes: a phone-only edit, or the same values, never collides', () => {
+    expect(findSameAfterEdit(people, people[0]!, { })).toBeUndefined()
+    expect(findSameAfterEdit(people, people[0]!, { name: 'PABLO CRUZ', email: 'PABLO@example.com' })).toBeUndefined()
+  })
+  test('a new e-mail that another person has collides', () => {
+    expect(findSameAfterEdit(people, people[0]!, { email: 'otro@example.com' })?.id).toBe('b')
+  })
+  test('a new name collides with the same name when the e-mails do not tell them apart', () => {
+    expect(findSameAfterEdit(people, people[2]!, { name: 'pablo cruz' })?.id).toBe('a')
+    expect(findSameAfterEdit([...people, { id: 'd', name: 'Luis Soto', email: 'luis@example.com' }], people[1]!, { name: 'Luis Soto' })).toBeUndefined()
   })
 })
 

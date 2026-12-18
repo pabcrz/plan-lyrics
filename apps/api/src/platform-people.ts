@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
-import { findSameName, findSamePerson, lockPeople, platformLinkBody, platformPersonBody, platformPersonPatch } from './people-rules.js'
+import { findSameAfterEdit, findSamePerson, lockPeople, platformLinkBody, platformPersonBody, platformPersonPatch } from './people-rules.js'
 import { leaveAhead } from './participation-generation.js'
 import { todayInZone } from './service-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
@@ -61,11 +61,10 @@ export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, n
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const result = await db.$transaction(async tx => {
       await lockPeople(tx)
-      if (!await tx.person.findUnique({ where: { id: personId }, select: { id: true } })) return 'missing' as const
-      if (body.data.name !== undefined) {
-        const same = findSameName(await tx.person.findMany({ select: { id: true, name: true } }), body.data.name, personId)
-        if (same) return { same }
-      }
+      const current = await tx.person.findUnique({ where: { id: personId }, select: { id: true, name: true, email: true } })
+      if (!current) return 'missing' as const
+      const same = findSameAfterEdit(await tx.person.findMany({ select: { id: true, name: true, email: true } }), current, body.data)
+      if (same) return { same: { id: same.id, name: same.name } }
       return { person: await tx.person.update({ where: { id: personId }, data: body.data, select: personSelect }) }
     })
     if (result === 'missing') return c.json({ error: 'Not found' }, 404)
