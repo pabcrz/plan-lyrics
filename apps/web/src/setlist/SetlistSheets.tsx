@@ -291,7 +291,7 @@ export function EditSheet({ entry, canEdit, canEditSong = false, moments = [], s
       <div className="grid gap-4">
         {song && <p className="m-0 text-sm text-text-2">{song.author ? `${song.author} · de` : 'De'} la biblioteca compartida; aquí solo cambian la tonalidad, el orden y el enlace de este servicio.</p>}
         {song && (
-          <Link to={`/canciones/${encodeURIComponent(song.id)}/letra`} state={{ title: song.title, back: location.pathname, key: entry.key ?? undefined, order: entry.order ?? undefined }}
+          <Link to={`/canciones/${encodeURIComponent(song.id)}/letra`} state={{ title: song.title, back: location.pathname, key: entry.key ?? undefined, order: entry.order ?? undefined, link: entry.link ?? undefined }}
             className="inline-flex min-h-touch items-center gap-1.5 font-semibold text-accent underline">
             <Icon name="music" width={16} height={16} />Ver letra
           </Link>

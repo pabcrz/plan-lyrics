@@ -12,12 +12,12 @@ vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-
 // La red vuelve después de cada prueba: TanStack Query recuerda el último evento `offline`.
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); onlineManager.setOnline(true) })
 
-const page = (state?: unknown) => mountAt(
+const page = (state?: unknown) => (localStorage.setItem('plan-lyrics.lyrics-tools', 'open'), mountAt(
   <Routes>
     <Route path="/canciones/:songId/letra" element={<LyricsPage />} />
     <Route path="/canciones/:songId/letra/editar" element={<p>Pantalla de edición</p>} />
     <Route path="/canciones/:songId/editar" element={<p>Pantalla de edición</p>} />
-  </Routes>, state === undefined ? '/canciones/c1/letra' : { pathname: '/canciones/c1/letra', state })
+  </Routes>, state === undefined ? '/canciones/c1/letra' : { pathname: '/canciones/c1/letra', state }))
 
 /** La misma letra con los acordes ya movidos, como los devolvería el servidor. */
 const moved = (key: string, semitones: number, chords: [string, string, string]): { key: string; semitones: number; sections: Section[] } => ({
@@ -81,6 +81,16 @@ test('a service key of another mode, or none, shows the base key and says so', a
   expect(screen.queryByText(/no es del mismo modo/)).not.toBeInTheDocument()
 })
 
+test('back at the base key the shift is 0 even when the service key is another', async () => {
+  stubLyrics({ sections: chorded, key: 'G', transposed: { 'semitones=0': moved('G', 0, ['G', 'D', 'Em']) } })
+  page({ key: 'A' })
+  await screen.findAllByText('F#m')
+  fireEvent.click(screen.getByRole('button', { name: 'Medio tono abajo' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Medio tono abajo' }))
+  expect(screen.getByRole('group', { name: 'Tonalidad' })).toHaveTextContent('Ahora G')
+  expect(screen.getByLabelText('Transposición manual')).toHaveClass('sr-only')
+})
+
 test('transposes by hand, on screen only, from the key being shown', async () => {
   const server = stubLyrics({ sections: chorded, key: 'G', transposed: { 'semitones=1': moved('Ab', 1, ['Ab', 'Eb', 'Cm']), 'semitones=3': moved('Bb', 3, ['Bb', 'F', 'Dm']), 'toKey=A': toA } })
   page({ key: 'A' })
@@ -89,11 +99,12 @@ test('transposes by hand, on screen only, from the key being shown', async () =>
   // A son 2 medios tonos sobre G; uno más son 3 desde la base.
   expect(await screen.findAllByText('Gm')).not.toHaveLength(0)
   expect(screen.getByRole('group', { name: 'Tonalidad' })).toHaveTextContent('Ahora Bb')
-  expect(screen.getByLabelText('Transposición manual')).toHaveTextContent('+1')
+  // Junto a «Base» va la distancia al tono base, no lo movido desde el tono del servicio.
+  expect(screen.getByLabelText('Transposición manual')).toHaveTextContent('+3')
   expect(asksToTranspose(server)).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: 'Volver al tono del servicio' }))
   expect(await screen.findAllByText('F#m')).not.toHaveLength(0)
-  expect(screen.getByLabelText('Transposición manual')).toHaveTextContent('0')
+  expect(screen.getByLabelText('Transposición manual')).toHaveTextContent('+2')
   expect(server.writes()).toEqual([])
 })
 

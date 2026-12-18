@@ -59,7 +59,7 @@ export type LyricsOptions = {
   /** El catálogo de tipos tarda (`pending`, nunca llega) o falla (`error`). */
   sectionTypes?: 'pending' | 'error'
   /** Datos de la canción que la lectura trae junto con la letra. */
-  song?: { title: string; author: string; bpm: number | null }
+  song?: { title: string; author: string; bpm: number | null; links?: string[] }
 }
 
 /** Servidor ficticio de una letra, con las mismas reglas que la API: versión, permiso de escritura y 409 si la versión no coincide. */
