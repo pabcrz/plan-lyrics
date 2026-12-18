@@ -48,7 +48,9 @@ export function ServicePage() {
     if (from !== getActiveChurch()) switchTo(from)
     setParams({}, { replace: true })
   }, [from, switchTo, setParams])
-  return <ChurchGate>{(church) => <Screen church={church} />}</ChurchGate>
+  // Cada servicio arranca en lectura: la edición no se arrastra de uno a otro.
+  const { serviceId } = useParams()
+  return <ChurchGate>{(church) => <Screen key={serviceId} church={church} />}</ChurchGate>
 }
 
 
@@ -93,6 +95,9 @@ function Screen({ church }: { church: Church }) {
   const [editing, setEditing] = useState(false)
   const [proposing, setProposing] = useState(false)
   const [saved, setSaved] = useState(false)
+  // Quien edita ve el servicio en lectura; «Editar» abre las herramientas y «Terminar» las cierra.
+  const [edit, setEdit] = useState(false)
+  const editable = Boolean(setlist?.canEdit) && edit
   // Un integrante solo ve la parte en la que participa.
   const { praise, preaching } = setlist?.access ?? { praise: true, preaching: true }
   const back = setlist && monthOf(setlist.service.date) !== monthOf(todayIn()) ? `/?mes=${monthOf(setlist.service.date)}` : '/'
@@ -120,23 +125,26 @@ function Screen({ church }: { church: Church }) {
                 {setlist.service.status === 'CANCELLED' && <StatusChip status="cancelled" />}
                 {setlist.service.status === 'DRAFT' && <StatusChip status="draft" />}
                 {other && <p className="m-0 text-sm font-semibold text-accent">Servicio de {other.churchName}</p>}
-                <Heading setlist={setlist} service={service} usesPreaching={other ? Boolean(other.preaching) : church.usesPreaching} onAssign={() => setEditing(true)} />
+                <Heading setlist={setlist} service={service} usesPreaching={other ? Boolean(other.preaching) : church.usesPreaching} onAssign={editable ? () => setEditing(true) : undefined} />
               </div>
               {setlist.canEdit && setlist.service.status !== 'CANCELLED' && !other && <PendingProposal serviceId={serviceId} onReview={() => setProposing(true)} />}
-              {setlist.canEdit && setlist.service.status !== 'CANCELLED' && !other && <ServiceNotice key={serviceId} serviceId={serviceId} churchId={church.id} draft={setlist.service.status === 'DRAFT'} />}
+              {editable && setlist.service.status !== 'CANCELLED' && !other && <ServiceNotice key={serviceId} serviceId={serviceId} churchId={church.id} draft={setlist.service.status === 'DRAFT'} />}
               {saved && <p role="status" className="m-0 text-[0.8125rem] font-medium text-pub-fg">Servicio actualizado</p>}
               <div className="flex flex-wrap items-center gap-x-1">
-                {setlist.canEdit && <Button variant="quiet" onClick={() => setEditing(true)}><Icon name="edit" width={16} height={16} />Editar servicio</Button>}
-                {canPropose && !listClosed && <Button variant="quiet" onClick={() => setProposing(true)}><Icon name="link" width={16} height={16} />Propuesta del director</Button>}
+                {setlist.canEdit && (edit
+                  ? <Button variant="primary" onClick={() => setEdit(false)}>Terminar</Button>
+                  : <Button variant="secondary" onClick={() => setEdit(true)}><Icon name="edit" width={16} height={16} />Editar</Button>)}
+                {editable && <Button variant="quiet" onClick={() => setEditing(true)}><Icon name="edit" width={16} height={16} />Editar servicio</Button>}
+                {editable && canPropose && !listClosed && <Button variant="quiet" onClick={() => setProposing(true)}><Icon name="link" width={16} height={16} />Propuesta del director</Button>}
                 <OfflineCopy serviceId={serviceId} church={other?.churchId} preaching={other ? Boolean(other.preaching) : church.usesPreaching} />
               </div>
             </header>
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-              {praise && <SetlistSection key={serviceId} setlist={setlist} />}
-              {service && (
+              {praise && <SetlistSection key={serviceId} setlist={setlist} editable={editable} />}
+              {service && (editable || !setlist.canEdit) && (
                 <div className="grid gap-6">
-                  {praise && <div><ServiceParticipations service={service} canEdit={setlist.canEdit} /></div>}
-                  {preaching && (other ? Boolean(other.preaching) : church.usesPreaching) && <div><PreachingSection service={service} canEdit={setlist.canEdit} /></div>}
+                  {praise && <div><ServiceParticipations service={service} canEdit={editable} /></div>}
+                  {preaching && (other ? Boolean(other.preaching) : church.usesPreaching) && <div><PreachingSection service={service} canEdit={editable} /></div>}
                 </div>
               )}
             </div>
@@ -157,7 +165,7 @@ function Screen({ church }: { church: Church }) {
  * Nombre especial o tema (según lo que le toca a quien mira), la fecha una sola vez y quién hace qué. Mientras llega la lista
  * del mes no hay datos de personas ni de predicación: solo el nombre especial o la fecha.
  */
-function Heading({ setlist, service, usesPreaching, onAssign }: { setlist: Setlist; service?: Service; usesPreaching: boolean; onAssign: () => void }) {
+function Heading({ setlist, service, usesPreaching, onAssign }: { setlist: Setlist; service?: Service; usesPreaching: boolean; onAssign?: () => void }) {
   const { title, date, time, slot } = setlist.service
   // Quien edita ve todo; a un integrante la API le dice qué parte es suya (`access`).
   const summary = service && serviceSummary({ ...service, title, access: setlist.access }, 'full', usesPreaching)
@@ -177,7 +185,7 @@ function Heading({ setlist, service, usesPreaching, onAssign }: { setlist: Setli
       {summary && summary.people.length > 0 && (
         <div className="grid w-full justify-items-start gap-1 border-t border-line pt-3 [overflow-wrap:anywhere]">
           {summary.people.map(({ role, name }) => <p key={role} className="m-0"><span className="text-text-2">{role}:</span> <span className="font-semibold">{name}</span></p>)}
-          {setlist.canEdit && !service.director && <Button variant="secondary" onClick={onAssign}>Asignar director</Button>}
+          {onAssign && !service.director && <Button variant="secondary" onClick={onAssign}>Asignar director</Button>}
         </div>
       )}
     </>
@@ -190,8 +198,8 @@ type Undo = { message: string; restore?: () => void }
 /** Con mouse o trackpad no hay un dedo que se desplace por la lista, así que las asas pueden estar siempre. */
 const hasPrecisePointer = () => window.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? false
 
-function SetlistSection({ setlist }: { setlist: Setlist }) {
-  const { service, entries, canEdit, canCreateSongs } = setlist
+function SetlistSection({ setlist, editable: canEdit }: { setlist: Setlist; editable: boolean }) {
+  const { service, entries, canCreateSongs } = setlist
   const actions = useSetlistActions(service.id)
   const [sheet, setSheet] = useState<Sheet>(null)
   const [notice, setNotice] = useState<Undo | null>(null)

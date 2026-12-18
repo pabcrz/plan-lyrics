@@ -144,7 +144,23 @@ function stubSetlist(options: Options = {}) {
   return { calls, state, writes: () => calls.filter((call) => call.method !== 'GET' && !call.url.startsWith('/api/songs')) }
 }
 
-const page = () => mount(<Routes><Route path="/servicios/:serviceId" element={<ServicePage />} /><Route path="*" element={<p>Calendario</p>} /></Routes>, '/servicios/s1')
+let stopEditing: (() => void) | undefined
+afterEach(() => stopEditing?.())
+/** La pantalla arranca en lectura; casi todas las pruebas son de edición, así que pulsan «Editar» en cuanto aparece. */
+function page(reading = false) {
+  const view = mount(<Routes><Route path="/servicios/:serviceId" element={<ServicePage />} /><Route path="*" element={<p>Calendario</p>} /></Routes>, '/servicios/s1')
+  if (!reading) {
+    const observer = new MutationObserver(() => {
+      const button = screen.queryByRole('button', { name: 'Editar' })
+      if (!button) return
+      observer.disconnect()
+      fireEvent.click(button)
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+    stopEditing = () => observer.disconnect()
+  }
+  return view
+}
 const titles = () => within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem').map((row) => row.querySelector('b')?.textContent)
 const grip = (label: RegExp) => screen.getByRole('button', { name: label })
 
@@ -1062,4 +1078,30 @@ test('without a topic the header says «Sin tema»; without preaching in the chu
   expect((await header({ topic: '' })).heading).toBe('Sin tema')
   cleanup(); vi.unstubAllGlobals()
   expect((await header({ usesPreaching: false })).heading).toBe('Domingo 15 de noviembre')
+})
+
+test('reading mode hides what edits, and Editar brings it back until Terminar', async () => {
+  stubSetlist()
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  const editNames = ['Agregar canto o momento', 'Editar servicio', 'Propuesta del director', 'Reordenar']
+  for (const name of editNames) expect(screen.queryByRole('button', { name })).toBeNull()
+  expect(screen.queryByText(/Los tonos, el BPM y las notas son solo para el equipo/)).toBeNull()
+  expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio'])
+  expect(screen.getByText('Borrador')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+  for (const name of editNames) expect(screen.getByRole('button', { name })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Terminar' }))
+  for (const name of editNames) expect(screen.queryByRole('button', { name })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Editar' })).toBeTruthy()
+})
+
+test('who cannot edit has no Editar button and sees the same screen as before', async () => {
+  stubSetlist({ canEdit: false })
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Terminar' })).toBeNull()
+  expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio'])
 })
