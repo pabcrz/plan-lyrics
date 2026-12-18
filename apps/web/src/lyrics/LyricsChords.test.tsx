@@ -181,6 +181,61 @@ test('opened from the library, the chords come in your key and the screen says s
   expect(asksToTranspose(server)).toBe(false)
 })
 
+/** Un servidor de letra al que además se le puede guardar el tono de un canto del servicio s1. */
+function withServiceSave() {
+  const server = stubLyrics({ sections: chorded, key: 'G' })
+  const inner = globalThis.fetch
+  const saved: unknown[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/services/s1/setlist/entries/e1' && init?.method === 'PATCH') {
+      saved.push(JSON.parse(String(init.body)))
+      return new Response(JSON.stringify({ service: { id: 's1' }, entries: [], version: 1, canEdit: true }), { status: 200 })
+    }
+    return inner(url, init)
+  }))
+  return { server, saved }
+}
+const fromService = (canEditService: boolean) => ({ key: 'A', serviceId: 's1', entryId: 'e1', canEditService })
+
+test('from a service, a moved key is saved only for that service or as the base key, as chosen', async () => {
+  const { server, saved } = withServiceSave()
+  page(fromService(true))
+  await screen.findAllByText('F#m')
+  fireEvent.click(screen.getByRole('button', { name: 'Medio tono arriba' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar este tono' }))
+  expect(await screen.findByText('¿Dónde guardar Bb?')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Guardar en Bb' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Solo este servicio' }))
+  expect(await screen.findByText('Tono de este servicio guardado en Bb')).toBeInTheDocument()
+  expect(saved).toEqual([{ key: 'Bb' }])
+  // La canción no cambia: ni la letra ni su tono base.
+  expect(server.writes()).toEqual([])
+  expect(server.state.key).toBe('G')
+  expect(screen.getByRole('group', { name: 'Tonalidad' })).toHaveTextContent('Ahora Bb')
+})
+
+test('from a service, the same moved key can instead become the base key, for everyone', async () => {
+  const { server, saved } = withServiceSave()
+  page(fromService(true))
+  await screen.findAllByText('F#m')
+  fireEvent.click(screen.getByRole('button', { name: 'Medio tono arriba' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar este tono' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Guardar en Bb' }))
+  expect(await screen.findByText('Tono base guardado en Bb')).toBeInTheDocument()
+  expect(server.state.key).toBe('Bb')
+  expect(saved).toEqual([])
+})
+
+test('someone who edits the library but not the service is only offered the base key, with the usual label', async () => {
+  withServiceSave()
+  page(fromService(false))
+  await screen.findAllByText('F#m')
+  fireEvent.click(screen.getByRole('button', { name: 'Medio tono arriba' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar como tono base' }))
+  expect(await screen.findByText('¿Cambiar el tono base?')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Solo este servicio' })).not.toBeInTheDocument()
+})
+
 test('whoever edits can keep the moved key as the base key, chords included', async () => {
   const server = stubLyrics({ sections: chorded, key: 'G' })
   page()

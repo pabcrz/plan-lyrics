@@ -82,6 +82,7 @@ Mockup: [acordes.html](design/pantallas/acordes.html) (ver [diseño](design.md#a
 
 - Al guardar un tono base distinto (del mismo modo) en una canción con acordes, se pregunta: **Transportar los acordes** (se reescriben para todos) o **Solo corregir el tono** (los acordes ya estaban bien y la etiqueta no).
 - En «Letra», quien edita puede mover el tono y usar **Guardar como tono base**, que transporta tras confirmar.
+- Desde la letra abierta desde un servicio, quien edita el servicio y mueve el tono ve **Guardar este tono**, que pregunta dónde: **Solo este servicio** (guarda el tono de ese canto en el setlist; la canción y sus acordes no cambian) o **Tono base** (transporta los acordes para todos, tras confirmar). Quien solo edita la biblioteca, o abre la letra desde Canciones, ve solo el tono base. Tu tono y la transposición manual siguen siendo personales y no se comparten.
 - Se usa el `PUT` de la letra de siempre, con su control de versión; la API no cambia. Los tonos guardados por servicio y por persona no se tocan: son tonos, no distancias.
 
 ### Editar como texto plano

@@ -9,7 +9,7 @@ import { useShownLyrics } from './shown-lyrics'
 import { KeyControl, NoteControl } from './KeyControl'
 import { useSongPreferences } from './song-preferences'
 import { navState, type Lyrics } from './lyrics-model'
-import { referenceOrigin } from '../setlist/setlist-api'
+import { referenceOrigin, useSaveEntryKey } from '../setlist/setlist-api'
 import { SongSections, ViewControls } from './SongSections'
 import { useViewPrefs, withOrder } from './view-prefs'
 import { semitonesBetween } from './chords'
@@ -70,8 +70,8 @@ export function LyricsLoadFailure({ error, onRetry }: { error: unknown; onRetry:
 }
 
 /** Una sola fila para mover el tono: bajar, el tono que se ve y subir. Cada toque es medio tono y nada se guarda. */
-function KeyBar({ base, now, serviceKey, offset, onOffset, note, onKeep }: {
-  base: string | null; now: string | null; serviceKey?: string; offset: number; onOffset: (value: number) => void; note?: string; onKeep?: () => void
+function KeyBar({ base, now, serviceKey, offset, onOffset, note, onKeep, keepLabel }: {
+  base: string | null; now: string | null; serviceKey?: string; offset: number; onOffset: (value: number) => void; note?: string; onKeep?: () => void; keepLabel: string
 }) {
   const step = (by: 1 | -1, label: string, icon: 'plus' | 'minus') => (
     <button type="button" aria-label={label} disabled={Math.abs(offset + by) > 11} onClick={() => onOffset(offset + by)}
@@ -96,7 +96,7 @@ function KeyBar({ base, now, serviceKey, offset, onOffset, note, onKeep }: {
         </div>
         {step(1, 'Medio tono arriba', 'plus')}
       </div>
-      {onKeep && <Button variant="secondary" onClick={onKeep}>Guardar como tono base</Button>}
+      {onKeep && <Button variant="secondary" onClick={onKeep}>{keepLabel}</Button>}
       {offset !== 0 && <Button variant="quiet" onClick={() => onOffset(0)}>{serviceKey ? 'Volver al tono del servicio' : 'Volver al tono base'}</Button>}
       {(offset !== 0 || note || serviceKey) && (
         <p className="m-0 text-center text-[0.8125rem] text-text-3">
@@ -112,7 +112,11 @@ export function LyricsPage() {
   const { songId = '' } = useParams()
   const navigate = useNavigate()
   const goBack = useGoBack()
-  const { title, back = '/canciones', key: serviceKey, order, link } = navState(useLocation().state)
+  const { title, back = '/canciones', key: openedKey, order, link, serviceId, entryId, canEditService } = navState(useLocation().state)
+  // El tono del servicio guardado desde aquí vale de inmediato, sin esperar a volver al servicio.
+  const [savedKey, setSavedKey] = useState<string>()
+  const serviceKey = savedKey ?? openedKey
+  const saveEntryKey = useSaveEntryKey()
   const [offset, setOffset] = useState(0)
   // Para ensayar manda la letra: el tono, la nota y la vista están a un toque, plegados.
   const [tools, setTools] = useState(() => localStorage.getItem(TOOLS_KEY) === 'open')
@@ -126,7 +130,25 @@ export function LyricsPage() {
   const [keeping, setKeeping] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState('')
-  const movable = stored?.canEdit && stored.key && offset !== 0 && lyrics?.key && lyrics.key !== stored.key ? lyrics.key : null
+  // Lo movido se puede dejar en el tono base (quien edita la biblioteca) y, desde un servicio, solo en ese servicio (quien edita el servicio).
+  const shownKey = offset !== 0 ? lyrics?.key ?? null : null
+  const canBase = Boolean(shownKey && stored?.canEdit && stored.key && shownKey !== stored.key)
+  const canService = Boolean(shownKey && serviceId && entryId && canEditService && shownKey !== (serviceKey ?? stored?.key))
+  const movable = canBase || canService ? shownKey : null
+  async function keepForService(toKey: string) {
+    setSending(true)
+    setFailure('')
+    try {
+      await saveEntryKey(serviceId!, entryId!, toKey)
+      setSavedKey(toKey)
+      setOffset(0)
+      showToast(`Tono de este servicio guardado en ${toKey}`)
+    } catch (caught) {
+      setFailure(saveFailureText(caught))
+    }
+    setKeeping(null)
+    setSending(false)
+  }
   async function keep(toKey: string) {
     setSending(true)
     setFailure('')
@@ -167,7 +189,7 @@ export function LyricsPage() {
                 <NoteControl songId={songId} />
               </div>
             )}
-            {tools && hasChords && prefs.chords && <KeyBar base={stored.key} now={lyrics.key} serviceKey={service ? serviceKey : undefined} offset={offset} onOffset={setOffset} note={unusable} onKeep={movable ? () => setKeeping(movable) : undefined} />}
+            {tools && hasChords && prefs.chords && <KeyBar base={stored.key} now={lyrics.key} serviceKey={service ? serviceKey : undefined} offset={offset} onOffset={setOffset} note={unusable} onKeep={movable ? () => setKeeping(movable) : undefined} keepLabel={canService ? 'Guardar este tono' : 'Guardar como tono base'} />}
             {failure && <div className="mx-4 mb-3"><Notice tone="warn" icon="alert" role="alert">{failure}</Notice></div>}
             {lyrics.sections.length === 0 ? (
               <div className="mx-4 mb-4 grid justify-items-center gap-2 rounded-lg bg-surface px-4 py-8 text-center">
@@ -186,10 +208,20 @@ export function LyricsPage() {
           </>
         )}
       </main>
-      <Sheet open={keeping !== null} onClose={() => setKeeping(null)} title="¿Cambiar el tono base?">
+      <Sheet open={keeping !== null} onClose={() => setKeeping(null)} title={canService ? `¿Dónde guardar ${keeping}?` : '¿Cambiar el tono base?'}>
         <div className="grid gap-3">
-          <p className="m-0 text-[0.9375rem] text-text-2">{`Los acordes se reescriben de ${stored?.key} a ${keeping} para todos.`}</p>
-          <Button block loading={sending} onClick={() => void keep(keeping!)}>{`Guardar en ${keeping}`}</Button>
+          {canService && (
+            <>
+              <p className="m-0 text-[0.9375rem] text-text-2">Solo este servicio cambia el tono de esta canción aquí; la canción y sus acordes quedan como están.</p>
+              <Button block loading={sending} onClick={() => void keepForService(keeping!)}>Solo este servicio</Button>
+            </>
+          )}
+          {canBase && (
+            <>
+              <p className="m-0 text-[0.9375rem] text-text-2">{`Tono base: los acordes se reescriben de ${stored?.key} a ${keeping} para todos, en todos los servicios.`}</p>
+              <Button block variant={canService ? 'secondary' : 'primary'} loading={sending} onClick={() => void keep(keeping!)}>{`Guardar en ${keeping}`}</Button>
+            </>
+          )}
           <Button variant="quiet" block onClick={() => setKeeping(null)}>Cancelar</Button>
         </div>
       </Sheet>
