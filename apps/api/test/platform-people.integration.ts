@@ -46,6 +46,9 @@ test('creates a person with no church, lists it, and refuses a repeated name acr
   const again = await call('owner', 'POST', '/api/platform/people', { name: 'prueba carlos' })
   expect(again.status).toBe(409)
   expect(await again.json()).toMatchObject({ error: 'Name exists', existing: { id: person.id } })
+  // The same e-mail is the same person, and a different one tells two people with the same name apart.
+  expect((await call('owner', 'POST', '/api/platform/people', { name: 'Otro Nombre', email: 'CARLOS@example.com' })).status).toBe(409)
+  expect((await call('owner', 'POST', '/api/platform/people', { name: 'Prueba Carlos', email: 'otro@example.com' })).status).toBe(201)
 })
 
 test('edits the general data of any person, refusing only a name another person has', async () => {

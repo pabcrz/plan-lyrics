@@ -4,7 +4,7 @@ import { safeErrorCode } from './errors.js'
 import { batchPeriod, createBatch } from './batches.js'
 import { generateForServices, leaveAhead, servicesAhead } from './participation-generation.js'
 import { checkSettings } from './settings-rules.js'
-import { findSameName, newPersonBody, peopleRoleQuery, personPatch, personRolesBody } from './people-rules.js'
+import { findSameName, findSamePerson, lockPeople, newPersonBody, peopleRoleQuery, personPatch, personRolesBody } from './people-rules.js'
 import { singleLine, TOPIC_MAX } from './preaching-rules.js'
 import { closedDateBody, dateCapacity, isoDate, monthQuery, newServiceBody, planEdit, planSlot, servicePatch, todayInZone, visibleTo, ownAssignments, partsOf, type Parts, type Viewer } from './service-rules.js'
 import { DIRECTOR_KEY, combinationAllowed } from './role-rules.js'
@@ -180,23 +180,34 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
     })
   }))
 
-  // Same full name (ignoring case and accents) is never created twice: the caller must complete the name.
+  // A person is never created twice on the platform: the same e-mail, or the same full name (ignoring case and accents) when
+  // the e-mails do not tell them apart. One who is already in another church is offered, and added with `reuse`.
   routes.post('/api/people', guarded('person_creation_failed', async (c, db, church) => {
     if (!church.canEdit) return c.json({ error: 'Forbidden' }, 403)
     const body = newPersonBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
+    const flags = { canDirect: body.data.canDirect ?? false, canPreach: body.data.canPreach ?? false, canPlay: body.data.canPlay ?? false }
     const result = await db.$transaction(async tx => {
+      await lockPeople(tx)
       await tx.$queryRaw`SELECT id FROM "Church" WHERE id = ${church.churchId} FOR UPDATE`
-      const links = await tx.churchPerson.findMany({ where: activeLink(church.churchId), select: { person: { select: { id: true, name: true } } } })
-      const same = findSameName(links.map(link => link.person), body.data.name)
-      if (same) return { same }
-      const link = { roleIds: [] as string[], availableDays: [] as number[], canDirect: body.data.canDirect ?? false, canPreach: body.data.canPreach ?? false, canPlay: body.data.canPlay ?? false }
-      return { link, person: await tx.person.create({
-        data: { name: body.data.name, phone: body.data.phone ?? null, email: body.data.email ?? null, churches: { create: { churchId: church.churchId, canDirect: link.canDirect, canPreach: link.canPreach, canPlay: link.canPlay } } }, select: personSelect,
+      const same = findSamePerson(await tx.person.findMany({ select: { id: true, name: true, email: true } }), body.data)
+      if (same) {
+        if (await tx.churchPerson.findFirst({ where: { ...activeLink(church.churchId), personId: same.id }, select: { personId: true } })) return { here: { id: same.id, name: same.name } }
+        if (!body.data.reuse) return { elsewhere: { name: same.name } }
+        const link = await tx.churchPerson.upsert({
+          where: { churchId_personId: { churchId: church.churchId, personId: same.id } },
+          update: { removedAt: null, roleIds: [], availableDays: [], ...flags }, create: { churchId: church.churchId, personId: same.id, ...flags }, select: linkSelect,
+        })
+        return { link, person: await tx.person.findUniqueOrThrow({ where: { id: same.id }, select: personSelect }), status: 200 as const }
+      }
+      const link = { roleIds: [] as string[], availableDays: [] as number[], ...flags }
+      return { link, status: 201 as const, person: await tx.person.create({
+        data: { name: body.data.name, phone: body.data.phone ?? null, email: body.data.email ?? null, churches: { create: { churchId: church.churchId, ...flags } } }, select: personSelect,
       }) }
     })
-    if ('same' in result) return c.json({ error: 'Name exists', existing: result.same }, 409)
-    return c.json(presentPerson(result.person, result.link), 201)
+    if ('here' in result) return c.json({ error: 'Name exists', existing: result.here }, 409)
+    if ('elsewhere' in result) return c.json({ error: 'Name exists', elsewhere: result.elsewhere }, 409)
+    return c.json(presentPerson(result.person, result.link), result.status)
   }))
 
   // Personal data is general, so it changes for every church of the person; nothing church-specific is touched.

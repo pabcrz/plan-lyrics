@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
-import { findSameName, platformLinkBody, platformPersonBody, platformPersonPatch } from './people-rules.js'
+import { findSameName, findSamePerson, lockPeople, platformLinkBody, platformPersonBody, platformPersonPatch } from './people-rules.js'
 import { leaveAhead } from './participation-generation.js'
 import { todayInZone } from './service-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
@@ -29,8 +29,6 @@ export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, n
         return c.json({ error: 'Access unavailable' }, 503)
       }
     }
-  // El nombre debe ser único en toda la plataforma: se serializa con un candado para que dos altas a la vez no lo dupliquen.
-  const lockNames = (tx: Pick<PrismaClient, '$executeRaw'>) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('platform-people-names'))`
 
   routes.get('/api/platform/people', owned('platform_people_failed', async (c, db) => {
     const people = await db.person.findMany({ select: { ...personSelect, churches: { where: { removedAt: null }, select: { churchId: true, canPlay: true, canDirect: true, canPreach: true, roleIds: true } } } })
@@ -48,9 +46,9 @@ export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, n
     const body = platformPersonBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const result = await db.$transaction(async tx => {
-      await lockNames(tx)
-      const same = findSameName(await tx.person.findMany({ select: { id: true, name: true } }), body.data.name)
-      if (same) return { same }
+      await lockPeople(tx)
+      const same = findSamePerson(await tx.person.findMany({ select: { id: true, name: true, email: true } }), body.data)
+      if (same) return { same: { id: same.id, name: same.name } }
       return { person: await tx.person.create({ data: { name: body.data.name, phone: body.data.phone ?? null, email: body.data.email ?? null }, select: personSelect }) }
     })
     if ('same' in result) return c.json({ error: 'Name exists', existing: result.same }, 409)
@@ -62,7 +60,7 @@ export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, n
     const body = platformPersonPatch.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const result = await db.$transaction(async tx => {
-      await lockNames(tx)
+      await lockPeople(tx)
       if (!await tx.person.findUnique({ where: { id: personId }, select: { id: true } })) return 'missing' as const
       if (body.data.name !== undefined) {
         const same = findSameName(await tx.person.findMany({ select: { id: true, name: true } }), body.data.name, personId)
