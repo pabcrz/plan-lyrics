@@ -1149,3 +1149,25 @@ test('nothing to share for who cannot edit or for a cancelled service; a past on
   expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
   expect(screen.getByRole('link', { name: 'Exportar imagen' })).toBeTruthy()
 })
+
+test('a song with a BPM opens its metronome from its row, and it writes nothing', async () => {
+  const { writes } = stubSetlist()
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  // «Himno ficticio» no tiene BPM: su fila no ofrece metrónomo.
+  expect(screen.getAllByRole('button', { name: /^Metrónomo de/ })).toHaveLength(1)
+  const open = screen.getByRole('button', { name: 'Metrónomo de Canción de ejemplo' })
+  expect(open.getAttribute('aria-expanded')).toBe('false')
+  expect(screen.queryByRole('group', { name: 'Metrónomo de Canción de ejemplo' })).toBeNull()
+  fireEvent.click(open)
+  const panel = within(screen.getByRole('group', { name: 'Metrónomo de Canción de ejemplo' }))
+  expect((panel.getByRole('textbox', { name: 'BPM' }) as HTMLInputElement).value).toBe('72')
+  fireEvent.click(panel.getByRole('button', { name: 'Subir 5 BPM' }))
+  expect((panel.getByRole('textbox', { name: 'BPM' }) as HTMLInputElement).value).toBe('77')
+  expect(writes()).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: 'Metrónomo de Canción de ejemplo' }))
+  expect(screen.queryByRole('group', { name: 'Metrónomo de Canción de ejemplo' })).toBeNull()
+  // Al volver a abrirlo está en el tempo de la biblioteca, no en el movido.
+  fireEvent.click(screen.getByRole('button', { name: 'Metrónomo de Canción de ejemplo' }))
+  expect((screen.getByRole('textbox', { name: 'BPM' }) as HTMLInputElement).value).toBe('72')
+})

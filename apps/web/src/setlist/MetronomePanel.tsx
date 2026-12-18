@@ -21,6 +21,8 @@ export function useMetronome(songBpm: number | null | undefined) {
   useEffect(() => () => player().stop(), [])
 
   const stop = () => { player().stop(); setRunning(false) }
+  /** Cerrar el panel: calla y vuelve al tempo de la biblioteca. */
+  const reset = () => { stop(); setTempo(songBpm ?? null) }
   const setBpm = (value: number) => { const next = clampBpm(value); setTempo(next); player().setBpm(next) }
   const toggle = () => {
     if (running) return stop()
@@ -28,7 +30,7 @@ export function useMetronome(songBpm: number | null | undefined) {
     player().start(bpm, () => setBeat((count) => count + 1))
     setRunning(true)
   }
-  return { bpm, setBpm, running, beat, toggle, stop }
+  return { bpm, setBpm, running, beat, toggle, stop, reset }
 }
 
 type Metronome = ReturnType<typeof useMetronome>

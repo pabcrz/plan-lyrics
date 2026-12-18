@@ -17,6 +17,7 @@ import { useOnline } from '../pwa'
 import { PreachingSection } from '../calendar/PreachingSection'
 import { ServiceParticipations } from '../calendar/ServiceParticipations'
 import { AddSheet, EditSheet } from './SetlistSheets'
+import { MetronomePanel, useMetronome } from './MetronomePanel'
 import { EditServiceSheet } from './EditServiceSheet'
 import { ProposalSheet } from '../proposal/ProposalSheet'
 import { PendingProposal } from '../proposal/PendingProposal'
@@ -287,6 +288,7 @@ function SetlistSection({ setlist, editable: canEdit }: { setlist: Setlist; edit
             </small>
           </span>
         </button>
+        {entry.song?.bpm != null && <RowMetronome entry={entry} />}
         {!canEdit && links.length > 0 && (
           <div className="flex flex-wrap gap-x-4 pb-2 pl-[52px]">
             {links.map(({ url, origin: from }) => (
@@ -395,6 +397,22 @@ function SetlistSection({ setlist, editable: canEdit }: { setlist: Setlist; edit
           onSave={async (patch) => { if (await perform(() => actions.edit(editing.id, patch))) setSheet(null) }} />
       )}
     </section>
+  )
+}
+
+/** El metrónomo de un canto con BPM: se abre bajo su fila y se cierra (y calla) al volver a tocarlo. */
+function RowMetronome({ entry }: { entry: Entry }) {
+  const metronome = useMetronome(entry.song?.bpm)
+  const [open, setOpen] = useState(false)
+  const label = entryLabel(entry)
+  const toggle = () => { if (open) metronome.reset(); setOpen(!open) }
+  return (
+    <div className="grid gap-2 pb-2 pl-[52px] pr-3">
+      <div>
+        <Button variant="quiet" aria-expanded={open} aria-label={`Metrónomo de ${label}`} onClick={toggle}><Icon name="music" width={16} height={16} />Metrónomo</Button>
+      </div>
+      {open && <MetronomePanel metronome={metronome} label={label} />}
+    </div>
   )
 }
 
