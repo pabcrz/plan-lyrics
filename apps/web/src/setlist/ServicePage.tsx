@@ -17,6 +17,7 @@ import { useOnline } from '../pwa'
 import { PreachingSection } from '../calendar/PreachingSection'
 import { ServiceParticipations } from '../calendar/ServiceParticipations'
 import { AddSheet, EditSheet } from './SetlistSheets'
+import { FloatingMetronome } from './MetronomePanel'
 import { EditServiceSheet } from './EditServiceSheet'
 import { ProposalSheet } from '../proposal/ProposalSheet'
 import { PendingProposal } from '../proposal/PendingProposal'
@@ -153,6 +154,7 @@ function Screen({ church }: { church: Church }) {
                 </div>
               )}
             </div>
+            {praise && <ServiceMetronome entries={setlist.entries} />}
             {proposing && <ProposalSheet serviceId={serviceId} onClose={() => setProposing(false)} />}
             {editing && (
               <EditServiceSheet church={church} service={setlist.service} directorId={service?.director?.id} onClose={() => setEditing(false)}
@@ -287,8 +289,9 @@ function SetlistSection({ setlist, editable: canEdit }: { setlist: Setlist; edit
             </small>
           </span>
         </button>
+        {sorting && <Grip label={label} index={position.index} count={position.count} gripRef={gripRef(entry.id)} props={position.grip} />}
         {!canEdit && links.length > 0 && (
-          <div className="flex flex-wrap gap-x-4 pb-2 pl-[52px]">
+          <div className="col-span-full flex flex-wrap gap-x-4 pb-2 pl-[52px]">
             {links.map(({ url, origin: from }) => (
               <a key={url} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Abrir en ${from}`} className="inline-flex min-h-touch items-center gap-1.5 text-[0.8125rem] font-semibold text-accent underline">
                 <Icon name="link" width={13} height={13} />{from}
@@ -296,7 +299,6 @@ function SetlistSection({ setlist, editable: canEdit }: { setlist: Setlist; edit
             ))}
           </div>
         )}
-        {sorting && <Grip label={label} index={position.index} count={position.count} gripRef={gripRef(entry.id)} props={position.grip} />}
       </li>
     )
   }
@@ -396,6 +398,15 @@ function SetlistSection({ setlist, editable: canEdit }: { setlist: Setlist; edit
       )}
     </section>
   )
+}
+
+/** El metrónomo del servicio: uno solo, fijo abajo. Arranca con la primera canción; el panel deja elegir otra (sin BPM conserva el tempo anterior). */
+function ServiceMetronome({ entries }: { entries: Entry[] }) {
+  const songs = entries.flatMap((entry) => (entry.song ? [{ id: entry.id, title: entry.song.title, bpm: entry.song.bpm }] : []))
+  const [picked, setPicked] = useState('')
+  if (songs.length === 0) return null
+  const song = songs.find((item) => item.id === picked) ?? songs[0]
+  return <FloatingMetronome song={song} songs={songs} onPick={setPicked} className="bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-6" />
 }
 
 type GripProps = ReturnType<ReturnType<typeof useDragReorder>['gripProps']>

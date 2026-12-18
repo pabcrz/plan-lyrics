@@ -1150,6 +1150,23 @@ test('nothing to share for who cannot edit or for a cancelled service; a past on
   expect(screen.getByRole('link', { name: 'Exportar imagen' })).toBeTruthy()
 })
 
+test('the service has one fixed metronome that starts with the first song and lets the panel pick another', async () => {
+  const { writes } = stubSetlist()
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  // Ya no hay un botón por canción.
+  expect(screen.queryByRole('button', { name: /^Metrónomo de/ })).toBeNull()
+  const pill = screen.getByRole('button', { name: 'Metrónomo, 72 BPM' })
+  fireEvent.click(pill)
+  const select = screen.getByRole('combobox', { name: 'Canción del metrónomo' }) as HTMLSelectElement
+  expect([...select.options].map((option) => option.textContent)).toEqual(['Canción de ejemplo · 72 BPM', 'Himno ficticio · sin BPM'])
+  fireEvent.click(screen.getByRole('button', { name: 'Subir 5 BPM' }))
+  // Una canción sin BPM deja el tempo que había.
+  fireEvent.change(select, { target: { value: 'e3' } })
+  expect((screen.getByRole('textbox', { name: 'BPM' }) as HTMLInputElement).value).toBe('77')
+  expect(writes()).toEqual([])
+})
+
 test('a draft cannot get a link (the API leaves drafts out of them) but its image can be exported', async () => {
   stubSetlist({ serviceStatus: 'DRAFT' })
   page(true)
