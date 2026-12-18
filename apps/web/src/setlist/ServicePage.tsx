@@ -407,8 +407,8 @@ function RowMetronome({ entry }: { entry: Entry }) {
   const label = entryLabel(entry)
   const toggle = () => { if (open) metronome.reset(); setOpen(!open) }
   return (
-    <div className="grid gap-2 pb-2 pl-[52px] pr-3">
-      <div>
+    <div className="grid gap-2 px-3 pb-2">
+      <div className="pl-10">
         <Button variant="quiet" aria-expanded={open} aria-label={`Metrónomo de ${label}`} onClick={toggle}><Icon name="music" width={16} height={16} />Metrónomo</Button>
       </div>
       {open && <MetronomePanel metronome={metronome} label={label} />}

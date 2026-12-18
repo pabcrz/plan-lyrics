@@ -35,7 +35,7 @@ export function useMetronome(songBpm: number | null | undefined) {
 
 type Metronome = ReturnType<typeof useMetronome>
 
-const step = 'grid min-h-touch min-w-touch flex-none cursor-pointer place-items-center rounded-md border border-line-strong bg-surface px-2 text-[0.9375rem] font-bold hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-45'
+const step = 'grid min-h-touch min-w-11 flex-none cursor-pointer place-items-center rounded-md border border-line-strong bg-surface px-2 text-[0.9375rem] font-bold hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-45'
 
 export function MetronomePanel({ metronome: { bpm, setBpm, running, beat, toggle }, label }: { metronome: Metronome; label: string }) {
   // Mientras se escribe, el campo muestra lo escrito; al salir vuelve al último tempo válido.
@@ -43,11 +43,11 @@ export function MetronomePanel({ metronome: { bpm, setBpm, running, beat, toggle
   const move = (by: number) => { setDraft(null); setBpm((bpm ?? 0) + by) }
   return (
     <div role="group" aria-label={`Metrónomo de ${label}`} className="grid gap-2 rounded-lg bg-surface-2 p-3">
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center justify-between gap-1">
         <button type="button" className={step} aria-label="Bajar 5 BPM" disabled={bpm === null} onClick={() => move(-5)}>−5</button>
         <button type="button" className={step} aria-label="Bajar 1 BPM" disabled={bpm === null} onClick={() => move(-1)}><Icon name="minus" width={16} height={16} /></button>
         <input aria-label="BPM" inputMode="numeric" autoComplete="off" maxLength={3} disabled={bpm === null}
-          className="min-h-touch w-16 min-w-0 rounded-md border border-line-strong bg-surface text-center font-display text-xl font-extrabold tabular-nums"
+          className="min-h-touch w-14 min-w-0 flex-1 rounded-md border border-line-strong bg-surface text-center font-display text-xl font-extrabold tabular-nums"
           value={draft ?? (bpm === null ? '' : String(bpm))}
           onChange={(event) => { setDraft(event.target.value); const tempo = readTempo(event.target.value); if (tempo !== null) setBpm(tempo) }}
           onBlur={() => setDraft(null)} />
