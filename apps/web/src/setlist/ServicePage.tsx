@@ -257,7 +257,8 @@ function SetlistSection({ setlist, editable: canEdit }: { setlist: Setlist; edit
 
   /** Una fila de canto: arriba el título y el tono; abajo el autor, el BPM y lo demás. */
   const songRow = (entry: Entry, position: SongRowPosition) => {
-    const origin = [...new Set(entryLinks(entry).map((item) => item.origin))].join(', ')
+    const links = entryLinks(entry)
+    const origin = [...new Set(links.map((item) => item.origin))].join(', ')
     const label = entryLabel(entry)
     return (
       <li key={entry.id} ref={rowRef(entry.id)} style={position.style}
@@ -277,10 +278,19 @@ function SetlistSection({ setlist, editable: canEdit }: { setlist: Setlist; edit
               {entry.song?.author && <span>{entry.song.author}</span>}
               {entry.song?.bpm != null && <span className="tabular-nums">{entry.song.bpm} BPM</span>}
               {entry.order && <span className="font-medium text-accent">Orden propio</span>}
-              {origin && <span className="inline-flex items-center gap-1"><Icon name="link" width={13} height={13} />{origin}</span>}
+              {origin && canEdit && <span className="inline-flex items-center gap-1"><Icon name="link" width={13} height={13} />{origin}</span>}
             </small>
           </span>
         </button>
+        {!canEdit && links.length > 0 && (
+          <div className="flex flex-wrap gap-x-4 pb-2 pl-[52px]">
+            {links.map(({ url, origin: from }) => (
+              <a key={url} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Abrir en ${from}`} className="inline-flex min-h-touch items-center gap-1.5 text-[0.8125rem] font-semibold text-accent underline">
+                <Icon name="link" width={13} height={13} />{from}
+              </a>
+            ))}
+          </div>
+        )}
         {sorting && <Grip label={label} index={position.index} count={position.count} gripRef={gripRef(entry.id)} props={position.grip} />}
       </li>
     )

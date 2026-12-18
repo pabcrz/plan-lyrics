@@ -111,3 +111,11 @@ Quien administra o edita servicios ve todo. Un integrante solo ve los servicios 
 
 - **Color de toda la aplicación (opcional, por dispositivo):** en Apariencia, quien tiene varias iglesias elige **Fijo** (predeterminado: un tema para todas) o **Según la iglesia** (al cambiar de iglesia, toda la aplicación toma su tono). En este segundo modo se elige el tono de cada iglesia en la misma hoja; es el mismo que se ve en «Todas». «Todas» conserva el color de la última iglesia activa. Se avisa una sola vez en el inicio que la opción existe, con «Activarlo» y «Ahora no». El último tono se guarda en el dispositivo para que la aplicación arranque ya con él, sin parpadeo; los colores de estado (éxito, error) no cambian.
 - **La iglesia siempre se ve:** con varias iglesias, la inicial junto al nombre de la iglesia en el encabezado y en el menú lateral lleva el color de esa iglesia aunque el color de la aplicación sea fijo, de modo que siempre se sabe en cuál se está trabajando.
+
+## Vista de lectura del servicio
+
+Quien administra o edita ve cada servicio **en lectura**: estado, título, fecha y hora, quién dirige y predica, el tema, el setlist y los enlaces de referencia de cada canción como enlaces que se abren. Se ocultan las herramientas de edición (asas y «Reordenar», «Agregar canto o momento», «Asignar director», «Editar servicio», «Propuesta del director», el aviso al equipo, las participaciones y la predicación). El aviso «Llegó una propuesta de cantos» sigue visible porque requiere una acción.
+
+- El botón **Editar** abre las herramientas; **Terminar** vuelve a la lectura. Cada visita arranca en lectura: el modo no se recuerda ni pasa de un servicio a otro.
+- Quien no edita ve lo mismo que antes, con los enlaces de las canciones abribles.
+- No hay cambios en la API ni en los permisos: el servidor sigue decidiendo qué se puede modificar.

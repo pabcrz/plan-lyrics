@@ -1105,3 +1105,16 @@ test('who cannot edit has no Editar button and sees the same screen as before', 
   expect(screen.queryByRole('button', { name: 'Terminar' })).toBeNull()
   expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio'])
 })
+
+test('in reading mode the reference links of a song open, and in edit mode they are only text', async () => {
+  stubSetlist()
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  const open = screen.getByRole('link', { name: 'Abrir en YouTube' })
+  expect(open.getAttribute('href')).toBe('https://www.youtube.com/watch?v=ejemplo')
+  expect(open.getAttribute('target')).toBe('_blank')
+  expect(open.getAttribute('rel')).toBe('noopener noreferrer')
+  fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+  expect(screen.queryByRole('link', { name: 'Abrir en YouTube' })).toBeNull()
+  expect(screen.getByText('YouTube')).toBeTruthy()
+})
