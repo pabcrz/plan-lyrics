@@ -265,7 +265,7 @@ function SetlistSection({ setlist, editable: canEdit }: { setlist: Setlist; edit
   const gripRef = (id: string) => (node: HTMLElement | null) => { if (node) grips.current.set(id, node); else grips.current.delete(id) }
 
   /** Una fila de canto: arriba el título y el tono; abajo el autor, el BPM y lo demás. */
-  // En lectura, tocar un canto abre su pantalla (letra, tono y metrónomo) en vez de la hoja de edición.
+  // En lectura, tocar un canto abre su pantalla (letra y tono) en vez de la hoja de edición.
   const openSong = (entry: Entry) => navigate(`/canciones/${encodeURIComponent(entry.song!.id)}/letra`, {
     state: { title: entry.song!.title, back: location.pathname, key: entry.key ?? undefined, order: entry.order ?? undefined, link: entry.link ?? undefined, serviceId: service.id, entryId: entry.id, canEditService: setlist.canEdit },
   })
