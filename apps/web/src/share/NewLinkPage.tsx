@@ -34,13 +34,17 @@ export function NewLinkPage() {
 function Form({ church }: { church: Church }) {
   const navigate = useNavigate()
   // «Enlace para congregantes»: la misma pantalla con una versión fija y sin bloques que elegir.
-  const congregation = useSearchParams()[0].get('para') === 'congregantes'
+  const [query] = useSearchParams()
+  const congregation = query.get('para') === 'congregantes'
+  // Desde la pantalla de un servicio llega `?servicio=<id>`: el enlace nace de ese servicio y se regresa a él.
+  const serviceParam = query.get('servicio') ?? ''
+  const home = serviceParam ? `/servicios/${encodeURIComponent(serviceParam)}` : '/compartir'
   const { create } = useShareLinkActions()
   const today = todayIn()
-  const [kind, setKind] = useState<'range' | 'service'>('range')
+  const [kind, setKind] = useState<'range' | 'service'>(serviceParam ? 'service' : 'range')
   const [from, setFrom] = useState(today)
   const [to, setTo] = useState(lastDateOf(monthOf(today)))
-  const [serviceId, setServiceId] = useState('')
+  const [serviceId, setServiceId] = useState(serviceParam)
   const [version, setVersion] = useState<Version>(church.usesPreaching ? 'FULL' : 'PRAISE')
   // Nada se comparte de más: tonos apagados; notas encendidas como en el diseño aprobado.
   const [blocks, setBlocks] = useState<Blocks>({ keys: false, notes: true, people: true })
@@ -74,7 +78,7 @@ function Form({ church }: { church: Church }) {
   return (
     <div className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
       <TopBar name={church.name} settings={church.canConfigure} />
-      <PageHeader title={congregation ? 'Enlace para congregantes' : 'Enlace del ministerio'} back="/compartir" backLabel="Volver a compartir" />
+      <PageHeader title={congregation ? 'Enlace para congregantes' : 'Enlace del ministerio'} back={home} backLabel={serviceParam ? 'Volver al servicio' : 'Volver a compartir'} />
       <form onSubmit={(event) => { event.preventDefault(); if (summary) void submit() }} noValidate className="grid flex-1 content-start gap-5 p-4">
         <p className="m-0 text-text-2">{congregation ? 'Solo lectura, sin iniciar sesión. Para compartir con toda la congregación.' : 'Solo lectura. Lo ve quien lo reciba, sin iniciar sesión.'}</p>
 
@@ -143,7 +147,7 @@ function Form({ church }: { church: Church }) {
           <Button type="submit" block loading={sending} disabled={!summary || loading}>Crear enlace</Button>
         </div>
       </form>
-      <CreatedSheet link={created} onDone={() => void navigate('/compartir')} />
+      <CreatedSheet link={created} onDone={() => void navigate(home)} />
     </div>
   )
 }

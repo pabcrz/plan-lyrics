@@ -315,3 +315,16 @@ test('the list names a congregation link and its sheet says what whoever has it 
   fireEvent.click(await screen.findByRole('button', { name: /^Congregantes ·/ }))
   expect((await screen.findByRole('dialog')).textContent).toContain('Quien lo tenga ve el setlist.')
 })
+
+test('opened from a service, the link starts as that service and Listo goes back to it', async () => {
+  const { calls } = stubShare({ services })
+  mount(<Routes><Route path="/compartir/enlace" element={<NewLinkPage />} /><Route path="/servicios/:serviceId" element={<p>Pantalla del servicio</p>} /><Route path="/compartir" element={<p>Compartir</p>} /></Routes>, '/compartir/enlace?servicio=s2')
+  const select = await screen.findByLabelText('Servicio') as HTMLSelectElement
+  await waitFor(() => expect(select.value).toBe('s2'))
+  expect(await screen.findByText('1 servicio · activo hasta 27 dic 2026')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Crear enlace' }))
+  await screen.findByText('Enlace creado')
+  expect(requests(calls, 'POST')[0]?.body).toMatchObject({ scope: { kind: 'service', serviceId: 's2' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
+  expect(await screen.findByText('Pantalla del servicio')).toBeTruthy()
+})
