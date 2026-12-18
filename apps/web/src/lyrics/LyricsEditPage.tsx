@@ -1,22 +1,23 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, useLocation, useParams } from 'react-router'
-import { Button, Field, Icon, Notice, Sheet, showToast, Switch, TextField, Toast, inputClass } from '../ui'
+import { Button, Field, Icon, Notice, Segmented, Sheet, showToast, Switch, TextField, Toast, inputClass } from '../ui'
+import { cx } from '../ui/cx'
 import { useLeaveGuard } from '../calendar/leave-guard'
 import { useGoBack } from '../calendar/go-back'
 import { ApiError } from '../calendar/api'
 import { PasteSheet, UnknownChords } from './PasteSong'
-import { SongOrder } from './SongOrder'
+import { RepeatStepper } from './RepeatStepper'
+import { useDragReorder, type Rect } from '../setlist/reorder'
 import { canTranspose, KeyPicker, TransposeSheet } from './KeyPicker'
 import { transposeLyrics } from './transpose'
 import { parseLines } from './chords'
-import { ChordLine, linesOf } from './ChordParts'
 import { plainToLines } from './plain-text'
 import { SongSections } from './SongSections'
 import { LyricsHeader, LyricsLoadFailure } from './LyricsPage'
 import { useChordSuffixes, useLyrics, useReloadLyrics, useSaveLyrics, useSectionTypes } from './lyrics-api'
 import {
-  blankSection, changed, copyLabel, entryFor, hasText, limits, navState, newKey, sectionName, sectionNames, toBody, toDraft, toDraftOrder, verseOf,
+  blankSection, changed, copyLabel, entryFor, hasText, limits, moveItem, navState, newKey, sectionName, sectionNames, toBody, toDraft, toDraftOrder, verseOf,
   type DraftEntry, type DraftSection, type RefEntry, type Lyrics, type Section,
 } from './lyrics-model'
 
@@ -68,7 +69,6 @@ export function LyricsEditPage() {
 /** Se explica una vez por dispositivo cómo se escriben los acordes. */
 const CHORD_HINT = 'plan-lyrics.chord-hint'
 
-const PREVIEW_HIDDEN = 'plan-lyrics.preview-hidden'
 
 type Undo = { message: string; restore: () => void }
 
@@ -117,14 +117,10 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
   const cards = useRef(new Map<string, HTMLDivElement>())
   // Las secciones van plegadas y se edita una a la vez: en el teléfono el canto entero cabe de un vistazo.
   const [openKey, setOpenKey] = useState(() => loaded.order[0]?.section ?? loaded.sections[0]?.key ?? '')
-  const [previewing, setPreviewing] = useState(false)
+  // Con poco ancho (teléfono, tablet vertical) las dos partes del editor son pestañas; con ancho, la letra y el orden van lado a lado.
+  const [tab, setTab] = useState<'letra' | 'vista'>('letra')
+  const narrowHidden = (own: typeof tab) => (tab === own ? undefined : '@max-3xl:hidden')
   const [knowsChords, setKnowsChords] = useState(() => { try { return localStorage.getItem(CHORD_HINT) === '1' } catch { return false } })
-  // Plegarla vale para todas las secciones y se recuerda: en el teléfono ocupa casi tanto como el cuadro de texto.
-  const [previewShown, setPreviewShown] = useState(() => { try { return localStorage.getItem(PREVIEW_HIDDEN) !== '1' } catch { return true } })
-  function togglePreview() {
-    setPreviewShown(!previewShown)
-    try { localStorage.setItem(PREVIEW_HIDDEN, previewShown ? '1' : '0') } catch { /* sin espacio: vale hasta salir */ }
-  }
   function learnChords() {
     setKnowsChords(true)
     try { localStorage.setItem(CHORD_HINT, '1') } catch { /* sin espacio: vale hasta salir */ }
@@ -141,13 +137,55 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
   // Lo que se vería al guardar: la vista previa sale de lo mismo que se manda.
   const drafted = toBody(lyrics.version, sections, order, false, accepted)
   const shown: Section[] = drafted.sections.map((section, index) => ({ ...section, typeName: sections[index]!.typeName, text: section.chordPro ? parseLines(section.chordPro).map((line) => line.text).join('\n') : section.text ?? '' }))
-  // Las tarjetas siguen el orden del canto; las que no están en él van al final.
-  const place = (key: string) => { const at = order.findIndex((entry) => entry.section === key); return at < 0 ? order.length : at }
-  const arranged = sections.map((section, index) => ({ section, index })).sort((a, b) => place(a.section.key) - place(b.section.key))
+  const nameOf = (key: string) => names[sections.findIndex((section) => section.key === key)] ?? ''
+  // La primera entrada de cada sección es su tarjeta; las demás son filas de repetición. Las que no están en el orden van al final.
+  const firstEntry = new Map<string, string>()
+  for (const entry of order) if (!firstEntry.has(entry.section)) firstEntry.set(entry.section, entry.id)
+  const outside = sections.map((section, index) => ({ section, index })).filter(({ section }) => !firstEntry.has(section.key))
+  const rows = useRef(new Map<string, HTMLLIElement>())
+  const grips = useRef(new Map<string, HTMLButtonElement>())
+  const focusAfter = useRef<string | null>(null)
+  const { drag, gripProps, rowStyle } = useDragReorder({
+    count: order.length,
+    rowRects: () => order.map((entry): Rect => {
+      const box = rows.current.get(entry.id)?.getBoundingClientRect()
+      return { top: (box?.top ?? 0) + window.scrollY, height: box?.height ?? 0 }
+    }),
+    onMove(from, to) {
+      focusAfter.current = order[from]!.id
+      setOrder(moveItem(order, from, to))
+      setAnnouncement(`${nameOf(order[from]!.section)}, posición ${to + 1} de ${order.length}`)
+    },
+  })
+  // Tras mover una entrada, el foco vuelve a su asa (el elemento puede haberse recolocado en el DOM).
+  useEffect(() => {
+    const target = focusAfter.current
+    if (!target) return
+    focusAfter.current = null
+    grips.current.get(target)?.focus()
+  }, [order])
+  const setTimes = (at: number, value: number) => {
+    setOrder(order.map((entry, index) => (index === at ? { ...entry, times: value } : entry)))
+    setAnnouncement(`${nameOf(order[at]!.section)}: ${value} veces`)
+    setFailure('')
+  }
+  /** Agrega al final del orden otra entrada de la misma sección: se escribe una vez y se canta donde haga falta. */
+  const repeat = (section: DraftSection, said: string) => {
+    setOrder([...order, entryFor(section)])
+    setAnnouncement(said)
+    setFailure('')
+  }
+  const grip = (entry: DraftEntry, at: number) => order.length > 1 && (
+    <button type="button" ref={(node) => { if (node) grips.current.set(entry.id, node); else grips.current.delete(entry.id) }} {...gripProps(at)}
+      aria-label={`Mover entrada ${at + 1}. Posición ${at + 1} de ${order.length}. Usa las flechas arriba y abajo.`}
+      className="grid size-touch flex-none cursor-grab touch-none place-items-center rounded-md border-0 bg-transparent text-text-3 hover:bg-surface-2 hover:text-text">
+      <Icon name="grip" />
+    </button>
+  )
 
   /** Abre una sección y la sube a la vista: al plegarse la anterior, la página se mueve. */
   function show(key: string) {
-    flushSync(() => setOpenKey(key))
+    flushSync(() => { setOpenKey(key); setTab('letra') })
     cards.current.get(key)?.scrollIntoView?.({ block: 'start' })
   }
 
@@ -239,10 +277,73 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
   const ask = useCallback((go: () => void) => setLeaving(() => go), [])
   useLeaveGuard(dirty && !song ? ask : null)
 
+  /** La tarjeta de una sección. Con `entry`, arriba lleva su asa y cuántas veces se canta; sin ella la sección está fuera del orden. */
+  function card(section: DraftSection, index: number, entry?: DraftEntry, at = -1) {
+    const name = names[index]!
+    const open = section.key === openKey
+    const error = invalid.has(section.key) && !hasText(section)
+    return (
+      <div key={section.key} data-section role="group" aria-label={name} ref={(node) => { if (node) cards.current.set(section.key, node); else cards.current.delete(section.key) }}
+        className={`scroll-mt-3 rounded-lg border bg-surface ${error ? 'border-cancel-fg' : open ? 'border-accent' : 'border-line'}`}>
+        <div className="flex items-center gap-1 pr-2 pl-1">
+          {entry ? grip(entry, at) : <span aria-hidden className="w-2 flex-none" />}
+          <button type="button" aria-expanded={open} onClick={() => (open ? setOpenKey('') : show(section.key))}
+            className="flex min-h-14 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-2 text-left">
+            <span className="min-w-0 flex-1">
+              <b className="block font-display text-base leading-tight font-extrabold text-accent">{name}</b>
+              {!entry && <span className="block text-[0.8125rem] text-text-2">Fuera del orden, no se mostrará</span>}
+              {entry && !open && <span className="block truncate text-[0.8125rem] text-text-2">{shown[index]!.text.split('\n').find((line) => line.trim()) ?? 'Sin texto'}</span>}
+            </span>
+            <Icon name="down" className={open ? 'flex-none rotate-180 text-text-3' : 'flex-none text-text-3'} />
+          </button>
+          {entry && <RepeatStepper index={at} times={entry.times} onChange={(value) => setTimes(at, value)} />}
+        </div>
+        <div hidden={!open} className={open ? 'grid gap-3 px-4 pb-3' : undefined}>
+          <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
+            <Field label="Tipo">
+              {(control) => (
+                <select {...control} value={section.type} className={`${inputClass} bg-surface`}
+                  onChange={(event) => { const type = catalog?.find((item) => item.id === event.target.value); if (type) patch(section.key, { type: type.id, typeName: type.name }) }}>
+                  {/* Mientras el catálogo carga, el tipo actual es la única opción. */}
+                  {(catalog ?? [{ id: section.type, name: section.typeName }]).map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
+                </select>
+              )}
+            </Field>
+            <TextField label="Número" value={section.label} maxLength={limits.maxLabel} autoComplete="off"
+              placeholder="Por ejemplo, 2" onChange={(event) => patch(section.key, { label: event.target.value })} />
+          </div>
+          {open && !knowsChords && (
+            <Notice tone="info" icon="info">
+              <span className="block">Los acordes van en la línea de arriba de la letra.</span>
+              <Button variant="quiet" className="-ml-3" onClick={learnChords}>Entendido</Button>
+            </Notice>
+          )}
+          {/* Sin ajuste de línea (wrap="off") cada línea de la letra es una del cuadro: crece de 3 a 10 y después se desplaza. */}
+          <Field label="Texto" help={`${shown[index]!.text.length}/${limits.maxText}`} error={error ? 'Escribe el texto de la sección o quítala.' : undefined}>
+            {(control) => (
+              <textarea {...control} ref={(node) => { if (node) texts.current.set(section.key, node); else texts.current.delete(section.key) }} value={section.text}
+                rows={Math.min(10, Math.max(3, section.text.split('\n').length + 1))}
+                onChange={(event) => { patch(section.key, { text: event.target.value }); if (invalid.has(section.key)) setInvalid(new Set([...invalid].filter((key) => key !== section.key))) }}
+                wrap="off" spellCheck={false} autoCapitalize="off" className={`${inputClass} resize-y overflow-x-auto py-3 font-mono text-sm leading-normal whitespace-pre`} />
+            )}
+          </Field>
+          <UnknownChords chords={plainToLines(section.text, accepted).unknown} />
+          <div className="-mx-2 flex justify-between">
+            <Button variant="quiet" aria-label={`Duplicar ${name}`} disabled={sections.length >= limits.maxSections} onClick={() => duplicate(index)}>Duplicar</Button>
+            {entry
+              ? <Button variant="quiet" aria-label={`Repetir ${name}`} disabled={order.length >= limits.maxOrder} onClick={() => repeat(section, `${name} repetida al final del orden`)}>Repetir</Button>
+              : <Button variant="quiet" aria-label={`Agregar ${name} al orden`} disabled={order.length >= limits.maxOrder} onClick={() => repeat(section, `${name} agregada al orden`)}>Agregar al orden</Button>}
+            <Button variant="quiet" aria-label={`Quitar ${name}`} onClick={() => remove(index)}>Quitar</Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
-    <div className={song ? 'mx-auto flex min-h-full max-w-[720px] flex-col' : 'mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col'}>
+    <div className={song ? 'mx-auto flex min-h-full max-w-[1120px] flex-col' : 'mx-auto flex min-h-dvh max-w-[480px] flex-col sm:max-w-[720px] lg:max-w-[1120px]'}>
       {song ? song.fields : <EditHeader title="Editar letra" onBack={() => (dirty ? ask(leave) : leave())} />}
-      <main className="flex-1 pb-4">
+      <main className="@container flex-1 pb-4">
         <LyricsHeader title={title} lyrics={lyrics} />
         <p role="status" className="sr-only">{announcement}</p>
         <div className="grid gap-3 px-4 pb-3 empty:hidden">
@@ -253,91 +354,65 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
             </Notice>
           )}
           {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
-          {lyrics.published && !conflict && <Notice tone="warn" icon="alert" title="Esta letra ya está publicada">Lo que guardes se verá enseguida en los enlaces compartidos con la congregación.</Notice>}
         </div>
 
-        <div className="grid gap-3 px-4">
-          {/* Arriba y no al final: es lo que decide si la congregación ve la letra, y debe encontrarse sin recorrer las secciones. */}
-          <div className="grid gap-3 rounded-lg border border-line bg-surface p-4">
-            <Switch checked={effective} onCheckedChange={setPublished} disabled={sections.length === 0} label="Publicable"
-              description={sections.length === 0 ? 'Agrega al menos una sección para poder publicarla.' : 'Si está activa, la congregación ve esta letra en la lista de cantos, el cancionero y los enlaces compartidos.'} />
+        {/* Con ancho suficiente (según el contenedor, pantalla o panel): la letra a la izquierda y, fijo a la derecha, lo que decide cómo se canta. */}
+        <div className="px-4 pb-3 @3xl:hidden">
+          <Segmented label="Partes del editor" value={tab} onChange={setTab}
+            options={[{ value: 'letra', label: 'Letra' }, { value: 'vista', label: 'Vista previa' }]} />
+        </div>
+
+        <div className="grid gap-3 px-4 @3xl:grid-cols-[minmax(0,1fr)_25rem] @3xl:items-start @3xl:gap-6">
+          {/* Con poco ancho es la pestaña «Vista previa»; con ancho queda fija a la derecha. Lo que decide si la congregación ve la letra se encuentra sin recorrer las secciones. */}
+          <div className={cx('grid content-start gap-3 @3xl:sticky @3xl:top-3 @3xl:col-start-2 @3xl:row-start-1 @3xl:max-h-[calc(100dvh-9rem)] @3xl:overflow-y-auto', tab !== 'vista' && '@max-3xl:hidden')}>
+            <div className="grid gap-2 rounded-lg border border-line bg-surface p-4">
+              {lyrics.published && !conflict && (
+                <p className="m-0 text-[0.8125rem] text-text-2"><b className="text-text">Esta letra ya está publicada</b> Lo que guardes se verá enseguida en los enlaces compartidos.</p>
+              )}
+              <Switch checked={effective} onCheckedChange={setPublished} disabled={sections.length === 0} label="Publicable"
+                description={sections.length === 0 ? 'Agrega al menos una sección para poder publicarla.' : 'La congregación ve esta letra en la lista de cantos, el cancionero y los enlaces.'} />
+            </div>
+            <div className="flex gap-2 @3xl:flex-col">
+              <Button variant="secondary" className="flex-1" onClick={() => setPasting(true)}>Pegar canto completo</Button>
+            </div>
+            {/* En su propia pantalla la tonalidad se edita en «Editar canción»; en el panel de escritorio, aquí. */}
+            {song && <KeyPicker key={lyrics.version} value={baseKey} onChange={setBaseKey} />}
+            {/* Lo que se vería al guardar, en el orden del canto: se ve sin cambiar de pestaña ni de pantalla. */}
+            {sections.length > 0 && (
+              <section aria-label="Así se verá el canto" className="grid gap-2">
+                <h2 className="m-0 px-1 text-lg font-bold">Así se verá</h2>
+                <SongSections lyrics={{ sections: shown, order: drafted.order }} prefs={{ full: false, chords: true }} label="Canto" />
+              </section>
+            )}
           </div>
-          <Button variant="secondary" block onClick={() => setPasting(true)}>Pegar canto completo</Button>
-          {sections.length > 0 && <Button variant="secondary" block onClick={() => setPreviewing(true)}>Vista previa del canto</Button>}
-          {/* En su propia pantalla la tonalidad se edita en «Editar canción»; en el panel de escritorio, aquí. */}
-          {song && <KeyPicker key={lyrics.version} value={baseKey} onChange={setBaseKey} />}
-          {sections.length > 0 && <SongOrder sections={sections} order={order} onChange={(next, said) => { setOrder(next); setAnnouncement(said); setFailure('') }} />}
-          {arranged.map(({ section, index }) => {
-            const name = names[index]!
-            const open = section.key === openKey
-            const error = invalid.has(section.key) && !hasText(section)
-            return (
-              <div key={section.key} data-section role="group" aria-label={name} ref={(node) => { if (node) cards.current.set(section.key, node); else cards.current.delete(section.key) }}
-                className={`scroll-mt-3 rounded-lg border bg-surface ${error ? 'border-cancel-fg' : open ? 'border-accent' : 'border-line'}`}>
-                <button type="button" aria-expanded={open} onClick={() => (open ? setOpenKey('') : show(section.key))}
-                  className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent px-4 py-2 text-left">
-                  <span className="min-w-0 flex-1">
-                    <b className="block font-display text-base leading-tight font-extrabold text-accent">{name}</b>
-                    {!open && <span className="block truncate text-[0.8125rem] text-text-2">{shown[index]!.text.split('\n').find((line) => line.trim()) ?? 'Sin texto'}</span>}
-                  </span>
-                  <Icon name="down" className={open ? 'rotate-180 text-text-3' : 'text-text-3'} />
-                </button>
-                <div hidden={!open} className={open ? 'grid gap-3 px-4 pb-3' : undefined}>
-                  <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
-                    <Field label="Tipo">
-                      {(control) => (
-                        <select {...control} value={section.type} className={`${inputClass} bg-surface`}
-                          onChange={(event) => { const type = catalog?.find((item) => item.id === event.target.value); if (type) patch(section.key, { type: type.id, typeName: type.name }) }}>
-                          {/* Mientras el catálogo carga, el tipo actual es la única opción. */}
-                          {(catalog ?? [{ id: section.type, name: section.typeName }]).map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
-                        </select>
-                      )}
-                    </Field>
-                    <TextField label="Número" value={section.label} maxLength={limits.maxLabel} autoComplete="off"
-                      placeholder="Por ejemplo, 2" onChange={(event) => patch(section.key, { label: event.target.value })} />
-                  </div>
-                  {open && !knowsChords && (
-                    <Notice tone="info" icon="info">
-                      <span className="block">Los acordes van en la línea de arriba de la letra.</span>
-                      <Button variant="quiet" className="-ml-3" onClick={learnChords}>Entendido</Button>
-                    </Notice>
-                  )}
-                  {/* Sin ajuste de línea (wrap="off") cada línea de la letra es una del cuadro: crece de 3 a 10 y después se desplaza. */}
-                  <Field label="Texto" help={`${shown[index]!.text.length}/${limits.maxText}`} error={error ? 'Escribe el texto de la sección o quítala.' : undefined}>
-                    {(control) => (
-                      <textarea {...control} ref={(node) => { if (node) texts.current.set(section.key, node); else texts.current.delete(section.key) }} value={section.text}
-                        rows={Math.min(10, Math.max(3, section.text.split('\n').length + 1))}
-                        onChange={(event) => { patch(section.key, { text: event.target.value }); if (invalid.has(section.key)) setInvalid(new Set([...invalid].filter((key) => key !== section.key))) }}
-                        wrap="off" spellCheck={false} autoCapitalize="off" className={`${inputClass} resize-y overflow-x-auto py-3 font-mono text-sm leading-normal whitespace-pre`} />
-                    )}
-                  </Field>
-                  <UnknownChords chords={plainToLines(section.text, accepted).unknown} />
-                  {open && hasText(section) && (
-                    <div className="rounded-md bg-surface-2">
-                      <button type="button" aria-expanded={previewShown} onClick={togglePreview}
-                        className="flex min-h-touch w-full cursor-pointer items-center justify-between rounded-md border-0 bg-transparent px-3 text-left text-[0.8125rem] text-text-2">
-                        Así se verá
-                        <Icon name="down" className={previewShown ? 'rotate-180' : undefined} />
-                      </button>
-                      {previewShown && (
-                        <section aria-label={`Vista previa de ${name}`} className="grid gap-1 px-3 pb-3">
-                          {linesOf(shown[index]!).map((line, at) => <ChordLine key={at} line={line} />)}
-                        </section>
-                      )}
+          <div className={cx('grid grid-cols-[minmax(0,1fr)] content-start gap-3 @3xl:col-start-1 @3xl:row-start-1', narrowHidden('letra'))}>
+          <ol aria-label="Orden del canto" className="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-3 p-0">
+            {order.map((entry, at) => {
+              const index = sections.findIndex((section) => section.key === entry.section)
+              if (index < 0) return null
+              const name = names[index]!
+              return (
+                <li key={entry.id} ref={(node) => { if (node) rows.current.set(entry.id, node); else rows.current.delete(entry.id) }}
+                  aria-label={firstEntry.get(entry.section) === entry.id ? undefined : `${name}, otra vez`} style={rowStyle(at)}
+                  className={cx('relative rounded-lg transition-transform duration-(--t-fast) ease-out', drag?.from === at && 'z-10 shadow-2')}>
+                  {firstEntry.get(entry.section) === entry.id ? card(sections[index]!, index, entry, at) : (
+                    <div className="flex items-center gap-1 rounded-lg bg-surface-2 py-1 pr-2 pl-1">
+                      {grip(entry, at)}
+                      <span className="min-w-0 flex-1 pl-2 text-[0.9375rem] font-semibold [overflow-wrap:anywhere]">{name} <span className="font-normal text-text-2">otra vez</span></span>
+                      <RepeatStepper index={at} times={entry.times} onChange={(value) => setTimes(at, value)} />
+                      <Button variant="quiet" icon aria-label={`Quitar entrada ${at + 1}`} onClick={() => { setOrder(order.filter((_, position) => position !== at)); setAnnouncement(`${name}: una repetición menos`) }}><Icon name="x" /></Button>
                     </div>
                   )}
-                  <div className="-mx-2 flex justify-between">
-                    <Button variant="quiet" aria-label={`Duplicar ${name}`} disabled={sections.length >= limits.maxSections} onClick={() => duplicate(index)}>Duplicar</Button>
-                    <Button variant="quiet" aria-label={`Quitar ${name}`} onClick={() => remove(index)}>Quitar</Button>
-                  </div>
-                </div>
-              </div>
-            )
-          })}
+                </li>
+              )
+            })}
+          </ol>
+          {outside.map(({ section, index }) => card(section, index))}
           {sections.length === 0 && <p className="m-0 rounded-lg border border-dashed border-line-strong bg-surface p-4 text-[0.9375rem]">Esta letra no tiene secciones. Agrega la primera.</p>}
           <Button variant="secondary" block disabled={sections.length >= limits.maxSections} onClick={add}><Icon name="plus" width={18} height={18} />Agregar sección</Button>
           {sections.length >= limits.maxSections && <p className="m-0 text-[0.8125rem] text-text-3">Una letra admite hasta {limits.maxSections} secciones.</p>}
           {song?.footer}
+          </div>
         </div>
       </main>
       <div className="sticky bottom-0 z-40 grid gap-1 border-t border-line bg-surface px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
@@ -360,12 +435,6 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
           setNotice({ message: 'Canto pegado', restore: () => { setSections(previous.sections); setOrder(previous.order) } })
         }} />
       )}
-      <Sheet open={previewing} onClose={() => setPreviewing(false)} title="Vista previa">
-        <div className="grid gap-3">
-          <SongSections lyrics={{ sections: shown, order: drafted.order }} prefs={{ full: false, chords: true }} label="Canto" />
-          <Button variant="quiet" block onClick={() => setPreviewing(false)}>Seguir editando</Button>
-        </div>
-      </Sheet>
       <TransposeSheet open={asking} from={lyrics.key} to={baseKey} onClose={() => setAsking(false)} onChoose={requestSave} />
       <Sheet open={confirming !== null} onClose={() => setConfirming(null)} title="¿Guardar una letra publicada?">
         <div className="grid gap-3">

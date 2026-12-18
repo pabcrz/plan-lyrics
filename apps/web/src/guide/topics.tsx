@@ -74,7 +74,7 @@ export const TOPICS: Topic[] = [
       { title: 'Escribir la letra y los acordes', steps: [
         { text: <>Abre la canción y toca <b>Escribir letra</b>, o <b>Pegar canto completo</b> si ya la tienes copiada.</> },
         { text: 'Escribe por secciones. Los acordes van en la línea de arriba de la letra.', shot: { src: lyricsEditor, alt: 'Editor de una canción con una sección de letra y sus acordes arriba' } },
-        { text: <>Revisa con <b>Vista previa del canto</b> y toca <b>Guardar</b>.</> },
+        { text: <>Revisa cómo queda en <b>Así se verá</b> (pestaña Vista previa en el teléfono) y toca <b>Guardar</b>.</> },
         { text: <>Con <b>Publicable</b> activado, la letra se ve en los enlaces para la congregación.</> },
       ] },
     ],

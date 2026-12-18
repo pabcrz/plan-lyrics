@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Button, Icon, Notice } from '../ui'
 import { useDragReorder, type Rect } from '../setlist/reorder'
+import { RepeatStepper } from './RepeatStepper'
 import { limits, moveItem, newKey, sectionNames, type DraftEntry, type DraftSection } from './lyrics-model'
 
 /** El orden en que se canta: se arma tocando las etiquetas; cada sección se escribe una sola vez. */
@@ -44,9 +45,7 @@ export function SongOrder({ sections, order, onChange, empty = 'Sin orden, se mu
           <li key={entry.id} ref={(node) => { if (node) rows.current.set(entry.id, node); else rows.current.delete(entry.id) }} style={rowStyle(index)}
             className={`relative flex items-center gap-0.5 rounded-md border-t border-dashed border-line py-1 transition-transform duration-(--t-fast) ease-out first:border-t-0 ${drag?.from === index ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface'}`}>
             <span className="min-w-0 flex-1 text-[0.9375rem] font-semibold [overflow-wrap:anywhere]">{index + 1}. {nameOf(entry.section)}</span>
-            <Button variant="quiet" icon aria-label={`Menos veces: entrada ${index + 1}`} disabled={entry.times <= 1} onClick={() => times(index, entry.times - 1)}><Icon name="minus" /></Button>
-            <output className="min-w-8 text-center text-[0.9375rem] font-semibold">×{entry.times}</output>
-            <Button variant="quiet" icon aria-label={`Más veces: entrada ${index + 1}`} disabled={entry.times >= limits.maxRepeat} onClick={() => times(index, entry.times + 1)}><Icon name="plus" /></Button>
+            <RepeatStepper index={index} times={entry.times} onChange={(value) => times(index, value)} />
             <Button variant="quiet" icon aria-label={`Quitar entrada ${index + 1}`} onClick={() => onChange(order.filter((_, at) => at !== index), `${nameOf(entry.section)} fuera del orden`)}><Icon name="x" /></Button>
             {order.length > 1 && (
               <button type="button" ref={(node) => { if (node) grips.current.set(entry.id, node); else grips.current.delete(entry.id) }} {...gripProps(index)}

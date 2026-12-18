@@ -25,8 +25,13 @@ const open = (name: string) => {
   const header = within(screen.getByRole('group', { name })).getByRole('button', { name: new RegExp(`^${name}`), expanded: undefined })
   if (header.getAttribute('aria-expanded') !== 'true') fireEvent.click(header)
 }
-const panel = () => screen.getByRole('region', { name: 'Orden del canto' })
-const entries = () => within(panel()).getAllByRole('listitem').map((item) => item.textContent)
+/** Una sola lista: cada fila es una entrada del orden del canto; la primera de cada sección es su tarjeta, las demás son filas de repetición. */
+const song = () => screen.getByRole('list', { name: 'Orden del canto' })
+const rows = () => within(song()).getAllByRole('listitem')
+const entries = () => rows().map((row, at) => {
+  const name = within(row).queryByRole('group')?.getAttribute('aria-label') ?? row.getAttribute('aria-label')!.replace(', otra vez', '')
+  return `${at + 1}. ${name}${within(row).getByRole('status').textContent}`
+})
 const save = () => screen.getByRole('button', { name: 'Guardar' })
 const ready = async () => { await screen.findByRole('group', { name: 'Verso 1' }) }
 const typeIn = (label: string | RegExp, value: string, index = 0) => fireEvent.change(screen.getAllByLabelText(label)[index], { target: { value } })
@@ -40,7 +45,8 @@ test('loads every section into a card with its type, numbering, repetitions and 
   expect(second.getByLabelText(/Número/)).toHaveValue('1')
   expect(second.getByLabelText(/Número/)).toHaveAttribute('placeholder', 'Por ejemplo, 2')
   expect(second.getByLabelText('Texto')).toHaveValue(sample[1].text)
-  expect(within(panel()).getByText('×2')).toBeInTheDocument()
+  expect(within(cards()[2]).getByText('×2')).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Orden del canto' })).not.toBeInTheDocument()
 })
 
 test('keeps Guardar disabled until something changes and Descartar restores what was loaded', async () => {
@@ -77,24 +83,41 @@ test('saves the sections in order with the version that was read', async () => {
   })
 })
 
-test('builds the order from the labels: repeat, move and remove, from 1 to 8 times', async () => {
+test('builds the order in one list: repeat a section in another row, move it from its handle and remove it, from 1 to 8 times', async () => {
   const server = page()
   await ready()
   expect(entries()).toEqual(['1. Intro×1', '2. Verso 1×1', '3. Coro×2'])
   expect(screen.getByRole('button', { name: 'Menos veces: entrada 1' })).toBeDisabled()
-  fireEvent.click(screen.getByRole('button', { name: 'Agregar Coro al orden' }))
+  open('Coro')
+  fireEvent.click(screen.getByRole('button', { name: 'Repetir Coro' }))
+  // La repetición es una fila corta, sin texto propio: la letra se escribe una sola vez.
+  expect(entries()).toEqual(['1. Intro×1', '2. Verso 1×1', '3. Coro×2', '4. Coro×1'])
+  expect(within(rows()[3]).queryByLabelText('Texto')).toBeNull()
+  expect(cards()).toHaveLength(3)
   for (let times = 0; times < 7; times += 1) fireEvent.click(screen.getByRole('button', { name: 'Más veces: entrada 4' }))
   expect(screen.getByRole('button', { name: 'Más veces: entrada 4' })).toBeDisabled()
   expect(screen.queryByRole('button', { name: /^(Subir|Bajar) entrada/ })).toBeNull()
   fireEvent.keyDown(screen.getByRole('button', { name: /^Mover entrada 4\./ }), { key: 'ArrowUp' })
   await waitFor(() => expect(screen.getByRole('button', { name: /^Mover entrada 3\./ })).toHaveFocus())
-  fireEvent.click(screen.getByRole('button', { name: 'Quitar entrada 1' }))
-  expect(entries()).toEqual(['1. Verso 1×1', '2. Coro×8', '3. Coro×2'])
-  expect(screen.getByText('Fuera del orden, no se mostrará: Intro.')).toBeInTheDocument()
+  expect(entries()).toEqual(['1. Intro×1', '2. Verso 1×1', '3. Coro×8', '4. Coro×2'])
+  fireEvent.click(screen.getByRole('button', { name: 'Quitar entrada 4' }))
+  expect(entries()).toEqual(['1. Intro×1', '2. Verso 1×1', '3. Coro×8'])
   expect(cards()).toHaveLength(3)
   fireEvent.click(save())
   await screen.findByText('Vista de la letra')
-  expect(server.writes()[0].body?.order).toEqual([{ section: 1, times: 1 }, { section: 2, times: 8 }, { section: 2, times: 2 }])
+  expect(server.writes()[0].body?.order).toEqual([{ section: 0, times: 1 }, { section: 1, times: 1 }, { section: 2, times: 8 }])
+})
+
+test('a section left out of the order stays at the end, says so, and goes back in with one tap', async () => {
+  page({ order: [{ section: 0, times: 1 }, { section: 2, times: 2 }] })
+  await ready()
+  expect(entries()).toEqual(['1. Intro×1', '2. Coro×2'])
+  expect(cards().map((card) => card.getAttribute('aria-label'))).toEqual(['Intro', 'Coro', 'Verso 1'])
+  expect(within(cards()[2]).getByText('Fuera del orden, no se mostrará')).toBeInTheDocument()
+  open('Verso 1')
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar Verso 1 al orden' }))
+  expect(entries()).toEqual(['1. Intro×1', '2. Coro×2', '3. Verso 1×1'])
+  expect(screen.queryByText('Fuera del orden, no se mostrará')).not.toBeInTheDocument()
 })
 
 test('duplicating a section makes an independent copy with its own name at the end of the order', async () => {
@@ -447,7 +470,7 @@ test('the text box grows with the lyrics, from 3 to 10 lines, and then scrolls',
   expect(text()).toHaveAttribute('rows', '10')
 })
 
-test('sections are folded under their own name, one open at a time, with a preview of the chords', async () => {
+test('sections are folded under their own name, one open at a time', async () => {
   page({ sections: chorded, key: 'G' })
   await ready()
   expect(screen.queryByText(/Sección \d de/)).not.toBeInTheDocument()
@@ -455,11 +478,7 @@ test('sections are folded under their own name, one open at a time, with a previ
   expect(screen.getAllByRole('button', { name: /^(Intro|Verso 1|Coro)/, expanded: true })).toHaveLength(1)
   open('Verso 1')
   expect(screen.getAllByRole('button', { name: /^(Intro|Verso 1|Coro)/, expanded: true })).toHaveLength(1)
-  fireEvent.change(within(cards()[1]).getByLabelText('Texto'), { target: { value: 'G       D\nLetra inventada' } })
-  const preview = within(screen.getByRole('region', { name: 'Vista previa de Verso 1' }))
-  // Cada acorde queda sobre el tramo de letra donde cae.
-  expect(preview.getByText('D').parentElement?.textContent).toBe('Dventada')
-  expect(preview.getByText('G')).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: /^Vista previa de / })).not.toBeInTheDocument()
 })
 
 test('the cards follow the order of the song when it changes', async () => {
@@ -469,14 +488,17 @@ test('the cards follow the order of the song when it changes', async () => {
   await waitFor(() => expect(cards().map((card) => card.getAttribute('aria-label'))).toEqual(['Intro', 'Coro', 'Verso 1']))
 })
 
-test('the whole song can be previewed in its order before saving', async () => {
+test('the whole song is previewed next to its order, with the chords over the words, before saving', async () => {
   page({ sections: chorded, key: 'G' })
   await ready()
-  typeIn('Texto', 'Cambio que aún no se guarda', 0)
-  fireEvent.click(screen.getByRole('button', { name: 'Vista previa del canto' }))
-  const sheet = within(screen.getByRole('dialog', { name: 'Vista previa' }))
-  expect(sheet.getAllByRole('listitem').map((item) => item.getAttribute('data-part'))).toEqual(['Intro', 'Verso 1', 'Coro'])
-  expect(sheet.getByText('Cambio que aún no se guarda')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Vista previa del canto' })).not.toBeInTheDocument()
+  typeIn('Texto', 'G       D\nLetra inventada', 1)
+  const preview = within(screen.getByRole('region', { name: 'Así se verá el canto' }))
+  expect(preview.getAllByRole('listitem').map((item) => item.getAttribute('data-part'))).toEqual(['Intro', 'Verso 1', 'Coro'])
+  // Cada acorde queda sobre el tramo de letra donde cae.
+  const verse = within(preview.getAllByRole('listitem')[1])
+  expect(verse.getByText('D').parentElement?.textContent).toBe('Dventada')
+  expect(verse.getByText('G')).toBeInTheDocument()
 })
 
 test('how to write chords is explained once; afterwards only the character count stays', async () => {
@@ -494,17 +516,23 @@ test('how to write chords is explained once; afterwards only the character count
   expect(screen.queryByText(hint)).not.toBeInTheDocument()
 })
 
-test('the preview of a section can be hidden, and stays hidden', async () => {
-  page({ sections: chorded, key: 'G' })
+test('offers tabs for narrow screens: Letra (sections and order in one list) by default, and Vista previa', async () => {
+  page()
   await ready()
-  const preview = () => screen.queryByRole('region', { name: 'Vista previa de Intro' })
-  expect(preview()).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Así se verá', expanded: true }))
-  expect(preview()).not.toBeInTheDocument()
-  cleanup()
-  page({ sections: chorded, key: 'G' })
+  const tabs = within(screen.getByRole('group', { name: 'Partes del editor' }))
+  expect(tabs.getAllByRole('button').map((tab) => tab.textContent)).toEqual(['Letra', 'Vista previa'])
+  expect(tabs.getByRole('button', { name: 'Letra' })).toHaveAttribute('aria-pressed', 'true')
+  expect(tabs.getByRole('button', { name: 'Vista previa' })).toHaveAttribute('aria-pressed', 'false')
+  fireEvent.click(tabs.getByRole('button', { name: 'Vista previa' }))
+  expect(tabs.getByRole('button', { name: 'Vista previa' })).toHaveAttribute('aria-pressed', 'true')
+  expect(within(screen.getByRole('region', { name: 'Así se verá el canto' })).getByText(/Primera línea de una estrofa ficticia/)).toBeInTheDocument()
+})
+
+test('an empty section sends you back to Letra when you save from another tab', async () => {
+  page({ sections: [{ ...sample[1], text: 'Algo' }] })
   await ready()
-  expect(preview()).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Así se verá', expanded: false }))
-  expect(preview()).toBeInTheDocument()
+  typeIn('Texto', ' ', 0)
+  fireEvent.click(within(screen.getByRole('group', { name: 'Partes del editor' })).getByRole('button', { name: 'Vista previa' }))
+  fireEvent.click(save())
+  expect(within(screen.getByRole('group', { name: 'Partes del editor' })).getByRole('button', { name: 'Letra' })).toHaveAttribute('aria-pressed', 'true')
 })

@@ -62,7 +62,7 @@ test('on desktop the panel edits title, author and lyrics together, with one Gua
   expect(screen.getByLabelText('Título')).toHaveValue('Canción de ejemplo')
   expect(screen.getByLabelText('Autor (opcional)')).toHaveValue('Autora Uno')
   expect(screen.getByRole('button', { name: 'Pegar canto completo' })).toBeInTheDocument()
-  expect(screen.getByRole('region', { name: 'Orden del canto' })).toBeInTheDocument()
+  expect(screen.getByRole('list', { name: 'Orden del canto' })).toBeInTheDocument()
   expect(screen.getAllByRole('button', { name: 'Guardar' })).toHaveLength(1)
   expect(screen.queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Eliminar canción' })).toBeInTheDocument()
