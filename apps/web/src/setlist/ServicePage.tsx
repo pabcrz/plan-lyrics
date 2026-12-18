@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { cx } from '../ui/cx'
 import { Button, Icon, Notice, StatusChip, Toast, format12h, from24h } from '../ui'
 import { AppShell } from '../calendar/AppShell'
@@ -208,6 +208,8 @@ const hasPrecisePointer = () => window.matchMedia?.('(hover: hover) and (pointer
 function SetlistSection({ setlist, editable: canEdit }: { setlist: Setlist; editable: boolean }) {
   const { service, entries, canCreateSongs } = setlist
   const actions = useSetlistActions(service.id)
+  const navigate = useNavigate()
+  const location = useLocation()
   const [sheet, setSheet] = useState<Sheet>(null)
   const [notice, setNotice] = useState<Undo | null>(null)
   const [failure, setFailure] = useState('')
@@ -263,6 +265,10 @@ function SetlistSection({ setlist, editable: canEdit }: { setlist: Setlist; edit
   const gripRef = (id: string) => (node: HTMLElement | null) => { if (node) grips.current.set(id, node); else grips.current.delete(id) }
 
   /** Una fila de canto: arriba el título y el tono; abajo el autor, el BPM y lo demás. */
+  // En lectura, tocar un canto abre su pantalla (letra, tono y metrónomo) en vez de la hoja de edición.
+  const openSong = (entry: Entry) => navigate(`/canciones/${encodeURIComponent(entry.song!.id)}/letra`, {
+    state: { title: entry.song!.title, back: location.pathname, key: entry.key ?? undefined, order: entry.order ?? undefined, link: entry.link ?? undefined, serviceId: service.id, entryId: entry.id, canEditService: setlist.canEdit },
+  })
   const songRow = (entry: Entry, position: SongRowPosition) => {
     const links = entryLinks(entry)
     const origin = [...new Set(links.map((item) => item.origin))].join(', ')
@@ -272,7 +278,7 @@ function SetlistSection({ setlist, editable: canEdit }: { setlist: Setlist; edit
         className={cx('relative grid items-center gap-1 transition-transform duration-(--t-fast) ease-out',
           position.loose ? `mb-5 ml-7 rounded-lg last:mb-0 ${line} before:top-9 before:-bottom-[50px] before:-left-[22px] after:top-[27px] after:-left-7 ${dot(true)}` : 'border-b border-line last:border-b-0',
           sorting ? 'grid-cols-[1fr_44px] pr-1' : 'grid-cols-1', position.dragging ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface hover:bg-surface-2')}>
-        <button type="button" onClick={() => setSheet({ kind: 'edit', id: entry.id })} aria-label={`${canEdit ? 'Editar' : 'Ver'} ${label}`}
+        <button type="button" onClick={() => (canEdit || !entry.song ? setSheet({ kind: 'edit', id: entry.id }) : openSong(entry))} aria-label={`${canEdit ? 'Editar' : 'Ver'} ${label}`}
           className={cx('grid min-h-[68px] w-full min-w-0 cursor-pointer grid-cols-[28px_1fr] items-center gap-3 rounded-lg border-0 bg-transparent py-2 pl-3 text-left', sorting ? 'pr-2' : 'pr-5')}>
           {/* El número va dentro: el botón es toda la fila, así que presionar y soltar caen en el mismo sitio. */}
           <span className="text-center text-[0.8125rem] text-text-3 tabular-nums">{numbers.get(entry.id)}</span>

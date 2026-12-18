@@ -305,32 +305,28 @@ test('shows an empty setlist, a missing service and a load failure with retry', 
   expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy()
 })
 
-test('a song entry offers the links of the song, and the link of the service replaces them', async () => {
+test('a song entry shows the links of the song, and the link of the service replaces them', async () => {
   const withLinks = { ...lib[0], links: ['https://music.youtube.com/watch?v=ejemplo', 'https://open.spotify.com/track/ejemplo'] }
   stubSetlist({ canEdit: false, entries: [song('e1', withLinks), song('e2', { ...withLinks, id: 'l9', title: 'Otro canto' }, { link: 'https://youtu.be/servicio' })] })
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Ver Canción de ejemplo' }))
-  let sheet = await screen.findByRole('dialog')
-  expect(within(sheet).getByRole('link', { name: 'Abrir en YouTube Music' }).getAttribute('href')).toBe(withLinks.links[0])
-  expect(within(sheet).getByRole('link', { name: 'Abrir en Spotify' }).getAttribute('href')).toBe(withLinks.links[1])
-  fireEvent.click(within(sheet).getByRole('button', { name: 'Cerrar' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Ver Otro canto' }))
-  sheet = await screen.findByRole('dialog', { name: 'Otro canto' })
-  expect(within(sheet).getAllByRole('link', { name: /Abrir en/ }).map((link) => link.getAttribute('href'))).toEqual(['https://youtu.be/servicio'])
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  const [first, second] = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')
+  expect(within(first).getAllByRole('link', { name: /Abrir en/ }).map((link) => link.getAttribute('href'))).toEqual(withLinks.links)
+  expect(within(second).getAllByRole('link', { name: /Abrir en/ }).map((link) => link.getAttribute('href'))).toEqual(['https://youtu.be/servicio'])
 })
 
-test('a member only reads: no handle, no add button, and the entry opens read-only with its reference', async () => {
+test('a member only reads: no handle, no add button, and the song opens its own screen', async () => {
   const server = stubSetlist({ canEdit: false })
-  page()
+  mount(<Routes>
+    <Route path="/servicios/:serviceId" element={<ServicePage />} />
+    <Route path="/canciones/:songId/letra" element={<LyricsRoute />} />
+  </Routes>, '/servicios/s1')
   await screen.findByRole('heading', { name: 'Servicio dominical' })
   expect(screen.queryByRole('button', { name: /Mover/ })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Agregar canto o momento' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Ver Canción de ejemplo' }))
-  const sheet = await screen.findByRole('dialog')
-  const link = within(sheet).getByRole('link', { name: /Abrir en YouTube/ })
-  expect(link.getAttribute('href')).toBe('https://www.youtube.com/watch?v=ejemplo')
-  expect(link.getAttribute('rel')).toContain('noopener')
-  expect(within(sheet).queryByRole('button', { name: 'Quitar del setlist' })).toBeNull()
+  expect(await screen.findByText(/^Letra de l1: Canción de ejemplo/)).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
   expect(server.writes()).toEqual([])
 })
 
@@ -539,19 +535,35 @@ function LyricsRoute() {
   const location = useLocation()
   const { songId } = useParams()
   const state = location.state as { title: string; back: string; key?: string }
-  return <p>{`Letra de ${songId}: ${state.title}, desde ${state.back}${state.key ? `, tono ${state.key}` : ''}`}</p>
+  return <><p>{`Letra de ${songId}: ${state.title}, desde ${state.back}${state.key ? `, tono ${state.key}` : ''}`}</p><pre data-testid="nav-state">{JSON.stringify(state)}</pre></>
 }
 
-test('every member can open the lyrics of a song from its entry, with the title and the way back', async () => {
-  stubSetlist({ canEdit: false })
+test('in reading, a song opens its screen with the title, the way back, the key and what the service says about it', async () => {
+  stubSetlist({ canEdit: false, entries: [song('e1', lib[0], { key: 'G', link: 'https://youtu.be/servicio', order: [{ ref: 'verso-1', times: 2 }] })] })
   mount(<Routes>
     <Route path="/servicios/:serviceId" element={<ServicePage />} />
     <Route path="/canciones/:songId/letra" element={<LyricsRoute />} />
   </Routes>, '/servicios/s1')
   fireEvent.click(await screen.findByRole('button', { name: 'Ver Canción de ejemplo' }))
-  const sheet = await screen.findByRole('dialog')
-  fireEvent.click(within(sheet).getByRole('link', { name: 'Ver letra' }))
   expect(await screen.findByText('Letra de l1: Canción de ejemplo, desde /servicios/s1, tono G')).toBeTruthy()
+  expect(JSON.parse(screen.getByTestId('nav-state').textContent!)).toEqual({
+    title: 'Canción de ejemplo', back: '/servicios/s1', key: 'G', link: 'https://youtu.be/servicio', order: [{ ref: 'verso-1', times: 2 }], serviceId: 's1', entryId: 'e1', canEditService: false,
+  })
+})
+
+test('whoever can edit also opens the song screen in reading, but still opens the sheet in edit mode', async () => {
+  stubSetlist()
+  mount(<Routes>
+    <Route path="/servicios/:serviceId" element={<ServicePage />} />
+    <Route path="/canciones/:songId/letra" element={<LyricsRoute />} />
+  </Routes>, '/servicios/s1')
+  fireEvent.click(await screen.findByRole('button', { name: 'Ver Canción de ejemplo' }))
+  await screen.findByText(/^Letra de l1/)
+  expect(JSON.parse(screen.getByTestId('nav-state').textContent!).canEditService).toBe(true)
+  cleanup()
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
+  expect(await screen.findByRole('dialog')).toBeTruthy()
 })
 
 test('a moment has no lyrics to open', async () => {
@@ -617,17 +629,6 @@ test('a song without a saved key keeps the free choice of mode and key', async (
   fireEvent.click(within(sheet).getByRole('button', { name: 'Cambiar tono' }))
   expect(within(sheet).getByRole('button', { name: 'Menor' })).toBeTruthy()
   expect(within(sheet).queryByRole('region', { name: /Vista previa/ })).toBeNull()
-})
-
-test('the lyrics link carries the key of the service, so the chords are shown in it', async () => {
-  stubSetlist({ canEdit: false })
-  mount(<Routes>
-    <Route path="/servicios/:serviceId" element={<ServicePage />} />
-    <Route path="/canciones/:songId/letra" element={<LyricsRoute />} />
-  </Routes>, '/servicios/s1')
-  fireEvent.click(await screen.findByRole('button', { name: 'Ver Canción de ejemplo' }))
-  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('link', { name: 'Ver letra' }))
-  expect(await screen.findByText('Letra de l1: Canción de ejemplo, desde /servicios/s1, tono G')).toBeTruthy()
 })
 
 const withoutDirector = [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'DRAFT', director: null, songCount: 0 }]
