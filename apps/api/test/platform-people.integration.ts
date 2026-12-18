@@ -10,6 +10,7 @@ const db = connectDatabase(url)
 const fixture = sessionFixture()
 const api = createApp(fixture.config, db, () => new Date('2026-11-12T18:00:00Z'))
 const reset = async () => {
+  await db.service.deleteMany({ where: { title: { startsWith: 'Prueba ' } } })
   await db.person.deleteMany({ where: { name: { startsWith: 'Prueba ' } } })
   await db.musicalRole.deleteMany({ where: { id: { startsWith: 'prueba-' } } })
 }
@@ -46,6 +47,9 @@ test('creates a person with no church, lists it, and refuses a repeated name acr
   const again = await call('owner', 'POST', '/api/platform/people', { name: 'prueba carlos' })
   expect(again.status).toBe(409)
   expect(await again.json()).toMatchObject({ error: 'Name exists', existing: { id: person.id } })
+  // The same e-mail is the same person, and a different one tells two people with the same name apart.
+  expect((await call('owner', 'POST', '/api/platform/people', { name: 'Otro Nombre', email: 'CARLOS@example.com' })).status).toBe(409)
+  expect((await call('owner', 'POST', '/api/platform/people', { name: 'Prueba Carlos', email: 'otro@example.com' })).status).toBe(201)
 })
 
 test('edits the general data of any person, refusing only a name another person has', async () => {
@@ -56,6 +60,9 @@ test('edits the general data of any person, refusing only a name another person 
   expect(await edited.json()).toMatchObject({ name: 'Prueba Carlos', phone: '+525550101234', email: null })
   expect((await call('owner', 'PATCH', `/api/platform/people/${carlos.id}`, { name: 'Prueba Luis' })).status).toBe(409)
   expect((await call('owner', 'PATCH', `/api/platform/people/${luis.id}`, { name: 'Prueba Luis' })).status).toBe(200)
+  // An e-mail another person has is refused too; the person's own e-mail never collides with itself.
+  expect((await call('owner', 'PATCH', `/api/platform/people/${carlos.id}`, { email: 'luis@example.com' })).status).toBe(200)
+  expect((await call('owner', 'PATCH', `/api/platform/people/${luis.id}`, { email: 'LUIS@example.com' })).status).toBe(409)
   expect((await call('owner', 'PATCH', `/api/platform/people/${luis.id}`, {})).status).toBe(400)
   expect((await call('owner', 'PATCH', '/api/platform/people/no-existe', { name: 'Prueba X' })).status).toBe(404)
 })
@@ -91,4 +98,47 @@ test('lists every church with its musical roles', async () => {
   const churches = await (await call('owner', 'GET', '/api/platform/churches')).json() as Array<{ id: string; name: string; usesPreaching: boolean; roles: Array<{ id: string }> }>
   expect(churches.map(church => church.id)).toEqual(expect.arrayContaining(['church-a', 'church-b']))
   expect(churches.find(church => church.id === 'church-a')?.roles.map(role => role.id)).toContain('prueba-batería')
+})
+
+test('deleting a person leaves their services and assignments without them, past ones included, and clears their ids', async () => {
+  await db.musicalRole.create({ data: { id: 'prueba-baja', churchId: 'church-a', name: 'Prueba Baja', nameKey: 'prueba baja' } })
+  const gone = await create('Prueba Baja')
+  const stays = await create('Prueba Queda')
+  for (const id of [gone.id, stays.id]) expect((await call('owner', 'PUT', `/api/platform/people/${id}/churches/church-a`, { ...flags, canDirect: true, canPreach: true })).status).toBe(200)
+  const past = await db.service.create({ data: { churchId: 'church-a', directorId: gone.id, title: 'Prueba pasado', date: new Date('2026-10-04T00:00:00Z') } })
+  const ahead = await db.service.create({ data: { churchId: 'church-a', directorId: stays.id, title: 'Prueba próximo', date: new Date('2026-12-06T00:00:00Z') } })
+  await db.servicePreaching.create({ data: { serviceId: ahead.id, churchId: 'church-a', preacherId: gone.id, topic: 'Tema' } })
+  await db.assignment.create({ data: { churchId: 'church-a', serviceId: past.id, roleId: 'prueba-baja', roleName: 'Prueba Baja', personId: gone.id, source: 'MANUAL' } })
+  await db.assignment.create({ data: { churchId: 'church-a', serviceId: ahead.id, roleId: 'prueba-baja', roleName: 'Prueba Baja', personId: stays.id, source: 'MANUAL' } })
+  await db.rolePlan.create({ data: { roleId: 'prueba-baja', churchId: 'church-a', habitualIds: [gone.id, stays.id], sequences: { create: { weekday: -1, memberIds: [gone.id, stays.id], nextPersonId: gone.id } } } })
+
+  expect(await (await call('owner', 'GET', `/api/platform/people/${gone.id}/impact`)).json()).toEqual({ services: 2, assignments: 1, hasAccount: false })
+
+  expect((await call('owner', 'DELETE', `/api/platform/people/${gone.id}`)).status).toBe(204)
+  expect(await db.person.count({ where: { id: gone.id } })).toBe(0)
+  expect(await db.person.count({ where: { id: stays.id } })).toBe(1)
+  expect((await db.service.findUniqueOrThrow({ where: { id: past.id } })).directorId).toBeNull()
+  expect((await db.service.findUniqueOrThrow({ where: { id: ahead.id } })).directorId).toBe(stays.id)
+  expect((await db.servicePreaching.findUniqueOrThrow({ where: { serviceId: ahead.id } })).preacherId).toBeNull()
+  expect(await db.assignment.findMany({ where: { serviceId: past.id } })).toMatchObject([{ personId: null, pending: 'PERSON_REMOVED', roleName: 'Prueba Baja' }])
+  expect(await db.assignment.findMany({ where: { serviceId: ahead.id } })).toMatchObject([{ personId: stays.id, pending: null }])
+  expect(await db.rolePlan.findUniqueOrThrow({ where: { roleId: 'prueba-baja' } })).toMatchObject({ habitualIds: [stays.id] })
+  expect(await db.rotationSequence.findFirstOrThrow({ where: { roleId: 'prueba-baja' } })).toMatchObject({ memberIds: [stays.id], nextPersonId: null })
+  expect((await call('owner', 'DELETE', `/api/platform/people/${gone.id}`)).status).toBe(404)
+  expect((await call('owner', 'GET', `/api/platform/people/${gone.id}/impact`)).status).toBe(404)
+})
+
+test('a person with an account is not deleted, and only the owner can delete', async () => {
+  const withAccount = await create('Prueba Cuenta')
+  await db.person.update({ where: { id: withAccount.id }, data: { userId: 'member' } })
+  const refused = await call('owner', 'DELETE', `/api/platform/people/${withAccount.id}`)
+  expect(refused.status).toBe(409)
+  expect(await refused.json()).toEqual({ error: 'Has account' })
+  expect(await db.person.count({ where: { id: withAccount.id } })).toBe(1)
+  const other = await create('Prueba Otra')
+  for (const subject of ['admin', 'editor', 'member']) {
+    expect((await call(subject, 'DELETE', `/api/platform/people/${other.id}`)).status).toBe(404)
+    expect((await call(subject, 'GET', `/api/platform/people/${other.id}/impact`)).status).toBe(404)
+  }
+  expect(await db.person.count({ where: { id: other.id } })).toBe(1)
 })

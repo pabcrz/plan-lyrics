@@ -1,8 +1,9 @@
 import { Hono, type Context } from 'hono'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
-import { findSameName, platformLinkBody, platformPersonBody, platformPersonPatch } from './people-rules.js'
+import { findSameAfterEdit, findSamePerson, lockPeople, platformLinkBody, platformPersonBody, platformPersonPatch } from './people-rules.js'
 import { leaveAhead } from './participation-generation.js'
+import { rewriteIds } from './person-ids.js'
 import { todayInZone } from './service-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 import { userCapability } from './users.js'
@@ -29,8 +30,6 @@ export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, n
         return c.json({ error: 'Access unavailable' }, 503)
       }
     }
-  // El nombre debe ser único en toda la plataforma: se serializa con un candado para que dos altas a la vez no lo dupliquen.
-  const lockNames = (tx: Pick<PrismaClient, '$executeRaw'>) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('platform-people-names'))`
 
   routes.get('/api/platform/people', owned('platform_people_failed', async (c, db) => {
     const people = await db.person.findMany({ select: { ...personSelect, churches: { where: { removedAt: null }, select: { churchId: true, canPlay: true, canDirect: true, canPreach: true, roleIds: true } } } })
@@ -48,9 +47,9 @@ export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, n
     const body = platformPersonBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const result = await db.$transaction(async tx => {
-      await lockNames(tx)
-      const same = findSameName(await tx.person.findMany({ select: { id: true, name: true } }), body.data.name)
-      if (same) return { same }
+      await lockPeople(tx)
+      const same = findSamePerson(await tx.person.findMany({ select: { id: true, name: true, email: true } }), body.data)
+      if (same) return { same: { id: same.id, name: same.name } }
       return { person: await tx.person.create({ data: { name: body.data.name, phone: body.data.phone ?? null, email: body.data.email ?? null }, select: personSelect }) }
     })
     if ('same' in result) return c.json({ error: 'Name exists', existing: result.same }, 409)
@@ -62,17 +61,52 @@ export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, n
     const body = platformPersonPatch.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const result = await db.$transaction(async tx => {
-      await lockNames(tx)
-      if (!await tx.person.findUnique({ where: { id: personId }, select: { id: true } })) return 'missing' as const
-      if (body.data.name !== undefined) {
-        const same = findSameName(await tx.person.findMany({ select: { id: true, name: true } }), body.data.name, personId)
-        if (same) return { same }
-      }
+      await lockPeople(tx)
+      const current = await tx.person.findUnique({ where: { id: personId }, select: { id: true, name: true, email: true } })
+      if (!current) return 'missing' as const
+      const same = findSameAfterEdit(await tx.person.findMany({ select: { id: true, name: true, email: true } }), current, body.data)
+      if (same) return { same: { id: same.id, name: same.name } }
       return { person: await tx.person.update({ where: { id: personId }, data: body.data, select: personSelect }) }
     })
     if (result === 'missing') return c.json({ error: 'Not found' }, 404)
     if ('same' in result) return c.json({ error: 'Name exists', existing: result.same }, 409)
     return c.json(present(result.person))
+  }))
+
+  // Lo que dejaría sin persona eliminarla: se muestra antes de confirmar.
+  routes.get('/api/platform/people/:personId/impact', owned('platform_person_impact_failed', async (c, db) => {
+    const personId = c.req.param('personId')!
+    const person = await db.person.findUnique({ where: { id: personId }, select: { userId: true } })
+    if (!person) return c.json({ error: 'Not found' }, 404)
+    const [directed, preached, assigned] = await Promise.all([
+      db.service.findMany({ where: { directorId: personId }, select: { id: true } }),
+      db.servicePreaching.findMany({ where: { preacherId: personId }, select: { serviceId: true } }),
+      db.assignment.findMany({ where: { personId }, select: { serviceId: true } }),
+    ])
+    const services = new Set([...directed.map(row => row.id), ...preached.map(row => row.serviceId), ...assigned.map(row => row.serviceId)])
+    return c.json({ services: services.size, assignments: assigned.length, hasAccount: person.userId !== null })
+  }))
+
+  // Elimina a la persona de la plataforma. Sus servicios quedan sin director o predicador y sus asignaciones sin persona
+  // (con el aviso de «persona eliminada»), pasados incluidos. Con cuenta de acceso no se elimina: quedaría un acceso huérfano.
+  routes.delete('/api/platform/people/:personId', owned('platform_person_removal_failed', async (c, db) => {
+    const personId = c.req.param('personId')!
+    const result = await db.$transaction(async tx => {
+      await lockPeople(tx)
+      const person = await tx.person.findUnique({ where: { id: personId }, select: { userId: true } })
+      if (!person) return 'missing' as const
+      if (person.userId) return 'account' as const
+      await tx.assignment.updateMany({ where: { personId }, data: { personId: null, pending: 'PERSON_REMOVED', proposedPersonId: null } })
+      await tx.assignment.updateMany({ where: { proposedPersonId: personId }, data: { proposedPersonId: null } })
+      await tx.service.updateMany({ where: { directorId: personId }, data: { directorId: null } })
+      await tx.servicePreaching.updateMany({ where: { preacherId: personId }, data: { preacherId: null } })
+      await rewriteIds(tx, personId, null)
+      await tx.person.delete({ where: { id: personId } })
+      return 'removed' as const
+    })
+    if (result === 'missing') return c.json({ error: 'Not found' }, 404)
+    if (result === 'account') return c.json({ error: 'Has account' }, 409)
+    return c.body(null, 204)
   }))
 
   // Crea o reactiva el enlace de la persona con la iglesia, con sus grupos y roles musicales.

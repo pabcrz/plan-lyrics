@@ -43,7 +43,7 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
 
   /** Each visible song with what the rules say for this service, today. Hidden songs never get here. */
   const judge = async (db: PrismaClient, { row, today }: Open) => {
-    const songs = await db.song.findMany({ where: { visibleToCongregation: true }, select: { id: true, title: true, author: true, churches: { where: { churchId: row.churchId }, select: { isNew: true } } } })
+    const songs = await db.song.findMany({ where: { visibleToCongregation: true, churches: { some: { churchId: row.churchId } } }, select: { id: true, title: true, author: true, churches: { where: { churchId: row.churchId }, select: { isNew: true } } } })
     const rule = row.church.songRepeatUnit && row.church.songRepeatAmount ? { unit: row.church.songRepeatUnit, amount: row.church.songRepeatAmount } : null
     const repeats = await blockedDetail(db, { churchId: row.churchId, songRepeat: rule }, row.serviceId, songs.map(song => song.id))
     const serviceDate = day(row.service.date)

@@ -44,7 +44,7 @@ El repertorio de letras permanece local y no se publica en este repositorio por 
 - Cada persona existe una sola vez aunque participe en varias iglesias; no se duplica por iglesia. Su información personal es general: si un administrador de una de sus iglesias la cambia, el cambio se ve en todas. Decisión explícita: “que si los puedan cambiar, pero que sea general. Solo info personal”.
 - Lo que pertenece a cada iglesia (accesos, roles musicales, rotaciones, asignaciones habituales y participaciones) solo puede modificarse dentro de esa iglesia. Un administrador nunca cambia esos datos en otra iglesia a través de una persona compartida: “que su alcance no pase cosas que afecten otras iglesias.. como roles, etc”.
 - Al ingresar una persona nueva, ofrecer guardar el nombre para próximas ocasiones, con esa opción activada por defecto; permitir desactivarla para usar el nombre solo en ese servicio. Un editor de servicios puede dar de alta personas nuevas desde este recorrido, sin cuenta de acceso; eso no le concede administrar miembros, accesos ni la configuración de la iglesia.
-- Las personas se registran con su nombre completo (por ejemplo, «Juan Pérez Rodríguez»). Si el nombre ingresado coincide con una persona existente de la iglesia, no se crea otra: se pide completar el nombre para distinguirlas. No se usan teléfonos u otros datos para desambiguar.
+- Las personas se registran con su nombre completo (por ejemplo, «Juan Pérez Rodríguez»). Una persona no se crea dos veces en la plataforma: el mismo correo es la misma persona, y el mismo nombre completo también cuando a alguno de los dos le falta el correo; con dos correos distintos son personas distintas. Si ya está en otra iglesia, se ofrece agregarla a esta en vez de crear otra (solo se le muestra su nombre). No se usan teléfonos para desambiguar.
 
 ### Creación mensual en lote
 
@@ -168,7 +168,7 @@ Son criterios futuros; no se ha implementado ni probado la infraestructura.
 ## Decisiones de producto abiertas
 
 - Precisar si un enlace reactivado se puede reactivar de nuevo. Precisar si se puede asignar predicador a una fecha sin servicio creado y si el lote también lo pide.
-- Precisar qué ocurre cuando dos personas reales tienen exactamente el mismo nombre completo. La zona horaria, el recorrido por fecha y la separación entre personas y cuentas ya están acordados.
+- La zona horaria, el recorrido por fecha y la separación entre personas y cuentas ya están acordados.
 - Concretar resolución de coincidencias entre asignaciones habituales o rotaciones que propongan a una persona en una combinación de roles no permitida en el mismo servicio, sin duplicar su asignación. Las combinaciones permitidas por iglesia y el canto junto al instrumento ya están acordados. Precisar la elección de las franjas dominicales en las rotaciones (en el lote ya se muestran ambas), servicios creados fuera de orden, cancelaciones y efecto de cambiar el orden sobre servicios ya generados. El inicio manual, la continuidad cíclica y la distinción entre reemplazo de una fecha e intercambio explícito ya están acordados.
 - Confirmar la propuesta de varios bloques de alabanza, cada uno con su setlist, dentro de un único servicio para ocasiones como bautizos. No confundir ese caso con dos cultos independientes ni adelantar la entrega de setlists.
 - Completar capacidades no especificadas. ¿Quién otorga el acceso de editor de biblioteca?

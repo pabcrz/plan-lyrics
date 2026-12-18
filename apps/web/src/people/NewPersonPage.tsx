@@ -40,10 +40,12 @@ function Form({ church }: { church: Church }) {
   const [jobs, setJobs] = useState<RoleFlags>({ canDirect: false, canPreach: false, canPlay: false })
   const [phoneProblem, setPhoneError] = useState('')
   const [existing, setExisting] = useState<{ id: string; name: string } | null>(null)
+  // Name of a person who is already in another church: offered, not created again.
+  const [elsewhere, setElsewhere] = useState<string | null>(null)
   const [failure, setFailure] = useState('')
   const [sending, setSending] = useState(false)
 
-  async function submit(event: FormEvent) {
+  async function submit(event: Pick<FormEvent, 'preventDefault'>, reuse = false) {
     event.preventDefault()
     if (!name.trim() || (inviting && !looksLikeEmail(email))) return
     const invalid = phoneError(phone)
@@ -51,9 +53,10 @@ function Form({ church }: { church: Church }) {
     if (invalid) return
     setSending(true)
     setExisting(null)
+    setElsewhere(null)
     setFailure('')
     try {
-      const person = created ? { id: created } : await create({ name: name.trim(), ...(phone ? { phone: phoneStored(phone) as string } : {}), ...(email.trim() ? { email: email.trim() } : {}), ...jobs })
+      const person = created ? { id: created } : await create({ name: name.trim(), ...(phone ? { phone: phoneStored(phone) as string } : {}), ...(email.trim() ? { email: email.trim() } : {}), ...jobs, ...(reuse ? { reuse: true } : {}) })
       if (roleIds.length > 0 && !created) {
         setCreated(person.id)
         try { await setRoles(person.id, roleIds) } catch { setFailure('La persona ya quedó registrada, pero no se pudieron guardar sus roles. Asígnalos desde su ficha.'); setSending(false); return }
@@ -65,6 +68,7 @@ function Form({ church }: { church: Church }) {
       void navigate(`/personas/${encodeURIComponent(person.id)}`, { replace: true })
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409 && caught.existing) setExisting(caught.existing)
+      else if (caught instanceof ApiError && caught.status === 409 && caught.elsewhere) setElsewhere(caught.elsewhere)
       else setFailure(caught instanceof ApiError && caught.status === 400 ? 'Revisa el nombre, el teléfono y el correo.' : caught instanceof ApiError && caught.status === 403 ? 'No tienes permiso para agregar personas.' : 'No se pudo agregar a la persona. Inténtalo de nuevo.')
       setSending(false)
     }
@@ -80,16 +84,22 @@ function Form({ church }: { church: Church }) {
           <p className="m-0 mt-1 text-[0.9375rem] text-text-2">No necesita una cuenta de acceso para figurar en los servicios.</p>
         </div>
         <TextField label="Nombre completo" value={name} maxLength={120} autoComplete="off"
-          onChange={(event) => { setName(event.target.value); setExisting(null) }}
+          onChange={(event) => { setName(event.target.value); setExisting(null); setElsewhere(null) }}
           help="Con nombre y apellidos, por ejemplo «Juan Pérez Rodríguez». Búscala antes en la lista para no duplicarla."
           error={existing ? 'Ya hay una persona con ese nombre.' : undefined} />
+        {elsewhere && (
+          <Notice tone="warn" icon="alert" role="alert" title={`«${elsewhere}» ya está registrada en otra iglesia`}>
+            <p className="m-0">Si es la misma persona, agrégala a {church.name}. Si es otra, escribe su correo para distinguirla.</p>
+            <Button variant="secondary" loading={sending} onClick={() => void submit({ preventDefault() {} }, true)}>Agregar a {church.name}</Button>
+          </Notice>
+        )}
         {existing && (
           <Notice tone="warn" icon="alert" role="alert" title={`Ya existe «${existing.name}»`}>
             Completa el nombre para distinguirla, o <Link className="font-semibold underline" to={`/personas/${encodeURIComponent(existing.id)}`}>abre su ficha</Link>.
           </Notice>
         )}
         <PhoneField value={phone} error={phoneProblem || undefined} onChange={(digits) => { setPhone(digits); setPhoneError('') }} />
-        <TextField label={inviting ? 'Correo (con el que entrará a la app)' : 'Correo (opcional)'} type="email" inputMode="email" autoComplete="off" value={email} maxLength={254} onChange={(event) => setEmail(event.target.value)} />
+        <TextField label={inviting ? 'Correo (con el que entrará a la app)' : 'Correo (opcional)'} type="email" inputMode="email" autoComplete="off" value={email} maxLength={254} onChange={(event) => { setEmail(event.target.value); setElsewhere(null) }} />
         <PersonRoles value={jobs} onChange={(next) => { setJobs(next); if (!next.canPlay) setRoleIds([]) }} showPreach={church.usesPreaching} disabled={created !== null} />
         {jobs.canPlay && church.canConfigure && (roles.data?.length ?? 0) > 0 && (
           <RoleChips roles={roles.data ?? []} chosen={roleIds} onToggle={(id) => setRoleIds((current) => toggled(current, id))} label="Roles de la persona" disabled={created !== null} />

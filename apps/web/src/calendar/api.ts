@@ -8,7 +8,7 @@ import { apiUrl } from '../api-url'
 import { blockSwitch } from '../pwa'
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code = '', readonly issues: string[] = [], readonly existing?: { id: string; name: string }, readonly services?: number, readonly affected: Array<{ position: number; type: string; typeName: string; label: string | null }> = [], readonly blocked: Array<{ songId: string; date: string }> = []) {
+  constructor(readonly status: number, readonly code = '', readonly issues: string[] = [], readonly existing?: { id: string; name: string }, readonly services?: number, readonly affected: Array<{ position: number; type: string; typeName: string; label: string | null }> = [], readonly blocked: Array<{ songId: string; date: string }> = [], readonly elsewhere?: string) {
     super(`API ${status}`)
   }
 }
@@ -44,6 +44,7 @@ export function useApiFetch() {
       const body = (await response.json().catch(() => null)) as { error?: unknown } | null
       const issues = (body as { issues?: unknown } | null)?.issues
       const existing = (body as { existing?: { id?: unknown; name?: unknown } } | null)?.existing
+      const elsewhere = (body as { elsewhere?: { name?: unknown } } | null)?.elsewhere
       throw new ApiError(
         response.status, typeof body?.error === 'string' ? body.error : '',
         Array.isArray(issues) ? issues.filter((item): item is string => typeof item === 'string') : [],
@@ -51,6 +52,7 @@ export function useApiFetch() {
         typeof (body as { services?: unknown } | null)?.services === 'number' ? (body as { services: number }).services : undefined,
         affectedSections((body as { sections?: unknown } | null)?.sections),
         blockedSongs((body as { blocked?: unknown } | null)?.blocked),
+        typeof elsewhere?.name === 'string' ? elsewhere.name : undefined,
       )
     }
     return (response.status === 204 ? undefined : await response.json()) as T
@@ -141,7 +143,7 @@ export function usePersonActions() {
   const api = useApiFetch()
   const client = useQueryClient()
   const refresh = useCallback(() => Promise.all([client.invalidateQueries({ queryKey: ['people'] }), client.invalidateQueries({ queryKey: ['person'] })]), [client])
-  const create = useCallback(async (person: { name: string; phone?: string; email?: string; canDirect?: boolean; canPreach?: boolean; canPlay?: boolean }) => {
+  const create = useCallback(async (person: { name: string; phone?: string; email?: string; canDirect?: boolean; canPreach?: boolean; canPlay?: boolean; reuse?: boolean }) => {
     const created = await api<Omit<PersonDetail, 'sharedWithOtherChurches' | 'upcomingServices' | 'upcomingAssignments'>>('/api/people', { method: 'POST', body: person })
     await refresh()
     return created

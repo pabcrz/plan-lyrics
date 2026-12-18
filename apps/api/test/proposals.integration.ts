@@ -41,7 +41,7 @@ const json = async <T = any>(response: Response) => (await response.json()) as T
 const at = (date: string) => new Date(`${date}T00:00:00Z`)
 const service = (date: string, over: Record<string, unknown> = {}) =>
   db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', date: at(date), time: '19:30', ...over } })
-const song = (title: string) => db.song.create({ data: { title, author: 'Autora Uno', titleKey: nameKey(title), authorKey: nameKey('Autora Uno') } })
+const song = (title: string, repertoire = false) => db.song.create({ data: { title, author: 'Autora Uno', titleKey: nameKey(title), authorKey: nameKey('Autora Uno'), ...(repertoire && { churches: { create: { churchId: 'church-a' } } }) } })
 const createLink = (serviceId: string, subject = 'editor') => call(subject, 'POST', '/api/proposal-links', { serviceId })
 const direct = (path: string, songIds: string[]) => api.request(`/api/public${path.replace('/p/', '/proposals/')}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ songIds }) })
 // The editor confirms the version of the proposal they reviewed: the moment the director sent it.
@@ -51,10 +51,10 @@ const accept = async (id: string, songIds: string[], subject = 'editor', sentAt?
 }
 const setlistOf = async (serviceId: string) => (await db.setlistEntry.findMany({ where: { serviceId }, orderBy: { position: 'asc' }, select: { songId: true, position: true } }))
 
-// A service on Sunday 22 Nov with a link, and three songs.
+// A service on Sunday 22 Nov with a link, and three songs. The director only sees the church's repertoire: `three` is not in it.
 async function scene() {
   const target = await service('2026-11-22')
-  const [one, two, three] = [await song('Canto uno'), await song('Canto dos'), await song('Canto tres')]
+  const [one, two, three] = [await song('Canto uno', true), await song('Canto dos', true), await song('Canto tres')]
   const created = await json<{ id: string; path: string }>(await createLink(target.id))
   return { target, one, two, three, link: created }
 }
@@ -79,13 +79,13 @@ test('an editor creates a link for a service and the director opens it; members,
 })
 
 test('the editor sees what the director sent, in order, and how many of those songs no longer exist', async () => {
-  const { target, one, two, three, link } = await scene()
+  const { target, one, two, link } = await scene()
   expect((await json(await call('editor', 'GET', `/api/proposal-links?serviceId=${target.id}`)))[0]).toMatchObject({ id: link.id, status: 'ACTIVE', path: link.path, proposal: null })
-  expect((await direct(link.path, [three.id, one.id, two.id])).status).toBe(200)
+  expect((await direct(link.path, [two.id, one.id])).status).toBe(200)
   const listed = await json(await call('editor', 'GET', `/api/proposal-links?serviceId=${target.id}`))
-  expect(listed[0].proposal).toEqual({ state: 'SENT', sentAt: clock.toISOString(), missing: 0, songs: [three, one, two].map(item => ({ id: item.id, title: item.title, author: 'Autora Uno' })) })
+  expect(listed[0].proposal).toEqual({ state: 'SENT', sentAt: clock.toISOString(), missing: 0, songs: [two, one].map(item => ({ id: item.id, title: item.title, author: 'Autora Uno' })) })
   await db.song.delete({ where: { id: one.id } })
-  expect((await json(await call('editor', 'GET', `/api/proposal-links?serviceId=${target.id}`)))[0].proposal).toMatchObject({ missing: 1, songs: [{ id: three.id }, { id: two.id }] })
+  expect((await json(await call('editor', 'GET', `/api/proposal-links?serviceId=${target.id}`)))[0].proposal).toMatchObject({ missing: 1, songs: [{ id: two.id }] })
   expect((await call('member', 'GET', `/api/proposal-links?serviceId=${target.id}`)).status).toBe(403)
   expect((await call('b-editor', 'GET', `/api/proposal-links?serviceId=${target.id}`)).status).toBe(200)
   expect(await json(await call('b-editor', 'GET', `/api/proposal-links?serviceId=${target.id}`))).toEqual([])
@@ -95,7 +95,7 @@ test('accepting links every accepted song to the church, and only that church', 
   const { one, two, three, link } = await scene()
   await direct(link.path, [one.id, two.id])
   expect((await accept(link.id, [three.id, one.id])).status).toBe(200)
-  expect((await db.churchSong.findMany({ where: { churchId: 'church-a' }, select: { songId: true } })).map(row => row.songId).sort()).toEqual([one.id, three.id].sort())
+  expect((await db.churchSong.findMany({ where: { churchId: 'church-a' }, select: { songId: true } })).map(row => row.songId).sort()).toEqual([one.id, two.id, three.id].sort())
   expect(await db.churchSong.count({ where: { churchId: 'church-b' } })).toBe(0)
 })
 

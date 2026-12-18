@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { findSameName, newPersonBody, nameKey, personPatch, personRolesBody } from './people-rules.js'
+import { findSameAfterEdit, findSamePerson, newPersonBody, nameKey, personPatch, personRolesBody } from './people-rules.js'
 
 describe('nameKey', () => {
   test('ignores case, accents and extra spaces', () => {
@@ -8,14 +8,35 @@ describe('nameKey', () => {
   })
 })
 
-describe('findSameName', () => {
-  const people = [{ id: 'a', name: 'Juan Pérez Rodríguez' }, { id: 'b', name: 'Ana Ramírez' }]
-  test('finds an existing person regardless of case and accents', () => {
-    expect(findSameName(people, 'JUAN PEREZ RODRIGUEZ')?.id).toBe('a')
+describe('findSamePerson', () => {
+  const people = [{ id: 'a', name: 'Pablo Cruz', email: 'pablo@example.com' }, { id: 'b', name: 'Ana Ramírez', email: null }]
+  test('the same e-mail is the same person, whatever the name', () => {
+    expect(findSamePerson(people, { name: 'P. Cruz', email: 'PABLO@example.com' })?.id).toBe('a')
   })
-  test('does not match a partial name and can skip one person', () => {
-    expect(findSameName(people, 'Juan Pérez')).toBeUndefined()
-    expect(findSameName(people, 'ana ramirez', 'b')).toBeUndefined()
+  test('the same name with two different e-mails are two people', () => {
+    expect(findSamePerson(people, { name: 'pablo cruz', email: 'otro@example.com' })).toBeUndefined()
+  })
+  test('the same name is the same person when an e-mail is missing on either side', () => {
+    expect(findSamePerson(people, { name: 'Pablo Cruz' })?.id).toBe('a')
+    expect(findSamePerson(people, { name: 'ana ramirez', email: 'ana@example.com' })?.id).toBe('b')
+  })
+  test('can skip one person', () => {
+    expect(findSamePerson(people, { name: 'Pablo Cruz' }, 'a')).toBeUndefined()
+  })
+})
+
+describe('findSameAfterEdit', () => {
+  const people = [{ id: 'a', name: 'Pablo Cruz', email: 'pablo@example.com' }, { id: 'b', name: 'Pablo Cruz', email: 'otro@example.com' }, { id: 'c', name: 'Ana Ramírez', email: null }]
+  test('compares only what changes: a phone-only edit, or the same values, never collides', () => {
+    expect(findSameAfterEdit(people, people[0]!, { })).toBeUndefined()
+    expect(findSameAfterEdit(people, people[0]!, { name: 'PABLO CRUZ', email: 'PABLO@example.com' })).toBeUndefined()
+  })
+  test('a new e-mail that another person has collides', () => {
+    expect(findSameAfterEdit(people, people[0]!, { email: 'otro@example.com' })?.id).toBe('b')
+  })
+  test('a new name collides with the same name when the e-mails do not tell them apart', () => {
+    expect(findSameAfterEdit(people, people[2]!, { name: 'pablo cruz' })?.id).toBe('a')
+    expect(findSameAfterEdit([...people, { id: 'd', name: 'Luis Soto', email: 'luis@example.com' }], people[1]!, { name: 'Luis Soto' })).toBeUndefined()
   })
 })
 

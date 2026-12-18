@@ -175,7 +175,8 @@ function Batch({ church }: { church: Church }) {
     } catch (caught) {
       if (caught instanceof ApiError && caught.status === 409 && caught.existing) {
         setPersonFailure(`Ya existe «${caught.existing.name}». Elígela de la lista o completa el nombre; si no aparece, no tiene este rol: añádeselo en su ficha de Personas.`)
-      } else setPersonFailure(caught instanceof ApiError && caught.status === 403 ? 'No tienes permiso para agregar personas.' : 'No se pudo agregar a la persona. Inténtalo de nuevo.')
+      } else if (caught instanceof ApiError && caught.elsewhere) setPersonFailure(`Ya hay una persona con ese nombre en otra iglesia. Agrégala desde Personas, en «Persona nueva».`)
+      else setPersonFailure(caught instanceof ApiError && caught.status === 403 ? 'No tienes permiso para agregar personas.' : 'No se pudo agregar a la persona. Inténtalo de nuevo.')
     }
   }
   function choose(person: Person) {
