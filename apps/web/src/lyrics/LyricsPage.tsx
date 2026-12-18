@@ -5,7 +5,7 @@ import { useGoBack } from '../calendar/go-back'
 import { EditHeader, saveFailureText } from './LyricsEditPage'
 import { useTransposeSong } from './lyrics-api'
 import { ApiError } from '../calendar/api'
-import { useShownLyrics } from './shown-lyrics'
+import { playingKeys, useShownLyrics } from './shown-lyrics'
 import { KeyControl, NoteControl } from './KeyControl'
 import { useSongPreferences } from './song-preferences'
 import { navState, type Lyrics } from './lyrics-model'
@@ -124,6 +124,7 @@ export function LyricsPage() {
   const [prefs, setPrefs] = useViewPrefs()
   const mine = useSongPreferences().get(songId)
   const { query, stored, lyrics, service, hasChords, unusable } = useShownLyrics(songId, serviceKey, offset, mine?.key ?? undefined)
+  const { sounds, plays, capo } = playingKeys(stored?.key, serviceKey, mine?.key)
   const ordered = lyrics && withOrder(lyrics, order)
   // Quien edita puede dejar como base el tono al que movió la letra: ahí sí se reescriben los acordes, para todos.
   const transposeSong = useTransposeSong(songId)
@@ -131,7 +132,8 @@ export function LyricsPage() {
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState('')
   // Lo movido se puede dejar en el tono base (quien edita la biblioteca) y, desde un servicio, solo en ese servicio (quien edita el servicio).
-  const shownKey = offset !== 0 ? lyrics?.key ?? null : null
+  // Si tocas en un tono distinto del que suena, lo que mueves es cómo lo tocas tú, no cómo suena: eso no se guarda ni en el servicio ni en la base.
+  const shownKey = offset !== 0 && plays === sounds ? lyrics?.key ?? null : null
   const canBase = Boolean(shownKey && stored?.canEdit && stored.key && shownKey !== stored.key)
   const canService = Boolean(shownKey && serviceId && entryId && canEditService && shownKey !== (serviceKey ?? stored?.key))
   const movable = canBase || canService ? shownKey : null
@@ -179,7 +181,8 @@ export function LyricsPage() {
               <button type="button" aria-expanded={tools} onClick={toggleTools}
                 className="flex min-h-touch w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-surface px-4 text-left font-semibold text-text">
                 <span className="flex-1">Tono y vista</span>
-                {lyrics.key && <span className="grid h-7 min-w-9 place-items-center rounded-md bg-accent-soft px-1.5 font-display text-sm font-extrabold text-accent-soft-text"><span className="sr-only">Tono ahora </span>{lyrics.key}</span>}
+                {/* Más allá del séptimo traste no es un capo práctico: solo se dice el tono. */}
+                {sounds && <span className="text-[0.9375rem] font-semibold text-accent-soft-text">{`Suena en ${sounds}${capo > 0 && capo <= 7 ? ` · Capo ${capo}` : ''}`}</span>}
                 <Icon name="down" className={tools ? 'flex-none rotate-180 text-text-3' : 'flex-none text-text-3'} />
               </button>
             </div>

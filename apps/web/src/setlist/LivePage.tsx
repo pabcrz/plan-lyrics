@@ -6,11 +6,9 @@ import { cx } from '../ui/cx'
 import { useSwipe } from '../ui/use-swipe'
 import { ChurchGate, PageHeader } from '../calendar/ChurchGate'
 import { longDayTitle, specialName } from '../calendar/service-title'
-import { useShownLyrics } from '../lyrics/shown-lyrics'
+import { playingKeys, useShownLyrics } from '../lyrics/shown-lyrics'
 import { KeyControl, NoteControl } from '../lyrics/KeyControl'
 import { useSongPreferences } from '../lyrics/song-preferences'
-import { semitonesBetween } from '../lyrics/chords'
-import { sameMode } from '../lyrics/transpose'
 import { SongSections } from '../lyrics/SongSections'
 import { useViewPrefs, withOrder, type ViewPrefs } from '../lyrics/view-prefs'
 import { seedLyrics, useOfflineLibrary } from '../songs/offline-library'
@@ -287,8 +285,7 @@ function useLiveSong(entry: Entry) {
   const { stored, preferred } = shown
   const key = (preferred ? mine?.key : entry.key) ?? stored?.key
   // Quien toca en otro tono (guitarra con capo) necesita saber en cuál debe sonar.
-  const sounds = entry.key && stored?.key && sameMode(stored.key, entry.key) ? entry.key : stored?.key
-  const capo = preferred && sounds ? (semitonesBetween(mine!.key!, sounds)! + 12) % 12 : 0
+  const { sounds, capo } = playingKeys(stored?.key, entry.key, mine?.key)
   return { ...shown, mine, key, sounds, capo }
 }
 
