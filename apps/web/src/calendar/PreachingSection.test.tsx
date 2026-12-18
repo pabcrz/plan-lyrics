@@ -28,6 +28,9 @@ async function openService(over: Parameters<typeof stubApi>[0] = {}) {
   const calls = stubApi({ ...base, ...over })
   mount(<Routes><Route path="/servicios/:serviceId" element={<ServicePage />} /></Routes>, '/servicios/s1')
   await screen.findByRole('heading', { level: 1, name: 'Servicio de viernes' })
+  // El servicio se abre en lectura: las participaciones y la predicación se trabajan con «Editar».
+  const edit = screen.queryByRole('button', { name: 'Editar' })
+  if (edit) fireEvent.click(edit)
   const sheet = screen.getByRole('main')
   await waitFor(() => expect(within(sheet).queryByText('Cargando predicación…')).toBeNull())
   return { calls, sheet: within(sheet) }
