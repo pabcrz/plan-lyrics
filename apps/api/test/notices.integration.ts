@@ -130,7 +130,8 @@ test('a proposal sent by the director tells editors and administrators, never me
   await db.pushSubscription.deleteMany()
   for (const subject of ['admin', 'editor', 'member']) expect((await subscribe(`proposal-${subject}`, subject)).status).toBe(204)
   const service = await db.service.create({ data: { churchId: 'church-a', title: 'Propuesta', date: new Date('2026-12-04T00:00:00Z') } })
-  const song = await db.song.upsert({ where: { titleKey_authorKey: { titleKey: 'canto del aviso', authorKey: 'autora' } }, update: {}, create: { title: 'Canto del aviso', author: 'Autora', titleKey: 'canto del aviso', authorKey: 'autora' } })
+  const keys = { titleKey: 'canto del aviso', authorKey: 'autora' }
+  const song = await db.song.findFirst({ where: keys }) ?? await db.song.create({ data: { title: 'Canto del aviso', author: 'Autora', ...keys } })
   await db.churchSong.upsert({ where: { churchId_songId: { churchId: 'church-a', songId: song.id } }, update: {}, create: { churchId: 'church-a', songId: song.id } })
   const made = await (await call('editor', 'POST', '/api/proposal-links', { serviceId: service.id })).json()
   const token = (made.path as string).split('/').pop()

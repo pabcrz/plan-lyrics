@@ -24,8 +24,10 @@ type SongRef = z.infer<typeof songRef>
 const problems = new Set<PlanOutcome>(['missing', 'collision', 'in-use', 'invalid'])
 const keysOf = (song: SongRef) => ({ titleKey: nameKey(song.title), authorKey: nameKey(song.author) })
 const labelOf = (song: SongRef) => song.author ? `${song.title} — ${song.author}` : song.title
-const findSong = (tx: Tx, song: SongRef) => tx.song.findUnique({
-  where: { titleKey_authorKey: keysOf(song) },
+const oldestFirst = [{ createdAt: 'asc' }, { id: 'asc' }] as const
+const findSong = (tx: Tx, song: SongRef) => tx.song.findFirst({
+  where: keysOf(song),
+  orderBy: [...oldestFirst],
   select: { id: true, lyrics: { select: { version: true, _count: { select: { sections: true } } } }, _count: { select: { entries: true } } },
 })
 
@@ -35,7 +37,7 @@ async function lyricsFor(tx: Tx, title: string, key: string | undefined, source?
     const verse = await tx.sectionType.findUniqueOrThrow({ where: { system: 'VERSE' }, select: { id: true } })
     return lyricsBody.safeParse({ version: 0, sections: [{ type: verse.id, text: title }], published: false, ...(key ? { key } : {}) })
   }
-  const from = await tx.song.findUnique({ where: { titleKey_authorKey: keysOf(source) }, select: { lyrics: { select: { arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, typeId: true, label: true, text: true, chordPro: true, repeat: true } } } } } })
+  const from = await tx.song.findFirst({ where: keysOf(source), orderBy: [...oldestFirst], select: { lyrics: { select: { arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, typeId: true, label: true, text: true, chordPro: true, repeat: true } } } } } })
   const sections = from?.lyrics?.sections ?? []
   if (sections.length === 0) return null
   const order = keptOrder(from!.lyrics!.arrangement, sections)?.map(entry => ({ section: sections.findIndex(section => section.ref === entry.ref), times: entry.times }))
@@ -67,8 +69,8 @@ async function runStep(tx: Tx, raw: PlanStep): Promise<PlanOutcome> {
     return await write(song.id, 0) ?? 'created'
   }
   if (step.find) {
-    const clash = await tx.song.findUnique({ where: { titleKey_authorKey: keysOf(step) }, select: { id: true } })
-    if (clash && clash.id !== target.id) return 'collision'
+    const clash = await tx.song.findFirst({ where: { ...keysOf(step), id: { not: target.id } }, select: { id: true } })
+    if (clash) return 'collision'
     await tx.song.update({ where: { id: target.id }, data: { title: step.title, author: step.author, ...keysOf(step) } })
   }
   if ((target.lyrics?._count.sections ?? 0) > 0) {

@@ -11,6 +11,9 @@ import { churchSongBody, churchSongsBody, newSongBody, songListQuery, songPatchB
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 const songSelect = { id: true, title: true, author: true, bpm: true } as const
+/** Otra canción con el mismo título y autor (la más antigua), o `null`. Es un aviso, no una identidad: la identidad es el id. */
+const sameSong = (db: Pick<PrismaClient, 'song'>, keys: { titleKey: string; authorKey: string }, exceptId?: string) =>
+  db.song.findFirst({ where: { ...keys, ...(exceptId ? { id: { not: exceptId } } : {}) }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: songSelect })
 /** Songs per page of the library list; a full page means there may be more (`offset`). */
 const PAGE_SIZE = 50
 
@@ -127,37 +130,29 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     const body = newSongBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const keys = { titleKey: nameKey(body.data.title), authorKey: nameKey(body.data.author) }
-    const existing = () => db.song.findUnique({ where: { titleKey_authorKey: keys }, select: songSelect })
-    const found = await existing()
+    // shortcut: crear solo revisa antes de insertar; dos altas a la vez con el mismo título y autor pueden repetirse, y editar lo permite igual.
+    const found = await sameSong(db, keys)
     if (found) return c.json({ error: 'Song exists', existing: found }, 409)
-    try {
-      return c.json(await createdForChurch(db, church.churchId, { ...body.data, ...keys }), 201)
-    } catch (error) {
-      if (safeErrorCode(error) !== 'P2002') throw error
-      return c.json({ error: 'Song exists', existing: await existing() }, 409)
-    }
+    return c.json(await createdForChurch(db, church.churchId, { ...body.data, ...keys }), 201)
   }))
 
   // Same permission as creating. Changing title/author keeps the id, so setlists and lyrics follow the song. A `key`
   // goes to the lyrics and moves their version, so an editor open on the old one is told instead of overwriting it.
+  // Editing never fails because another song has the same title and author: it saves and says which one (`sameAs`).
   routes.patch('/api/songs/:songId', guarded(db, 'song_update_failed', async (c, db) => {
     if (!await canEditLibrary(db, c.get('clerkSubject'))) return c.json({ error: 'Forbidden' }, 403)
     const body = songPatchBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const id = c.req.param('songId')
     const keys = { titleKey: nameKey(body.data.title), authorKey: nameKey(body.data.author) }
-    const clash = async () => db.song.findUnique({ where: { titleKey_authorKey: keys }, select: songSelect })
-    const other = await clash()
-    if (other && other.id !== id) return c.json({ error: 'Song exists', existing: other }, 409)
     try {
       const { key, ...song } = body.data
       const lyrics = key === undefined ? {} : { lyrics: { upsert: { create: { key }, update: { key, version: { increment: 1 } } } } }
-      return c.json(await db.song.update({ where: { id }, data: { ...song, ...keys, ...lyrics }, select: songSelect }))
+      const updated = await db.song.update({ where: { id }, data: { ...song, ...keys, ...lyrics }, select: songSelect })
+      return c.json({ ...updated, sameAs: await sameSong(db, keys, id) })
     } catch (error) {
-      const code = safeErrorCode(error)
-      if (code === 'P2025') return c.json({ error: 'Not found' }, 404)
-      if (code !== 'P2002') throw error
-      return c.json({ error: 'Song exists', existing: await clash() }, 409)
+      if (safeErrorCode(error) === 'P2025') return c.json({ error: 'Not found' }, 404)
+      throw error
     }
   }))
 
@@ -174,12 +169,9 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     const keys = { titleKey: nameKey(body.data.title), authorKey: nameKey(body.data.author) }
     const { key, arrangement, sections } = source.lyrics ?? {}
     const lyrics = sections ? { create: { key, published: false, ...(arrangement ? { arrangement } : {}), sections: { create: sections } } } : undefined
-    try {
-      return c.json(await createdForChurch(db, church.churchId, { ...body.data, ...keys, lyrics }), 201)
-    } catch (error) {
-      if (safeErrorCode(error) !== 'P2002') throw error
-      return c.json({ error: 'Song exists', existing: await db.song.findUnique({ where: { titleKey_authorKey: keys }, select: songSelect }) }, 409)
-    }
+    const found = await sameSong(db, keys)
+    if (found) return c.json({ error: 'Song exists', existing: found }, 409)
+    return c.json(await createdForChurch(db, church.churchId, { ...body.data, ...keys, lyrics }), 201)
   }))
 
   // A song that is no longer sung goes with its lyrics; one in any setlist is never deleted (the database restricts it),
