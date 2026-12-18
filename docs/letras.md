@@ -39,6 +39,12 @@ Las versiones de un enlace con setlist (`CONGREGATION`, `PRAISE` y `FULL`; ver [
 - La vista de congregantes y el cancionero siguen el orden en forma comprimida.
 - Migración `20261129120000_song_arrangement`, aditiva.
 
+## Identidad de una canción
+
+- La identidad de una canción es su `id`; el título y el autor no la identifican. Por eso **editar nunca se rechaza** porque otra canción tenga el mismo título y autor (por ejemplo, al quitar el autor): guarda y responde `sameAs` con la otra canción, y la pantalla lo avisa con su nombre para decidir si son la misma. Quitar un enlace, el BPM o el autor no depende de esa coincidencia.
+- **Crear** (alta, alta rápida y «Duplicar como arreglo nuevo») sigue rechazando un título y autor exactos que ya existen (`409 Song exists`, con la canción existente), porque casi siempre es un descuido.
+- La base ya no tiene índice único sobre título y autor (migración `20261218120000_song_title_author_not_unique`), solo un índice de búsqueda; donde se busca una canción por título y autor (importar, plan de cantos), vale la más antigua.
+
 ## Decisiones tomadas con criterio restrictivo
 
 El producto no las resuelve; cada una se puede relajar con una decisión explícita.

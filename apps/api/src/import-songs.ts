@@ -29,7 +29,7 @@ async function importOne(tx: Tx, { file, content }: ImportFile, catalog: Section
   const keys = { titleKey: nameKey(converted.title), authorKey: nameKey(converted.author) }
   const write = async (songId: string, version: number) => (await replace(tx, songId, { ...parsed.data, version })).result === 'ok'
 
-  const exact = await tx.song.findUnique({ where: { titleKey_authorKey: keys }, select: { id: true, lyrics: { select: { version: true, _count: { select: { sections: true } } } } } })
+  const exact = await tx.song.findFirst({ where: keys, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, lyrics: { select: { version: true, _count: { select: { sections: true } } } } } })
   if (exact) {
     if ((exact.lyrics?._count.sections ?? 0) > 0) return 'skipped'
     return await write(exact.id, exact.lyrics?.version ?? 0) ? 'filled' : 'changed'

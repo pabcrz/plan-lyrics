@@ -29,7 +29,7 @@ try {
     ['Tema inventado', 'Autora Tres'], ['Melodía de prueba', 'Autora Uno'],
   ]) {
     const keys = { titleKey: nameKey(title), authorKey: nameKey(author) }
-    await db.song.upsert({ where: { titleKey_authorKey: keys }, update: {}, create: { title, author, ...keys } })
+    if (!await db.song.findFirst({ where: keys, select: { id: true } })) await db.song.create({ data: { title, author, ...keys } })
   }
   console.log('Datos de ejemplo listos')
 } finally { await db.$disconnect() }
