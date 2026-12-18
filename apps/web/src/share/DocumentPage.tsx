@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useIsFetching } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { Button, Field, Icon, Notice, Segmented, TextField, inputClass } from '../ui'
 import { ChurchGate, PageHeader, TopBar } from '../calendar/ChurchGate'
 import { useClosedDates, useServices } from '../calendar/api'
@@ -69,9 +69,10 @@ const canShareFiles = (file: File) => typeof navigator !== 'undefined' && typeof
 
 /** Marco común: opciones, vista previa y acciones; lo que no es la hoja no se imprime. */
 function Frame({ church, title, intro, options, paper, actions }: { church: Church; title: string; intro: string; options: ReactNode; paper: ReactNode; actions: ReactNode }) {
+  const fromService = useSearchParams()[0].get('servicio')
   return (
     <div className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
-      <div className="no-print"><TopBar name={church.name} settings={church.canConfigure} /><PageHeader title={title} back="/compartir" backLabel="Volver a compartir" /></div>
+      <div className="no-print"><TopBar name={church.name} settings={church.canConfigure} /><PageHeader title={title} back={fromService ? `/servicios/${encodeURIComponent(fromService)}` : '/compartir'} backLabel={fromService ? 'Volver al servicio' : 'Volver a compartir'} /></div>
       <main className="grid flex-1 content-start gap-5 p-4">
         <div className="no-print grid gap-5">
           <p className="m-0 text-text-2">{intro}</p>
@@ -143,7 +144,8 @@ function SetlistPick({ church, title, intro, action, Body }: { church: Church; t
   const today = todayIn()
   const base = monthOf(today)
   const { services, loading, error } = useServices([shiftMonth(base, -1), base, shiftMonth(base, 1), shiftMonth(base, 2)])
-  const [pick, setPick] = useState('')
+  // Desde la pantalla de un servicio llega `?servicio=<id>`: ese servicio queda elegido.
+  const [pick, setPick] = useState(useSearchParams()[0].get('servicio') ?? '')
   const options = services.filter((service) => service.status !== 'CANCELLED').sort((a, b) => a.date.localeCompare(b.date) || compareSlots(a.slot, b.slot))
   const chosen = options.find((service) => service.id === pick) ?? options.find((service) => service.date >= today) ?? options.at(-1)
   const select = (

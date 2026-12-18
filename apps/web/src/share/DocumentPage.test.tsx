@@ -265,3 +265,11 @@ test('whoever cannot edit, and an unknown document, get a notice instead', async
   open('otro')
   expect(await screen.findByText('No existe ese documento')).toBeTruthy()
 })
+
+test('opened from a service, the setlist image starts with that service and goes back to it', async () => {
+  stubShare({ services })
+  mount(<Routes><Route path="/compartir/documento/:kind" element={<DocumentPage />} /><Route path="/servicios/:serviceId" element={<p>Pantalla del servicio</p>} /></Routes>, '/compartir/documento/imagen?servicio=s2')
+  await waitFor(() => expect((screen.getByLabelText('Servicio') as HTMLSelectElement).value).toBe('s2'))
+  fireEvent.click(screen.getByRole('button', { name: 'Volver al servicio' }))
+  expect(await screen.findByText('Pantalla del servicio')).toBeTruthy()
+})
