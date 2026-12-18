@@ -104,7 +104,7 @@ function Screen({ church }: { church: Church }) {
   const { praise, preaching } = setlist?.access ?? { praise: true, preaching: true }
   const back = setlist && monthOf(setlist.service.date) !== monthOf(todayIn()) ? `/?mes=${monthOf(setlist.service.date)}` : '/'
 
-  // Un servicio cancelado o de otra iglesia no se comparte desde aquí; un enlace de una fecha pasada lo rechaza la API.
+  // Un servicio cancelado o de otra iglesia no se comparte desde aquí; un enlace de una fecha pasada o de un borrador lo rechaza la API (los borradores solo entran en el enlace de predicación).
   const shareable = Boolean(setlist?.canEdit && setlist.service.status !== 'CANCELLED' && !other)
   const canPropose = Boolean(setlist?.canEdit && setlist.service.status !== 'CANCELLED' && !other)
   // Ya publicado y con cantos, la propuesta deja de ser un paso: se vuelve a habilitar desde «Editar servicio».
@@ -138,7 +138,7 @@ function Screen({ church }: { church: Church }) {
                 {setlist.canEdit && (edit
                   ? <Button variant="primary" onClick={() => setEdit(false)}>Terminar</Button>
                   : <Button variant="secondary" onClick={() => setEdit(true)}><Icon name="edit" width={16} height={16} />Editar</Button>)}
-                {shareable && setlist.service.date >= todayIn() && <Link to={`/compartir/enlace?servicio=${encodeURIComponent(serviceId)}`} className={shareLink}><Icon name="share" width={16} height={16} />Compartir enlace</Link>}
+                {shareable && setlist.service.status !== 'DRAFT' && setlist.service.date >= todayIn() && <Link to={`/compartir/enlace?servicio=${encodeURIComponent(serviceId)}`} className={shareLink}><Icon name="share" width={16} height={16} />Compartir enlace</Link>}
                 {shareable && <Link to={`/compartir/documento/imagen?servicio=${encodeURIComponent(serviceId)}`} className={shareLink}><Icon name="image" width={16} height={16} />Exportar imagen</Link>}
                 {editable && <Button variant="quiet" onClick={() => setEditing(true)}><Icon name="edit" width={16} height={16} />Editar servicio</Button>}
                 {editable && canPropose && !listClosed && <Button variant="quiet" onClick={() => setProposing(true)}><Icon name="link" width={16} height={16} />Propuesta del director</Button>}
