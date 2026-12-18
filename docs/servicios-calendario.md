@@ -119,3 +119,12 @@ Quien administra o edita ve cada servicio **en lectura**: estado, título, fecha
 - El botón **Editar** abre las herramientas; **Terminar** vuelve a la lectura. Cada visita arranca en lectura: el modo no se recuerda ni pasa de un servicio a otro.
 - Quien no edita ve lo mismo que antes, con los enlaces de las canciones abribles.
 - No hay cambios en la API ni en los permisos: el servidor sigue decidiendo qué se puede modificar.
+
+## Metrónomo
+
+Para escuchar el tempo antes de tocar (pensado para la batería). Todo es local: no se guarda nada, ni en la canción ni en el servicio.
+
+- **Dónde:** en cada fila del setlist de una canción con BPM («Metrónomo» abre un panel bajo la fila) y en el **modo en vivo**, con el botón del reloj en la barra de controles. En el modo en vivo una canción sin BPM lo muestra deshabilitado («Metrónomo, sin BPM»); en el setlist esa fila simplemente no lo ofrece.
+- **Cómo:** arranca detenido en el BPM de la biblioteca y solo suena con **Iniciar**. Se mueve con −1, +1, −5 y +5 o escribiendo el número (entero de 20 a 300; otro valor no se aplica). Un destello marca cada pulso y el estado se anuncia («Sonando a 72 BPM»).
+- **Es temporal:** al cambiar de canción, cerrar el panel o salir, se detiene y el BPM vuelve al de la biblioteca. En modo lectura del modo en vivo, mientras suena queda visible **Detener metrónomo**.
+- **Técnica:** clic con Web Audio agendado por adelantado en el reloj del audio (`setlist/metronome.ts`); sin compás ni acento por ahora.

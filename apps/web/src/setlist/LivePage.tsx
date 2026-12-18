@@ -15,6 +15,7 @@ import { SongSections } from '../lyrics/SongSections'
 import { useViewPrefs, withOrder, type ViewPrefs } from '../lyrics/view-prefs'
 import { seedLyrics, useOfflineLibrary } from '../songs/offline-library'
 import { AddMySong } from './AddMySong'
+import { MetronomePanel, useMetronome } from './MetronomePanel'
 import { keepPlace, useOpenSong, useWakeLock } from './live-screen'
 import { useMyOrder } from './my-order'
 import { moveItem, useDragReorder, type Rect } from './reorder'
@@ -74,6 +75,10 @@ function Songs({ setlist, reading: wantsReading, onReading }: { setlist: Setlist
   const current = songs[at]
   const next = songs[at + 1]
   const previous = songs[at - 1]
+  // El metrónomo es temporal y de mano: no suena solo, y al cambiar de canto se detiene y vuelve al tempo de la biblioteca.
+  const metronome = useMetronome(current?.song?.bpm)
+  const [metro, setMetro] = useState(false)
+  const toggleMetro = () => { if (metro) metronome.reset(); setMetro(!metro) }
   const swipe = useSwipe(next && (() => open(next.id)), previous && (() => open(previous.id)))
   // Sin cantos no hay letra que leer: se muestra el setlist con sus controles.
   const reading = wantsReading && Boolean(current)
@@ -175,6 +180,7 @@ function Songs({ setlist, reading: wantsReading, onReading }: { setlist: Setlist
             <NoteControl key={`nota-${current.id}`} songId={current.song!.id} />
             <Button variant="quiet" block onClick={() => { setSettings(false); onReading(true) }}>Ocultar controles · o toca la letra</Button>
           </SettingsPopup>
+          {metro && metronome.bpm !== null && <div className="pb-2"><MetronomePanel metronome={metronome} label={current.song!.title} /></div>}
           <div className="flex items-center gap-2">
             <button type="button" aria-label="Canto anterior" disabled={at === 0} onClick={() => open(songs[at - 1]!.id)} className={round}><Icon name="right" className="-scale-x-100" /></button>
             <button type="button" aria-label={`Ir a un canto, ahora ${current.song!.title}`} onClick={() => setSheet('songs')} className="min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 text-center text-text">
@@ -185,9 +191,14 @@ function Songs({ setlist, reading: wantsReading, onReading }: { setlist: Setlist
                 <KeyBadge entry={current} />
               </span>
             </button>
+            <button type="button" aria-label={metronome.bpm === null ? 'Metrónomo, sin BPM' : 'Metrónomo'} aria-expanded={metronome.bpm === null ? undefined : metro} disabled={metronome.bpm === null} onClick={toggleMetro}
+              className="grid size-11 flex-none cursor-pointer place-items-center rounded-full border border-line-strong bg-surface text-text disabled:cursor-default disabled:opacity-35"><Icon name="clock" width={20} height={20} /></button>
             <button type="button" aria-label="Canto siguiente" disabled={at === songs.length - 1} onClick={() => open(songs[at + 1]!.id)} className={round}><Icon name="right" /></button>
           </div>
         </nav>
+      )}
+      {reading && metronome.running && (
+        <button type="button" onClick={metronome.stop} className="fixed right-4 bottom-4 z-20 min-h-touch-lg cursor-pointer rounded-full border-0 bg-accent px-5 font-bold text-on-accent shadow-3">Detener metrónomo</button>
       )}
       <Sheet open={sheet === 'songs'} onClose={() => { setSheet(null); setMoving(false) }} title="Ir a un canto">
         {setlistPanel}
