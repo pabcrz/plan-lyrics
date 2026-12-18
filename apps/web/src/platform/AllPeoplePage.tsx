@@ -6,7 +6,7 @@ import { PersonRoles } from '../calendar/PersonRoles'
 import { useAccess } from '../access/access-api'
 import { PhoneField, phoneDigits, phoneError, phoneStored } from '../people/phone'
 import { RoleChips, toggled } from '../people/RoleChips'
-import { usePlatformActions, usePlatformChurches, usePlatformPeople, type Flags, type PlatformChurch, type PlatformPerson } from './platform-api'
+import { usePlatformActions, usePlatformChurches, usePlatformImpact, usePlatformPeople, type Flags, type PlatformChurch, type PlatformPerson } from './platform-api'
 
 const NONE: Flags = { canPlay: false, canDirect: false, canPreach: false, roleIds: [] }
 
@@ -137,17 +137,67 @@ function NewPerson({ onClose, onCreated, onExisting }: { onClose: () => void; on
 }
 
 function PersonSheet({ person, churches, onClose }: { person: PlatformPerson; churches: PlatformChurch[]; onClose: () => void }) {
+  const [confirming, setConfirming] = useState(false)
   return (
-    <Sheet open onClose={onClose} title={person.name}>
-      <div className="grid gap-6">
-        <Personal person={person} />
-        <section className="grid gap-3" aria-labelledby="churches">
-          <h2 id="churches" className="m-0 font-display text-xl font-extrabold">Iglesias</h2>
-          {churches.length === 0 && <p className="m-0 text-text-2">Aún no hay iglesias.</p>}
-          {churches.map((church) => <ChurchRow key={church.id} person={person} church={church} />)}
-        </section>
-      </div>
+    <Sheet open onClose={onClose} title={confirming ? `¿Eliminar a ${person.name}?` : person.name}>
+      {confirming ? <ConfirmRemoval person={person} onBack={() => setConfirming(false)} onRemoved={onClose} /> : (
+        <div className="grid gap-6">
+          <Personal person={person} />
+          <section className="grid gap-3" aria-labelledby="churches">
+            <h2 id="churches" className="m-0 font-display text-xl font-extrabold">Iglesias</h2>
+            {churches.length === 0 && <p className="m-0 text-text-2">Aún no hay iglesias.</p>}
+            {churches.map((church) => <ChurchRow key={church.id} person={person} church={church} />)}
+          </section>
+          <Button variant="danger" block onClick={() => setConfirming(true)}>Eliminar persona</Button>
+        </div>
+      )}
     </Sheet>
+  )
+}
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+/** Eliminar a la persona de la plataforma: dice cuánto queda sin persona antes de hacerlo, y no se puede deshacer. */
+function ConfirmRemoval({ person, onBack, onRemoved }: { person: PlatformPerson; onBack: () => void; onRemoved: () => void }) {
+  const impact = usePlatformImpact(person.id)
+  const { remove } = usePlatformActions()
+  const [failure, setFailure] = useState('')
+  const [sending, setSending] = useState(false)
+
+  async function confirm() {
+    setSending(true)
+    setFailure('')
+    try {
+      await remove(person.id)
+      onRemoved()
+    } catch (caught) {
+      setFailure(caught instanceof ApiError && caught.status === 409 ? 'Tiene una cuenta de acceso: no se puede eliminar.' : 'No se pudo eliminar. Inténtalo de nuevo.')
+      setSending(false)
+    }
+  }
+
+  const { services = 0, assignments = 0 } = impact.data ?? {}
+  return (
+    <div className="grid gap-4">
+      {person.hasAccount
+        ? <Notice tone="warn" icon="alert" title="Tiene una cuenta de acceso">No se puede eliminar a quien tiene cuenta: quedaría un acceso sin persona.</Notice>
+        : (
+          <>
+            {impact.isPending && <p role="status" className="m-0">Calculando lo que se afectaría…</p>}
+            {impact.isError && <Notice tone="warn" icon="alert" role="alert">No se pudo calcular lo que se afectaría. Vuelve a intentarlo.</Notice>}
+            {impact.data && (
+              <p className="m-0 text-[0.9375rem] text-text-2">
+                Se elimina a {person.name} de la plataforma y de todas sus iglesias. {services === 0 && assignments === 0
+                  ? 'No tiene servicios ni asignaciones.'
+                  : `Tiene ${count(services, 'servicio', 'servicios')} y ${count(assignments, 'asignación', 'asignaciones')}: quedarán sin persona, también en los servicios pasados.`} No se puede deshacer.
+              </p>
+            )}
+          </>
+        )}
+      {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
+      <Button variant="danger" block loading={sending} disabled={person.hasAccount || !impact.data} onClick={() => void confirm()}>Eliminar a {person.name}</Button>
+      <Button variant="quiet" block disabled={sending} onClick={onBack}>Cancelar</Button>
+    </div>
   )
 }
 
@@ -181,7 +231,7 @@ function Personal({ person }: { person: PlatformPerson }) {
       })
       setDone(true)
     } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 409) setNameError(`Ya hay una persona llamada «${caught.existing?.name ?? name.trim()}». Completa el nombre para distinguirlas.`)
+      if (caught instanceof ApiError && caught.status === 409) setNameError(`Ya hay una persona llamada «${caught.existing?.name ?? caught.elsewhere ?? name.trim()}» con ese nombre o ese correo. Completa el nombre o cambia el correo para distinguirlas.`)
       else setFailure(caught instanceof ApiError && caught.status === 400 ? 'Revisa el nombre, el teléfono y el correo.' : 'No se pudo guardar. Inténtalo de nuevo.')
     }
     setSending(false)

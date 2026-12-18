@@ -77,10 +77,58 @@ test('a name that matches an existing person (ignoring case and accents) is not 
   expect((await add('editor', { name: 'Prueba Pérez Rodríguez' })).status).toBe(201)
 })
 
-test('the same name in another church does not block, and does not link the other church person', async () => {
-  expect((await add('b-editor', { name: 'Prueba Compartida' })).status).toBe(201)
-  expect((await add('editor', { name: 'Prueba Compartida' })).status).toBe(201)
-  expect(await db.person.count({ where: { name: 'Prueba Compartida' } })).toBe(2)
+test('the same name in another church is offered, not created again, and is added only on request', async () => {
+  expect((await add('b-editor', { name: 'Prueba Compartida', email: 'compartida@example.com' })).status).toBe(201)
+  const offered = await add('editor', { name: 'prueba compartida' })
+  expect(offered.status).toBe(409)
+  // Another church's person is never identified by id, nor is any of their data sent.
+  expect(await offered.json()).toEqual({ error: 'Name exists', elsewhere: { name: 'Prueba Compartida' } })
+  expect(await db.person.count({ where: { name: 'Prueba Compartida' } })).toBe(1)
+  expect(await db.churchPerson.count({ where: { churchId: 'church-a', person: { name: 'Prueba Compartida' } } })).toBe(0)
+  const added = await add('editor', { name: 'prueba compartida', canDirect: true, reuse: true })
+  expect(added.status).toBe(200)
+  expect(await added.json()).toMatchObject({ name: 'Prueba Compartida', email: 'compartida@example.com', canDirect: true, canPreach: false, roleIds: [] })
+  expect(await db.person.count({ where: { name: 'Prueba Compartida' } })).toBe(1)
+  expect(await db.churchPerson.count({ where: { person: { name: 'Prueba Compartida' }, removedAt: null } })).toBe(2)
+  // Already in this church: the usual answer, with the id.
+  expect(await (await add('editor', { name: 'Prueba Compartida', reuse: true })).json()).toMatchObject({ error: 'Name exists', existing: { name: 'Prueba Compartida' } })
+})
+
+test('the e-mail tells people apart: the same one is the same person, a different one allows the same name', async () => {
+  expect((await add('b-editor', { name: 'Prueba Correo', email: 'correo@example.com' })).status).toBe(201)
+  expect(await (await add('editor', { name: 'Otro Nombre', email: 'CORREO@example.com' })).json()).toEqual({ error: 'Name exists', elsewhere: { name: 'Prueba Correo' } })
+  expect((await add('editor', { name: 'Prueba Correo', email: 'distinto@example.com' })).status).toBe(201)
+  expect(await db.person.count({ where: { name: 'Prueba Correo' } })).toBe(2)
+  expect(await db.person.count({ where: { name: 'Otro Nombre' } })).toBe(0)
+})
+
+test('editing a name or an e-mail cannot make a person the same as another, in this church or in another', async () => {
+  const mine = await (await add('editor', { name: 'Prueba Uno', email: 'uno@example.com' })).json() as { id: string }
+  const second = await (await add('editor', { name: 'Prueba Dos', email: 'dos@example.com' })).json() as { id: string }
+  expect((await add('b-editor', { name: 'Prueba Lejana', email: 'lejana@example.com' })).status).toBe(201)
+  const patch = (id: string, body: unknown) => call('editor', 'PATCH', `/api/people/${id}`, body)
+  const here = await patch(second.id, { email: 'UNO@example.com' })
+  expect(here.status).toBe(409)
+  expect(await here.json()).toEqual({ error: 'Name exists', existing: { id: mine.id, name: 'Prueba Uno' } })
+  const away = await patch(second.id, { email: 'lejana@example.com' })
+  expect(away.status).toBe(409)
+  expect(await away.json()).toEqual({ error: 'Name exists', elsewhere: { name: 'Prueba Lejana' } })
+  // Without an e-mail the name is what counts; with different e-mails the same name is allowed.
+  const bare = await (await add('editor', { name: 'Prueba Tres' })).json() as { id: string }
+  expect((await patch(bare.id, { name: 'Prueba Lejana' })).status).toBe(409)
+  expect((await patch(second.id, { name: 'Prueba Lejana' })).status).toBe(200)
+  expect((await patch(second.id, { email: 'nueva@example.com' })).status).toBe(200)
+  expect((await patch(second.id, { name: 'Prueba Lejana', phone: '+525550100000' })).status).toBe(200)
+  expect(await db.person.findUniqueOrThrow({ where: { id: second.id } })).toMatchObject({ name: 'Prueba Lejana', email: 'nueva@example.com' })
+})
+
+test('adding a person who left this church brings the link back without roles', async () => {
+  const first = await (await add('editor', { name: 'Prueba Regreso', canPlay: true })).json() as { id: string }
+  expect((await call('admin', 'DELETE', `/api/people/${first.id}`)).status).toBe(204)
+  const back = await add('editor', { name: 'Prueba Regreso', canDirect: true, reuse: true })
+  expect(back.status).toBe(200)
+  expect(await back.json()).toMatchObject({ id: first.id, canDirect: true, canPlay: false })
+  expect(await db.person.count({ where: { name: 'Prueba Regreso' } })).toBe(1)
 })
 
 test('reads one person with account state, upcoming services and sharing, hiding other churches', async () => {

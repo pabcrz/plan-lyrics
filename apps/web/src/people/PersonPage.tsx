@@ -102,7 +102,7 @@ function Record({ church, person }: { church: Church; person: PersonDetail }) {
       setEmail(result.email ?? '')
       setDone(true)
     } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 409) setNameError(`Ya hay una persona llamada «${caught.existing?.name ?? name.trim()}». Completa el nombre para distinguirlas.`)
+      if (caught instanceof ApiError && caught.status === 409) setNameError(`Ya hay una persona llamada «${caught.existing?.name ?? caught.elsewhere ?? name.trim()}» con ese nombre o ese correo. Completa el nombre o cambia el correo para distinguirlas.`)
       else setFailure(caught instanceof ApiError && caught.status === 403 ? 'No tienes permiso para editar personas.' : caught instanceof ApiError && caught.status === 400 ? 'Revisa el nombre, el teléfono y el correo.' : 'No se pudo guardar. Inténtalo de nuevo.')
     }
     setSending(false)

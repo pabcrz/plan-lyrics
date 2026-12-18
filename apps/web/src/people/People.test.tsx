@@ -84,6 +84,17 @@ test('an existing name is not created again: it asks to complete the name and li
   expect(await screen.findByRole('heading', { name: 'Ana Ramírez', level: 1 })).toBeTruthy()
 })
 
+test('a person who is already in another church is offered, and added to this one on request', async () => {
+  const calls = stubApi({ directory, church: editor, createPerson: (_url, init) => (JSON.parse(String(init?.body)).reuse
+    ? { body: detail({ id: 'p9', name: 'Pablo Cruz' }) } : { status: 409, body: { error: 'Name exists', elsewhere: { name: 'Pablo Cruz' } } }) })
+  app('/personas/nueva')
+  fireEvent.change(await screen.findByLabelText('Nombre completo'), { target: { value: 'pablo cruz' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Agregar persona' }))
+  expect(await screen.findByText('«Pablo Cruz» ya está registrada en otra iglesia')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /^Agregar a / }))
+  await waitFor(() => expect(sent(calls, 'POST').map((call) => (call.body as { reuse?: boolean }).reuse)).toEqual([undefined, true]))
+})
+
 test('a member sees only the name of someone else', async () => {
   stubApi({ directory: [detail({ id: 'p1', hasAccount: true, sharedWithOtherChurches: true })], church: member })
   app('/personas/p1')
