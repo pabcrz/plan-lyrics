@@ -53,8 +53,8 @@ type Dated = { id: string; date: string; status: string }
  * Lo que abarcaría un enlace nuevo, para avisarlo antes de crearlo: cuántos servicios (sin los cancelados) y hasta
  * cuándo estaría activo. Es una estimación; la API vuelve a calcularlo.
  */
-export function estimate(services: ReadonlyArray<Dated>, scope: NewLink['scope']): { count: number; activeUntil: string } | null {
-  const inScope = services.filter((service) => service.status !== 'CANCELLED' && (scope.kind === 'service'
+export function estimate(services: ReadonlyArray<Dated>, scope: NewLink['scope'], drafts = true): { count: number; activeUntil: string } | null {
+  const inScope = services.filter((service) => service.status !== 'CANCELLED' && (drafts || service.status !== 'DRAFT') && (scope.kind === 'service'
     ? service.id === scope.serviceId
     : service.date >= scope.from && service.date <= scope.to))
   if (inScope.length === 0) return null
