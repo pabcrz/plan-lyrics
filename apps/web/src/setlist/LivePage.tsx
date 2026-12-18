@@ -29,12 +29,14 @@ function Screen() {
   const { serviceId = '' } = useParams()
   const query = useSetlist(serviceId)
   useWakeLock()
+  // Modo lectura: sin barras, solo la letra. Se entra y se sale tocando la letra.
+  const [reading, setReading] = useState(false)
   const service = query.data?.service
   // Sin tema ni personas: es la pantalla de quienes tocan.
   const title = service ? specialName(service.title) || longDayTitle(service.date) : 'Modo en vivo'
   return (
     <div className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
-      <PageHeader title={title} backLabel="Volver al setlist" back={`/servicios/${encodeURIComponent(serviceId)}`} />
+      {!reading && <PageHeader title={title} backLabel="Volver al setlist" back={`/servicios/${encodeURIComponent(serviceId)}`} />}
       <main className="flex flex-1 flex-col">
         {query.isPending && <p role="status" className="m-0 p-4 text-text-2">Cargando el servicio…</p>}
         {query.isError && !query.data && (
@@ -43,13 +45,13 @@ function Screen() {
             <Button variant="secondary" onClick={() => void query.refetch()}>Reintentar</Button>
           </div>
         )}
-        {query.data && <Songs key={serviceId} setlist={query.data} />}
+        {query.data && <Songs key={serviceId} setlist={query.data} reading={reading} onReading={setReading} />}
       </main>
     </div>
   )
 }
 
-function Songs({ setlist }: { setlist: Setlist }) {
+function Songs({ setlist, reading: wantsReading, onReading }: { setlist: Setlist; reading: boolean; onReading: (reading: boolean) => void }) {
   const { id } = setlist.service
   const byId = new Map(setlist.entries.map((entry) => [entry.id, entry]))
   const order = useMyOrder(id, [...byId.keys()], setlist.entries.flatMap((entry) => (entry.song ? [entry.song.id] : [])))
@@ -73,6 +75,20 @@ function Songs({ setlist }: { setlist: Setlist }) {
   const next = songs[at + 1]
   const previous = songs[at - 1]
   const swipe = useSwipe(next && (() => open(next.id)), previous && (() => open(previous.id)))
+  // Sin cantos no hay letra que leer: se muestra el setlist con sus controles.
+  const reading = wantsReading && Boolean(current)
+  useEffect(() => {
+    if (!reading) return
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onReading(false) }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [reading, onReading])
+  /** Tocar la letra oculta o muestra los controles; un botón, un enlace o seleccionar texto no cuentan como toque. */
+  function tapLyrics(event: React.MouseEvent) {
+    if (!current || (event.target as HTMLElement).closest('button, a, input, select, textarea, [role="dialog"], [role="switch"]')) return
+    if (window.getSelection()?.toString()) return
+    onReading(!reading)
+  }
 
   function move(from: number, to: number) {
     order.set(moveItem(order.ids, from, to))
@@ -133,7 +149,9 @@ function Songs({ setlist }: { setlist: Setlist }) {
   return (
     <>
       {/* El aire de abajo evita que el botón de ajustes tape el final de la letra. */}
-      <div className="grid flex-1 content-start gap-4 p-4 pb-20" {...swipe}>
+      {/* El toque es un atajo de puntero; con teclado se sale con Escape y se entra desde Ajustes. */}
+      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
+      <div className={cx('grid flex-1 content-start gap-2 px-3 pt-2', reading ? 'pb-6' : 'pb-20')} onClick={tapLyrics} {...swipe}>
         {order.outdated && (
           <Notice tone="warn" icon="alert" role="status">
             <span className="block">El orden del servicio cambió.</span>
@@ -141,10 +159,10 @@ function Songs({ setlist }: { setlist: Setlist }) {
           </Notice>
         )}
         {/* Todos quedan montados: así cada letra se carga y se puede tocar sin red. Sin cantos, se muestra el setlist. */}
-        {current ? songs.map((entry) => <LiveSong key={entry.id} entry={entry} prefs={prefs} open={entry.id === currentId} onRemove={removal(entry)} />) : setlistPanel}
+        {current ? songs.map((entry) => <LiveSong key={entry.id} entry={entry} prefs={prefs} open={entry.id === currentId} reading={reading} onRemove={removal(entry)} />) : setlistPanel}
       </div>
       <AddMySong open={adding} onClose={() => { setAdding(false); setSheet('songs') }} onAdd={(song) => { seedLyrics(client, library, song.songId); order.add(song) }} />
-      {current && (
+      {current && !reading && (
         <nav aria-label="Controles en vivo" className="sticky bottom-0 z-10 rounded-t-lg bg-nav px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] shadow-3">
           <SettingsPopup open={settings} onOpenChange={setSettings}>
             {/* El tono va primero; sin acordes a la vista no hay qué transponer. */}
@@ -153,12 +171,17 @@ function Songs({ setlist }: { setlist: Setlist }) {
             <Switch label="Letra extendida" description="La canción completa, con cada repetición." checked={prefs.full} onCheckedChange={(full) => change({ full })} />
             <div className="flex items-center justify-between gap-3 text-[0.9375rem] font-semibold">Tamaño de la letra<TextSize around={keepPlace} className="w-32" /></div>
             <NoteControl key={`nota-${current.id}`} songId={current.song!.id} />
+            <Button variant="quiet" block onClick={() => { setSettings(false); onReading(true) }}>Ocultar controles · o toca la letra</Button>
           </SettingsPopup>
           <div className="flex items-center gap-2">
             <button type="button" aria-label="Canto anterior" disabled={at === 0} onClick={() => open(songs[at - 1]!.id)} className={round}><Icon name="right" className="-scale-x-100" /></button>
-            <button type="button" aria-label={`Ir a un canto, ahora ${current.song!.title}`} onClick={() => setSheet('songs')} className="min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 text-text">
+            <button type="button" aria-label={`Ir a un canto, ahora ${current.song!.title}`} onClick={() => setSheet('songs')} className="min-w-0 flex-1 cursor-pointer border-0 bg-transparent p-0 text-center text-text">
               <span className="block text-xs text-text-2">Canto {at + 1} de {songs.length} · Ver lista</span>
-              <span className="block truncate font-display text-lg leading-tight font-extrabold">{current.song!.title}</span>
+              {/* El tono va pegado al título y el conjunto queda centrado entre los dos botones. */}
+              <span className="flex items-center justify-center gap-2">
+                <span className="truncate font-display text-lg leading-tight font-extrabold">{current.song!.title}</span>
+                <KeyBadge entry={current} />
+              </span>
             </button>
             <button type="button" aria-label="Canto siguiente" disabled={at === songs.length - 1} onClick={() => open(songs[at + 1]!.id)} className={round}><Icon name="right" /></button>
           </div>
@@ -252,37 +275,51 @@ function Tone({ entry }: { entry: Entry }) {
   return <KeyControl songId={song.id} baseKey={stored.key} serviceKey={entry.key} expanded />
 }
 
-/** Un canto del servicio: título, tono y sus secciones en el orden de este servicio. Solo se ve el abierto. */
-function LiveSong({ entry, prefs, open, onRemove }: {
-  entry: Entry; prefs: ViewPrefs; open: boolean; onRemove?: () => void
-}) {
+/** Lo que se lee de un canto en vivo: su letra, el tono en que se toca y dónde va el capo. */
+function useLiveSong(entry: Entry) {
   const song = entry.song!
   const mine = useSongPreferences().get(song.id)
-  const { query, stored, lyrics, online, unusable, hasChords, preferred } = useShownLyrics(song.id, entry.key ?? undefined, 0, mine?.key ?? undefined)
+  const shown = useShownLyrics(song.id, entry.key ?? undefined, 0, mine?.key ?? undefined)
+  const { stored, preferred } = shown
   const key = (preferred ? mine?.key : entry.key) ?? stored?.key
   // Quien toca en otro tono (guitarra con capo) necesita saber en cuál debe sonar.
   const sounds = entry.key && stored?.key && sameMode(stored.key, entry.key) ? entry.key : stored?.key
   const capo = preferred && sounds ? (semitonesBetween(mine!.key!, sounds)! + 12) % 12 : 0
+  return { ...shown, mine, key, sounds, capo }
+}
+
+/** El tono del canto, junto a los controles: así no ocupa una tarjeta arriba de la letra. */
+function KeyBadge({ entry }: { entry: Entry }) {
+  const { key } = useLiveSong(entry)
+  return key ? <b aria-label={`Tono ${key}`} className="grid h-7 min-w-9 flex-none place-items-center rounded-md bg-accent-soft px-1 font-display text-sm font-extrabold text-accent-soft-text"><span aria-hidden>{key}</span></b> : null
+}
+
+/** Un canto del servicio: sus secciones en el orden de este servicio. Solo se ve el abierto; el título y el tono están en la barra de abajo. */
+function LiveSong({ entry, prefs, open, reading, onRemove }: {
+  entry: Entry; prefs: ViewPrefs; open: boolean; reading: boolean; onRemove?: () => void
+}) {
+  const song = entry.song!
+  const { query, stored, lyrics, online, unusable, hasChords, mine, sounds, capo } = useLiveSong(entry)
   return (
-    <article aria-label={song.title} data-open={open || undefined} hidden={!open} className="grid gap-3 [&[hidden]]:hidden">
-      {/* El título se queda arriba mientras se lee. El fondo tapa la letra que pasa por detrás. */}
-      <div className="sticky top-0 z-[5] -mx-4 bg-bg px-4 py-1.5">
-        <div className="flex items-center gap-3 rounded-lg bg-surface py-1 pr-3 pl-4">
-          <div className="flex min-h-touch min-w-0 flex-1 flex-col justify-center">
-            <h2 className="m-0 font-display text-xl leading-tight font-extrabold [overflow-wrap:anywhere]">{song.title}</h2>
-            {/* Más allá del séptimo traste no es un capo práctico: solo se dice el tono. */}
-            {capo > 0 && <p className="m-0 text-[0.8125rem] font-semibold text-text-2">{`Suena en ${sounds}${capo <= 7 ? ` · Capo ${capo}` : ''}`}</p>}
+    <article aria-label={song.title} data-open={open || undefined} hidden={!open} className="grid gap-2 [&[hidden]]:hidden">
+      {/* En modo lectura las barras no están: el título aparece aquí, con su tono. */}
+      {reading
+        ? (
+          <div className="flex items-center gap-2 px-1">
+            <h2 className="m-0 min-w-0 truncate font-display text-xl leading-tight font-extrabold">{song.title}</h2>
+            <KeyBadge entry={entry} />
           </div>
-          {key && <b className="grid h-9 w-11 flex-none place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{key}</b>}
-        </div>
-      </div>
+        )
+        : <h2 className="sr-only">{song.title}</h2>}
+      {/* Más allá del séptimo traste no es un capo práctico: solo se dice el tono. */}
+      {capo > 0 && <p className="m-0 px-1 text-[0.8125rem] font-semibold text-text-2">{`Suena en ${sounds}${capo <= 7 ? ` · Capo ${capo}` : ''}`}</p>}
       {onRemove && (
         <div className="flex items-center gap-3">
           <span className="rounded-full bg-surface px-3 py-0.5 text-[0.8125rem] font-medium text-text-2">Agregado por ti</span>
           <Button variant="quiet" aria-label={`Quitar ${song.title}`} onClick={onRemove}>Quitar</Button>
         </div>
       )}
-      <div className="grid gap-3">
+      <div className="grid gap-2">
         {mine?.note && <p className="m-0 text-sm text-text-2">{`Nota: ${mine.note}`}</p>}
         {!stored && (query.isError
           ? <Notice tone="warn" icon="alert" role="alert">No se pudo cargar la letra.</Notice>
@@ -290,7 +327,7 @@ function LiveSong({ entry, prefs, open, onRemove }: {
         {prefs.chords && hasChords && unusable && <p className="m-0 text-[0.8125rem] text-text-3">{unusable}</p>}
         {lyrics && (lyrics.sections.length === 0
           ? <p className="m-0 text-sm text-text-2">Este canto todavía no tiene letra.</p>
-          : <SongSections lyrics={withOrder(lyrics, entry.order)} prefs={prefs} label={`Secciones de ${song.title}`} />)}
+          : <SongSections lyrics={withOrder(lyrics, entry.order)} prefs={prefs} label={`Secciones de ${song.title}`} dense />)}
       </div>
     </article>
   )

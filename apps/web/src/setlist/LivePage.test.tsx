@@ -79,7 +79,7 @@ test('shows one song at a time, with its key and its own order; the list has the
   const first = screen.getByRole('article', { name: 'Primer canto' })
   expect(await within(first).findByText('Coro inventado')).toBeVisible()
   expect(within(first).getByText('Coro 2')).toBeInTheDocument()
-  expect(within(first).getByText('A')).toBeInTheDocument()
+  expect(within(screen.getByRole('navigation', { name: 'Controles en vivo' })).getByText('A')).toBeInTheDocument()
   expect(within(first).getByLabelText('Se canta 2 veces')).toBeInTheDocument()
   expect(within(first).queryByText(/Estrofa inventado/)).not.toBeInTheDocument()
   expect(await within(await article('Canto sin letra')).findByText('Este canto todavía no tiene letra.')).toBeInTheDocument()
@@ -92,7 +92,7 @@ test('the service key is shown without asking the server', async () => {
   const server = stub([song('a', 'Primer canto', { key: 'A' })])
   page()
   const first = await screen.findByRole('article', { name: 'Primer canto' })
-  await waitFor(() => expect(within(first).getAllByText('A')).toHaveLength(2))
+  await waitFor(() => expect(within(first).getAllByText('A')).toHaveLength(1))
   expect(server.calls.some(({ url }) => url.includes('toKey') || url.includes('semitones'))).toBe(false)
 })
 
@@ -196,7 +196,7 @@ test('the Thursday, Friday and Sunday setlists downloaded while online open in l
     const shown = await screen.findByRole('article', { name: `Canto del ${id}` })
     expect(await within(shown).findByText(`Coro ${id}1`)).toBeInTheDocument()
     // Los acordes se ven en el tono del servicio: se calculan en el teléfono.
-    expect(within(shown).getAllByText('A')).toHaveLength(2)
+    expect(within(shown).getAllByText('A')).toHaveLength(1)
     expect((await openList()).getByText('Ofrenda')).toBeInTheDocument()
     expect(screen.queryByText(/no se pueden mover los acordes/)).not.toBeInTheDocument()
     expect(screen.queryByText(/no está guardada/)).not.toBeInTheDocument()
@@ -213,7 +213,7 @@ test('your key is remembered per song and shown in every service', async () => {
   expect(await within(first).findByText('Nota: capo 1')).toBeInTheDocument()
   expect(await openSettings().findByText('Tono base G · Servicio B · Tu tono A')).toBeInTheDocument()
   // Tu tono manda sobre el del servicio: el título y el acorde van en A.
-  await waitFor(() => expect(within(first).getAllByText('A')).toHaveLength(2))
+  await waitFor(() => expect(within(first).getAllByText('A')).toHaveLength(1))
   expect(within(first).queryByText('B')).not.toBeInTheDocument()
 })
 
@@ -228,7 +228,7 @@ test('changing your key without network applies at once and is sent when the net
   fireEvent(window, new Event('offline'))
   fireEvent.click(tone.getByRole('button', { name: 'Subir medio tono' }))
   expect(await tone.findByText('Tono base G · Tu tono Ab')).toBeInTheDocument()
-  expect(within(first).getAllByText('Ab')).toHaveLength(2)
+  expect(within(first).getAllByText('Ab')).toHaveLength(1)
   expect(server.calls.filter(({ method }) => method === 'PUT')).toEqual([])
   expect(localStorage.getItem('plan-lyrics.pending-preferences')).toContain('Ab')
   online.mockReturnValue(true)
@@ -242,6 +242,40 @@ test('playing in another key says what it should sound like and where the capo g
   stub([song('a', 'Primer canto', { key: 'C' })], preference('A'))
   page()
   expect(await screen.findByText('Suena en C · Capo 3')).toBeInTheDocument()
+})
+
+test('the key of the song sits in the controls bar instead of a title card above the lyrics', async () => {
+  stub([song('a', 'Primer canto', { key: 'A' })], preference('A'))
+  page()
+  expect(await within(await screen.findByRole('navigation', { name: 'Controles en vivo' })).findByLabelText('Tono A')).toBeInTheDocument()
+  expect(within(screen.getByRole('article', { name: 'Primer canto' })).queryByLabelText('Tono A')).not.toBeInTheDocument()
+})
+
+test('tapping the lyrics hides the bars and shows the title; tapping again, or Escape, brings them back', async () => {
+  stub()
+  page()
+  const lines = await screen.findByText('Coro inventado')
+  const hidden = () => screen.queryByRole('navigation', { name: 'Controles en vivo' }) === null
+  expect(screen.getByRole('heading', { level: 2, name: 'Primer canto' })).toHaveClass('sr-only')
+  fireEvent.click(lines)
+  expect(hidden()).toBe(true)
+  expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 2, name: 'Primer canto' })).not.toHaveClass('sr-only')
+  fireEvent.click(lines)
+  expect(hidden()).toBe(false)
+  expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
+  fireEvent.click(lines)
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(hidden()).toBe(false)
+})
+
+test('the settings can also hide the bars, for anyone who does not know about the tap', async () => {
+  stub()
+  page()
+  await screen.findByText('Coro inventado')
+  const settings = openSettings()
+  fireEvent.click(settings.getByRole('button', { name: /Ocultar controles/ }))
+  expect(screen.queryByRole('navigation', { name: 'Controles en vivo' })).not.toBeInTheDocument()
 })
 
 test('a capo too high up the neck is not suggested', async () => {
@@ -262,7 +296,7 @@ test('a saved key of another mode is not applied and the screen says why', async
   page()
   const first = await screen.findByRole('article', { name: 'Primer canto' })
   expect(await openSettings().findByText('Tu tono (Em) no es del mismo modo que el tono base (G); se muestra el tono del servicio.')).toBeInTheDocument()
-  await waitFor(() => expect(within(first).getAllByText('A')).toHaveLength(2))
+  await waitFor(() => expect(within(first).getAllByText('A')).toHaveLength(1))
   expect(within(first).queryByText('Em')).not.toBeInTheDocument()
 })
 
@@ -340,7 +374,7 @@ test('without network, a song from the downloaded library is added to my setlist
   const added = await article('Canto sorpresa')
   expect(within(added).getByText('Agregado por ti')).toBeInTheDocument()
   expect(await within(added).findByText('Estrofa sorpresa')).toBeInTheDocument()
-  expect(within(added).getAllByText('D')).toHaveLength(2)
+  expect(within(added).getAllByText('D')).toHaveLength(1)
   expect(listed()).toEqual(['Primer canto', 'Canto sorpresa'])
   expect(server.calls.slice(before)).toEqual([])
 })
