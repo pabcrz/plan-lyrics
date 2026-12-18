@@ -1,3 +1,4 @@
+import { visibleSongs } from './song-scope.js'
 import { Hono } from 'hono'
 import { guarded } from './active-guard.js'
 import { rememberSongs } from './church-songs.js'
@@ -97,7 +98,7 @@ export function proposalLinkRoutes(config: SessionConfig, db: PrismaClient | und
       if (!live.proposedAt) return { kind: 'unsent' as const }
       // The editor reviewed one version of the proposal; if the director replaced it since, nothing is accepted.
       if (live.proposedAt.toISOString() !== sentAt) return { kind: 'changed' as const }
-      if (await tx.song.count({ where: { id: { in: songIds } } }) !== songIds.length) return { kind: 'song' as const }
+      if (await tx.song.count({ where: { id: { in: songIds }, ...visibleSongs(church.churchId) } }) !== songIds.length) return { kind: 'song' as const }
       const entries = await currentEntries(tx, link.serviceId)
       const present = new Set(entries.map(entry => entry.songId))
       const added = songIds.filter(songId => !present.has(songId))

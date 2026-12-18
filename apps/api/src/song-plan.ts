@@ -1,3 +1,4 @@
+import { generalSongs } from './song-scope.js'
 import { z } from 'zod'
 import { parseKey } from './chord-rules.js'
 import type { PrismaClient } from './generated/prisma/client.ts'
@@ -26,7 +27,7 @@ const keysOf = (song: SongRef) => ({ titleKey: nameKey(song.title), authorKey: n
 const labelOf = (song: SongRef) => song.author ? `${song.title} — ${song.author}` : song.title
 const oldestFirst = [{ createdAt: 'asc' }, { id: 'asc' }] as const
 const findSong = (tx: Tx, song: SongRef) => tx.song.findFirst({
-  where: keysOf(song),
+  where: { ...keysOf(song), ...generalSongs },
   orderBy: [...oldestFirst],
   select: { id: true, lyrics: { select: { version: true, _count: { select: { sections: true } } } }, _count: { select: { entries: true } } },
 })
@@ -37,7 +38,7 @@ async function lyricsFor(tx: Tx, title: string, key: string | undefined, source?
     const verse = await tx.sectionType.findUniqueOrThrow({ where: { system: 'VERSE' }, select: { id: true } })
     return lyricsBody.safeParse({ version: 0, sections: [{ type: verse.id, text: title }], published: false, ...(key ? { key } : {}) })
   }
-  const from = await tx.song.findFirst({ where: keysOf(source), orderBy: [...oldestFirst], select: { lyrics: { select: { arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, typeId: true, label: true, text: true, chordPro: true, repeat: true } } } } } })
+  const from = await tx.song.findFirst({ where: { ...keysOf(source), ...generalSongs }, orderBy: [...oldestFirst], select: { lyrics: { select: { arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, typeId: true, label: true, text: true, chordPro: true, repeat: true } } } } } })
   const sections = from?.lyrics?.sections ?? []
   if (sections.length === 0) return null
   const order = keptOrder(from!.lyrics!.arrangement, sections)?.map(entry => ({ section: sections.findIndex(section => section.ref === entry.ref), times: entry.times }))
@@ -69,7 +70,7 @@ async function runStep(tx: Tx, raw: PlanStep): Promise<PlanOutcome> {
     return await write(song.id, 0) ?? 'created'
   }
   if (step.find) {
-    const clash = await tx.song.findFirst({ where: { ...keysOf(step), id: { not: target.id } }, select: { id: true } })
+    const clash = await tx.song.findFirst({ where: { ...keysOf(step), ...generalSongs, id: { not: target.id } }, select: { id: true } })
     if (clash) return 'collision'
     await tx.song.update({ where: { id: target.id }, data: { title: step.title, author: step.author, ...keysOf(step) } })
   }

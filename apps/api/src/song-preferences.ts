@@ -4,6 +4,7 @@ import type { PrismaClient } from './generated/prisma/client.ts'
 import { parseKey } from './chord-rules.js'
 import { safeErrorCode } from './errors.js'
 import { libraryAccess } from './lyrics.js'
+import { scopeOf } from './song-scope.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 export const NOTE_MAX = 200
@@ -48,7 +49,7 @@ export function songPreferenceRoutes(config: SessionConfig, db?: PrismaClient) {
     const parsed = body.safeParse(await c.req.json().catch(() => undefined))
     if (!parsed.success) return c.json({ error: 'Invalid request' }, 400)
     const songId = c.req.param('songId')!
-    if (!await db.song.findUnique({ where: { id: songId }, select: { id: true } })) return c.json({ error: 'Not found' }, 404)
+    if (!await db.song.findFirst({ where: { id: songId, ...await scopeOf(db, c.get('clerkSubject'), c.req.header('X-Church-Id')) }, select: { id: true } })) return c.json({ error: 'Not found' }, 404)
     const { key, note } = parsed.data
     if (key === null && note === null) {
       await db.songPreference.deleteMany({ where: { userId, songId } })

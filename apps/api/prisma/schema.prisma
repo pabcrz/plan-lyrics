@@ -141,6 +141,8 @@ model Church {
   preachings ServicePreaching[]
   memberships Membership[]
   songs ChurchSong[]
+  ownSongs Song[]
+  songProposals SongProposal[]
   services Service[]
   serviceDays ServiceDay[]
   closedDates ClosedDate[]
@@ -373,10 +375,49 @@ model Song {
   lyrics SongLyrics?
   preferences SongPreference[]
   churches ChurchSong[]
+  // Owning church; null is General, the library shared by every church. A song of a church is read only by that church.
+  churchId String?
+  // The original this song is a version of («copia de una iglesia» and «arreglo» are the same thing); null for an original.
+  // Always a root: a version of a version links to the same original.
+  baseSongId String?
+  owner Church? @relation(fields: [churchId], references: [id], onDelete: Restrict)
+  base Song? @relation("SongVersions", fields: [baseSongId], references: [id], onDelete: Restrict)
+  versions Song[] @relation("SongVersions")
+  proposals SongProposal[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   // La identidad de una canción es su id; título y autor solo se buscan, y pueden repetirse al editar.
   @@index([titleKey, authorKey])
+  @@index([churchId])
+  @@index([baseSongId])
+}
+
+// What a church proposes to General: a new song (the song has no baseSongId) or a version of an existing one. The song is
+// private to the church until the platform owner resolves it: as a replacement of the original, as one more version, or rejected.
+// `baseLyricsVersion` is the version of the original's lyrics the proposal was made on; resolving one made on an older version is refused.
+// User ids are not foreign keys (as person ids in RolePlan): a removed account must not erase the history.
+model SongProposal {
+  id String @id @default(cuid())
+  songId String
+  churchId String
+  proposedById String?
+  baseLyricsVersion Int?
+  status SongProposalStatus @default(PENDING)
+  resolvedById String?
+  resolvedAt DateTime?
+  song Song @relation(fields: [songId], references: [id], onDelete: Cascade)
+  church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([songId])
+  @@index([churchId, status])
+}
+
+enum SongProposalStatus {
+  PENDING
+  ACCEPTED_REPLACE
+  ACCEPTED_ADDITIONAL
+  REJECTED
 }
 
 // The repertoire of a church («Mi iglesia»): the songs of the shared library that it uses. A link is a reference, never a copy.
@@ -457,6 +498,10 @@ model LyricsSection {
   // The same section with its chords as ChordPro marks ([Am]); null when it has none. Internal: never public.
   chordPro String?
   repeat Int @default(1)
+  // In a version: the `ref` of the section of the original it derives from; null when it was born in the version (a new intro).
+  baseRef String?
+  // In a version: the text diverged from the original, so corrections of the original no longer reach this section.
+  ownText Boolean @default(false)
   lyrics SongLyrics @relation(fields: [lyricsId], references: [id], onDelete: Cascade)
   type SectionType @relation(fields: [typeId], references: [id], onDelete: Restrict)
   @@unique([lyricsId, position])

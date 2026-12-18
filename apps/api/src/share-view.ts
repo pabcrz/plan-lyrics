@@ -1,3 +1,4 @@
+import { generalSongs, visibleSongs } from './song-scope.js'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { Hono, type Context, type Next } from 'hono'
 import { safeErrorCode } from './errors.js'
@@ -75,7 +76,7 @@ export async function buildView(db: PrismaClient, link: Link) {
   const lyricsBySong = new Map<string, Parameters<typeof publicLyrics>[0]>()
   if (songIds.length > 0) {
     const published = await db.songLyrics.findMany({
-      where: { songId: { in: songIds }, published: true },
+      where: { songId: { in: songIds }, published: true, song: visibleSongs(link.churchId) },
       select: { songId: true, published: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, type: { select: { name: true } }, label: true, text: true, repeat: true, position: true } } },
     })
     for (const lyrics of published) lyricsBySong.set(lyrics.songId, lyrics)
@@ -142,7 +143,7 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
     if (!db) return c.json({ error: 'Access unavailable' }, 503)
     try {
       const rows = await db.songLyrics.findMany({
-        where: { published: true, sections: { some: {} } },
+        where: { published: true, sections: { some: {} }, song: generalSongs },
         select: { published: true, arrangement: true, song: { select: { title: true, author: true } }, sections: { orderBy: { position: 'asc' }, select: { ref: true, type: { select: { name: true } }, label: true, text: true, repeat: true, position: true } } },
       })
       const songs = rows.flatMap(row => { const sections = publicLyrics(row); return sections ? [{ title: row.song.title, author: row.song.author, sections }] : [] })
@@ -159,7 +160,7 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
     if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
     if (!db) return c.json({ error: 'Access unavailable' }, 503)
     try {
-      const rows = await db.song.findMany({ where: { visibleToCongregation: true }, select: { id: true, title: true, author: true, bpm: true, lyrics: { select: { key: true, published: true, _count: { select: { sections: true } } } } } })
+      const rows = await db.song.findMany({ where: { visibleToCongregation: true, ...generalSongs }, select: { id: true, title: true, author: true, bpm: true, lyrics: { select: { key: true, published: true, _count: { select: { sections: true } } } } } })
       const songs = rows.map(({ id, title, author, bpm, lyrics }) => ({
         id, title, ...(author ? { author } : {}), ...(lyrics?.key ? { key: lyrics.key } : {}), ...(bpm == null ? {} : { bpm }),
         ...(lyrics?.published && lyrics._count.sections > 0 ? { hasLyrics: true } : {}),
@@ -177,7 +178,7 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
     if (!db) return c.json({ error: 'Access unavailable' }, 503)
     try {
       const row = await db.songLyrics.findFirst({
-        where: { songId: c.req.param('songId'), published: true, sections: { some: {} }, song: { visibleToCongregation: true } },
+        where: { songId: c.req.param('songId'), published: true, sections: { some: {} }, song: { visibleToCongregation: true, ...generalSongs } },
         select: { published: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, type: { select: { name: true } }, label: true, text: true, repeat: true, position: true } } },
       })
       const sections = row ? publicLyrics(row) : null
@@ -199,8 +200,8 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
       return previewPage(c, title, plain)
     }
   })
-  catalogue('/cantos', 'Lista de cantos', 'Los cantos que cantamos, con su tono y letra.', 'con su tono y letra', { visibleToCongregation: true })
-  catalogue('/cancionero', 'Cancionero', 'Las letras de los cantos.', 'con letra', { lyrics: { is: { published: true, sections: { some: {} } } } })
+  catalogue('/cantos', 'Lista de cantos', 'Los cantos que cantamos, con su tono y letra.', 'con su tono y letra', { visibleToCongregation: true, ...generalSongs })
+  catalogue('/cancionero', 'Cancionero', 'Las letras de los cantos.', 'con letra', { ...generalSongs, lyrics: { is: { published: true, sections: { some: {} } } } })
   /** The link behind a token, only while it works. */
   const activeLink = async (db: PrismaClient, token: string) => {
     if (!isTokenShape(token)) return null

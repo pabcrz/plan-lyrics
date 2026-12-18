@@ -4,6 +4,7 @@ import { Prisma, type PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
 import { nameKey } from './people-rules.js'
 import { chordSuffixBody, lyricsBodySchema, sectionTypeBody, sectionTypeConflict, sectionTypePatch, orderOf, transposeLyrics, transposeQuery, type LyricsBody } from './lyrics-rules.js'
+import { scopeOf } from './song-scope.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
@@ -32,8 +33,8 @@ export async function libraryAccess(db: PrismaClient, subject: string) {
  * `transposition` the chords and the key are calculated for this answer only: nothing is stored. `'impossible'`
  * means the request cannot be done (for example a target key of another mode).
  */
-async function readLyrics(db: Pick<PrismaClient, 'song'>, songId: string, canEdit: boolean, transposition: { semitones?: number; toKey?: string } | null = null) {
-  const song = await db.song.findUnique({ where: { id: songId }, select: { title: true, author: true, bpm: true, links: true, visibleToCongregation: true, lyrics: { select: lyricsSelect } } })
+async function readLyrics(db: Pick<PrismaClient, 'song'>, songId: string, scope: Prisma.SongWhereInput, canEdit: boolean, transposition: { semitones?: number; toKey?: string } | null = null) {
+  const song = await db.song.findFirst({ where: { id: songId, ...scope }, select: { title: true, author: true, bpm: true, links: true, visibleToCongregation: true, lyrics: { select: lyricsSelect } } })
   if (!song) return null
   const sections = (song.lyrics?.sections ?? []).map(clientSection)
   const stored = { title: song.title, author: song.author, bpm: song.bpm, links: song.links, visibleToCongregation: song.visibleToCongregation, version: song.lyrics?.version ?? 0, published: song.lyrics?.published ?? false, key: song.lyrics?.key ?? null, canEdit, sections, order: orderOf(song.lyrics?.arrangement, sections) }
@@ -92,11 +93,12 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
   routes.use(path, requireSession(config))
   routes.use(path, async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
 
-  const guard = (event: string, handler: (c: Context<SessionEnvironment>, db: PrismaClient, access: { read: boolean; write: boolean }) => Promise<Response>) =>
+  const guard = (event: string, handler: (c: Context<SessionEnvironment>, db: PrismaClient, access: { read: boolean; write: boolean; scope: Prisma.SongWhereInput }) => Promise<Response>) =>
     async (c: Context<SessionEnvironment>) => {
       if (!db) return c.json({ error: 'Access unavailable' }, 503)
       try {
-        return await handler(c, db, await libraryAccess(db, c.get('clerkSubject')))
+        const subject = c.get('clerkSubject')
+        return await handler(c, db, { ...await libraryAccess(db, subject), scope: await scopeOf(db, subject, c.req.header('X-Church-Id')) })
       } catch (error) {
         console.error(JSON.stringify({ event, code: safeErrorCode(error) }))
         return c.json({ error: 'Access unavailable' }, 503)
@@ -107,7 +109,7 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
     if (!access.read) return c.json({ error: 'Forbidden' }, 403)
     const query = transposeQuery({ semitones: c.req.query('semitones'), toKey: c.req.query('toKey') })
     if (!query.ok) return c.json({ error: 'Invalid request' }, 400)
-    const lyrics = await readLyrics(db, c.req.param('songId')!, access.write, query.request)
+    const lyrics = await readLyrics(db, c.req.param('songId')!, access.scope, access.write, query.request)
     if (lyrics === 'impossible') return c.json({ error: 'Invalid request' }, 400)
     return lyrics ? c.json(lyrics) : c.json({ error: 'Not found' }, 404)
   }))
@@ -118,7 +120,7 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
   routes.use(library, async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
   routes.get(library, guard('library_read_failed', async (c, db, access) => {
     if (!access.read) return c.json({ error: 'Forbidden' }, 403)
-    const songs = await db.song.findMany({ orderBy: [{ titleKey: 'asc' }, { authorKey: 'asc' }], select: { id: true, title: true, author: true, lyrics: { select: lyricsSelect } } })
+    const songs = await db.song.findMany({ where: access.scope, orderBy: [{ titleKey: 'asc' }, { authorKey: 'asc' }], select: { id: true, title: true, author: true, lyrics: { select: lyricsSelect } } })
     return c.json(songs.map(({ lyrics, ...song }) => {
       if (!lyrics) return { ...song, lyrics: null }
       const sections = lyrics.sections.map(clientSection)
@@ -130,6 +132,7 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
   routes.put(path, guard('lyrics_write_failed', async (c, db, access) => {
     if (!access.write) return c.json({ error: 'Forbidden' }, 403)
     const songId = c.req.param('songId')!
+    if (!await db.song.findFirst({ where: { id: songId, ...access.scope }, select: { id: true } })) return c.json({ error: 'Not found' }, 404)
     const accepted = new Set((await db.acceptedChordSuffix.findMany({ select: { suffix: true } })).map(row => row.suffix))
     const body = lyricsBodySchema(accepted).safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
@@ -144,7 +147,7 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
       const version = outcome.version ?? (await db.songLyrics.findUnique({ where: { songId }, select: { version: true } }))?.version ?? 0
       return c.json({ error: 'Lyrics changed', version }, 409)
     }
-    return c.json(await readLyrics(db, songId, true))
+    return c.json(await readLyrics(db, songId, access.scope, true))
   }))
 
   // The uncommon chord suffixes the editors accepted, shared by the whole library.

@@ -1,3 +1,4 @@
+import { visibleSongs } from './song-scope.js'
 import { Hono } from 'hono'
 import { Prisma, type PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
@@ -99,7 +100,7 @@ export function setlistRoutes(config: SessionConfig, db?: PrismaClient) {
       if (spot < 0) return 'song' as const
       let data: { moment: string } | { songId: string; key: string | null; link: string | null; arrangement: Awaited<ReturnType<typeof storedOrder>>; momentId: string | null }
       if ('songId' in fields) {
-        if (!await tx.song.findUnique({ where: { id: fields.songId }, select: { id: true } })) return 'song' as const
+        if (!await tx.song.findFirst({ where: { id: fields.songId, ...visibleSongs(church.churchId) }, select: { id: true } })) return 'song' as const
         if (await tx.setlistEntry.findFirst({ where: { serviceId, songId: fields.songId }, select: { id: true } })) return 'duplicate' as const
         // Strict: the church's repetition rule is not a suggestion, so the API refuses what the picker already shows as unavailable.
         if ((await blockedSongs(tx, church, serviceId, [fields.songId])).size > 0) return 'rule' as const
