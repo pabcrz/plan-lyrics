@@ -4,7 +4,7 @@ import { safeErrorCode } from './errors.js'
 import { linkPreview, previewPage, unavailablePreview } from './link-preview.js'
 import type { Prisma, PrismaClient } from './generated/prisma/client.ts'
 import { publicLyrics } from './lyrics-rules.js'
-import { trustedClientIp } from './client-ip.js'
+import { networkOf, trustedClientIp } from './client-ip.js'
 import { createLimiter, type Limiter } from './rate-limit.js'
 import { todayInZone } from './service-rules.js'
 import { linkStatus, type ShareVersion } from './share-rules.js'
@@ -116,8 +116,8 @@ export async function buildView(db: PrismaClient, link: Link) {
 
 export const clientKey = (c: Context, trustHeaders: boolean) => {
   // Behind Vercel the socket address is the platform's, so only its own headers identify the client.
-  if (trustHeaders) return trustedClientIp(c.req.raw.headers) ?? 'unknown'
-  try { return getConnInfo(c).remote.address ?? 'unknown' } catch { return 'unknown' }
+  if (trustHeaders) return networkOf(trustedClientIp(c.req.raw.headers) ?? 'unknown')
+  try { return networkOf(getConnInfo(c).remote.address ?? 'unknown') } catch { return 'unknown' }
 }
 
 /** Answers `429` once an address passes the limit; goes right before the handler, after any body limit. */
