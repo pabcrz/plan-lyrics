@@ -129,7 +129,9 @@ export function moveItem<T>(items: T[], from: number, to: number) {
 
 /** Estado de navegación que deja el setlist: título de la canción y a dónde volver (solo rutas internas). */
 /** `key` es la tonalidad de la entrada del setlist: con ella se muestran los acordes. */
-export type LyricsNav = { title?: string; back?: string; key?: string; order?: RefEntry[] }
+/** `link`: el enlace de referencia de este servicio, que reemplaza a los de la canción. */
+/** Desde un servicio: `serviceId` y `entryId` dicen de qué canto es la letra, y `canEditService` si quien la ve puede cambiar su tono ahí. */
+export type LyricsNav = { title?: string; back?: string; key?: string; order?: RefEntry[]; link?: string; serviceId?: string; entryId?: string; canEditService?: boolean }
 
 const isRefEntry = (value: unknown): value is RefEntry => {
   const entry = value as Partial<RefEntry> | null
@@ -138,11 +140,15 @@ const isRefEntry = (value: unknown): value is RefEntry => {
 
 export function navState(state: unknown): LyricsNav {
   if (typeof state !== 'object' || state === null) return {}
-  const { title, back, key, order } = state as Record<string, unknown>
+  const { title, back, key, order, link, serviceId, entryId, canEditService } = state as Record<string, unknown>
   return {
     order: Array.isArray(order) && order.length <= limits.maxOrder && order.every(isRefEntry) ? order : undefined,
     title: typeof title === 'string' && title.trim() ? title.slice(0, 200) : undefined,
     back: typeof back === 'string' && /^\/(?![/\\])/.test(back) ? back : undefined,
     key: typeof key === 'string' && /^[A-G][#b]?m?$/.test(key) ? key : undefined,
+    link: typeof link === 'string' && link.length <= 500 ? link : undefined,
+    serviceId: typeof serviceId === 'string' && serviceId.length <= 64 ? serviceId : undefined,
+    entryId: typeof entryId === 'string' && entryId.length <= 64 ? entryId : undefined,
+    canEditService: canEditService === true,
   }
 }

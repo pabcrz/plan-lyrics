@@ -76,6 +76,16 @@ export const entryLinks = (entry: Entry) => (entry.link ? [entry.link] : entry.s
 
 export const key = (serviceId: string) => ['setlist', serviceId]
 
+/** Guarda el tono de un canto solo en ese servicio (no toca la canción ni sus acordes). */
+export function useSaveEntryKey() {
+  const api = useApiFetch()
+  const client = useQueryClient()
+  return useCallback(async (serviceId: string, entryId: string, toKey: string) => {
+    await api<Setlist>(`/api/services/${encodeURIComponent(serviceId)}/setlist/entries/${encodeURIComponent(entryId)}`, { method: 'PATCH', body: { key: toKey } })
+    await client.invalidateQueries({ queryKey: key(serviceId) })
+  }, [api, client])
+}
+
 export function useSetlist(serviceId: string) {
   const api = useApiFetch()
   return useQuery({ queryKey: key(serviceId), queryFn: () => api<Setlist>(`/api/services/${encodeURIComponent(serviceId)}/setlist`), retry: false })
