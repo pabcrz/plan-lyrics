@@ -587,49 +587,61 @@ test.each([['Domingo 15', 'Domingo 15 de noviembre'], ['Santa Cena', 'Santa Cena
 /** «Primer canto» marca 72 BPM; los demás no tienen. */
 const withTempo = () => [{ ...song('a', 'Primer canto'), song: { id: 'c-a', title: 'Primer canto', author: '', bpm: 72 } } as Entry, offering, song('b', 'Segundo canto'), song('c', 'Canto sin letra')]
 
-test('the metronome is opened by hand from the controls, starts only on Iniciar and writes nothing', async () => {
+const tempo = () => (screen.getByRole('textbox', { name: 'BPM' }) as HTMLInputElement).value
+
+test('the metronome is one fixed button, opened by hand, that starts at 80 and only sounds on Iniciar', async () => {
   engine.start.mockClear(); engine.stop.mockClear()
-  const { calls } = stub(withTempo())
+  const { calls } = stub()
   page()
   await screen.findByRole('navigation', { name: 'Controles en vivo' })
-  expect(screen.queryByRole('group', { name: /^Metrónomo de/ })).toBeNull()
-  fireEvent.click(bar().getByRole('button', { name: 'Metrónomo' }))
-  const panel = within(screen.getByRole('group', { name: 'Metrónomo de Primer canto' }))
-  expect((panel.getByRole('textbox', { name: 'BPM' }) as HTMLInputElement).value).toBe('72')
+  // Ninguna de las canciones de esta prueba trae BPM: arranca en 80.
+  expect(screen.queryByRole('group', { name: 'Metrónomo' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Metrónomo, 80 BPM' }))
+  expect(tempo()).toBe('80')
   expect(engine.start).not.toHaveBeenCalled()
-  fireEvent.click(panel.getByRole('button', { name: 'Subir 5 BPM' }))
-  fireEvent.click(panel.getByRole('button', { name: 'Iniciar' }))
-  expect(engine.start).toHaveBeenCalledWith(77, expect.any(Function))
+  fireEvent.click(screen.getByRole('button', { name: 'Subir 5 BPM' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Iniciar' }))
+  expect(engine.start).toHaveBeenCalledWith(85, expect.any(Function))
   expect(calls.filter(({ method, url }) => method !== 'GET' && !url.startsWith('/api/me/song-preferences'))).toEqual([])
 })
 
-test('changing song silences the metronome and a song without BPM cannot start one', async () => {
+test('each song with a BPM sets the tempo and stops it; a song without one keeps the previous tempo', async () => {
   engine.start.mockClear(); engine.stop.mockClear()
   stub(withTempo())
   page()
   await screen.findByRole('navigation', { name: 'Controles en vivo' })
-  fireEvent.click(bar().getByRole('button', { name: 'Metrónomo' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Metrónomo, 72 BPM' }))
   fireEvent.click(screen.getByRole('button', { name: 'Iniciar' }))
   engine.stop.mockClear()
   fireEvent.click(bar().getByRole('button', { name: 'Canto siguiente' }))
   await waitFor(() => expect(showing()).toBe('Segundo canto'))
   expect(engine.stop).toHaveBeenCalled()
-  expect(bar().getByRole('button', { name: 'Metrónomo, sin BPM' })).toBeDisabled()
-  expect(screen.queryByRole('group', { name: /^Metrónomo de/ })).toBeNull()
+  // «Segundo canto» no tiene BPM: se queda en 72 y detenido.
+  expect(screen.getByRole('button', { name: 'Metrónomo, 72 BPM' })).toBeTruthy()
+  expect(tempo()).toBe('72')
+  expect(screen.getByRole('button', { name: 'Iniciar' })).toBeTruthy()
 })
 
-test('while it sounds, reading mode keeps a way to stop it', async () => {
+test('with the controls hidden the metronome button stays, so it can still be stopped', async () => {
   engine.start.mockClear(); engine.stop.mockClear()
   stub(withTempo())
   page()
   await screen.findByRole('navigation', { name: 'Controles en vivo' })
-  fireEvent.click(bar().getByRole('button', { name: 'Metrónomo' }))
-  expect(screen.queryByRole('button', { name: 'Detener metrónomo' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Metrónomo, 72 BPM' }))
   fireEvent.click(screen.getByRole('button', { name: 'Iniciar' }))
   fireEvent.click(openSettings().getByRole('button', { name: /Ocultar controles/ }))
   expect(screen.queryByRole('navigation', { name: 'Controles en vivo' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Metrónomo, sonando a 72 BPM' })).toBeTruthy()
   engine.stop.mockClear()
-  fireEvent.click(screen.getByRole('button', { name: 'Detener metrónomo' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Detener' }))
   expect(engine.stop).toHaveBeenCalled()
-  expect(screen.queryByRole('button', { name: 'Detener metrónomo' })).toBeNull()
+})
+
+test('Ajustes sits at the top so the metronome has the bottom to itself', async () => {
+  stub(withTempo())
+  page()
+  await screen.findByRole('navigation', { name: 'Controles en vivo' })
+  const settings = bar().getByRole('button', { name: 'Ajustes' })
+  expect(settings.parentElement?.className).toContain('top-16')
+  expect(settings.parentElement?.className).not.toContain('bottom-')
 })

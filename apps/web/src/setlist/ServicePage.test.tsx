@@ -1150,36 +1150,19 @@ test('nothing to share for who cannot edit or for a cancelled service; a past on
   expect(screen.getByRole('link', { name: 'Exportar imagen' })).toBeTruthy()
 })
 
-test('a song with a BPM opens its metronome from its row, and it writes nothing', async () => {
+test('the service has one fixed metronome that starts with the first song and lets the panel pick another', async () => {
   const { writes } = stubSetlist()
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
-  // «Himno ficticio» no tiene BPM: su fila no ofrece metrónomo.
-  expect(screen.getAllByRole('button', { name: /^Metrónomo de/ })).toHaveLength(1)
-  const open = screen.getByRole('button', { name: 'Metrónomo de Canción de ejemplo' })
-  expect(open.getAttribute('aria-expanded')).toBe('false')
-  expect(screen.queryByRole('group', { name: 'Metrónomo de Canción de ejemplo' })).toBeNull()
-  fireEvent.click(open)
-  const panel = within(screen.getByRole('group', { name: 'Metrónomo de Canción de ejemplo' }))
-  expect((panel.getByRole('textbox', { name: 'BPM' }) as HTMLInputElement).value).toBe('72')
-  fireEvent.click(panel.getByRole('button', { name: 'Subir 5 BPM' }))
-  expect((panel.getByRole('textbox', { name: 'BPM' }) as HTMLInputElement).value).toBe('77')
+  // Ya no hay un botón por canción.
+  expect(screen.queryByRole('button', { name: /^Metrónomo de/ })).toBeNull()
+  const pill = screen.getByRole('button', { name: 'Metrónomo, 72 BPM' })
+  fireEvent.click(pill)
+  const select = screen.getByRole('combobox', { name: 'Canción del metrónomo' }) as HTMLSelectElement
+  expect([...select.options].map((option) => option.textContent)).toEqual(['Canción de ejemplo · 72 BPM', 'Himno ficticio · sin BPM'])
+  fireEvent.click(screen.getByRole('button', { name: 'Subir 5 BPM' }))
+  // Una canción sin BPM deja el tempo que había.
+  fireEvent.change(select, { target: { value: 'e3' } })
+  expect((screen.getByRole('textbox', { name: 'BPM' }) as HTMLInputElement).value).toBe('77')
   expect(writes()).toEqual([])
-  fireEvent.click(screen.getByRole('button', { name: 'Metrónomo de Canción de ejemplo' }))
-  expect(screen.queryByRole('group', { name: 'Metrónomo de Canción de ejemplo' })).toBeNull()
-  // Al volver a abrirlo está en el tempo de la biblioteca, no en el movido.
-  fireEvent.click(screen.getByRole('button', { name: 'Metrónomo de Canción de ejemplo' }))
-  expect((screen.getByRole('textbox', { name: 'BPM' }) as HTMLInputElement).value).toBe('72')
-})
-
-test('in edit mode the handle sits right after the row button, so the metronome and the links take their own full-width rows', async () => {
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(hover: hover) and (pointer: fine)' }))
-  stubSetlist()
-  page()
-  await screen.findByRole('heading', { name: 'Servicio dominical' })
-  const first = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')[0]!
-  const [row, handle, metronome] = Array.from(first.children)
-  expect(row?.tagName).toBe('BUTTON')
-  expect(handle?.getAttribute('aria-label')).toMatch(/^Mover Canción de ejemplo/)
-  expect(metronome?.className).toContain('col-span-full')
 })

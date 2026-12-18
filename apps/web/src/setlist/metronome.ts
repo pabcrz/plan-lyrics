@@ -23,7 +23,11 @@ const CLICK_S = 0.03
  * así el pulso no se desfasa aunque la página se retrase. `start` debe llamarse desde un toque (iOS no deja sonar antes).
  * shortcut: un clic igual en todos los tiempos, sin compás ni acento; subir a compases si se pide.
  */
-export function createMetronome({ audio = () => new AudioContext() }: { audio?: () => AudioContext } = {}) {
+let shared: AudioContext | undefined
+/** Un solo contexto de audio para toda la página: los navegadores limitan cuántos puede haber abiertos. */
+const sharedContext = () => (shared ??= new AudioContext())
+
+export function createMetronome({ audio = sharedContext }: { audio?: () => AudioContext } = {}) {
   let context: AudioContext | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let bpm = 60

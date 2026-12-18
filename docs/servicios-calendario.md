@@ -124,7 +124,8 @@ Quien administra o edita ve cada servicio **en lectura**: estado, título, fecha
 
 Para escuchar el tempo antes de tocar (pensado para la batería). Todo es local: no se guarda nada, ni en la canción ni en el servicio.
 
-- **Dónde:** en cada fila del setlist de una canción con BPM («Metrónomo» abre un panel bajo la fila) y en el **modo en vivo**, con el botón del reloj en la barra de controles. En el modo en vivo una canción sin BPM lo muestra deshabilitado («Metrónomo, sin BPM»); en el setlist esa fila simplemente no lo ofrece.
-- **Cómo:** arranca detenido en el BPM de la biblioteca y solo suena con **Iniciar**. Se mueve con −1, +1, −5 y +5 o escribiendo el número (entero de 20 a 300; otro valor no se aplica). Un destello marca cada pulso y el estado se anuncia («Sonando a 72 BPM»).
-- **Es temporal:** al cambiar de canción, cerrar el panel o salir, se detiene y el BPM vuelve al de la biblioteca. En modo lectura del modo en vivo, mientras suena queda visible **Detener metrónomo**.
-- **Técnica:** clic con Web Audio agendado por adelantado en el reloj del audio (`setlist/metronome.ts`); sin compás ni acento por ahora.
+- **Uno solo, fijo:** un botón redondo abajo a la derecha, siempre en el mismo lugar y con el BPM actual (`80`, `72`…), en la pantalla del servicio y en el modo en vivo (incluso con los controles ocultos). Al tocarlo se abre el panel; en el modo en vivo, **Ajustes** pasó arriba para dejarle el fondo.
+- **Qué tempo toma:** arranca en **80**. La canción que se está viendo pone el suyo si tiene BPM; si no tiene, se queda en el que había. En el modo en vivo sigue a la canción abierta; en el servicio arranca con la primera y el panel tiene una lista para elegir otra.
+- **Cómo:** solo suena con **Iniciar**. Se mueve con −1, +1, −5 y +5 o escribiendo el número (entero de 20 a 300; otro valor no se aplica). Un destello marca cada pulso y el estado se anuncia («Sonando a 72 BPM»).
+- **Es temporal:** al cambiar de canción se detiene y toma el BPM de la nueva; al salir de la pantalla se detiene y desaparece lo que se movió.
+- **Técnica:** clic con Web Audio agendado por adelantado en el reloj del audio, con un solo contexto de audio para toda la página (`setlist/metronome.ts`); sin compás ni acento por ahora.
