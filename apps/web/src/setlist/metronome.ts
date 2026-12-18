@@ -30,6 +30,8 @@ const sharedContext = () => (shared ??= new AudioContext())
 export function createMetronome({ audio = sharedContext }: { audio?: () => AudioContext } = {}) {
   let context: AudioContext | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  // Avisos de pulso ya agendados: al detener se cancelan para que no parpadee nada después.
+  const pending = new Set<ReturnType<typeof setTimeout>>()
   let bpm = 60
   let next = 0
   let running = false
@@ -45,7 +47,10 @@ export function createMetronome({ audio = sharedContext }: { audio?: () => Audio
     volume.connect(ctx.destination)
     tone.start(at)
     tone.stop(at + CLICK_S)
-    if (onBeat) setTimeout(onBeat, Math.max(0, (at - ctx.currentTime) * 1000))
+    if (onBeat) {
+      const report = setTimeout(() => { pending.delete(report); onBeat() }, Math.max(0, (at - ctx.currentTime) * 1000))
+      pending.add(report)
+    }
   }
 
   function tick(onBeat?: () => void) {
@@ -68,7 +73,7 @@ export function createMetronome({ audio = sharedContext }: { audio?: () => Audio
       tick(onBeat)
     },
     setBpm(tempo: number) { bpm = clampBpm(tempo) },
-    stop() { running = false; clearTimeout(timer) },
+    stop() { running = false; clearTimeout(timer); pending.forEach(clearTimeout); pending.clear() },
     get running() { return running },
   }
 }
