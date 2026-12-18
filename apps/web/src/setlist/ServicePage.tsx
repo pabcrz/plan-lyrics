@@ -288,9 +288,10 @@ function SetlistSection({ setlist, editable: canEdit }: { setlist: Setlist; edit
             </small>
           </span>
         </button>
+        {sorting && <Grip label={label} index={position.index} count={position.count} gripRef={gripRef(entry.id)} props={position.grip} />}
         {entry.song?.bpm != null && <RowMetronome entry={entry} />}
         {!canEdit && links.length > 0 && (
-          <div className="flex flex-wrap gap-x-4 pb-2 pl-[52px]">
+          <div className="col-span-full flex flex-wrap gap-x-4 pb-2 pl-[52px]">
             {links.map(({ url, origin: from }) => (
               <a key={url} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Abrir en ${from}`} className="inline-flex min-h-touch items-center gap-1.5 text-[0.8125rem] font-semibold text-accent underline">
                 <Icon name="link" width={13} height={13} />{from}
@@ -298,7 +299,6 @@ function SetlistSection({ setlist, editable: canEdit }: { setlist: Setlist; edit
             ))}
           </div>
         )}
-        {sorting && <Grip label={label} index={position.index} count={position.count} gripRef={gripRef(entry.id)} props={position.grip} />}
       </li>
     )
   }
@@ -407,7 +407,7 @@ function RowMetronome({ entry }: { entry: Entry }) {
   const label = entryLabel(entry)
   const toggle = () => { if (open) metronome.reset(); setOpen(!open) }
   return (
-    <div className="grid gap-2 px-3 pb-2">
+    <div className="col-span-full grid gap-2 px-3 pb-2">
       <div className="pl-10">
         <Button variant="quiet" aria-expanded={open} aria-label={`Metrónomo de ${label}`} onClick={toggle}><Icon name="music" width={16} height={16} />Metrónomo</Button>
       </div>

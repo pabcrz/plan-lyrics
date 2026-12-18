@@ -1171,3 +1171,15 @@ test('a song with a BPM opens its metronome from its row, and it writes nothing'
   fireEvent.click(screen.getByRole('button', { name: 'Metrónomo de Canción de ejemplo' }))
   expect((screen.getByRole('textbox', { name: 'BPM' }) as HTMLInputElement).value).toBe('72')
 })
+
+test('in edit mode the handle sits right after the row button, so the metronome and the links take their own full-width rows', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(hover: hover) and (pointer: fine)' }))
+  stubSetlist()
+  page()
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  const first = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')[0]!
+  const [row, handle, metronome] = Array.from(first.children)
+  expect(row?.tagName).toBe('BUTTON')
+  expect(handle?.getAttribute('aria-label')).toMatch(/^Mover Canción de ejemplo/)
+  expect(metronome?.className).toContain('col-span-full')
+})
