@@ -54,11 +54,13 @@ function Form({ church }: { church: Church }) {
 
   const months = kind === 'range' ? monthsBetween(from, to) : [monthOf(today), shiftMonth(monthOf(today), 1), shiftMonth(monthOf(today), 2)]
   const { services, loading, error } = useServices(months)
-  const options = services.filter((service) => service.status !== 'CANCELLED' && service.date >= today).sort((a, b) => a.date.localeCompare(b.date) || compareSlots(a.slot, b.slot))
+  // Solo el enlace de predicación lleva borradores: en los demás la API los deja fuera.
+  const drafts = !congregation && version === 'PREACHING'
+  const options = services.filter((service) => service.status !== 'CANCELLED' && (drafts || service.status !== 'DRAFT') && service.date >= today).sort((a, b) => a.date.localeCompare(b.date) || compareSlots(a.slot, b.slot))
   const chosen = options.find((service) => service.id === serviceId) ?? options[0]
   const scope: NewLink['scope'] = kind === 'service' ? { kind: 'service', serviceId: chosen?.id ?? '' } : { kind: 'range', from, to }
   const reversed = kind === 'range' && from > to
-  const summary = reversed || (kind === 'service' && !chosen) ? null : estimate(services, scope)
+  const summary = reversed || (kind === 'service' && !chosen) ? null : estimate(services, scope, drafts)
 
   const showKeys = version !== 'PREACHING'
   const showNotes = version !== 'PRAISE' && church.usesPreaching

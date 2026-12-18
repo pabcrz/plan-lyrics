@@ -328,3 +328,15 @@ test('opened from a service, the link starts as that service and Listo goes back
   fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
   expect(await screen.findByText('Pantalla del servicio')).toBeTruthy()
 })
+
+test('drafts are not offered or counted for a link, because the API leaves them out (only the preaching link keeps them)', async () => {
+  stubShare({ services: [calendarService({ id: 'a', date: '2026-11-20' }), calendarService({ id: 'd', date: '2026-11-27', status: 'DRAFT' })], church: { usesPreaching: true } })
+  create()
+  // Rango por omisión, con la versión de la iglesia (servicio completo): el borrador no cuenta.
+  expect(await screen.findByText('1 servicio · activo hasta 20 dic 2026')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Un servicio' }))
+  const select = await screen.findByLabelText('Servicio') as HTMLSelectElement
+  await waitFor(() => expect([...select.options].map((option) => option.value)).toEqual(['a']))
+  fireEvent.click(screen.getByRole('radio', { name: /^Predicación/ }))
+  await waitFor(() => expect([...(screen.getByLabelText('Servicio') as HTMLSelectElement).options].map((option) => option.value)).toEqual(['a', 'd']))
+})

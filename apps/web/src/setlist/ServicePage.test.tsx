@@ -1120,7 +1120,7 @@ test('in reading mode the reference links of a song open, and in edit mode they 
 })
 
 test('whoever edits can share the service from its own screen, in reading and in edit mode', async () => {
-  stubSetlist()
+  stubSetlist({ serviceStatus: 'PUBLISHED' })
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
   expect(screen.getByRole('link', { name: 'Compartir enlace' }).getAttribute('href')).toBe('/compartir/enlace?servicio=s1')
@@ -1143,9 +1143,32 @@ test('nothing to share for who cannot edit or for a cancelled service; a past on
   expect(screen.queryByRole('link', { name: 'Exportar imagen' })).toBeNull()
   cleanup()
   vi.setSystemTime(new Date('2026-11-20T18:00:00Z'))
-  stubSetlist()
+  stubSetlist({ serviceStatus: 'PUBLISHED' })
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
   expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
   expect(screen.getByRole('link', { name: 'Exportar imagen' })).toBeTruthy()
+})
+
+test('a draft cannot get a link (the API leaves drafts out of them) but its image can be exported', async () => {
+  stubSetlist({ serviceStatus: 'DRAFT' })
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'Exportar imagen' })).toBeTruthy()
+})
+
+test('a service of another church is only read here: nothing to share', async () => {
+  stubSetlist({ serviceStatus: 'PUBLISHED' })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // La agenda de todas las iglesias ya sabe que este servicio es de otra.
+  client.setQueryData(['agenda'], [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED', director: null, songCount: 2, churchId: 'church-b', churchName: 'Otra iglesia' }])
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/servicios/s1']}><Routes><Route path="/servicios/:serviceId" element={<ServicePage />} /></Routes></MemoryRouter>
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('Servicio de Otra iglesia')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Exportar imagen' })).toBeNull()
 })
