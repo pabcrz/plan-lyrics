@@ -1168,6 +1168,16 @@ test('the service has one fixed metronome that starts with the first song and le
   expect(writes()).toEqual([])
 })
 
+test('a member who only reads also has the metronome, and it writes nothing', async () => {
+  const server = stubSetlist({ canEdit: false })
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Metrónomo, 72 BPM' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Subir 5 BPM' }))
+  expect((screen.getByRole('textbox', { name: 'BPM' }) as HTMLInputElement).value).toBe('77')
+  expect(server.writes()).toEqual([])
+})
+
 test('a draft cannot get a link (the API leaves drafts out of them) but its image can be exported', async () => {
   stubSetlist({ serviceStatus: 'DRAFT' })
   page(true)
