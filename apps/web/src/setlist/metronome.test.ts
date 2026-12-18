@@ -62,3 +62,16 @@ test('stop silences it for good', () => {
   expect(starts.length).toBe(count)
   expect(metronome.running).toBe(false)
 })
+
+test('stop also cancels the beat reports already waiting, so nothing flashes after Detener', () => {
+  const { audio } = fakeAudio()
+  const onBeat = vi.fn()
+  const metronome = createMetronome({ audio })
+  metronome.start(120, onBeat)
+  // A los 450 ms el clic de los 500 ms ya está agendado, pero su aviso todavía no ha salido.
+  vi.advanceTimersByTime(450)
+  const before = onBeat.mock.calls.length
+  metronome.stop()
+  vi.advanceTimersByTime(1000)
+  expect(onBeat.mock.calls.length).toBe(before)
+})
