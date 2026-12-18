@@ -7,7 +7,7 @@ import { tellEditors, type PushSender } from './push.js'
 import { sendBody, tooSoon } from './proposal-rules.js'
 import { createLimiter, type Limiter } from './rate-limit.js'
 import { todayInZone } from './service-rules.js'
-import { clientKey, privateHeaders } from './share-view.js'
+import { limited, privateHeaders } from './share-view.js'
 import { hashToken, isTokenShape } from './share-token.js'
 import { blockedDetail } from './song-rules.js'
 
@@ -24,6 +24,7 @@ const notFound = { error: 'Not found' }
  */
 export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Date, limiter: Limiter = createLimiter({ limit: 120, windowMs: 60_000 }), trustClientIpHeaders = false, push?: PushSender) {
   const routes = new Hono()
+  const limit = limited(limiter, trustClientIpHeaders)
   routes.use('/api/public/proposals/*', privateHeaders)
 
   const open = async (db: PrismaClient, token: string) => {
@@ -72,8 +73,7 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
   }
 
   routes.use('/p/:token', privateHeaders)
-  routes.get('/p/:token', async c => {
-    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+  routes.get('/p/:token', limit, async c => {
     if (!db) return c.json({ error: 'Access unavailable' }, 503)
     try {
       const found = await open(db, c.req.param('token'))
@@ -87,8 +87,7 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
     }
   })
 
-  routes.get('/api/public/proposals/:token', async c => {
-    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+  routes.get('/api/public/proposals/:token', limit, async c => {
     if (!db) return c.json({ error: 'Access unavailable' }, 503)
     try {
       const found = await open(db, c.req.param('token'))
@@ -101,8 +100,7 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
 
   // Replaces the live proposal. All or nothing: a song the rules refuse (or one that is not there) refuses the whole send.
   // Up to MAX_ENTRIES ids of 64 characters fit well under 8 KiB; anything bigger is refused before it is read.
-  routes.put('/api/public/proposals/:token', bodyLimit({ maxSize: 8 * 1024, onError: c => c.json({ error: 'Payload too large' }, 413) }), async c => {
-    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+  routes.put('/api/public/proposals/:token', bodyLimit({ maxSize: 8 * 1024, onError: c => c.json({ error: 'Payload too large' }, 413) }), limit, async c => {
     if (!db) return c.json({ error: 'Access unavailable' }, 503)
     const body = sendBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
