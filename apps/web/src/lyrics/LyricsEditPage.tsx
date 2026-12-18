@@ -66,6 +66,12 @@ export function LyricsEditPage() {
   )
 }
 
+/** El elemento que se desplaza con el contenido de `node`: el panel de escritorio, o `null` si es la ventana. */
+function scrollParent(node: HTMLElement | null) {
+  for (let parent = node?.parentElement; parent; parent = parent.parentElement) if (/auto|scroll/.test(getComputedStyle(parent).overflowY)) return parent
+  return null
+}
+
 /** Se explica una vez por dispositivo cómo se escriben los acordes. */
 const CHORD_HINT = 'plan-lyrics.chord-hint'
 
@@ -147,6 +153,8 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
   const focusAfter = useRef<string | null>(null)
   const { drag, gripProps, rowStyle } = useDragReorder({
     count: order.length,
+    // En el panel de escritorio quien se desplaza es el panel, no la ventana: sin esto, arrastrar hasta el borde no avanzaría.
+    scroller: () => scrollParent(rows.current.values().next().value ?? null),
     rowRects: () => order.map((entry): Rect => {
       const box = rows.current.get(entry.id)?.getBoundingClientRect()
       return { top: (box?.top ?? 0) + window.scrollY, height: box?.height ?? 0 }

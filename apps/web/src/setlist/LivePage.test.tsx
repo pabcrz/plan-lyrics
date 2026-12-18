@@ -269,6 +269,37 @@ test('tapping the lyrics hides the bars and shows the title; tapping again, or E
   expect(hidden()).toBe(false)
 })
 
+test('tapping a button inside the lyrics, or selecting text, does not hide the bars', async () => {
+  await libraryOnDevice()
+  stub([song('a', 'Primer canto')], found)
+  page()
+  await addSurprise()
+  const added = await article('Canto sorpresa')
+  fireEvent.click((await openList()).getByRole('button', { name: /Canto sorpresa/ }))
+  const bars = () => screen.queryByRole('navigation', { name: 'Controles en vivo' })
+  expect(bars()).toBeInTheDocument()
+  vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'Estrofa' } as Selection)
+  fireEvent.click(await within(added).findByText('Estrofa sorpresa'))
+  expect(bars()).toBeInTheDocument()
+  vi.restoreAllMocks()
+  fireEvent.click(within(added).getByRole('button', { name: 'Quitar Canto sorpresa' }))
+  expect(bars()).toBeInTheDocument()
+})
+
+test('removing the last song while reading brings the header back, so there is a way out', async () => {
+  await libraryOnDevice()
+  stub([offering], found)
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto' }))
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar en la biblioteca' }), { target: { value: 'sorpresa' } })
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar Canto sorpresa' }))
+  const added = await article('Canto sorpresa')
+  fireEvent.click(await within(added).findByText('Estrofa sorpresa'))
+  expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+  fireEvent.click(within(added).getByRole('button', { name: 'Quitar Canto sorpresa' }))
+  expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+})
+
 test('the settings can also hide the bars, for anyone who does not know about the tap', async () => {
   stub()
   page()

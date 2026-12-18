@@ -77,6 +77,8 @@ function Songs({ setlist, reading: wantsReading, onReading }: { setlist: Setlist
   const swipe = useSwipe(next && (() => open(next.id)), previous && (() => open(previous.id)))
   // Sin cantos no hay letra que leer: se muestra el setlist con sus controles.
   const reading = wantsReading && Boolean(current)
+  // Si el último canto se quita en modo lectura, el encabezado vuelve: sin él no habría cómo salir con el dedo.
+  useEffect(() => { if (wantsReading && !current) onReading(false) }, [wantsReading, current, onReading])
   useEffect(() => {
     if (!reading) return
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onReading(false) }
