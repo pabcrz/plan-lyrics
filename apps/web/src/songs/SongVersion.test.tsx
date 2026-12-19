@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation, useParams } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import { church, mount } from '../calendar/test-utils'
@@ -87,4 +87,21 @@ test('a save refused because the version already exists offers to open it', asyn
   expect(await screen.findByText(/Tu iglesia ya tiene su versión/)).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Abrir la versión' }))
   expect(await screen.findByText('Letra de v1')).toBeInTheDocument()
+})
+
+test('a version shows which sections have their own text and which chords to review, and clears the mark', async () => {
+  desktop(false)
+  const [intro, verse, chorus] = chorded
+  const { writes } = server({ sections: [{ ...intro!, ownText: true }, { ...verse!, reviewChords: true }, chorus!] })
+  app('/canciones/v1/letra/editar')
+  const card = await screen.findByRole('group', { name: 'Verso 1' })
+  expect(within(card).getByText('Revisa los acordes')).toBeInTheDocument()
+  expect(within(screen.getByRole('group', { name: 'Intro' })).getByText('Texto propio')).toBeInTheDocument()
+  expect(within(screen.getByRole('group', { name: 'Coro' })).queryByText('Texto propio')).not.toBeInTheDocument()
+  fireEvent.click(within(card).getByRole('button', { name: /Verso 1/ }))
+  fireEvent.click(within(card).getByRole('button', { name: 'Ya los revisé' }))
+  expect(within(card).queryByText('Revisa los acordes')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+  await waitFor(() => expect(writes()).toHaveLength(1))
+  expect(writes()[0]!.body!.sections.map((section) => (section as { reviewed?: boolean }).reviewed)).toEqual([undefined, true, undefined])
 })

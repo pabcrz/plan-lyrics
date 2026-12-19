@@ -72,21 +72,21 @@ export async function replace(tx: Tx, songId: string, body: LyricsBody) {
   }
   // A section without `ref` keeps the one of the identical text in its position; otherwise it is a new one.
   const taken = new Set(body.sections.flatMap(section => section.ref ?? []))
-  const rows = body.sections.map(({ chordPro, ref, type, ...section }, position) => {
+  const rows = body.sections.map(({ chordPro, ref, type, reviewed, ...section }, position) => {
     const same = previous[position]?.text === section.text ? previous[position] : undefined
     const kept = same && !taken.has(same.ref) ? same.ref : randomUUID()
-    return { ...section, typeId: type, ref: ref ?? kept, position, chordPro: chordPro === undefined ? (same ? same.chordPro : null) : chordPro }
+    return { reviewed, row: { ...section, typeId: type, ref: ref ?? kept, position, chordPro: chordPro === undefined ? (same ? same.chordPro : null) : chordPro } }
   })
   // In a version, a section stays tied to its section of the original by its ref; its text is its own once it differs.
   const stored = new Map(previous.map(section => [section.ref, section]))
   const original = song.baseSongId ? new Map((await tx.lyricsSection.findMany({ where: { lyrics: { songId: song.baseSongId } }, select: { ref: true, text: true } })).map(section => [section.ref, section.text])) : null
-  const marked = rows.map(row => {
+  const marked = rows.map(({ row, reviewed }) => {
     const before = stored.get(row.ref)
     const baseRef = before?.baseRef ?? null
-    return { ...row, baseRef, ownText: baseRef !== null && original?.get(baseRef) !== row.text, reviewChords: Boolean(before?.reviewChords && before.text === row.text && before.chordPro === row.chordPro) }
+    return { ...row, baseRef, ownText: baseRef !== null && original?.get(baseRef) !== row.text, reviewChords: Boolean(!reviewed && before?.reviewChords && before.text === row.text && before.chordPro === row.chordPro) }
   })
   // A client that does not know about orders omits it: the stored one survives only while no section was added or removed.
-  const arrangement = body.order !== undefined ? body.order.map(({ section, times }) => ({ ref: rows[section]!.ref, times }))
+  const arrangement = body.order !== undefined ? body.order.map(({ section, times }) => ({ ref: marked[section]!.ref, times }))
     : rows.length === previous.length ? current?.arrangement : undefined
   const order = Array.isArray(arrangement) && arrangement.length > 0 ? arrangement as Prisma.InputJsonValue : Prisma.DbNull
   if (!current) {
@@ -98,7 +98,7 @@ export async function replace(tx: Tx, songId: string, body: LyricsBody) {
       data: { version: { increment: 1 }, arrangement: order, ...(body.published === undefined ? {} : { published: body.published }), ...(body.key === undefined ? {} : { key: body.key }), sections: { create: marked } },
     })
   }
-  if (!song.baseSongId) await followOriginal(tx, songId, rows)
+  if (!song.baseSongId) await followOriginal(tx, songId, marked)
   return { result: 'ok' as const }
 }
 

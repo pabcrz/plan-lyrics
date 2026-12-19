@@ -21,7 +21,9 @@ export const sectionName = ({ typeName, label }: { typeName: string; label: stri
 export const limits = { maxSections: 60, maxText: 4000, maxLabel: 60, maxRepeat: 8, maxOrder: 120 } as const
 
 /** `chordPro` trae los acordes en línea (`[Am]texto`); sin acordes es `null`. Quien no los conoce puede omitirlo. */
-export type Section = { ref?: string; type: string; typeName: string; label: string | null; text: string; repeat: number; chordPro?: string | null }
+export type Section = { ref?: string; type: string; typeName: string; label: string | null; text: string; repeat: number; chordPro?: string | null
+  /** En una versión: su texto ya no sigue al original, o una corrección del original movió acordes que hay que revisar. */
+  ownText?: boolean; reviewChords?: boolean; reviewed?: boolean }
 /** `key` es la tonalidad guardada (`null` si no hay); en una lectura transpuesta, `semitones` dice cuánto se movió. */
 /** Una entrada del orden del canto: qué sección (por su posición) y cuántas veces seguidas. */
 export type OrderEntry = { section: number; times: number }
@@ -37,7 +39,10 @@ export type Lyrics = { order?: OrderEntry[]; title?: string; author?: string; bp
  * Sección en edición: `key` identifica la tarjeta aunque cambie de lugar y `text` es texto plano, con los acordes en la
  * línea de arriba. `original` es lo guardado: mientras el texto no cambie se reenvía tal cual, sin mover un solo acorde.
  */
-export type DraftSection = { key: string; ref?: string; type: string; typeName: string; label: string; text: string; original?: { plain: string; text: string; chordPro: string | null } }
+export type DraftSection = { key: string; ref?: string; type: string; typeName: string; label: string; text: string; original?: { plain: string; text: string; chordPro: string | null }
+  ownText?: boolean; reviewChords?: boolean
+  /** Se dio por revisado; se manda al guardar. */
+  reviewed?: boolean }
 
 let counter = 0
 export const newKey = () => `s${(counter += 1)}`
@@ -46,7 +51,8 @@ export const toDraft = (sections: Section[]): DraftSection[] =>
   sections.map((section) => {
     const chordPro = section.chordPro || null
     const plain = chordPro ? linesToPlain(parseLines(chordPro)) : section.text
-    return { key: newKey(), ref: section.ref, type: section.type, typeName: section.typeName, label: section.label ?? '', text: plain, original: { plain, text: section.text, chordPro } }
+    return { key: newKey(), ref: section.ref, type: section.type, typeName: section.typeName, label: section.label ?? '', text: plain, original: { plain, text: section.text, chordPro },
+      ...(section.ownText ? { ownText: true } : {}), ...(section.reviewChords ? { reviewChords: true } : {}) }
   })
 
 /** Una sección vacía del tipo dado (el Verso del catálogo). */
@@ -98,7 +104,7 @@ export function toBody(version: number, sections: DraftSection[], order: DraftEn
     published: published && sections.length > 0,
     ...(key === undefined ? {} : { key }),
     // Las veces viven en el orden; cada sección se guarda una sola vez.
-    sections: sections.map((section) => ({ ...(section.ref ? { ref: section.ref } : {}), type: section.type, label: cleanText(section.label).trim() || null, repeat: 1, ...content(section, accepted) })),
+    sections: sections.map((section) => ({ ...(section.ref ? { ref: section.ref } : {}), type: section.type, label: cleanText(section.label).trim() || null, repeat: 1, ...content(section, accepted), ...(section.reviewed ? { reviewed: true } : {}) })),
     order: order.flatMap((entry) => {
       const section = sections.findIndex((item) => item.key === entry.section)
       return section < 0 ? [] : [{ section, times: entry.times }]
@@ -118,7 +124,7 @@ export function transposedBody(lyrics: Lyrics, toKey: string) {
 export function changed(initial: Pick<Lyrics, 'sections' | 'order' | 'published'>, sections: DraftSection[], order: DraftEntry[], published: boolean) {
   if ((published && sections.length > 0) !== initial.published) return true
   const written = (drafts: DraftSection[], entries: DraftEntry[]) => JSON.stringify([
-    drafts.map((section) => [section.type, section.label.trim(), section.text]),
+    drafts.map((section) => [section.type, section.label.trim(), section.text, Boolean(section.reviewed)]),
     entries.map((entry) => [drafts.findIndex((section) => section.key === entry.section), entry.times]),
   ])
   const before = toDraft(initial.sections)

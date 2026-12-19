@@ -24,7 +24,7 @@ Primeras rebanadas de la [etapa 2 del producto](producto.md#etapa-2--letras): mo
 
 En las rutas que escriben, `403` llega antes de validar o buscar el tipo.
 
-Todas llevan `Cache-Control: no-store`. Administrar una iglesia o editar servicios **no** da permiso de escritura en General: al guardar un canto de General, la API crea la versión de la iglesia activa y devuelve su `songId`; si esa versión ya existía, responde `409 {"error":"Song replaced","songId":…}` sin escribir ([versiones](superpowers/specs/2026-12-13-biblioteca-por-iglesia-design.md)). Los tipos de sección y los sufijos de acordes siguen siendo comunes a todas las iglesias.
+Todas llevan `Cache-Control: no-store`. Administrar una iglesia o editar servicios **no** da permiso de escritura en General: al guardar un canto de General, la API crea la versión de la iglesia activa y devuelve su `songId`; si esa versión ya existía, responde `409 {"error":"Song replaced","songId":…}` sin escribir. Al leer un canto de General, quien edita en una iglesia recibe `makesCopy: true` (guardar lo copiará) o `replacedBy` (ya hay versión), y las pantallas pasan a ella ([versiones](superpowers/specs/2026-12-13-biblioteca-por-iglesia-design.md)). Los tipos de sección y los sufijos de acordes siguen siendo comunes a todas las iglesias.
 
 ### Vista pública
 

@@ -133,7 +133,7 @@ Cómo quedó (`apps/api/src/follow-original.ts` y `reanchor.ts`):
 - La versión de la letra de cada versión tocada avanza, así que un editor abierto recibe «la letra cambió» en lugar de sobrescribir la corrección.
 - No se exige `ref`: una sección guardada sin él y con texto distinto se trata como nueva de la versión y deja de recibir correcciones. El cliente web siempre lo manda.
 
-Pendiente: las pantallas todavía no muestran `ownText` ni `reviewChords`, ni hay forma de quitar la marca sin cambiar la sección (rebanada 4).
+El editor marca las secciones con `ownText` y `reviewChords`. La marca de revisión se quita guardando la sección con un cambio o con «Ya los revisé» (`reviewed: true` en la sección enviada).
 
 ## Datos existentes
 
@@ -149,7 +149,7 @@ Pendiente: las pantallas todavía no muestran `ownText` ni `reviewChords`, ni ha
    1. **Modelo y aislamiento:** `Song.churchId` y `baseSongId`, `LyricsSection.baseRef` y `ownText`, `SongProposal`; migración; una función única de alcance (General más la iglesia activa) aplicada a todas las lecturas de cantos; pruebas de aislamiento entre iglesias.
    2. **Versiones en la API:** crear versión («Duplicar como arreglo» pasa a ligar), unicidad por alcance, texto propio por sección, propagación de correcciones del original con reanclaje de acordes y sus pruebas.
    3. **Permisos y copia al editar (hecha en la API):** quién edita General, la versión que crea al editar, reapuntado de setlists y copia de tonos personales.
-   4. **Pantallas:** crear y revisar versiones, seguir el id de la versión que devuelve un guardado (`songId` en la letra, `id` en los datos, 409 `Song replaced`), secciones con texto propio resaltadas, permisos en la interfaz y selector de iglesia del superadministrador.
+   4. **Pantallas (hecha):** seguir la versión que crea o alcanza un guardado, permisos por canto en la interfaz, y «Texto propio» y «Revisa los acordes» en el editor, con «Ya los revisé». El selector de iglesia del superadministrador ya existía (modo soporte). No hay una pantalla que liste las versiones de un canto: se ven como cantos en la lista.
    5. **Ligar las duplicadas existentes**, revisándolas con la persona usuaria.
 3. **Propuestas:** envío, revisión y aprobación (reemplazo, versión adicional, rechazo).
 4. **Lista pública por iglesia:** dirección pública de cada iglesia, «visible» por iglesia y las acciones de visibilidad en la selección múltiple.

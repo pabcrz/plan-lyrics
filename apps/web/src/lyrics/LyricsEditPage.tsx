@@ -228,7 +228,7 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
   /** Una copia independiente, justo después, para cambiar un acorde o la letra sin tocar la original. */
   function duplicate(index: number) {
     const source = sections[index]!
-    const copy: DraftSection = { ...source, key: newKey(), ref: undefined, label: copyLabel(source, sections) }
+    const copy: DraftSection = { ...source, key: newKey(), ref: undefined, ownText: undefined, reviewChords: undefined, reviewed: undefined, label: copyLabel(source, sections) }
     setSections([...sections.slice(0, index + 1), copy, ...sections.slice(index + 1)])
     setOrder([...order, entryFor(copy)])
     setOpenKey(copy.key)
@@ -301,6 +301,7 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
     const name = names[index]!
     const open = section.key === openKey
     const error = invalid.has(section.key) && !hasText(section)
+    const toReview = section.reviewChords && !section.reviewed
     return (
       <div key={section.key} data-section role="group" aria-label={name} ref={(node) => { if (node) cards.current.set(section.key, node); else cards.current.delete(section.key) }}
         className={`scroll-mt-3 rounded-lg border bg-surface ${error ? 'border-cancel-fg' : open ? 'border-accent' : 'border-line'}`}>
@@ -310,6 +311,8 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
             className="flex min-h-14 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-2 text-left">
             <span className="min-w-0 flex-1">
               <b className="block font-display text-base leading-tight font-extrabold text-accent">{name}</b>
+              {section.ownText && <span className="mr-2 inline-block rounded-full bg-accent-soft px-2 text-[0.8125rem] font-semibold text-accent-soft-text">Texto propio</span>}
+              {toReview && <span className="inline-block rounded-full border border-cancel-fg px-2 text-[0.8125rem] font-semibold text-cancel-fg">Revisa los acordes</span>}
               {!entry && <span className="block text-[0.8125rem] text-text-2">Fuera del orden, no se mostrará</span>}
               {entry && !open && <span className="block truncate text-[0.8125rem] text-text-2">{shown[index]!.text.split('\n').find((line) => line.trim()) ?? 'Sin texto'}</span>}
             </span>
@@ -331,6 +334,12 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
             <TextField label="Número" value={section.label} maxLength={limits.maxLabel} autoComplete="off"
               placeholder="Por ejemplo, 2" onChange={(event) => patch(section.key, { label: event.target.value })} />
           </div>
+          {toReview && (
+            <Notice tone="warn" icon="alert">
+              <span className="block">El original cambió y movió o quitó acordes de esta sección.</span>
+              <Button variant="quiet" className="-ml-3" onClick={() => patch(section.key, { reviewed: true })}>Ya los revisé</Button>
+            </Notice>
+          )}
           {open && !knowsChords && (
             <Notice tone="info" icon="info">
               <span className="block">Los acordes van en la línea de arriba de la letra.</span>

@@ -98,3 +98,13 @@ test('the review mark stays until the section is saved with a change', async () 
   await save('editor', version, ([verse, chorus]) => [verse!, chorded(chorus, '[D]Canto de la [Em]noche')])
   expect((await read('editor', version)).sections[1]!.reviewChords).toBeUndefined()
 })
+
+test('the review mark is cleared by saying the chords were reviewed, without changing the section', async () => {
+  const { id } = await original()
+  const version = await versionOf('editor', id, 'Canto base acústico')
+  await save('combined', id, ([verse, chorus]) => [verse!, chorded(chorus, '[D]Canto de la [G]noche')])
+  const { version: number, sections } = await read('editor', version)
+  const body = sections.map(({ ref, type, chordPro }) => ({ ref, type, chordPro, reviewed: true }))
+  expect((await call('editor', 'PUT', `/api/songs/${version}/lyrics`, { version: number, sections: body })).status).toBe(200)
+  expect((await read('editor', version)).sections.map(section => section.reviewChords ?? false)).toEqual([false, false])
+})
