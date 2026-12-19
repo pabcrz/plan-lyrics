@@ -165,7 +165,12 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
           || (key !== undefined && key !== (stored.lyrics?.key ?? null))
         const existing = await tx.song.findFirst({ where: { churchId: church.churchId, replacesSongId: id }, select: { id: true } })
         if (existing) return { replacedBy: existing.id }
-        if (changed) id = (await churchVersion(tx, id, church.churchId)).id
+        if (changed) {
+          // Another first edit of the church may have won while this one waited for the lock.
+          const version = await churchVersion(tx, id, church.churchId)
+          if (!version.created) return { replacedBy: version.id }
+          id = version.id
+        }
       }
       const lyrics = key === undefined ? {} : { lyrics: { upsert: { create: { key }, update: { key, version: { increment: 1 } } } } }
       return tx.song.update({ where: { id }, data: { ...song, ...keys, ...lyrics }, select: songSelect })

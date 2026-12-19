@@ -90,12 +90,19 @@ test('after the version exists, the General id never overwrites it and the light
   expect((await call('editor', 'PUT', `/api/songs/${id}/church`, { isNew: true })).status).toBe(200)
   const service = await db.service.create({ data: { churchId: 'church-a', title: 'Servicio ficticio', date: new Date('2026-11-15T00:00:00Z'), slot: 'SINGLE', time: '10:00' } })
   expect((await call('editor', 'POST', `/api/services/${service.id}/setlist/entries`, { songId: id })).status).toBe(201)
+  // A link proposal reviewed before the version existed is accepted with the version.
+  const sentAt = new Date('2026-11-11T12:00:00Z')
+  const next = await db.service.create({ data: { churchId: 'church-a', title: 'Servicio ficticio 2', date: new Date('2026-11-22T00:00:00Z'), slot: 'SINGLE', time: '10:00' } })
+  const nonce = newNonce()
+  const link = await db.proposalLink.create({ data: { churchId: 'church-a', serviceId: next.id, nonce, tokenHash: hashToken(tokenFor('fixture-share-secret-fixture-share-secret', nonce)), activeUntil: new Date('2026-11-22T00:00:00Z'), songIds: [id], proposedAt: sentAt } })
+  expect((await call('editor', 'POST', `/api/proposal-links/${link.id}/accept`, { songIds: [id], sentAt: sentAt.toISOString() })).status).toBe(200)
+  expect((await db.setlistEntry.findFirstOrThrow({ where: { serviceId: next.id } })).songId).toBe(renamed.id)
 
   expect(await versions()).toHaveLength(1)
   expect(await db.song.findUniqueOrThrow({ where: { id }, select: { title: true, bpm: true } })).toEqual({ title: meta.title, bpm: null })
   expect((await db.songPreference.findFirstOrThrow()).songId).toBe(renamed.id)
   expect((await db.churchSong.findMany({ select: { songId: true } })).map(row => row.songId)).toEqual([renamed.id])
-  expect((await db.setlistEntry.findFirstOrThrow()).songId).toBe(renamed.id)
+  expect((await db.setlistEntry.findFirstOrThrow({ where: { serviceId: service.id } })).songId).toBe(renamed.id)
 })
 
 test('the platform owner and the library editors edit General directly, and a member edits nothing', async () => {
@@ -131,4 +138,11 @@ test('a church creates its own songs and cannot delete from General', async () =
   expect((await call('editor', 'DELETE', `/api/songs/${id}`)).status).toBe(403)
   expect((await call('b-editor', 'DELETE', `/api/songs/${created.id}`)).status).toBe(404)
   expect((await call('editor', 'DELETE', `/api/songs/${created.id}`)).status).toBe(204)
+})
+
+test('two first edits of a church at once end with one version', async () => {
+  const id = await general()
+  const statuses = (await Promise.all([80, 90].map(bpm => call('editor', 'PATCH', `/api/songs/${id}`, { ...meta, bpm })))).map(response => response.status)
+  expect(statuses.sort()).toEqual([200, 409])
+  expect(await versions()).toHaveLength(1)
 })

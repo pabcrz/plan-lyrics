@@ -59,7 +59,7 @@ async function renumber(tx: Tx, serviceId: string, ids: string[]) {
 /** The current order with what the moment blocks need: whether each entry is a song and the moment it belongs to. */
 export const currentEntries = (tx: Tx, serviceId: string) =>
   tx.setlistEntry.findMany({ where: { serviceId }, orderBy: { position: 'asc' }, select: { id: true, songId: true, momentId: true } })
-const churchSongIds = async (tx: Tx, serviceId: string) => (await currentEntries(tx, serviceId)).map(entry => entry.id)
+const currentIds = async (tx: Tx, serviceId: string) => (await currentEntries(tx, serviceId)).map(entry => entry.id)
 export const bump = (tx: Tx, serviceId: string) => tx.service.update({ where: { id: serviceId }, data: { setlistVersion: { increment: 1 } }, select: { id: true } })
 
 /** What is stored of an own order: only the sections the song has now; nothing left is the order of the library. */
@@ -160,7 +160,7 @@ export function setlistRoutes(config: SessionConfig, db?: PrismaClient) {
     const found = await db.$transaction(async tx => {
       if (!await lockService(tx, church.churchId, serviceId)) return false
       if ((await tx.setlistEntry.deleteMany({ where: { id: entryId, serviceId } })).count === 0) return false
-      await renumber(tx, serviceId, await churchSongIds(tx, serviceId))
+      await renumber(tx, serviceId, await currentIds(tx, serviceId))
       await bump(tx, serviceId)
       return true
     })
