@@ -7,7 +7,8 @@ import { guarded } from './active-guard.js'
 import { todayInZone } from './service-rules.js'
 import { blockedSongs } from './song-rules.js'
 import { rememberSongs } from './church-songs.js'
-import { generalSongs, visibleSongs } from './song-scope.js'
+import { canEditSong, churchVersion, idsForChurch, editorRights, sectionCopy, versionSections } from './church-version.js'
+import { generalSongs, notReplaced, visibleSongs } from './song-scope.js'
 import { churchSongBody, churchSongsBody, newSongBody, songListQuery, songPatchBody } from './setlist-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
@@ -19,8 +20,8 @@ const sameSong = (db: Pick<PrismaClient, 'song'>, keys: { titleKey: string; auth
 const PAGE_SIZE = 50
 
 /**
- * Who edits the shared library: the platform owner, the library editors and, by the product owner's decision, whoever
- * administers or edits services in a church. A plain member never does. Never derived from the request.
+ * Who edits songs at all: the platform owner, the library editors and whoever administers or edits services in a church.
+ * A plain member never does. Which song each one changes is decided per song (`canEditSong`). Never derived from the request.
  */
 export async function canEditLibrary(db: PrismaClient, subject: string) {
   const user = await db.user.findUnique({ where: { clerkSubject: subject }, select: { libraryEditor: true, ownership: { select: { id: true } }, memberships: { select: { role: true } } } })
@@ -41,13 +42,14 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     routes.use(path, async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
   }
 
-  // Any member reads the shared library (it belongs to no church). Search ignores case and accents,
+  // Any member reads General and the songs of the active church. Search ignores case and accents,
   // and every word must appear in the title or the author.
   routes.get('/api/songs', guarded(db, 'songs_list_failed', async (c, db, church) => {
     const query = songListQuery.safeParse({ q: c.req.query('q') ?? '', sort: c.req.query('sort'), dir: c.req.query('dir'), scope: c.req.query('scope'), serviceId: c.req.query('serviceId'), offset: c.req.query('offset') })
     if (!query.success) return c.json({ error: 'Invalid request' }, 400)
     const words = nameKey(query.data.q).split(' ').filter(Boolean).slice(0, 8)
-    const where: Prisma.SongWhereInput = { AND: [visibleSongs(church.churchId), ...words.map(word => ({ OR: [{ titleKey: { contains: word } }, { authorKey: { contains: word } }] })), ...(query.data.scope === 'church' ? [{ churches: { some: { churchId: church.churchId } } }] : query.data.scope === 'missing' ? [{ churches: { none: { churchId: church.churchId } } }] : [])] }
+    const { general } = await editorRights(db, c.get('clerkSubject'))
+    const where: Prisma.SongWhereInput = { AND: [visibleSongs(church.churchId), notReplaced(general, church.churchId), ...words.map(word => ({ OR: [{ titleKey: { contains: word } }, { authorKey: { contains: word } }] })), ...(query.data.scope === 'church' ? [{ churches: { some: { churchId: church.churchId } } }] : query.data.scope === 'missing' ? [{ churches: { none: { churchId: church.churchId } } }] : [])] }
     const offset = query.data.offset ?? 0
     // Use is by the date of the service, not the hour: a song sung on Sunday counts from that Sunday on. Only this church's
     // services that are not cancelled count. `lastUsed` is the latest date up to today and `uses` how many services up to today.
@@ -93,23 +95,23 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
   }))
 
   // Lets the library screen show «Nueva» only to who can create songs (the POST below still decides).
-  routes.get('/api/songs/access', guarded(db, 'songs_access_failed', async (c, db) => c.json({ canCreate: await canEditLibrary(db, c.get('clerkSubject')) })))
+  routes.get('/api/songs/access', guarded(db, 'songs_access_failed', async (c, db, church) => c.json({ canCreate: (await editorRights(db, c.get('clerkSubject'))).general || church.canEdit })))
 
   // «Mi iglesia»: the songs of the library that the active church uses. Whoever edits services of the church adds to it.
   routes.post('/api/songs/church', guarded(db, 'church_songs_add_failed', async (c, db, church) => {
     if (!church.canEdit) return c.json({ error: 'Forbidden' }, 403)
     const body = churchSongsBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
-    const ids = [...new Set(body.data.songIds)]
+    const ids = await idsForChurch(db, c.get('clerkSubject'), church.churchId, [...new Set(body.data.songIds)])
     if (await db.song.count({ where: { id: { in: ids }, ...visibleSongs(church.churchId) } }) !== ids.length) return c.json({ error: 'Invalid request' }, 400)
     const { count } = await db.churchSong.createMany({ data: ids.map(songId => ({ churchId: church.churchId, songId })), skipDuplicates: true })
     return c.json({ added: count })
   }))
 
   routes.get('/api/songs/:songId/church', guarded(db, 'church_song_read_failed', async (c, db, church) => {
-    const songId = c.req.param('songId')!
+    const [songId] = await idsForChurch(db, c.get('clerkSubject'), church.churchId, [c.req.param('songId')!])
     if (!await db.song.findFirst({ where: { id: songId, ...visibleSongs(church.churchId) }, select: { id: true } })) return c.json({ error: 'Not found' }, 404)
-    const link = await db.churchSong.findUnique({ where: { churchId_songId: { churchId: church.churchId, songId } }, select: { isNew: true } })
+    const link = await db.churchSong.findUnique({ where: { churchId_songId: { churchId: church.churchId, songId: songId! } }, select: { isNew: true } })
     return c.json({ inChurch: link !== null, isNew: link?.isNew ?? false, canEdit: church.canEdit })
   }))
 
@@ -118,44 +120,60 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     if (!church.canEdit) return c.json({ error: 'Forbidden' }, 403)
     const body = churchSongBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
-    const songId = c.req.param('songId')!
+    const [songId] = await idsForChurch(db, c.get('clerkSubject'), church.churchId, [c.req.param('songId')!])
     if (!await db.song.findFirst({ where: { id: songId, ...visibleSongs(church.churchId) }, select: { id: true } })) return c.json({ error: 'Not found' }, 404)
     const { isNew } = body.data
-    await db.churchSong.upsert({ where: { churchId_songId: { churchId: church.churchId, songId } }, create: { churchId: church.churchId, songId, isNew }, update: { isNew }, select: { songId: true } })
+    await db.churchSong.upsert({ where: { churchId_songId: { churchId: church.churchId, songId: songId! } }, create: { churchId: church.churchId, songId: songId!, isNew }, update: { isNew }, select: { songId: true } })
     return c.json({ inChurch: true, isNew })
   }))
 
-  // Whoever may edit the library creates songs (see canEditLibrary).
+  // A new song enters General when its creator edits General, and the church's own repertoire otherwise.
   routes.post('/api/songs', guarded(db, 'song_creation_failed', async (c, db, church) => {
-    if (!await canEditLibrary(db, c.get('clerkSubject'))) return c.json({ error: 'Forbidden' }, 403)
+    const { general } = await editorRights(db, c.get('clerkSubject'))
+    if (!general && !church.canEdit) return c.json({ error: 'Forbidden' }, 403)
     const body = newSongBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const keys = { titleKey: nameKey(body.data.title), authorKey: nameKey(body.data.author) }
     // shortcut: crear solo revisa antes de insertar; dos altas a la vez con el mismo título y autor pueden repetirse, y editar lo permite igual.
-    const found = await sameSong(db, keys, generalSongs)
+    // A church also hears about the General one: what already exists enters as a version of it.
+    const found = await sameSong(db, keys, general ? generalSongs : visibleSongs(church.churchId))
     if (found) return c.json({ error: 'Song exists', existing: found }, 409)
-    return c.json(await createdForChurch(db, church.churchId, { ...body.data, ...keys }), 201)
+    return c.json(await createdForChurch(db, church.churchId, { ...body.data, ...keys, ...(general ? {} : { owner: { connect: { id: church.churchId } } }) }), 201)
   }))
 
-  // Same permission as creating. Changing title/author keeps the id, so setlists and lyrics follow the song. A `key`
-  // goes to the lyrics and moves their version, so an editor open on the old one is told instead of overwriting it.
-  // Editing never fails because another song has the same title and author: it saves and says which one (`sameAs`).
+  // Changing title/author keeps the id, so setlists and lyrics follow the song. A `key` goes to the lyrics and moves
+  // their version, so an editor open on the old one is told instead of overwriting it. Editing never fails because
+  // another song has the same title and author: it saves and says which one (`sameAs`). A church changing a General song
+  // gets its version and the answer carries that id; visibility alone is global and creates none.
   routes.patch('/api/songs/:songId', guarded(db, 'song_update_failed', async (c, db, church) => {
     if (!await canEditLibrary(db, c.get('clerkSubject'))) return c.json({ error: 'Forbidden' }, 403)
     const body = songPatchBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
-    const id = c.req.param('songId')
+    const rights = await editorRights(db, c.get('clerkSubject'))
+    const scope = visibleSongs(church.churchId)
     const keys = { titleKey: nameKey(body.data.title), authorKey: nameKey(body.data.author) }
-    try {
-      const { key, ...song } = body.data
+    const { key, ...song } = body.data
+    const updated = await db.$transaction(async tx => {
+      let id = c.req.param('songId')!
+      const stored = await tx.song.findFirst({ where: { id, AND: [scope] }, select: { churchId: true, title: true, author: true, bpm: true, links: true, lyrics: { select: { key: true } } } })
+      if (!stored) return 'missing' as const
+      if (!canEditSong(stored, rights, church)) return 'forbidden' as const
+      if (stored.churchId === null && !rights.general) {
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        const { visibleToCongregation: _global, ...own } = song
+        const changed = (Object.keys(own) as Array<keyof typeof own>).some(field => JSON.stringify(own[field]) !== JSON.stringify(stored[field]))
+          || (key !== undefined && key !== (stored.lyrics?.key ?? null))
+        const existing = await tx.song.findFirst({ where: { churchId: church.churchId, replacesSongId: id }, select: { id: true } })
+        if (existing) return { replacedBy: existing.id }
+        if (changed) id = (await churchVersion(tx, id, church.churchId)).id
+      }
       const lyrics = key === undefined ? {} : { lyrics: { upsert: { create: { key }, update: { key, version: { increment: 1 } } } } }
-      const scope = visibleSongs(church.churchId)
-      const updated = await db.song.update({ where: { id: id!, AND: [scope] }, data: { ...song, ...keys, ...lyrics }, select: songSelect })
-      return c.json({ ...updated, sameAs: await sameSong(db, keys, scope, id) })
-    } catch (error) {
-      if (safeErrorCode(error) === 'P2025') return c.json({ error: 'Not found' }, 404)
-      throw error
-    }
+      return tx.song.update({ where: { id }, data: { ...song, ...keys, ...lyrics }, select: songSelect })
+    })
+    if (updated === 'missing') return c.json({ error: 'Not found' }, 404)
+    if (updated === 'forbidden') return c.json({ error: 'Forbidden' }, 403)
+    if ('replacedBy' in updated) return c.json({ error: 'Song replaced', songId: updated.replacedBy }, 409)
+    return c.json({ ...updated, sameAs: await sameSong(db, keys, scope, updated.id) })
   }))
 
   // A version (arrangement): its own chords, order and key over the lyrics of the original, which it keeps following.
@@ -166,17 +184,17 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const source = await db.song.findFirst({
       where: { id: c.req.param('songId'), ...visibleSongs(church.churchId) },
-      select: { id: true, baseSongId: true, churchId: true, lyrics: { select: { key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, position: true, typeId: true, label: true, text: true, chordPro: true, repeat: true, baseRef: true, ownText: true, reviewChords: true } } } } },
+      select: { id: true, baseSongId: true, churchId: true, lyrics: { select: { key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: sectionCopy } } } },
     })
     if (!source) return c.json({ error: 'Not found' }, 404)
+    const rights = await editorRights(db, c.get('clerkSubject'))
+    if (!canEditSong(source, rights, church)) return c.json({ error: 'Forbidden' }, 403)
     const keys = { titleKey: nameKey(body.data.title), authorKey: nameKey(body.data.author) }
     const { key, arrangement, sections } = source.lyrics ?? {}
-    // Versions hang from the root original: its sections are the base; a version of a version keeps the ones it had.
-    const copied = sections?.map(section => source.baseSongId ? section : { ...section, baseRef: section.ref })
+    const copied = sections && versionSections(source, sections)
     const lyrics = copied ? { create: { key, published: false, ...(arrangement ? { arrangement } : {}), sections: { create: copied } } } : undefined
-    const user = await db.user.findUnique({ where: { clerkSubject: c.get('clerkSubject') }, select: { libraryEditor: true, ownership: { select: { id: true } } } })
     // A version of a church's song never leaves that church.
-    const churchId = source.churchId ?? (user?.libraryEditor || user?.ownership ? null : church.churchId)
+    const churchId = source.churchId ?? (rights.general ? null : church.churchId)
     const found = await sameSong(db, keys, churchId ? { churchId } : generalSongs)
     if (found) return c.json({ error: 'Song exists', existing: found }, 409)
     return c.json(await createdForChurch(db, church.churchId, { ...body.data, ...keys, lyrics, base: { connect: { id: source.baseSongId ?? source.id } }, ...(churchId ? { owner: { connect: { id: churchId } } } : {}) }), 201)
@@ -187,6 +205,11 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
   routes.delete('/api/songs/:songId', guarded(db, 'song_deletion_failed', async (c, db, church) => {
     if (!await canEditLibrary(db, c.get('clerkSubject'))) return c.json({ error: 'Forbidden' }, 403)
     const id = c.req.param('songId')
+    const rights = await editorRights(db, c.get('clerkSubject'))
+    const song = await db.song.findFirst({ where: { id, ...visibleSongs(church.churchId) }, select: { churchId: true } })
+    if (!song) return c.json({ error: 'Not found' }, 404)
+    // Removing from General is not an edit a church makes on its version.
+    if (song.churchId === null ? !rights.general : !canEditSong(song, rights, church)) return c.json({ error: 'Forbidden' }, 403)
     try {
       await db.$transaction(async (tx) => {
         if (!await tx.song.findFirst({ where: { id, ...visibleSongs(church.churchId) }, select: { id: true } })) throw Object.assign(new Error('not visible'), { code: 'P2025' })

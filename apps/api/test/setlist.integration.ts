@@ -412,7 +412,7 @@ test('an administrator turns the rule on and off from the church settings', asyn
 
 async function songWithLyrics() {
   const song = await newSong('Canto con secciones inventado', 'Autora Uno')
-  const saved = await call('editor', 'PUT', `/api/songs/${song.id}/lyrics`, { version: 0, published: true, sections: [{ type: 'verso', text: 'Estrofa inventada' }, { type: 'coro', text: 'Coro inventado' }] })
+  const saved = await call('combined', 'PUT', `/api/songs/${song.id}/lyrics`, { version: 0, published: true, sections: [{ type: 'verso', text: 'Estrofa inventada' }, { type: 'coro', text: 'Coro inventado' }] })
   const refs = ((await saved.json()) as { sections: Array<{ ref: string }> }).sections.map(section => section.ref)
   return { song, verse: refs[0]!, chorus: refs[1]! }
 }

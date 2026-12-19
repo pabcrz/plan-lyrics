@@ -2,7 +2,9 @@ import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { parseKey } from './chord-rules.js'
+import { idsForChurch } from './church-version.js'
 import { safeErrorCode } from './errors.js'
+import { activeChurch } from './services.js'
 import { libraryAccess } from './lyrics.js'
 import { scopeOf } from './song-scope.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
@@ -48,7 +50,9 @@ export function songPreferenceRoutes(config: SessionConfig, db?: PrismaClient) {
   routes.put(`${base}/:songId`, guard('song_preference_write_failed', async (c, db, userId) => {
     const parsed = body.safeParse(await c.req.json().catch(() => undefined))
     if (!parsed.success) return c.json({ error: 'Invalid request' }, 400)
-    const songId = c.req.param('songId')!
+    // A change kept offline may still name the General song the church has since replaced: it goes to the version.
+    const church = await activeChurch(db, c.get('clerkSubject'), c.req.header('X-Church-Id'))
+    const songId = (await idsForChurch(db, c.get('clerkSubject'), typeof church === 'object' ? church.churchId : undefined, [c.req.param('songId')!]))[0]!
     if (!await db.song.findFirst({ where: { id: songId, ...await scopeOf(db, c.get('clerkSubject'), c.req.header('X-Church-Id')) }, select: { id: true } })) return c.json({ error: 'Not found' }, 404)
     const { key, note } = parsed.data
     if (key === null && note === null) {

@@ -1,3 +1,4 @@
+import { idsForChurch } from './church-version.js'
 import { visibleSongs } from './song-scope.js'
 import { Hono } from 'hono'
 import { guarded } from './active-guard.js'
@@ -88,7 +89,8 @@ export function proposalLinkRoutes(config: SessionConfig, db: PrismaClient | und
     const body = acceptBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const id = c.req.param('id') ?? ''
-    const { songIds, sentAt } = body.data
+    const { sentAt } = body.data
+    const songIds = await idsForChurch(db, c.get('clerkSubject'), church.churchId, body.data.songIds)
     const result = await db.$transaction(async tx => {
       const link = await tx.proposalLink.findFirst({ where: { id, churchId: church.churchId }, select: { serviceId: true } })
       if (!link || !await lockService(tx, church.churchId, link.serviceId)) return { kind: 'missing' as const }

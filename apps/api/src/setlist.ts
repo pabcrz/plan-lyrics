@@ -1,3 +1,4 @@
+import { idsForChurch } from './church-version.js'
 import { visibleSongs } from './song-scope.js'
 import { Hono } from 'hono'
 import { Prisma, type PrismaClient } from './generated/prisma/client.ts'
@@ -58,7 +59,7 @@ async function renumber(tx: Tx, serviceId: string, ids: string[]) {
 /** The current order with what the moment blocks need: whether each entry is a song and the moment it belongs to. */
 export const currentEntries = (tx: Tx, serviceId: string) =>
   tx.setlistEntry.findMany({ where: { serviceId }, orderBy: { position: 'asc' }, select: { id: true, songId: true, momentId: true } })
-const currentIds = async (tx: Tx, serviceId: string) => (await currentEntries(tx, serviceId)).map(entry => entry.id)
+const churchSongIds = async (tx: Tx, serviceId: string) => (await currentEntries(tx, serviceId)).map(entry => entry.id)
 export const bump = (tx: Tx, serviceId: string) => tx.service.update({ where: { id: serviceId }, data: { setlistVersion: { increment: 1 } }, select: { id: true } })
 
 /** What is stored of an own order: only the sections the song has now; nothing left is the order of the library. */
@@ -100,6 +101,7 @@ export function setlistRoutes(config: SessionConfig, db?: PrismaClient) {
       if (spot < 0) return 'song' as const
       let data: { moment: string } | { songId: string; key: string | null; link: string | null; arrangement: Awaited<ReturnType<typeof storedOrder>>; momentId: string | null }
       if ('songId' in fields) {
+        fields.songId = (await idsForChurch(tx, c.get('clerkSubject'), church.churchId, [fields.songId]))[0]!
         if (!await tx.song.findFirst({ where: { id: fields.songId, ...visibleSongs(church.churchId) }, select: { id: true } })) return 'song' as const
         if (await tx.setlistEntry.findFirst({ where: { serviceId, songId: fields.songId }, select: { id: true } })) return 'duplicate' as const
         // Strict: the church's repetition rule is not a suggestion, so the API refuses what the picker already shows as unavailable.
@@ -158,7 +160,7 @@ export function setlistRoutes(config: SessionConfig, db?: PrismaClient) {
     const found = await db.$transaction(async tx => {
       if (!await lockService(tx, church.churchId, serviceId)) return false
       if ((await tx.setlistEntry.deleteMany({ where: { id: entryId, serviceId } })).count === 0) return false
-      await renumber(tx, serviceId, await currentIds(tx, serviceId))
+      await renumber(tx, serviceId, await churchSongIds(tx, serviceId))
       await bump(tx, serviceId)
       return true
     })

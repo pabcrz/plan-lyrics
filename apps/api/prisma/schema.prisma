@@ -383,6 +383,11 @@ model Song {
   owner Church? @relation(fields: [churchId], references: [id], onDelete: Restrict)
   base Song? @relation("SongVersions", fields: [baseSongId], references: [id], onDelete: Restrict)
   versions Song[] @relation("SongVersions")
+  // The General song this version stands in place of for its church (born from editing it); null otherwise. A version
+  // made as an arrangement replaces nothing: it is one more song.
+  replacesSongId String?
+  replaces Song? @relation("SongReplacements", fields: [replacesSongId], references: [id], onDelete: Restrict)
+  replacements Song[] @relation("SongReplacements")
   proposals SongProposal[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -390,6 +395,8 @@ model Song {
   @@index([titleKey, authorKey])
   @@index([churchId])
   @@index([baseSongId])
+  @@unique([churchId, replacesSongId])
+  @@index([replacesSongId])
 }
 
 // What a church proposes to General: a new song (the song has no baseSongId) or a version of an existing one. The song is

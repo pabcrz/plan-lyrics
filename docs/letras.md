@@ -24,7 +24,7 @@ Primeras rebanadas de la [etapa 2 del producto](producto.md#etapa-2--letras): mo
 
 En las rutas que escriben, `403` llega antes de validar o buscar el tipo.
 
-Todas llevan `Cache-Control: no-store`. Administrar una iglesia o editar servicios **no** da permiso de escritura, tal como fija el producto.
+Todas llevan `Cache-Control: no-store`. Administrar una iglesia o editar servicios **no** da permiso de escritura en General: al guardar un canto de General, la API crea la versión de la iglesia activa y devuelve su `songId`; si esa versión ya existía, responde `409 {"error":"Song replaced","songId":…}` sin escribir ([versiones](superpowers/specs/2026-12-13-biblioteca-por-iglesia-design.md)). Los tipos de sección y los sufijos de acordes siguen siendo comunes a todas las iglesias.
 
 ### Vista pública
 
@@ -49,7 +49,7 @@ Las versiones de un enlace con setlist (`CONGREGATION`, `PRAISE` y `FULL`; ver [
 
 El producto no las resuelve; cada una se puede relajar con una decisión explícita.
 
-1. **Quién escribe:** superadministrador, editores de biblioteca y quien administre una iglesia o edite servicios (decisión del superadministrador); un integrante, no.
+1. **Quién escribe:** en General, el superadministrador y los editores de biblioteca; en los cantos de una iglesia, quien la administre o edite sus servicios y el superadministrador. Un integrante, no.
 2. **Quién lee:** cualquier persona con membresía en alguna iglesia, sin exigir iglesia activa (la biblioteca no pertenece a ninguna). Una cuenta sin membresías ni acceso de biblioteca (por ejemplo, un gestor de cuentas) no la ve.
 3. **Publicar:** por decisión de producto (7 de diciembre de 2026) una letra nueva con secciones nace publicada y quien edita la retira con «Publicable»; retirarla sigue siendo una decisión explícita. La migración `20261207130000_lyrics_published_by_default` publicó además las letras existentes que tenían contenido propio, sin tocar las que solo repiten el título (relleno del plan de cantos) ni las vacías. Editar el texto de una letra ya publicada la mantiene publicada y el cambio se ve de inmediato en los enlaces existentes (coherente con «los cambios heredados siguen vigentes incluso en contenido publicado»). **En la interfaz**, guardar una letra que ya estaba publicada y sigue publicada exige una confirmación explícita («Guardar y mantener publicada»); quitar la marca «Publicable» antes de guardar la evita. La API no cambia: la confirmación es de la pantalla (criterio restrictivo, relajable con una decisión explícita).
 4. **Dónde se muestra:** en la vista de congregantes y en las versiones del ministerio con setlist (alabanza y servicio completo), para que nadie tenga que abrir dos enlaces.
@@ -114,6 +114,7 @@ Pantallas: pruebas de componente (`apps/web/src/lyrics/*.test.tsx` y el enlace d
 
 Desde «Editar canción», quien edita la biblioteca crea una **versión**: parte de una copia de las secciones, acordes, tonalidad y orden, queda sin publicar y se liga al original raíz (ver el [diseño de versiones](superpowers/specs/2026-12-13-biblioteca-por-iglesia-design.md)). API: `POST /api/songs/:songId/duplicate` con `title` y `author`.
 
+- Editar un canto de General desde una iglesia crea su versión **sustituta**: los setlists y enlaces de propuesta de la iglesia pasan a ella, los tonos y notas de sus integrantes se copian y el canto de General deja de aparecer en sus listas. Una versión creada con «Duplicar» no sustituye a nada.
 - La versión de una iglesia es privada de esa iglesia. La que crea el superadministrador o un editor de biblioteca a partir de un canto de General queda en General.
 - Título y autor no pueden repetirse dentro del mismo alcance (General o la iglesia); una versión de iglesia sí puede conservar los de su original.
 - Al guardar la letra del original, las secciones que la versión aún comparte toman la corrección y sus acordes se mueven con las palabras. Si una palabra se sustituyó o un acorde ya no tiene dónde ir, la sección queda marcada `reviewChords`; nunca se quita en silencio.

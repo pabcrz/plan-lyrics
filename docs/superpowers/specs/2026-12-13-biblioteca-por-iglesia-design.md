@@ -75,6 +75,7 @@ Cambio respecto a hoy: administradores y editores de servicios dejan de editar G
 - `Song.baseSongId`: el original raíz del que esta canción es versión; `null` si es un original. Es la liga de la versión, esté en General o en una iglesia.
 - `LyricsSection.baseRef`: la sección del original de la que deriva (su `ref`); `null` si nació en la versión (por ejemplo una intro nueva).
 - `LyricsSection.ownText`: la sección ya tiene texto propio y no recibe correcciones. Compartida = tiene `baseRef` y no tiene texto propio.
+- `Song.replacesSongId`: el canto de General al que esta versión sustituye en su iglesia, porque nació al editarlo. Una versión creada con «Duplicar como arreglo» no sustituye a ninguno: se suma. Hay una sola sustituta por canto e iglesia.
 - `SongProposal`: lo que una iglesia propone a General: la canción propuesta, quién y cuándo, la versión del original sobre la que se hizo, y un estado (`PENDING`, `ACCEPTED_REPLACE`, `ACCEPTED_ADDITIONAL`, `REJECTED`). Si la canción propuesta no tiene `baseSongId`, es una propuesta nueva; si lo tiene, es una versión.
 - Una versión guarda sus propias secciones con su texto y acordes ya completos (texto copiado, no calculado al leer). Así lista, letra, descarga sin conexión, enlaces públicos y transposición no cambian: leen filas propias. Corregir el original actualiza el texto de las secciones compartidas de sus versiones en la misma transacción (ver «Anclaje de acordes»).
 - Título y autor únicos dentro de General y dentro de cada iglesia. Una versión de iglesia puede conservar los de su original porque vive en otro alcance. Se revisa al crear y editar, por alcance; no hay índice único en la base porque General ya tiene duplicados (PR #212).
@@ -87,7 +88,10 @@ Cambio respecto a hoy: administradores y editores de servicios dejan de editar G
 
 - Los setlists (pasados y futuros) y las propuestas de enlace de esa iglesia apuntan a la versión, así que el historial de uso y las reglas de repetición se conservan.
 - El tono y la nota personales de sus integrantes se **copian** (una persona puede estar en dos iglesias).
-- Un cambio pendiente enviado sin conexión con el `songId` de General se aplica a la versión.
+- Un cambio pendiente enviado sin conexión con el `songId` de General se aplica a la versión. Hoy solo el tono y la nota quedan pendientes sin conexión; también siguen a la versión la marca «Nuevo» y el agregar a un setlist.
+- Guardar letra o datos con el `songId` de General, cuando la versión ya existe, se rechaza (409 `Song replaced`, con el id de la versión): los contadores de versión de cada letra avanzan por separado y una pantalla abierta podría sobrescribir el trabajo de la iglesia.
+- Guardar sin cambios no crea versión; publicar u ocultar la letra, sin otro cambio, se aplica en General.
+- La lista y la descarga sin conexión ya no muestran el canto de General sustituido, salvo a quien edita General.
 
 **Tonos** (ya implementado en `playingKeys`): manda la biblioteca y luego el servicio; el tono personal solo es cómo lo toca cada quien y el capo lo lleva al tono en que suena. Con versiones, el tono base de la versión de una iglesia es el suyo.
 
@@ -144,8 +148,8 @@ Pendiente: las pantallas todavía no muestran `ownText` ni `reviewChords`, ni ha
 2. **Edición propia y versiones**, en rebanadas de unas 400 líneas:
    1. **Modelo y aislamiento:** `Song.churchId` y `baseSongId`, `LyricsSection.baseRef` y `ownText`, `SongProposal`; migración; una función única de alcance (General más la iglesia activa) aplicada a todas las lecturas de cantos; pruebas de aislamiento entre iglesias.
    2. **Versiones en la API:** crear versión («Duplicar como arreglo» pasa a ligar), unicidad por alcance, texto propio por sección, propagación de correcciones del original con reanclaje de acordes y sus pruebas.
-   3. **Permisos y copia al editar:** quién edita General, la versión que crea al editar, reapuntado de setlists y copia de tonos personales.
-   4. **Pantallas:** crear y revisar versiones, secciones con texto propio resaltadas, permisos en la interfaz y selector de iglesia del superadministrador.
+   3. **Permisos y copia al editar (hecha en la API):** quién edita General, la versión que crea al editar, reapuntado de setlists y copia de tonos personales.
+   4. **Pantallas:** crear y revisar versiones, seguir el id de la versión que devuelve un guardado (`songId` en la letra, `id` en los datos, 409 `Song replaced`), secciones con texto propio resaltadas, permisos en la interfaz y selector de iglesia del superadministrador.
    5. **Ligar las duplicadas existentes**, revisándolas con la persona usuaria.
 3. **Propuestas:** envío, revisión y aprobación (reemplazo, versión adicional, rechazo).
 4. **Lista pública por iglesia:** dirección pública de cada iglesia, «visible» por iglesia y las acciones de visibilidad en la selección múltiple.
