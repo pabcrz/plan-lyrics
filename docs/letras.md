@@ -112,7 +112,12 @@ Pantallas: pruebas de componente (`apps/web/src/lyrics/*.test.tsx` y el enlace d
 
 ## Duplicar como arreglo nuevo
 
-Desde «Editar canción», quien edita la biblioteca crea otra canción con una copia de las secciones, acordes, tonalidad y orden. Pide un título o autor distinto, la copia queda sin publicar y ambas son independientes. API: `POST /api/songs/:songId/duplicate` con `title` y `author`.
+Desde «Editar canción», quien edita la biblioteca crea una **versión**: parte de una copia de las secciones, acordes, tonalidad y orden, queda sin publicar y se liga al original raíz (ver el [diseño de versiones](superpowers/specs/2026-12-13-biblioteca-por-iglesia-design.md)). API: `POST /api/songs/:songId/duplicate` con `title` y `author`.
+
+- La versión de una iglesia es privada de esa iglesia. La que crea el superadministrador o un editor de biblioteca a partir de un canto de General queda en General.
+- Título y autor no pueden repetirse dentro del mismo alcance (General o la iglesia); una versión de iglesia sí puede conservar los de su original.
+- Al guardar la letra del original, las secciones que la versión aún comparte toman la corrección y sus acordes se mueven con las palabras. Si una palabra se sustituyó o un acorde ya no tiene dónde ir, la sección queda marcada `reviewChords`; nunca se quita en silencio.
+- Una sección cuyo texto cambia la versión queda con `ownText` y ya no recibe correcciones. Las secciones nuevas del original no entran en las versiones; las que el original elimina se quedan en ellas como texto propio.
 
 ## Modo en vivo
 

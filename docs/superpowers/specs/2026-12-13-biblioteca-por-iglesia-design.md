@@ -32,7 +32,7 @@ Una canción tiene **versiones**. «Copia de una iglesia» y «arreglo» son lo 
 
 Ejemplo (texto inventado): un canto y su versión acústica tienen la misma letra, pero otros acordes (`G C Bm C` frente a `G Am G/B C`) y otra intro.
 
-**Texto propio por sección.** Si una versión cambia la letra de una sección (por ejemplo el coro), solo esa sección pasa a tener texto propio. Las demás siguen compartidas con el original. Una sección con texto propio deja de recibir las correcciones del original. Al revisar una versión se resaltan las secciones con texto propio. No hay una regla automática de «ya es otra canción».
+**Texto propio por sección.** Si una versión cambia la letra de una sección (por ejemplo el coro), solo esa sección pasa a tener texto propio. Las demás siguen compartidas con el original. Una sección con texto propio deja de recibir las correcciones del original; si su texto vuelve a ser idéntico al del original, vuelve a compartirse. Como la estructura es propia, las secciones nuevas del original no entran en las versiones, y las que el original elimina se quedan en ellas como texto propio. Al revisar una versión se resaltan las secciones con texto propio. No hay una regla automática de «ya es otra canción».
 
 **Una versión liga siempre al original raíz.** Una versión de una versión queda ligada al mismo original, para que haya un solo nivel.
 
@@ -112,16 +112,24 @@ En código se llaman «propuestas de canto» (`SongProposal`); «propuesta» a s
 
 **Lo que no cambia:** la descarga sin conexión y los enlaces para proponer cantos siguen mostrando todo lo que la iglesia puede ver: General y lo suyo.
 
-## Anclaje de acordes (hallazgo, 2026-12-18)
+## Anclaje de acordes (hallazgo del 2026-12-18, resuelto en la rebanada 2)
 
-Un acorde se guarda como una marca con posición (caracteres desde el inicio del texto de su sección), dentro del texto de la sección. Revisado por lectura del código de `replace` (`apps/api/src/lyrics.ts`); **no se ha ejecutado ninguna prueba de esto con varias versiones**:
+Un acorde se guarda como una marca con posición (caracteres desde el inicio del texto de su sección), dentro del texto de la sección. Antes de la rebanada 2, por lectura del código de `replace` (`apps/api/src/lyrics.ts`):
 
 1. La regla actual (conservar los acordes de una sección cuando coinciden la posición de la sección y su texto) protege solo la canción que se guarda. Nada recorre sus versiones. Con texto compartido, una corrección en el original dejaría los acordes de las versiones en posiciones equivocadas, sin aviso.
 2. La regla compara por **posición de la sección**: insertar una sección al inicio desplaza todas. Entre versiones debe usarse el `ref`, que es estable.
 3. `ref` se conserva solo si el texto es idéntico en la misma posición. Si un cliente no manda `ref` y el texto cambia, la sección recibe uno nuevo: se pierden la liga con el original y su lugar en el orden (`orderOf` descarta refs desconocidas). El cliente web sí manda `ref` de las secciones existentes, pero la API no lo exige.
 4. La regla es de todo o nada por sección: cualquier cambio de texto, aunque sea un acento, descarta los acordes de la sección. Con versiones eso ocurriría en cada una a la vez.
 
-Conclusión: con el modelo de versiones la regla actual **no basta**. Hay que decidir y probar, antes de prometer que es seguro: (a) la API exige `ref` al guardar secciones de una canción con versiones; (b) al corregir una sección compartida se reancla por línea (las líneas sin cambio conservan sus acordes; en una línea cambiada cada acorde sigue a su palabra si la palabra sigue); (c) lo que no se pueda reanclar se quita y la sección queda marcada «revisar acordes» en esa versión, nunca en silencio; (d) pruebas con un original y al menos dos versiones: errata, línea nueva, sección insertada al inicio, sección borrada y sección con texto propio. Esto va en la rebanada de versiones.
+Cómo quedó (`apps/api/src/follow-original.ts` y `reanchor.ts`):
+
+- La sección de una versión se liga a la del original por `baseRef`, no por posición.
+- Al guardar el original, en la misma transacción, cada sección compartida toma el texto nuevo y sus acordes siguen a sus palabras; acentos, mayúsculas y puntuación no cuentan como cambio de palabra.
+- Si una palabra se sustituyó, el acorde se queda en la nueva; si ya no tiene palabra, se quita. En ambos casos la sección queda marcada `reviewChords` hasta que se guarde con un cambio.
+- La versión de la letra de cada versión tocada avanza, así que un editor abierto recibe «la letra cambió» en lugar de sobrescribir la corrección.
+- No se exige `ref`: una sección guardada sin él y con texto distinto se trata como nueva de la versión y deja de recibir correcciones. El cliente web siempre lo manda.
+
+Pendiente: las pantallas todavía no muestran `ownText` ni `reviewChords`, ni hay forma de quitar la marca sin cambiar la sección (rebanada 4).
 
 ## Datos existentes
 

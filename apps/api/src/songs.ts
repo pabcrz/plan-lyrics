@@ -158,22 +158,28 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     }
   }))
 
-  // A permanent variant: a new song with its own copy of the sections and the order. It starts unpublished.
+  // A version (arrangement): its own chords, order and key over the lyrics of the original, which it keeps following.
+  // It starts unpublished, and stays with the church unless who makes it edits General.
   routes.post('/api/songs/:songId/duplicate', guarded(db, 'song_duplication_failed', async (c, db, church) => {
     if (!await canEditLibrary(db, c.get('clerkSubject'))) return c.json({ error: 'Forbidden' }, 403)
     const body = newSongBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const source = await db.song.findFirst({
       where: { id: c.req.param('songId'), ...visibleSongs(church.churchId) },
-      select: { lyrics: { select: { key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, position: true, typeId: true, label: true, text: true, chordPro: true, repeat: true } } } } },
+      select: { id: true, baseSongId: true, churchId: true, lyrics: { select: { key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, position: true, typeId: true, label: true, text: true, chordPro: true, repeat: true, baseRef: true, ownText: true, reviewChords: true } } } } },
     })
     if (!source) return c.json({ error: 'Not found' }, 404)
     const keys = { titleKey: nameKey(body.data.title), authorKey: nameKey(body.data.author) }
     const { key, arrangement, sections } = source.lyrics ?? {}
-    const lyrics = sections ? { create: { key, published: false, ...(arrangement ? { arrangement } : {}), sections: { create: sections } } } : undefined
-    const found = await sameSong(db, keys, generalSongs)
+    // Versions hang from the root original: its sections are the base; a version of a version keeps the ones it had.
+    const copied = sections?.map(section => source.baseSongId ? section : { ...section, baseRef: section.ref })
+    const lyrics = copied ? { create: { key, published: false, ...(arrangement ? { arrangement } : {}), sections: { create: copied } } } : undefined
+    const user = await db.user.findUnique({ where: { clerkSubject: c.get('clerkSubject') }, select: { libraryEditor: true, ownership: { select: { id: true } } } })
+    // A version of a church's song never leaves that church.
+    const churchId = source.churchId ?? (user?.libraryEditor || user?.ownership ? null : church.churchId)
+    const found = await sameSong(db, keys, churchId ? { churchId } : generalSongs)
     if (found) return c.json({ error: 'Song exists', existing: found }, 409)
-    return c.json(await createdForChurch(db, church.churchId, { ...body.data, ...keys, lyrics }), 201)
+    return c.json(await createdForChurch(db, church.churchId, { ...body.data, ...keys, lyrics, base: { connect: { id: source.baseSongId ?? source.id } }, ...(churchId ? { owner: { connect: { id: churchId } } } : {}) }), 201)
   }))
 
   // A song that is no longer sung goes with its lyrics; one in any setlist is never deleted (the database restricts it),

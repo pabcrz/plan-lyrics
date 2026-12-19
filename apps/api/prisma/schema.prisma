@@ -502,6 +502,8 @@ model LyricsSection {
   baseRef String?
   // In a version: the text diverged from the original, so corrections of the original no longer reach this section.
   ownText Boolean @default(false)
+  // In a version: a correction of the original moved or dropped a chord of this section; cleared when it is saved with a change.
+  reviewChords Boolean @default(false)
   lyrics SongLyrics @relation(fields: [lyricsId], references: [id], onDelete: Cascade)
   type SectionType @relation(fields: [typeId], references: [id], onDelete: Restrict)
   @@unique([lyricsId, position])

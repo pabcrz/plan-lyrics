@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import { Prisma, type PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
+import { followOriginal } from './follow-original.js'
 import { nameKey } from './people-rules.js'
 import { chordSuffixBody, lyricsBodySchema, sectionTypeBody, sectionTypeConflict, sectionTypePatch, orderOf, transposeLyrics, transposeQuery, type LyricsBody } from './lyrics-rules.js'
 import { scopeOf } from './song-scope.js'
@@ -9,11 +10,14 @@ import { requireSession, type SessionConfig, type SessionEnvironment } from './s
 
 export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
 
-const sectionSelect = { ref: true, typeId: true, type: { select: { name: true } }, label: true, text: true, chordPro: true, repeat: true } as const
+const sectionSelect = { ref: true, typeId: true, type: { select: { name: true } }, label: true, text: true, chordPro: true, repeat: true, baseRef: true, ownText: true, reviewChords: true } as const
 const lyricsSelect = { version: true, published: true, key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: sectionSelect } } as const
 
-/** A stored section as clients see it: its type's id and name instead of the relation. */
-const clientSection = <T extends { typeId: string; type: { name: string } }>({ typeId, type, ...section }: T) => ({ ...section, type: typeId, typeName: type.name })
+/** A stored section as clients see it: its type's id and name instead of the relation, and the marks of a version only when set. */
+// `baseRef` stays in the server.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const clientSection = <T extends { typeId: string; type: { name: string }; baseRef: string | null; ownText: boolean; reviewChords: boolean }>({ typeId, type, baseRef: _baseRef, ownText, reviewChords, ...section }: T) =>
+  ({ ...section, type: typeId, typeName: type.name, ...(ownText ? { ownText } : {}), ...(reviewChords ? { reviewChords } : {}) })
 
 /**
  * What the caller may do with the shared library: the owner, the library editors and the administrators and editors of a
@@ -48,7 +52,8 @@ async function readLyrics(db: Pick<PrismaClient, 'song'>, songId: string, scope:
  * that does not exist yet is version 0; two creations at once end with one winner (the unique song id).
  */
 export async function replace(tx: Tx, songId: string, body: LyricsBody) {
-  if (!await tx.song.findUnique({ where: { id: songId }, select: { id: true } })) return { result: 'missing' as const }
+  const song = await tx.song.findUnique({ where: { id: songId }, select: { baseSongId: true } })
+  if (!song) return { result: 'missing' as const }
   const [current] = await tx.$queryRaw<Array<{ id: string; version: number; arrangement: unknown }>>`SELECT id, version, arrangement FROM "SongLyrics" WHERE "songId" = ${songId} FOR UPDATE`
   if ((current?.version ?? 0) !== body.version) return { result: 'stale' as const, version: current?.version ?? 0 }
   const types = [...new Set(body.sections.map(section => section.type))]
@@ -71,19 +76,28 @@ export async function replace(tx: Tx, songId: string, body: LyricsBody) {
     const kept = same && !taken.has(same.ref) ? same.ref : randomUUID()
     return { ...section, typeId: type, ref: ref ?? kept, position, chordPro: chordPro === undefined ? (same ? same.chordPro : null) : chordPro }
   })
+  // In a version, a section stays tied to its section of the original by its ref; its text is its own once it differs.
+  const stored = new Map(previous.map(section => [section.ref, section]))
+  const original = song.baseSongId ? new Map((await tx.lyricsSection.findMany({ where: { lyrics: { songId: song.baseSongId } }, select: { ref: true, text: true } })).map(section => [section.ref, section.text])) : null
+  const marked = rows.map(row => {
+    const before = stored.get(row.ref)
+    const baseRef = before?.baseRef ?? null
+    return { ...row, baseRef, ownText: baseRef !== null && original?.get(baseRef) !== row.text, reviewChords: Boolean(before?.reviewChords && before.text === row.text && before.chordPro === row.chordPro) }
+  })
   // A client that does not know about orders omits it: the stored one survives only while no section was added or removed.
   const arrangement = body.order !== undefined ? body.order.map(({ section, times }) => ({ ref: rows[section]!.ref, times }))
     : rows.length === previous.length ? current?.arrangement : undefined
   const order = Array.isArray(arrangement) && arrangement.length > 0 ? arrangement as Prisma.InputJsonValue : Prisma.DbNull
   if (!current) {
-    await tx.songLyrics.create({ data: { songId, published: body.published ?? body.sections.length > 0, key: body.key ?? null, arrangement: order, sections: { create: rows } }, select: { id: true } })
+    await tx.songLyrics.create({ data: { songId, published: body.published ?? body.sections.length > 0, key: body.key ?? null, arrangement: order, sections: { create: marked } }, select: { id: true } })
   } else {
     await tx.lyricsSection.deleteMany({ where: { lyricsId: current.id } })
     await tx.songLyrics.update({
       where: { id: current.id }, select: { id: true },
-      data: { version: { increment: 1 }, arrangement: order, ...(body.published === undefined ? {} : { published: body.published }), ...(body.key === undefined ? {} : { key: body.key }), sections: { create: rows } },
+      data: { version: { increment: 1 }, arrangement: order, ...(body.published === undefined ? {} : { published: body.published }), ...(body.key === undefined ? {} : { key: body.key }), sections: { create: marked } },
     })
   }
+  if (!song.baseSongId) await followOriginal(tx, songId, rows)
   return { result: 'ok' as const }
 }
 

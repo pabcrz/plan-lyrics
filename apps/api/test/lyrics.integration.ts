@@ -437,7 +437,7 @@ test('the public songbook follows the order of the song', async () => {
   expect(songs.find(item => item.title === 'Canción ordenada')?.sections.map(item => `${item.text} x${item.repeat}`)).toEqual(['Coro inventado x1', 'Estrofa inventada x1', 'Coro inventado x2'])
 })
 
-test('duplicating as a new arrangement copies sections and order into an independent, unpublished song', async () => {
+test('duplicating as a new arrangement copies sections and order into an unpublished version', async () => {
   const song = await newSong()
   await put('library', song.id, { version: 0, published: true, key: 'G', sections: [{ type: 'verso', chordPro: '[G]Línea inventada' }, chorus()], order: [{ section: 1, times: 2 }, { section: 0 }] })
   const duplicate = (subject: string | undefined, id: string, body: unknown) => call(subject, 'POST', `/api/songs/${id}/duplicate`, body)
@@ -445,7 +445,8 @@ test('duplicating as a new arrangement copies sections and order into an indepen
   expect((await duplicate('member', song.id, { title: 'Arreglo' })).status).toBe(403)
   expect((await duplicate('editor', 'no-existe', { title: 'Arreglo' })).status).toBe(404)
   expect((await duplicate('editor', song.id, { title: '' })).status).toBe(400)
-  const same = await duplicate('editor', song.id, { title: song.title, author: song.author })
+  // Title and author are unique per scope: General refuses a second one; a church's version may keep the original's.
+  const same = await duplicate('combined', song.id, { title: song.title, author: song.author })
   expect(same.status).toBe(409)
   expect(await db.song.count()).toBe(1)
 
