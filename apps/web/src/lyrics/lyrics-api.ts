@@ -38,15 +38,21 @@ export function useTransposedLyrics(songId: string, transposition: Transposition
   })
 }
 
-/** Reemplazo completo de la letra; la respuesta (con la versión nueva) reemplaza la caché. */
+/**
+ * Reemplazo completo de la letra; la respuesta (con la versión nueva) reemplaza la caché. `id` cambia cuando el guardado
+ * de los datos ya creó la versión de la iglesia; si la crea este, la respuesta trae su `songId`.
+ */
 export function useSaveLyrics(songId: string) {
   const api = useApiFetch()
   const client = useQueryClient()
-  return useCallback(async (body: LyricsBody) => {
-    const saved = await api<Lyrics>(path(songId), { method: 'PUT', body })
-    client.setQueryData(key(songId), saved)
+  return useCallback(async (body: LyricsBody, id = songId) => {
+    const saved = await api<Lyrics>(path(id), { method: 'PUT', body })
+    const target = saved.songId ?? id
+    client.setQueryData(key(target), saved)
     // Las lecturas transpuestas se hicieron sobre la letra anterior.
-    client.removeQueries({ queryKey: [...key(songId), 'view'] })
+    client.removeQueries({ queryKey: [...key(target), 'view'] })
+    // La letra de General queda vieja para esta iglesia: se vuelve a pedir al abrirla y ahí dice cuál es su versión.
+    if (target !== songId) await Promise.all([client.invalidateQueries({ queryKey: key(songId), refetchType: 'none' }), client.invalidateQueries({ queryKey: ['songs'] })])
     return saved
   }, [api, client, songId])
 }
@@ -55,10 +61,10 @@ export function useSaveLyrics(songId: string) {
 export function useTransposeSong(songId: string) {
   const api = useApiFetch()
   const save = useSaveLyrics(songId)
-  return useCallback(async (toKey: string) => {
-    const body = transposedBody(await api<Lyrics>(path(songId)), toKey)
+  return useCallback(async (toKey: string, id = songId) => {
+    const body = transposedBody(await api<Lyrics>(path(id)), toKey)
     if (!body) throw new Error('Cannot transpose')
-    return save(body)
+    return save(body, id)
   }, [api, save, songId])
 }
 

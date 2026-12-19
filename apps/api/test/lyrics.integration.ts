@@ -55,7 +55,7 @@ test('everyone who sees the library reads the lyrics, the internal data included
     const response = await call(subject, 'GET', path(song.id))
     expect(response.status, subject).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
-    expect(await json(response)).toEqual({ title: song.title, author: song.author, bpm: null, links: [], visibleToCongregation: true, version: 0, published: false, key: null, canEdit: ['library', 'owner', 'editor', 'admin'].includes(subject), sections: [], order: [] })
+    expect(await json(response)).toEqual({ title: song.title, author: song.author, bpm: null, links: [], visibleToCongregation: true, version: 0, published: false, key: null, canEdit: ['library', 'owner', 'editor', 'admin'].includes(subject), ...(['editor', 'admin'].includes(subject) ? { makesCopy: true } : {}), sections: [], order: [] })
   }
   await put('library', song.id, { version: 0, sections: [verse(), chorus()] })
   expect((await read('member', song.id)).sections.map(section => [section.type, section.typeName])).toEqual([['verso', 'Verso'], ['coro', 'Coro']])
@@ -456,7 +456,7 @@ test('duplicating as a new arrangement copies sections and order into an unpubli
   expect(created.status).toBe(201)
   const copy = await json<{ id: string }>(created)
   const [original, copied] = [await read('editor', song.id), await read('editor', copy.id)]
-  expect(copied).toEqual({ ...original, title: 'Canción ficticia uno (acústica)', version: 1, published: false })
+  expect(copied).toEqual({ ...original, makesCopy: undefined, title: 'Canción ficticia uno (acústica)', version: 1, published: false })
   await put('editor', copy.id, { version: 1, sections: [verse('Texto cambiado inventado')] })
   expect(await read('editor', song.id)).toEqual(original)
 })

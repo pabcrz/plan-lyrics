@@ -8,7 +8,7 @@ import { apiUrl } from '../api-url'
 import { blockSwitch } from '../pwa'
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code = '', readonly issues: string[] = [], readonly existing?: { id: string; name: string }, readonly services?: number, readonly affected: Array<{ position: number; type: string; typeName: string; label: string | null }> = [], readonly blocked: Array<{ songId: string; date: string }> = [], readonly elsewhere?: string) {
+  constructor(readonly status: number, readonly code = '', readonly issues: string[] = [], readonly existing?: { id: string; name: string }, readonly services?: number, readonly affected: Array<{ position: number; type: string; typeName: string; label: string | null }> = [], readonly blocked: Array<{ songId: string; date: string }> = [], readonly elsewhere?: string, readonly songId?: string) {
     super(`API ${status}`)
   }
 }
@@ -53,6 +53,7 @@ export function useApiFetch() {
         affectedSections((body as { sections?: unknown } | null)?.sections),
         blockedSongs((body as { blocked?: unknown } | null)?.blocked),
         typeof elsewhere?.name === 'string' ? elsewhere.name : undefined,
+        typeof (body as { songId?: unknown } | null)?.songId === 'string' ? (body as { songId: string }).songId : undefined,
       )
     }
     return (response.status === 204 ? undefined : await response.json()) as T

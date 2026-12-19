@@ -11,6 +11,7 @@ import { useTransposeSong } from '../lyrics/lyrics-api'
 import { EditHeader, Editor as LyricsEditor } from '../lyrics/LyricsEditPage'
 import { LyricsLoadFailure } from '../lyrics/LyricsPage'
 import { SongSections } from '../lyrics/SongSections'
+import { CopyNotice, ToVersion } from '../lyrics/SongVersion'
 import { useLyrics } from '../lyrics/lyrics-api'
 import type { Lyrics } from '../lyrics/lyrics-model'
 import { useViewPrefs } from '../lyrics/view-prefs'
@@ -43,6 +44,7 @@ function Panel({ song }: { song: Song }) {
   const mark = useChurchSong(song.id)
   if (access.isPending || lyrics.isPending || mark.isPending) return <p role="status" className="p-4">Cargando…</p>
   // Al recargar la letra (tras un conflicto) el editor empieza de nuevo; título y autor viven aquí y se conservan.
+  if (lyrics.data?.replacedBy) return <ToVersion id={lyrics.data.replacedBy} screen="editar" />
   if (access.data?.canCreate && lyrics.data?.canEdit) return <Unified song={{ ...song, bpm: lyrics.data.bpm ?? song.bpm, links: lyrics.data.links ?? song.links, visibleToCongregation: lyrics.data.visibleToCongregation ?? song.visibleToCongregation, isNew: mark.data?.isNew ?? false }} canMark={mark.data?.canEdit ?? false} lyrics={lyrics.data} loadedAt={lyrics.dataUpdatedAt} />
   return <SongScreen songId={song.id} />
 }
@@ -53,6 +55,7 @@ function SongScreen({ songId }: { songId: string }) {
   const mark = useChurchSong(songId)
   const goBack = useGoBack()
   const back = () => goBack(lyricsPath(songId))
+  if (query.data?.replacedBy) return <ToVersion id={query.data.replacedBy} screen="editar" />
   return query.data?.canEdit
     ? (mark.isPending ? <p role="status" className="p-4">Cargando…</p> : <SongDetails key={songId} songId={songId} lyrics={query.data} mark={mark.data} back={back} />)
     : (
@@ -61,7 +64,7 @@ function SongScreen({ songId }: { songId: string }) {
         <main className="grid gap-4 p-4">
           {query.isPending && <p role="status" className="m-0 text-text-2">Cargando…</p>}
           {query.isError && <LyricsLoadFailure error={query.error} onRetry={() => void query.refetch()} />}
-          {query.data && <Notice title="Solo lectura">Editar canciones requiere el acceso de editor de biblioteca.</Notice>}
+          {query.data && <Notice title="Solo lectura">Los cantos los editan quienes administran o editan servicios en tu iglesia.</Notice>}
         </main>
       </div>
     )
@@ -119,11 +122,13 @@ function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: L
       setSaved(now); setTitle(now.title); setAuthor(now.author); setBpm(now.bpm); setLinks(now.links); setSame(result.sameAs ?? null)
       // Los acordes van aparte: si fallan, lo demás ya quedó y el tono sigue pendiente de guardar.
       if (transpose) {
-        const moved = await transposeSong(key!).then(() => true, () => false)
+        const moved = await transposeSong(key!, result.id).then(() => true, () => false)
         if (!moved) { setFailure('No se pudieron mover los acordes. El tono base no cambió; inténtalo de nuevo.'); setSending(false); return }
         setSaved({ ...now, key })
       }
       showToast('Cambios guardados')
+      // Guardar un canto de General creó la versión de la iglesia: la pantalla sigue en ella.
+      if (result.id !== songId) return void navigate(`/canciones/${encodeURIComponent(result.id)}/editar`, { replace: true })
     } catch (caught) {
       setFailure(caught instanceof ApiError && caught.status === 400 ? 'Revisa los datos e inténtalo de nuevo.' : songFailureText(caught))
     }
@@ -144,6 +149,7 @@ function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: L
           <LinksField key={saved.links.join()} saved={saved.links} value={links} error={errors.links} onChange={setLinks} />
           <Switch checked={visible} onCheckedChange={setVisible} label="Visible para la congregación" description="Aparece en la lista pública de cantos que se comparte con la iglesia." />
           {mark?.canEdit && <Switch checked={isNew} onCheckedChange={setIsNew} label="Canto nuevo" description="Se puede proponer en un setlist solo con la anticipación que fijan los Ajustes. Quita la marca cuando deje de ser nuevo." />}
+          {lyrics.makesCopy && <CopyNotice />}
           {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
           {same && <SameSongNotice other={same} />}
         </form>
@@ -157,7 +163,7 @@ function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: L
 
         <div className="mt-6 grid gap-2 px-4">
           {hasLyrics && <Button variant="quiet" block onClick={() => setDuplicating(true)}>Duplicar como arreglo nuevo</Button>}
-          <DeleteSong song={{ id: songId, title: saved.title }} />
+          {!lyrics.makesCopy && <DeleteSong song={{ id: songId, title: saved.title }} />}
         </div>
       </main>
 
@@ -219,9 +225,9 @@ function Unified({ song, lyrics, loadedAt, canMark }: { song: Song; lyrics: Lyri
           setSaved(next)
           // Al guardar el panel se cierra, así que el aviso va en un toast y no en la pantalla.
           if (result.sameAs) showToast(`Guardado. Ya hay otra canción con ese título y autor: ${result.sameAs.title}${result.sameAs.author ? ` · ${result.sameAs.author}` : ''}.`)
-          return undefined
+          return { songId: result.id }
         } catch (caught) {
-          return songFailureText(caught)
+          return { failure: songFailureText(caught) }
         }
       },
       done: () => void navigate('/canciones', { replace: true }),
@@ -239,7 +245,7 @@ function Unified({ song, lyrics, loadedAt, canMark }: { song: Song; lyrics: Lyri
           {canMark && <Switch checked={isNew} onCheckedChange={setIsNew} label="Canto nuevo" description="Se puede proponer en un setlist solo con la anticipación que fijan los Ajustes. Quita la marca cuando deje de ser nuevo." />}
         </div>
       ),
-      footer: <DeleteSong song={song} />,
+      footer: lyrics.makesCopy ? null : <DeleteSong song={song} />,
     }} />
   )
 }

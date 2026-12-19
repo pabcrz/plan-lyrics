@@ -27,7 +27,11 @@ export type Section = { ref?: string; type: string; typeName: string; label: str
 export type OrderEntry = { section: number; times: number }
 /** El orden propio de un canto en un servicio: apunta a las secciones por su referencia estable. */
 export type RefEntry = { ref: string; times: number }
-export type Lyrics = { order?: OrderEntry[]; title?: string; author?: string; bpm?: number | null; links?: string[]; visibleToCongregation?: boolean; version: number; published: boolean; key: string | null; canEdit: boolean; sections: Section[]; semitones?: number }
+export type Lyrics = { order?: OrderEntry[]; title?: string; author?: string; bpm?: number | null; links?: string[]; visibleToCongregation?: boolean; version: number; published: boolean; key: string | null; canEdit: boolean; sections: Section[]; semitones?: number
+  /** Canto de General visto por quien edita en una iglesia: al guardar se copia, o su iglesia ya tiene la versión. */
+  makesCopy?: boolean; replacedBy?: string
+  /** Solo en la respuesta de un guardado que creó o alcanzó la versión de la iglesia. */
+  songId?: string }
 
 /**
  * Sección en edición: `key` identifica la tarjeta aunque cambie de lugar y `text` es texto plano, con los acordes en la

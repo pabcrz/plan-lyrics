@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { Link, useLocation, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Button, Field, Icon, Notice, Segmented, Sheet, showToast, Switch, TextField, Toast, inputClass } from '../ui'
 import { cx } from '../ui/cx'
 import { useLeaveGuard } from '../calendar/leave-guard'
@@ -14,6 +14,7 @@ import { transposeLyrics } from './transpose'
 import { parseLines } from './chords'
 import { plainToLines } from './plain-text'
 import { SongSections } from './SongSections'
+import { CopyNotice, ToVersion } from './SongVersion'
 import { LyricsHeader, LyricsLoadFailure } from './LyricsPage'
 import { useChordSuffixes, useLyrics, useReloadLyrics, useSaveLyrics, useSectionTypes } from './lyrics-api'
 import {
@@ -49,6 +50,7 @@ export function LyricsEditPage() {
   const viewPath = `/canciones/${encodeURIComponent(songId)}/letra`
   const lyrics = query.data
 
+  if (lyrics?.replacedBy) return <ToVersion id={lyrics.replacedBy} screen="letra/editar" />
   if (lyrics?.canEdit) return <Editor key={query.dataUpdatedAt} songId={songId} lyrics={lyrics} title={nav.title ?? lyrics.title} back={nav.back} serviceKey={nav.key} serviceOrder={nav.order} />
   return (
     <div className="mx-auto min-h-dvh max-w-[480px] sm:max-w-[720px]">
@@ -86,8 +88,8 @@ export type SongPart = {
   dirty: boolean
   /** Revisa los campos y muestra sus errores; falso si falta algo. */
   validate: () => boolean
-  /** Guarda título y autor; devuelve el texto del fallo, o nada si se guardó. */
-  save: () => Promise<string | undefined>
+  /** Guarda título y autor; devuelve el texto del fallo o el canto guardado, que puede ser la versión recién creada. */
+  save: () => Promise<{ failure: string } | { songId: string }>
   /** Todo quedó guardado. */
   done: () => void
   /** Avisa si hay cambios sin guardar, para que la lista pregunte antes de cambiar de canción. */
@@ -98,6 +100,10 @@ export type SongPart = {
 export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, song }: { songId: string; lyrics: Lyrics; title?: string; back?: string; serviceKey?: string; serviceOrder?: RefEntry[]; song?: SongPart }) {
   const goBack = useGoBack()
   const save = useSaveLyrics(songId)
+  const navigate = useNavigate()
+  // El canto al que se manda la letra: cambia si guardar los datos creó la versión de la iglesia.
+  const target = useRef(songId)
+  const [replaced, setReplaced] = useState<string>()
   const reload = useReloadLyrics(songId)
   const [loaded] = useState(() => { const drafts = toDraft(lyrics.sections); return { sections: drafts, order: toDraftOrder(lyrics, drafts) } })
   const [sections, setSections] = useState<DraftSection[]>(loaded.sections)
@@ -253,18 +259,19 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
     // Primero la canción: si falla, la letra no se manda y todo sigue en pantalla.
     const songSaved = Boolean(song?.dirty)
     if (song?.dirty) {
-      const failed = await song.save()
-      if (failed) {
-        setFailure(lyricsDirty ? `${failed} No se guardó nada; tus cambios siguen aquí.` : failed)
+      const result = await song.save()
+      if ('failure' in result) {
+        setFailure(lyricsDirty ? `${result.failure} No se guardó nada; tus cambios siguen aquí.` : result.failure)
         setSending(false)
         return
       }
+      target.current = result.songId
     }
     if (song && !lyricsDirty) return song.done()
     try {
       const body = toBody(lyrics.version, sections, order, published, accepted, baseKey === lyrics.key ? undefined : baseKey)
       // Lo escrito está en el tono anterior; transportar mueve solo los acordes, al tono elegido.
-      await save(transpose ? { ...body, sections: transposeLyrics({ key: lyrics.key, sections: body.sections as Section[] }, baseKey!)!.sections } : body)
+      await save(transpose ? { ...body, sections: transposeLyrics({ key: lyrics.key, sections: body.sections as Section[] }, baseKey!)!.sections } : body, target.current)
       if (song) song.done()
       else {
         showToast('Letra guardada')
@@ -272,7 +279,10 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
       }
     } catch (caught) {
       const partial = songSaved ? 'Se guardaron el título y el autor, pero no la letra.' : ''
-      if (caught instanceof ApiError && caught.status === 409) {
+      if (caught instanceof ApiError && caught.code === 'Song replaced') {
+        setReplaced(caught.songId)
+        setFailure(partial)
+      } else if (caught instanceof ApiError && caught.status === 409) {
         setConflict(true)
         setFailure(partial)
       } else setFailure(`${partial} ${saveFailureText(caught)}`.trim())
@@ -283,7 +293,7 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
   // Vuelve a donde se abrió (normalmente «Editar canción»), sin apilar la letra otra vez.
   const leave = () => goBack(viewPath, { title, back, key: serviceKey, order: serviceOrder })
   // En su propia pantalla, la navegación principal y cerrar la pestaña también preguntan; en el panel lo hace la biblioteca.
-  const ask = useCallback((go: () => void) => setLeaving(() => go), [])
+  const ask = useCallback((go: () => void) => setLeaving(() => go), [setLeaving])
   useLeaveGuard(dirty && !song ? ask : null)
 
   /** La tarjeta de una sección. Con `entry`, arriba lleva su asa y cuántas veces se canta; sin ella la sección está fuera del orden. */
@@ -362,6 +372,13 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
               <span className="mt-2 block"><Button variant="secondary" onClick={() => void reload()}>Recargar la letra</Button></span>
             </Notice>
           )}
+          {replaced && (
+            <Notice tone="warn" icon="alert" role="alert" title="Tu iglesia ya tiene su versión de este canto">
+              Lo que escribiste aquí no se guardó.
+              <span className="mt-2 block"><Button variant="secondary" onClick={() => void navigate(`/canciones/${encodeURIComponent(replaced)}/letra`, { replace: true })}>Abrir la versión</Button></span>
+            </Notice>
+          )}
+          {lyrics.makesCopy && <CopyNotice />}
           {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
         </div>
 
@@ -431,7 +448,7 @@ export function Editor({ songId, lyrics, title, back, serviceKey, serviceOrder, 
             <Toast message={notice.message} onUndo={notice.restore} onDismiss={() => setNotice(null)} />
           </div>
         )}
-        <Button block loading={sending} disabled={!dirty || conflict} onClick={() => requestSave()}>Guardar</Button>
+        <Button block loading={sending} disabled={!dirty || conflict || Boolean(replaced)} onClick={() => requestSave()}>Guardar</Button>
         {lyricsDirty && <Button variant="quiet" block onClick={() => { setSections(loaded.sections); setOrder(loaded.order); setBaseKey(lyrics.key); setPublished(startsPublished); setInvalid(new Set()); setFailure(''); setConflict(false) }}>Descartar cambios</Button>}
       </div>
       {pasting && (

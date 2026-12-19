@@ -1,3 +1,4 @@
+import { ToVersion } from './SongVersion'
 import { useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { Button, Icon, Notice, Sheet, showToast } from '../ui'
@@ -155,15 +156,18 @@ export function LyricsPage() {
     setSending(true)
     setFailure('')
     try {
-      await transposeSong(toKey)
+      const saved = await transposeSong(toKey)
       setOffset(0)
       showToast(`Tono base guardado en ${toKey}`)
+      if (saved.songId) void navigate(`/canciones/${encodeURIComponent(saved.songId)}/letra`, { replace: true })
     } catch (caught) {
       setFailure(saveFailureText(caught))
     }
     setKeeping(null)
     setSending(false)
   }
+
+  if (stored?.replacedBy) return <ToVersion id={stored.replacedBy} screen="letra" />
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">

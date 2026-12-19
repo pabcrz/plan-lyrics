@@ -115,6 +115,16 @@ test('the platform owner and the library editors edit General directly, and a me
   expect((await read('b-editor', id)).sections[0].chordPro).toBe('[D]Camino bajo el [G]cielo')
 })
 
+test('the lyrics of a General song tell a church editor whether saving copies it or a version already exists', async () => {
+  const id = await general()
+  expect((await read('editor', id)).makesCopy).toBe(true)
+  for (const subject of ['owner', 'member']) expect(await read(subject, id)).not.toHaveProperty('makesCopy')
+  const saved = await json(await saving('editor', id, { chordPro: '[Am]Camino' }))
+  expect((await read('editor', id)).replacedBy).toBe(saved.songId)
+  expect(await read('editor', saved.songId)).not.toHaveProperty('makesCopy')
+  expect(await read('b-editor', id)).not.toHaveProperty('replacedBy')
+})
+
 test('saving without changes, or only the visibility, keeps the song in General', async () => {
   const id = await general()
   expect((await saving('editor', id)).status).toBe(200)

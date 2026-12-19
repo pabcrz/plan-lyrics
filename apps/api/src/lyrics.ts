@@ -160,10 +160,15 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
     if (!query.ok) return c.json({ error: 'Invalid request' }, 400)
     const songId = c.req.param('songId')!
     const song = await db.song.findFirst({ where: { id: songId, ...access.scope }, select: { churchId: true } })
-    const canEdit = Boolean(song) && canEditSong(song!, await editorRights(db, c.get('clerkSubject')), access.church)
+    const rights = await editorRights(db, c.get('clerkSubject'))
+    const canEdit = Boolean(song) && canEditSong(song!, rights, access.church)
     const lyrics = await readLyrics(db, songId, access.scope, canEdit, query.request)
     if (lyrics === 'impossible') return c.json({ error: 'Invalid request' }, 400)
-    return lyrics ? c.json(lyrics) : c.json({ error: 'Not found' }, 404)
+    if (!lyrics) return c.json({ error: 'Not found' }, 404)
+    // What a church editor needs on a General song: saving will copy it, or the church already has its version.
+    if (!canEdit || rights.general || song!.churchId !== null) return c.json(lyrics)
+    const version = await db.song.findFirst({ where: { churchId: access.church!.churchId, replacesSongId: songId }, select: { id: true } })
+    return c.json({ ...lyrics, ...(version ? { replacedBy: version.id } : { makesCopy: true }) })
   }))
 
   // The whole library with its lyrics in one answer, to read it without network. Same access and shape as a single read.
