@@ -63,9 +63,10 @@ test('a new service is a draft that only editors see until it is published', asy
     plan: (await get(subject, '/api/preaching?month=2026-11')).length,
     detail: await Promise.all(['assignments', 'setlist', 'preaching'].map(async part => (await call(subject, 'GET', `/api/services/${id}/${part}`)).status)),
   })
-  const hidden = { month: 0, agenda: 0, turns: 0, plan: 0, detail: [404, 404, 404] }
   const shown = { month: 1, agenda: 1, turns: 1, plan: 1, detail: [200, 200, 200] }
-  expect(await seen('member')).toEqual(hidden)
+  // Who takes part reads the date and their side from the start; the turns and the home of several churches wait.
+  expect(await seen('member')).toEqual({ ...shown, agenda: 0, turns: 0 })
+  expect((await get('member', `/api/services/${id}/setlist`)).entries).toEqual([])
   expect(await seen('editor')).toEqual(shown)
   expect(await seen('admin')).toEqual(shown)
 

@@ -103,17 +103,17 @@ test('without repeating, only the first dates get a preacher', async () => {
   expect(within(screen.getByRole('region', { name: 'Predicadores por fecha' })).getAllByRole('listitem').map((row) => row.textContent?.endsWith('Sin predicador'))).toEqual([false, true, true])
 })
 
-test('the review shows each preacher and the batch sends them, also when the preacher is the director', async () => {
+test('the review shows each preacher and the batch sends them', async () => {
   const calls = stubApi({ church: preachingChurch, period: period(fridays('13', '20')), directory: people, batch: echo })
   page()
-  await toPreachers('Juan', 'Luis')
+  await toPreachers('Ana', 'Luis')
   fireEvent.click(screen.getByRole('button', { name: 'Revisar' }))
   expect(await screen.findByLabelText('Paso 4/4')).toBeTruthy()
-  expect(rowOf('13').getAttribute('aria-label')).toContain('Juan Pérez, predica Juan Pérez')
+  expect(rowOf('13').getAttribute('aria-label')).toContain('Juan Pérez, predica Ana Ramírez')
   expect(rowOf('20').textContent).toContain('Predica: Luis Herrera')
   fireEvent.click(screen.getByRole('button', { name: /Crear 2 servicios/ }))
   await screen.findByText('2 servicios creados')
-  expect(sent(calls).entries.map((entry) => [entry.date, entry.directorId, entry.preacherId])).toEqual([['2026-11-13', 'p3', 'p3'], ['2026-11-20', 'p3', 'p2']])
+  expect(sent(calls).entries.map((entry) => [entry.date, entry.directorId, entry.preacherId])).toEqual([['2026-11-13', 'p3', 'p1'], ['2026-11-20', 'p3', 'p2']])
 })
 
 test('the row menu names the date preacher, not its director, or says there is none', async () => {
@@ -184,4 +184,13 @@ test('a date removed from the batch takes no preacher with it', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Confirmar y crear' }))
   await screen.findByText('1 servicio creado')
   expect(sent(calls).entries.map((entry) => [entry.date, entry.preacherId])).toEqual([['2026-11-20', 'p2']])
+})
+
+test('the review names the dates where one person directs and preaches, and creates nothing until fixed', async () => {
+  stubApi({ church: preachingChurch, period: period(fridays('13')), directory: people })
+  page()
+  await toPreachers('Juan')
+  fireEvent.click(screen.getByRole('button', { name: 'Revisar' }))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/13 nov/)
+  expect((screen.getByRole('button', { name: 'Crear 1 servicio' }) as HTMLButtonElement).disabled).toBe(true)
 })

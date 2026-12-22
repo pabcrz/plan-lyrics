@@ -54,6 +54,25 @@ test('merges the same e-mail into the oldest person: services, assignments, chur
   expect(await db.rotationSequence.findFirstOrThrow({ where: { roleId: 'role-merge' } })).toMatchObject({ memberIds: [keeper.id], nextPersonId: keeper.id })
 })
 
+test('a merge that would make someone direct and preach one service is reported and left alone', async () => {
+  const one = await person('Fusion Noe', ['church-a'])
+  const other = await person('Fusion Noe', ['church-a'])
+  const held = await service('church-a', one.id, 9)
+  await db.servicePreaching.create({ data: { serviceId: held.id, churchId: 'church-a', preacherId: other.id } })
+  const report = await mergePeople(db, true)
+  expect(report.skipped.map(group => group.reason)).toEqual(['directs-and-preaches'])
+  expect(await db.person.count({ where: { name: 'Fusion Noe' } })).toBe(2)
+})
+
+test('one record that already directed and preached a service does not block its merge', async () => {
+  const one = await person('Fusion Ivo', ['church-a'])
+  await person('Fusion Ivo', ['church-b'])
+  const held = await service('church-a', one.id, 10)
+  await db.servicePreaching.create({ data: { serviceId: held.id, churchId: 'church-a', preacherId: one.id } })
+  expect((await mergePeople(db, true)).skipped).toEqual([])
+  expect(await db.person.count({ where: { name: 'Fusion Ivo' } })).toBe(1)
+})
+
 test('a dry run reports the same groups and writes nothing', async () => {
   await person('Fusion Ana', ['church-a'])
   await person('fusion ana', ['church-b'])

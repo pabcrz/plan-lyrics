@@ -146,7 +146,7 @@ function Form({ church }: { church: Church }) {
       void navigate({ pathname: '/', search: monthOf(date) === monthOf(today) ? '' : `?mes=${monthOf(date)}` }, { state: { created: true } })
     } catch (caught) {
       const code = caught instanceof ApiError ? caught.status : 0
-      setFailure(caught instanceof ApiError && caught.code === 'Date closed' ? 'Esa fecha está marcada como «No hay culto». Elige otra.' : code === 409 ? 'Esa fecha ya está completa. Elige otra.' : code === 403 ? 'No tienes permiso para crear servicios.' : 'No se pudo crear el servicio. Inténtalo de nuevo.')
+      setFailure(caught instanceof ApiError && caught.code === 'Date closed' ? 'Esa fecha está marcada como «No hay culto». Elige otra.' : caught instanceof ApiError && caught.code === 'Directs and preaches' ? 'Una persona no puede dirigir y predicar en el mismo servicio.' : code === 409 ? 'Esa fecha ya está completa. Elige otra.' : code === 403 ? 'No tienes permiso para crear servicios.' : 'No se pudo crear el servicio. Inténtalo de nuevo.')
       setSending(false)
     }
   }

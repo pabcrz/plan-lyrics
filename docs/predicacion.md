@@ -49,3 +49,10 @@ Producto no define lo siguiente; se aplicó el criterio más restrictivo y queda
 - La lista de predicadores de un lote **no se guarda** para continuarla en el lote siguiente (la continuidad desde el lote anterior es una regla de la dirección que producto no repite para la predicación).
 - Las fechas pasadas no se modifican (mismo criterio que las participaciones).
 - Fuera de alcance de este corte (ya cubierto en [compartir](compartir.md)): enlaces, PDF de predicaciones y vista de congregantes. Sigue fuera: la predicación en el formulario de «Nuevo servicio» (se agrega después desde el detalle) y avisar de turnos de predicación al dar de baja a una persona del directorio.
+
+## Acceso y regla de dirección
+
+- Una persona no puede dirigir y predicar en el mismo servicio. La API rechaza la combinación con `400 Directs and preaches` al crear el servicio (individual o en lote), guardar la predicación, intercambiar predicadores o cambiar de director. Los datos guardados antes de esta regla no se modifican.
+- «Predicaciones» (sección y `GET /api/preaching`) se abre a quien administra o edita y a quien predica: marcado como predicador o con alguna fecha asignada. Cada integrante solo ve sus fechas.
+
+La única excepción está en la lista de servicios: quien dirige una fecha recibe el **nombre** de quien predica en ella, sin tema, pasajes ni notas.

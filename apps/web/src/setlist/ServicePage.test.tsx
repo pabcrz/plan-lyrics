@@ -42,7 +42,7 @@ type Options = { title?: string; serviceStatus?: Setlist['service']['status']; b
 
 /** Servidor ficticio en memoria con las mismas reglas que la API: versión, orden y respuestas completas. */
 function stubSetlist(options: Options = {}) {
-  const state = { version: 4, entries: options.entries ?? initial(), library: [...lib], stale: options.staleOnce ?? false, next: 100, status: options.serviceStatus ?? 'DRAFT' as Setlist['service']['status'] }
+  const state = { version: 4, entries: options.entries ?? initial(), library: [...lib], stale: options.staleOnce ?? false, next: 100, status: options.serviceStatus ?? (options.canEdit === false ? 'PUBLISHED' : 'DRAFT') as Setlist['service']['status'] }
   const calls: Array<{ method: string; url: string; body?: Record<string, unknown> }> = []
   const blockEnd = (momentId: string) => {
     let at = state.entries.findIndex((item) => item.id === momentId) + 1
@@ -995,14 +995,13 @@ test('a proposal waiting for review is announced on the service, without opening
   expect(await screen.findByRole('dialog', { name: 'Propuesta del director' })).toBeTruthy()
 })
 
-test('a member who only preaches sees no setlist and no team', async () => {
+test('a member who only preaches sees the team but no setlist', async () => {
   const { calls } = stubSetlist({ canEdit: false, usesPreaching: true, entries: [], access: { praise: false, preaching: true }, services: [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED', director: null, songCount: 0 }] })
   page()
   expect(await screen.findByRole('heading', { name: 'Servicio dominical' })).toBeTruthy()
   await waitFor(() => expect(calls.some((call) => call.url.startsWith('/api/services?month='))).toBe(true))
   expect(screen.queryByRole('heading', { name: /^Setlist/ })).toBeNull()
-  expect(screen.queryByText('Dirige:')).toBeNull()
-  expect(calls.some((call) => call.url.endsWith('/assignments'))).toBe(false)
+  await waitFor(() => expect(calls.some((call) => call.url.endsWith('/assignments'))).toBe(true))
 })
 
 test('a member who only takes part in the praise sees no preaching', async () => {
@@ -1058,11 +1057,11 @@ test('a member who only takes part in the praise gets the date once as title and
   expect(box.textContent).not.toContain('Predica')
 })
 
-test('a member who only preaches gets the topic and no «Dirige»', async () => {
+test('a member who only preaches gets the topic and also who directs', async () => {
   const { heading, box } = await header({ access: preachingOnly })
   expect(heading).toBe('La gracia')
   expect(box.textContent).toContain('Predica: Luis Herrera')
-  expect(box.textContent).not.toContain('Dirige')
+  expect(box.textContent).toContain('Dirige')
 })
 
 test('a special name is the title, with the topic below only for whoever sees the preaching', async () => {
@@ -1199,4 +1198,12 @@ test('a service of another church is only read here: nothing to share', async ()
   expect(await screen.findByText('Servicio de Otra iglesia')).toBeTruthy()
   expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'Exportar imagen' })).toBeNull()
+})
+
+test('a member opens a draft and finds the setlist pending and the preaching without details', async () => {
+  stubSetlist({ canEdit: false, usesPreaching: true, serviceStatus: 'DRAFT', entries: [], access: { praise: true, preaching: false }, services: [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'DRAFT', director: null, songCount: 0 }] })
+  page()
+  expect(await screen.findByText('Setlist pendiente')).toBeTruthy()
+  expect(screen.getByText('Predicación sin detalles')).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: /^Setlist$/ })).toBeNull()
 })

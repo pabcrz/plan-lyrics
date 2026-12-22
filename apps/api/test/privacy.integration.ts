@@ -57,10 +57,10 @@ const shown = (items: Item[]) => Object.fromEntries(items.map(item => [item.titl
 test('a member only gets the services they take part in, with their side of each', async () => {
   const expected = {
     alabanza: [true, 1, null],
-    predica: [false, 0, 'Tema de predica'],
+    predica: [true, 0, 'Tema de predica'],
     ambas: [true, 1, 'Tema de ambas'],
   }
-  expect(shown((await get('member', '/api/services?month=2026-11')).filter((item: Item) => item.title !== 'pasado ajeno'))).toEqual(expected)
+  expect(shown((await get('member', '/api/services?month=2026-11')).filter((item: Item) => item.title !== 'pasado ajeno'))).toEqual({ ...expected, borrador: [true, 0, 'Tema de borrador'] })
   expect(shown(await get('member', '/api/me/agenda'))).toEqual(expected)
   const editor = await get('editor', '/api/services?month=2026-11')
   expect(editor).toHaveLength(6)
@@ -75,16 +75,18 @@ test('the screens of a service only carry the side the member takes part in', as
     return { access: setlist.access, songs: setlist.entries.length, team: team.assignments.length, director: team.service.director !== null, topic: sermon.topic, preacher: sermon.preacher !== null }
   }
   expect(await detail('alabanza')).toEqual({ access: { praise: true, preaching: false }, songs: 1, team: 1, director: true, topic: '', preacher: false })
-  expect(await detail('predica')).toEqual({ access: { praise: false, preaching: true }, songs: 0, team: 0, director: false, topic: 'Tema de predica', preacher: true })
+  expect(await detail('predica')).toEqual({ access: { praise: false, preaching: true }, songs: 0, team: 1, director: true, topic: 'Tema de predica', preacher: true })
   expect(await detail('ambas')).toEqual({ access: { praise: true, preaching: true }, songs: 1, team: 1, director: true, topic: 'Tema de ambas', preacher: true })
-  for (const title of ['ajeno', 'borrador']) {
+  // A draft of theirs opens with the team and their own preaching, never with the setlist.
+  expect(await detail('borrador')).toEqual({ access: { praise: true, preaching: true }, songs: 0, team: 1, director: true, topic: 'Tema de borrador', preacher: true })
+  for (const title of ['ajeno']) {
     for (const part of ['setlist', 'assignments', 'preaching']) expect((await call('member', `/api/services/${ids[title]}/${part}`)).status, `${title} ${part}`).toBe(404)
   }
 })
 
 test('the lists across services only count the side the member takes part in', async () => {
   const plan = await get('member', '/api/preaching?month=2026-11')
-  expect(plan.map((row: { service: { title: string } }) => row.service.title)).toEqual(['predica', 'ambas'])
+  expect(plan.map((row: { service: { title: string } }) => row.service.title)).toEqual(['predica', 'ambas', 'borrador'])
   const turns = await get('member', '/api/role-turns?roleId=role-privacy')
   expect(turns.map((turn: { serviceId: string }) => turn.serviceId)).toEqual([ids.alabanza, ids.ambas])
   expect((await get('member', '/api/songs?q=privado'))[0]).toMatchObject({ uses: 0, lastUsed: null })

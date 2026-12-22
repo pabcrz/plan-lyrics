@@ -79,7 +79,10 @@ test('notes reach administrators, editors and the assigned preacher with an acco
   for (const subject of ['editor', 'admin']) expect((await json(await read(subject, mine))).notes).toBe('- Punto uno\n- Punto **dos**')
   // The preacher with an account reads the notes of their own date, but being a preacher gives nothing more.
   expect(await json(await read('combined', mine))).toMatchObject({ canSeeNotes: true, notes: '- Punto uno\n- Punto **dos**', preacher: { id: withAccount } })
-  expect((await read('combined', other)).status).toBe(404)
+  // As a director they may open the other date, but nothing of its preaching travels.
+  const theirs = await json(await read('combined', other))
+  expect(theirs).toMatchObject({ preacher: null, topic: '', canSeeNotes: false })
+  expect(theirs).not.toHaveProperty('notes')
   // A member who takes no part in the service does not even learn it exists.
   expect((await read('member', mine)).status).toBe(404)
   expect((await read(undefined, mine)).status).toBe(401)
@@ -96,7 +99,9 @@ test('a removed preacher or a person without an account never reads the notes', 
   expect((await read('combined', id)).status).toBe(404)
   await db.churchPerson.update({ where: { churchId_personId: { churchId: 'church-a', personId: withAccount } }, data: { removedAt: null } })
   await save('editor', id, section({ preacherId: luis }))
-  expect((await read('combined', id)).status).toBe(404)
+  const after = await json(await read('combined', id))
+  expect(after).toMatchObject({ preacher: null, canSeeNotes: false })
+  expect(after).not.toHaveProperty('notes')
 })
 
 test('the section is optional, starts empty and an emptied one is not stored', async () => {
@@ -110,15 +115,14 @@ test('the section is optional, starts empty and an emptied one is not stored', a
   expect(await db.servicePreaching.count({ where: { serviceId: id } })).toBe(0)
 })
 
-test('the same person may direct and preach a service, and may preach several dates in a row', async () => {
-  // The default restriction (Dirigir + Batería) only governs the musical roles, never preaching.
+test('the same person may preach several dates in a row, but not one they direct', async () => {
   const first = await create('2026-11-13')
   const second = await create('2026-11-15', { directorId: luis })
-  expect((await save('editor', first, section({ preacherId: 'person-a' }))).status).toBe(200)
-  expect((await save('editor', second, section({ preacherId: luis }))).status).toBe(200)
+  expect((await save('editor', first, section({ preacherId: luis }))).status).toBe(200)
+  expect(await json(await save('editor', second, section({ preacherId: luis })))).toEqual({ error: 'Directs and preaches' })
   const third = await create('2026-11-20')
   expect((await save('editor', third, section({ preacherId: luis }))).status).toBe(200)
-  expect(await Promise.all([second, third].map(preacherOf))).toEqual([luis, luis])
+  expect(await Promise.all([first, second, third].map(preacherOf))).toEqual([luis, null, luis])
 })
 
 test('text is cleaned and limited on the server: nothing is truncated and nothing becomes markup', async () => {

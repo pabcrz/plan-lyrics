@@ -3,7 +3,7 @@ import { guarded } from './active-guard.js'
 import { lockChurch, type Tx } from './participation-generation.js'
 import { canSeeNotes, documentRange, isEmptyPreaching, preachingBody, swapPreachingBody } from './preaching-rules.js'
 import type { PrismaClient } from './generated/prisma/client.ts'
-import { isoDate, monthQuery, todayInZone, visibleTo, ownAssignments, partsOf } from './service-rules.js'
+import { isoDate, monthQuery, todayInZone, visibleTo, ownAssignments, partsOf, listedFor } from './service-rules.js'
 import type { Active } from './services.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
@@ -51,9 +51,12 @@ export function preachingRoutes(config: SessionConfig, db?: PrismaClient, now: (
     if (!church.usesPreaching) return off(c)
     const month = monthQuery.safeParse(c.req.query('month'))
     if (!month.success) return c.json({ error: 'Invalid request' }, 400)
+    if (!church.seesPreaching) return c.json({ error: 'Forbidden' }, 403)
     const [year, number] = month.data.split('-').map(Number) as [number, number]
     const rows = await db.service.findMany({
-      where: { churchId: church.churchId, date: { gte: new Date(Date.UTC(year, number - 1, 1)), lt: new Date(Date.UTC(year, number, 1)) }, ...visibleTo(church, 'preaching') },
+      where: { churchId: church.churchId, date: { gte: new Date(Date.UTC(year, number - 1, 1)), lt: new Date(Date.UTC(year, number, 1)) },
+        // A preacher reads their own dates from the moment they are scheduled.
+        ...(church.canEdit ? {} : { OR: visibleTo(church, 'preaching').OR }) },
       orderBy: [{ date: 'asc' }, { slot: 'asc' }],
       select: { id: true, title: true, date: true, slot: true, time: true, status: true, preaching: { select: preachingSelect } },
     })
@@ -70,7 +73,7 @@ export function preachingRoutes(config: SessionConfig, db?: PrismaClient, now: (
 
   routes.get('/api/services/:serviceId/preaching', guarded(db, 'preaching_read_failed', async (c, db, church) => {
     if (!church.usesPreaching) return off(c)
-    const service = await db.service.findFirst({ where: { id: param(c, 'serviceId'), churchId: church.churchId, ...visibleTo(church) }, select: { id: true, directorId: true, assignments: ownAssignments(church.personId), preaching: { select: preachingSelect } } })
+    const service = await db.service.findFirst({ where: { id: param(c, 'serviceId'), churchId: church.churchId, ...listedFor(church) }, select: { id: true, directorId: true, assignments: ownAssignments(church.personId), preaching: { select: preachingSelect } } })
     if (!service) return c.json({ error: 'Not found' }, 404)
     // A member who only takes part in the praise gets the section empty.
     return c.json(await present(db, church, c.get('clerkSubject'), service.id, partsOf(church, service).preaching ? service.preaching : null))
@@ -84,13 +87,14 @@ export function preachingRoutes(config: SessionConfig, db?: PrismaClient, now: (
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const result = await db.$transaction(async tx => {
       await lockChurch(tx, church.churchId)
-      const service = await tx.service.findFirst({ where: { id: param(c, 'serviceId'), churchId: church.churchId }, select: { id: true, date: true, preaching: { select: { preacherId: true } } } })
+      const service = await tx.service.findFirst({ where: { id: param(c, 'serviceId'), churchId: church.churchId }, select: { id: true, date: true, directorId: true, preaching: { select: { preacherId: true } } } })
       if (!service) return 'missing' as const
       // Past services are a record; today is still editable.
       if (day(service.date) < todayInZone(now())) return 'Date in the past' as const
       const { preacherId } = body.data
       // Keeping a preacher who left the directory is allowed; choosing one is not.
       if (preacherId && preacherId !== service.preaching?.preacherId && !await activePerson(tx, church.churchId, preacherId, 'canPreach')) return 'Invalid request' as const
+      if (preacherId && preacherId !== service.preaching?.preacherId && preacherId === service.directorId) return 'Directs and preaches' as const
       if (isEmptyPreaching(body.data)) await tx.servicePreaching.deleteMany({ where: { serviceId: service.id } })
       else await tx.servicePreaching.upsert({
         where: { serviceId: service.id }, update: body.data, create: { ...body.data, serviceId: service.id, churchId: church.churchId },
@@ -99,7 +103,7 @@ export function preachingRoutes(config: SessionConfig, db?: PrismaClient, now: (
       return present(tx, church, c.get('clerkSubject'), service.id, row)
     })
     if (result === 'missing') return c.json({ error: 'Not found' }, 404)
-    if (result === 'Invalid request' || result === 'Date in the past') return c.json({ error: result }, 400)
+    if (typeof result === 'string') return c.json({ error: result }, 400)
     return c.json(result)
   }))
 
@@ -111,7 +115,7 @@ export function preachingRoutes(config: SessionConfig, db?: PrismaClient, now: (
     if (!body.success || body.data.first === body.data.second) return c.json({ error: 'Invalid request' }, 400)
     const result = await db.$transaction(async tx => {
       await lockChurch(tx, church.churchId)
-      const select = { serviceId: true, preacherId: true, service: { select: { date: true } } } as const
+      const select = { serviceId: true, preacherId: true, service: { select: { date: true, directorId: true } } } as const
       const [first, second] = await Promise.all([body.data.first, body.data.second].map(serviceId => tx.servicePreaching.findFirst({ where: { serviceId, churchId: church.churchId }, select })))
       // Both services must exist in this church; one without a section has no preacher to trade.
       const services = await tx.service.count({ where: { churchId: church.churchId, id: { in: [body.data.first, body.data.second] } } })
@@ -120,6 +124,7 @@ export function preachingRoutes(config: SessionConfig, db?: PrismaClient, now: (
       const today = todayInZone(now())
       if (day(first.service.date) < today || day(second.service.date) < today) return 'Date in the past' as const
       if (!await activePerson(tx, church.churchId, first.preacherId) || !await activePerson(tx, church.churchId, second.preacherId)) return 'Invalid request' as const
+      if (second.preacherId === first.service.directorId || first.preacherId === second.service.directorId) return 'Directs and preaches' as const
       await tx.servicePreaching.update({ where: { serviceId: first.serviceId }, data: { preacherId: second.preacherId } })
       await tx.servicePreaching.update({ where: { serviceId: second.serviceId }, data: { preacherId: first.preacherId } })
       return 'swapped' as const
