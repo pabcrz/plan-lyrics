@@ -120,6 +120,9 @@ function Batch({ church }: { church: Church }) {
   const included = free.filter((entry) => isIncluded(entryKey(entry)))
   const pending = free.filter((entry) => !isIncluded(entryKey(entry)))
 
+  // Nadie dirige y predica el mismo servicio: se avisa aquí, con las fechas, en vez de fallar al crear.
+  const clashes = included.filter((entry) => usesPreaching && review.preachers[entryKey(entry)] === review.assignment[entryKey(entry)])
+
   function editConfig(weekday: number, patch: Partial<DayConfig>) {
     setConfigs({ ...configs, [weekday]: { ...config(weekday), ...patch } })
     setAttempted(false)
@@ -226,6 +229,7 @@ function Batch({ church }: { church: Church }) {
       setFailure(code === 'Date full' || code === 'Date closed'
         ? 'Una fecha se ocupó o se marcó «No hay culto» mientras revisabas. No se creó ningún servicio: vuelve al período y revisa de nuevo.'
         : code === 'Date in the past' ? 'Una de las fechas ya pasó. No se creó ningún servicio.'
+        : code === 'Directs and preaches' ? 'En una fecha la misma persona dirige y predica. No se creó ningún servicio.'
           : caught instanceof ApiError && caught.status === 403 ? 'No tienes permiso para crear servicios.' : 'No se pudo crear el lote. No se creó ningún servicio; inténtalo de nuevo.')
     } finally {
       setSending(false)
@@ -400,8 +404,9 @@ function Batch({ church }: { church: Church }) {
             )}
             {entries.length > free.length && <p className="m-0 text-[0.8125rem] text-text-3">{count(entries.length - free.length, 'fecha se saltó', 'fechas se saltaron')}: ya tienen servicio o no hay culto.</p>}
             <p className="m-0 text-[0.8125rem] text-text-3">Cada servicio se crea como borrador con su director. {loaded}; el setlist se arma después.</p>
+            {clashes.length > 0 && <Notice tone="warn" icon="alert" role="alert" title="La misma persona dirige y predica">Cambia a una de las dos en: {endSentence(clashes.map(label).join(', '))}</Notice>}
             {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
-            <Button variant="primary" block loading={sending} disabled={included.length === 0} onClick={create}>
+            <Button variant="primary" block loading={sending} disabled={included.length === 0 || clashes.length > 0} onClick={create}>
               {included.length > 0 ? `Crear ${count(included.length, 'servicio', 'servicios')}` : 'Sin servicios para crear'}
             </Button>
             <Button variant="quiet" block onClick={() => setStep('directors')}>Corregir directores</Button>

@@ -4,7 +4,9 @@ export type Slot = 'SINGLE' | 'MORNING' | 'AFTERNOON'
 export type Status = 'DRAFT' | 'PUBLISHED' | 'COMPLETED' | 'CANCELLED'
 export type HabitualDay = { weekday: number; slot: Slot; time: string; title: string }
 export type Church = {
-  id: string; name: string; sundayDouble: boolean; usesPreaching: boolean; usesRotation: boolean; congregationShowsPreacher: boolean; newSongLeadWeeks?: number; canEdit: boolean; canConfigure: boolean
+  id: string; name: string; sundayDouble: boolean; usesPreaching: boolean; usesRotation: boolean; congregationShowsPreacher: boolean; newSongLeadWeeks?: number; /** El plan de predicación es de quien predica o edita. Sin dato (copia vieja) decide la API. */
+  seesPreaching?: boolean
+  canEdit: boolean; canConfigure: boolean
   /** Regla estricta de repetición de canciones: cuántas semanas o cultos deben pasar antes de repetir una; `null` si está apagada. */
   songRepeat?: SongRepeat | null
   /** El superadministrador entró a una iglesia a la que no pertenece. */
@@ -23,6 +25,10 @@ export type Service = {
   preaching?: { topic: string; preacher: { id: string; name: string } | null } | null
   /** Solo para un integrante: qué parte del servicio es suya; la otra llega vacía. */
   access?: Access
+  /** Quién tiene cada rol; solo en las listas. */
+  team?: Array<{ role: string; people: Array<{ name: string; isYou: boolean }> }>
+  /** Solo en las listas y cuando a quien mira le toca dirigir o predicar ese servicio. */
+  yours?: { directs: boolean; preaches: boolean }
 }
 
 export type Access = { praise: boolean; preaching: boolean }

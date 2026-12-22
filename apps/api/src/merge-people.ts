@@ -8,7 +8,7 @@ type Named = { id: string; name: string; email: string | null }
 export type MergeReport = {
   merged: Array<{ keep: Named; removed: Named[] }>
   /** `two-accounts`: more than one has a login; `ambiguous`: two of them have different e-mails, so a pair is not provably the same person. */
-  skipped: Array<{ people: Named[]; reason: 'two-accounts' | 'ambiguous' }>
+  skipped: Array<{ people: Named[]; reason: 'two-accounts' | 'ambiguous' | 'directs-and-preaches' }>
 }
 
 /** Thrown at the end of a dry run to undo everything it wrote. */
@@ -76,6 +76,10 @@ export async function mergePeople(db: PrismaClient, apply: boolean): Promise<Mer
       for (const group of duplicateGroups(people)) {
         if (group.filter(person => person.userId).length > 1) { report.skipped.push({ people: group.map(named), reason: 'two-accounts' }); continue }
         if (group.some((a, i) => group.some((b, j) => i < j && !related(a, b)))) { report.skipped.push({ people: group.map(named), reason: 'ambiguous' }); continue }
+        const ids = group.map(person => person.id)
+        // Nobody may direct and preach one service: skip when the merge would create that. One record holding both already is not new.
+        const both = await tx.service.findMany({ where: { directorId: { in: ids }, preaching: { is: { preacherId: { in: ids } } } }, select: { directorId: true, preaching: { select: { preacherId: true } } } })
+        if (both.some(service => service.directorId !== service.preaching!.preacherId)) { report.skipped.push({ people: group.map(named), reason: 'directs-and-preaches' }); continue }
         const keeper = group.find(person => person.userId) ?? group[0]!
         const losers = group.filter(person => person !== keeper)
         for (const loser of losers) await absorb(tx, keeper, loser)

@@ -61,6 +61,7 @@ export async function createBatch(c: Http, db: PrismaClient, church: Church, now
   // A preacher in the batch is a preaching write: refused while the church does not use preaching.
   const preachers = new Set(entries.flatMap(entry => entry.preacherId ? [entry.preacherId] : []))
   if (preachers.size > 0 && !church.usesPreaching) return c.json({ error: 'Preaching disabled' }, 409)
+  if (entries.some(entry => entry.preacherId === entry.directorId)) return c.json({ error: 'Directs and preaches' }, 400)
   const outcome = await db.$transaction(async tx => {
     // Same per-church lock as individual creation: the checks below cannot race another request.
     await tx.$queryRaw`SELECT id FROM "Church" WHERE id = ${church.churchId} FOR UPDATE`

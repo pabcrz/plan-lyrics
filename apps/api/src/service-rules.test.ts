@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { newServiceBody, planEdit, planSlot, servicePatch, todayInZone, weekdayOf } from './service-rules.js'
+import { newServiceBody, planEdit, planSlot, servicePatch, todayInZone, weekdayOf, turnOf } from './service-rules.js'
 
 const base = { title: 'Servicio', date: '2026-11-15', status: 'DRAFT', directorId: 'p1' }
 
@@ -81,4 +81,14 @@ describe('servicePatch and planEdit', () => {
     expect(planEdit({ ...current, slot: 'MORNING', time: '09:00' }, { slot: 'AFTERNOON', time: '17:00' }, true)).toEqual({ date: '2026-11-22', slot: 'AFTERNOON', time: '17:00' })
     expect(planEdit(current, {}, true)).toEqual({ error: 'Invalid request' })
   })
+})
+
+test('turnOf says what the viewer directs or preaches in a service', () => {
+  const viewer = { personId: 'me', usesPreaching: true }
+  const row = { status: 'PUBLISHED', directorId: 'me', preaching: { preacherId: 'me' } }
+  expect(turnOf(viewer, row)).toEqual({ directs: true, preaches: true })
+  expect(turnOf(viewer, { ...row, preaching: null })).toEqual({ directs: true, preaches: false })
+  expect(turnOf({ ...viewer, usesPreaching: false }, { ...row, directorId: 'x' })).toBeUndefined()
+  expect(turnOf(viewer, { ...row, status: 'CANCELLED' })).toBeUndefined()
+  expect(turnOf({ ...viewer, personId: null }, { ...row, directorId: null, preaching: { preacherId: null } })).toBeUndefined()
 })

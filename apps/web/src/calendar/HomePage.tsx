@@ -9,14 +9,13 @@ import { DaySheet } from './DaySheet'
 import { MonthGrid, closedOn } from './MonthGrid'
 import { useAgenda, useClosedDates, useMyChurches, useServices, useSwitchChurch, type AgendaService } from './api'
 import { formatDay, formatLongDay, monthOf, monthTitle, shiftMonth, todayIn } from './dates'
-import { NO_TOPIC, serviceSummary, type Person, type Profile, type Summary } from './service-summary'
+import { NO_TOPIC, serviceSummary, type Person, type Summary } from './service-summary'
 import { ChurchFilter, SwitchNotice, useSwitchNotice } from './ChurchFilter'
 import { ChurchColorNotice } from './church-identity'
 import { useChurchColors } from './church-colors'
 import { homeAll } from './home-filter'
 import { GuideInvite } from '../guide/GuideInvite'
 import { allWindowEnd, churchWindowEnd } from './home-window'
-import { useViewProfile } from './profile'
 import type { Church, ClosedDate, Service } from './model'
 
 const DESKTOP = '(min-width: 1024px)'
@@ -40,7 +39,6 @@ function Home({ church }: { church: Church }) {
   const [showPast, setShowPast] = useState(false)
   const [showRest, setShowRest] = useState(false)
   const [creating, setCreating] = useState(false)
-  const profile = useViewProfile(church)
   const [expanded, setExpanded] = useState(() => window.matchMedia?.(DESKTOP).matches ?? false)
   const today = todayIn()
   const requested = params.get('mes') ?? ''
@@ -140,7 +138,7 @@ function Home({ church }: { church: Church }) {
             <Button variant="quiet" icon aria-label="Mes siguiente" onClick={() => go(shiftMonth(month, 1))}><Icon name="right" /></Button>
           </div>
         )}
-        {next && <div className="lg:col-start-1"><NextService service={next} profile={profile} usesPreaching={church.usesPreaching} /></div>}
+        {next && <div className="lg:col-start-1"><NextService service={next} usesPreaching={church.usesPreaching} /></div>}
         {/* Una sola fila por invitación, después de lo que la persona vino a ver. */}
         <div className="grid gap-2 empty:hidden lg:col-start-1"><GuideInvite /><PushToggle invite /></div>
         <div className="mt-1 flex items-center gap-2 lg:col-start-1">
@@ -152,7 +150,7 @@ function Home({ church }: { church: Church }) {
             agenda.isError && !agenda.data ? <Notice tone="warn" icon="alert" role="alert" title="No se pudieron cargar los servicios">Revisa tu conexión e inténtalo de nuevo.</Notice>
               : !agenda.data ? <p role="status" className="m-0 text-text-2">Cargando servicios…</p>
                 : agendaShown.length === 0 ? <p className="m-0 py-6 text-center text-text-2">No hay servicios esta semana ni la siguiente en tus iglesias.</p>
-                  : <ul className={list}>{agendaShown.map((item: AgendaService) => <li key={item.id}><ServiceRow service={item} profile="full" church={{ id: item.churchId, name: item.churchName, tone: colors.style(item.churchId), open: () => { if (navigator.onLine) switchTo(item.churchId) } }} /></li>)}</ul>
+                  : <ul className={list}>{agendaShown.map((item: AgendaService) => <li key={item.id}><ServiceRow service={item} church={{ id: item.churchId, name: item.churchName, tone: colors.style(item.churchId), open: () => { if (navigator.onLine) switchTo(item.churchId) } }} /></li>)}</ul>
           ) : error ? (
             <Notice tone="warn" icon="alert" role="alert" title="No se pudieron cargar los servicios">Revisa tu conexión e inténtalo de nuevo.</Notice>
           ) : loading ? (
@@ -167,7 +165,7 @@ function Home({ church }: { church: Church }) {
             <ul className={list}>
               {rest.map((item) => (
                 <li key={item.kind === 'service' ? item.service.id : `closed-${item.date}`}>
-                  {item.kind === 'service' ? <ServiceRow service={item.service} profile={profile} usesPreaching={church.usesPreaching} /> : <ClosedRow item={item.closed} onOpen={() => setOpenDate(item.date)} />}
+                  {item.kind === 'service' ? <ServiceRow service={item.service} usesPreaching={church.usesPreaching} /> : <ClosedRow item={item.closed} onOpen={() => setOpenDate(item.date)} />}
                 </li>
               ))}
             </ul>
@@ -192,7 +190,7 @@ function Home({ church }: { church: Church }) {
   )
 }
 
-const list = 'm-0 list-none divide-y divide-line overflow-hidden rounded-lg bg-surface p-0'
+const list = 'm-0 grid list-none gap-3 p-0'
 
 /** «Hoy», «Este domingo» dentro de la semana; más adelante, «Lo que sigue». */
 function nextTitle(date: string, today: string) {
@@ -225,26 +223,45 @@ function Meta({ when, songs, className }: { when: string; songs: string | null; 
   )
 }
 
-const label = ({ headline, people }: Summary, date: string, church?: string) =>
-  [headline, ...people.map(({ role, name }) => `${role}: ${name}`), formatLongDay(date), church].filter(Boolean).join(', ')
+const memberNames = (members: NonNullable<Service['team']>[number]['people']) => members.map(({ name, isYou }) => (isYou ? `${name} (tú)` : name)).join(', ')
 
-/** Quién hace qué, una línea por persona: el papel en tono suave y el nombre resaltado. */
-function People({ people, className }: { people: Person[]; className?: string }) {
+/** Reemplaza el contenido de la tarjeta para un lector de pantalla: lleva también el equipo. */
+const label = ({ headline, people, turn }: Summary, { date, team = [] }: Service, church?: string) =>
+  [turn, headline, ...people.map(({ role, name }) => `${role}: ${name}`), ...team.map(({ role, people: members }) => `${role}: ${memberNames(members)}`), formatLongDay(date), church].filter(Boolean).join(', ')
+
+function TurnChip({ turn, className }: { turn: string; className?: string }) {
+  return <span className={cx('w-fit rounded-full border border-accent bg-accent-soft px-2.5 py-0.5 text-[0.8125rem] font-semibold text-accent-soft-text', className)}>{turn}</span>
+}
+
+/** Primero quien dirige y quien predica, en grande; debajo, el equipo, más discreto. */
+function People({ people, team = [] }: { people: Person[]; team?: Service['team'] }) {
   return (
-    <span className={cx('grid min-w-0 gap-0.5 [overflow-wrap:anywhere]', className)}>
-      {people.map(({ role, name }) => (
-        <span key={role}><span className="text-text-2">{role}:</span> <span className="font-semibold">{name}</span></span>
-      ))}
+    <span className="grid min-w-0 gap-2 [overflow-wrap:anywhere]">
+      <span className="grid grid-cols-2 gap-x-3 gap-y-2">
+        {people.map(({ role, name }) => (
+          <span key={role} className="grid min-w-0 content-start">
+            <span className="text-xs font-semibold tracking-wide text-text-2 uppercase">{role}<span className="sr-only">: </span></span>
+            <span className="font-bold">{name}</span>
+          </span>
+        ))}
+      </span>
+      {team.length > 0 && (
+        <span className="grid gap-0.5 border-t border-line pt-2 text-sm">
+          {team.map(({ role, people: members }) => (
+            <span key={role}><span className="text-text-2">{role}:</span> {memberNames(members)}</span>
+          ))}
+        </span>
+      )}
     </span>
   )
 }
 
-function NextService({ service, profile, usesPreaching }: { service: Service; profile: Profile; usesPreaching: boolean }) {
-  const summary = serviceSummary(service, profile, usesPreaching)
-  const { headline, topic, people, when, songs } = summary
+function NextService({ service, usesPreaching }: { service: Service; usesPreaching: boolean }) {
+  const summary = serviceSummary(service, usesPreaching)
+  const { headline, topic, people, turn, when, songs } = summary
   const date = formatLongDay(service.date)
   return (
-    <Link to={`/servicios/${service.id}`} aria-label={label(summary, service.date)}
+    <Link to={`/servicios/${service.id}`} aria-label={label(summary, service)}
       className="grid gap-3 rounded-lg bg-surface p-5 text-text no-underline shadow-2 hover:bg-surface-2">
       <span className="text-text-2">{date.charAt(0).toUpperCase() + date.slice(1)}</span>
       {headline && (
@@ -253,27 +270,28 @@ function NextService({ service, profile, usesPreaching }: { service: Service; pr
           {topic && <span className="text-text-2">{topic}</span>}
         </span>
       )}
-      <People people={people} />
+      {turn && <TurnChip turn={turn} />}
+      <People people={people} team={service.team} />
       {service.status === 'DRAFT' && <StatusChip status="draft" className="w-fit" />}
       <Meta when={when} songs={songs} className="border-t border-line pt-3 pr-3" />
     </Link>
   )
 }
 
-function ServiceRow({ service, profile, usesPreaching, church }: { service: Service; profile: Profile; usesPreaching?: boolean; church?: { id: string; name: string; tone: React.CSSProperties; open: () => void } }) {
-  // Lo que se resalta depende de quién mira: administración ve todo, la alabanza ve quién dirige y el setlist, la predicación ve el tema y quién predica.
+function ServiceRow({ service, usesPreaching, church }: { service: Service; usesPreaching?: boolean; church?: { id: string; name: string; tone: React.CSSProperties; open: () => void } }) {
   // shortcut: en «Todas» no se sabe si cada iglesia usa predicación, así que «Sin tema» solo sale si ya hay algo guardado; para cambiarlo, la agenda tendría que decirlo.
-  const summary = serviceSummary(service, profile, usesPreaching)
-  const { headline, topic, people, when, songs } = summary
+  const summary = serviceSummary(service, usesPreaching)
+  const { headline, topic, people, turn, when, songs } = summary
   return (
-    <Link to={`/servicios/${service.id}`} onClick={church?.open} aria-label={label(summary, service.date, church?.name)}
-      className="flex items-start gap-3.5 px-4 py-3.5 text-text no-underline hover:bg-surface-2">
+    <Link to={`/servicios/${service.id}`} onClick={church?.open} aria-label={label(summary, service, church?.name)}
+      className="flex items-start gap-3.5 rounded-lg bg-surface px-4 py-3.5 text-text no-underline hover:bg-surface-2">
       <DateTile date={service.date} tone={church?.tone} />
       <span className="grid min-w-0 flex-1 gap-0.5">
         {church && <span className="tone text-sm font-semibold text-[var(--tone-ink)]" style={church.tone}>{church.name}</span>}
         {headline && <b className={cx('leading-snug [overflow-wrap:anywhere]', headline === NO_TOPIC && 'text-text-2')}>{headline}</b>}
         {topic && <span className="text-sm text-text-2">{topic}</span>}
-        <People people={people} className="text-sm" />
+        {turn && <TurnChip turn={turn} className="my-0.5" />}
+        <People people={people} team={service.team} />
         <Meta when={when} songs={songs} className="mt-1" />
         {service.status === 'CANCELLED' && <StatusChip status="cancelled" className="mt-1.5 w-fit" />}
         {service.status === 'DRAFT' && <StatusChip status="draft" className="mt-1.5 w-fit" />}
@@ -285,7 +303,7 @@ function ServiceRow({ service, profile, usesPreaching, church }: { service: Serv
 function ClosedRow({ item, onOpen }: { item: ClosedDate; onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen} aria-label={`No hay culto, ${formatLongDay(item.date)}${item.reason ? `, ${item.reason}` : ''}`}
-      className="flex w-full cursor-pointer items-center gap-3.5 border-0 bg-transparent px-4 py-3.5 text-left text-text hover:bg-surface-2">
+      className="flex w-full cursor-pointer items-center gap-3.5 rounded-lg border-0 bg-surface px-4 py-3.5 text-left text-text hover:bg-surface-2">
       <DateTile date={item.date} muted />
       <span className="grid gap-0.5">
         <b>No hay culto</b>

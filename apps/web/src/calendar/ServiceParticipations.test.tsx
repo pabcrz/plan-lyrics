@@ -169,6 +169,12 @@ test('changing a service offers to set up that role', async () => {
   expect(link).toBeTruthy()
 })
 
+test('a reader sees a pending role without the instructions meant for whoever edits', async () => {
+  await openService({ church: { ...church, canEdit: false }, assignments: { s1: [row('a-1', 'Piano', null, { pending: 'COMBINATION', proposed: ana })] } })
+  expect(await screen.findByText('Pendiente')).toBeTruthy()
+  expect(screen.queryByText(/coincide aquí con otro rol/)).toBeNull()
+})
+
 test('past services and readers see the participations as a record, without controls', async () => {
   vi.setSystemTime(new Date('2026-11-16T18:00:00Z'))
   const past = await openService()

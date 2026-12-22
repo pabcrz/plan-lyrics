@@ -9,6 +9,7 @@ import { usePreaching, usePreachingActions, usePreachingTurns, type Preaching } 
 
 const failureText = (error: unknown) => {
   const code = error instanceof ApiError ? error.code : ''
+  if (code === 'Directs and preaches') return 'Una persona no puede dirigir y predicar en el mismo servicio.'
   if (code === 'Date in the past') return 'Los servicios pasados se conservan como registro y ya no se modifican.'
   if (code === 'Preaching disabled') return 'Tu iglesia ya no usa la predicación. Actívala en Ajustes para cambiarla.'
   if (error instanceof ApiError && error.status === 403) return 'No tienes permiso para cambiar la predicación.'

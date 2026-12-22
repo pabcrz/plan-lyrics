@@ -8,7 +8,7 @@ import { rememberSongs } from './church-songs.js'
 import { MAX_ENTRIES, POSITION_OFFSET, addEntryBody, blockEnd, entryPatch, intactBlocks, looseSpot, orderBody, placeAt, sameIds } from './setlist-rules.js'
 import { keptOrder } from './lyrics-rules.js'
 import { canEditLibrary } from './songs.js'
-import { ownAssignments, partsOf, visibleTo } from './service-rules.js'
+import { listedFor, ownAssignments, partsOf } from './service-rules.js'
 import { blockedSongs } from './song-rules.js'
 import type { Active } from './services.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
@@ -23,7 +23,7 @@ const withBaseKey = <T extends { lyrics: { key: string | null } | null }>({ lyri
 /** The setlist as the client sees it: the array order is the order, and the version guards reordering. */
 export async function readSetlist(db: Pick<PrismaClient, 'service'>, church: Active, serviceId: string, canCreateSongs: boolean) {
   const service = await db.service.findFirst({
-    where: { id: serviceId, churchId: church.churchId, ...visibleTo(church) },
+    where: { id: serviceId, churchId: church.churchId, ...listedFor(church) },
     select: {
       id: true, title: true, date: true, slot: true, time: true, status: true, setlistVersion: true, setlist: { orderBy: { position: 'asc' }, select: entrySelect },
       directorId: true, assignments: ownAssignments(church.personId), preaching: { select: { preacherId: true } },
@@ -36,7 +36,7 @@ export async function readSetlist(db: Pick<PrismaClient, 'service'>, church: Act
     ...(church.canEdit ? {} : { access }),
     service: { id: service.id, title: service.title, date: service.date.toISOString().slice(0, 10), slot: service.slot, time: service.time, status: service.status },
     version: service.setlistVersion, canEdit: church.canEdit, canCreateSongs,
-    entries: (access.praise ? service.setlist : []).map(entry => ({ id: entry.id, kind: entry.song ? 'SONG' : 'MOMENT', song: entry.song && withBaseKey(entry.song), moment: entry.moment, momentId: entry.momentId, key: entry.key, link: entry.link, order: entry.arrangement })),
+    entries: (access.praise && (church.canEdit || service.status !== 'DRAFT') ? service.setlist : []).map(entry => ({ id: entry.id, kind: entry.song ? 'SONG' : 'MOMENT', song: entry.song && withBaseKey(entry.song), moment: entry.moment, momentId: entry.momentId, key: entry.key, link: entry.link, order: entry.arrangement })),
   }
 }
 

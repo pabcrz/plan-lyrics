@@ -66,7 +66,7 @@ export function ServiceParticipations({ service, canEdit }: { service: Service; 
                     <button type="button" aria-label={`${row.roleName}: ${row.person?.name ?? 'pendiente'}. Cambiar`} onClick={() => { setDone(''); setChanging(row) }}
                       className="flex min-h-14 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-3 py-2">{body}</button>
                   ) : <div className="flex min-h-14 items-center gap-3 px-3 py-2">{body}</div>}
-                  {row.pending && <p className="m-0 border-t border-line px-3 py-2 text-[0.8125rem] text-text-2">{pendingExplanation(row)}</p>}
+                  {canEdit && row.pending && <p className="m-0 border-t border-line px-3 py-2 text-[0.8125rem] text-text-2">{pendingExplanation(row)}</p>}
                 </li>
               )
             })}

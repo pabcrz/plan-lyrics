@@ -74,7 +74,7 @@ El lote se crea en una sola operación atómica, así que lo armado (mes, días,
 
 ## Quién ve qué
 
-Quien administra o edita servicios ve todo. Un integrante solo ve los servicios publicados en los que participa, y solo su parte:
+Quien administra o edita servicios ve todo. Un integrante solo ve los servicios publicados en los que participa, y solo su parte; la excepción es el [rol en el inicio](#el-rol-en-el-inicio):
 
 | Participa en | Ve |
 | --- | --- |
@@ -130,3 +130,12 @@ Para escuchar el tempo antes de tocar (pensado para la batería). Todo es local:
 - **Cómo:** solo suena con **Iniciar**. Se mueve con −1, +1, −5 y +5 o escribiendo el número (entero de 20 a 300; otro valor no se aplica). Un destello marca cada pulso y el estado se anuncia («Sonando a 72 BPM»).
 - **Es temporal:** al cambiar de canción se detiene y toma el BPM de la nueva; al salir de la pantalla se detiene y desaparece lo que se movió.
 - **Técnica:** clic con Web Audio agendado por adelantado en el reloj del audio, con un solo contexto de audio para toda la página (`setlist/metronome.ts`); sin compás ni acento por ahora.
+
+## El rol en el inicio
+
+El inicio muestra una tarjeta por fecha con quién dirige y el equipo, **desde que el servicio se programa** (también en borrador).
+
+- El grupo de alabanza (`canPlay` o `canDirect`) ve todas las fechas; quien no está en él, solo aquellas donde participa. Administración y edición ven todo.
+- Predicador y tema: administración, edición y quien predica esa fecha (también en borrador). Quien dirige ve además **solo el nombre** de quien predica en su servicio, para saber a quién ceder el lugar. Sin nadie asignado, administración y edición ven «Predica: Sin asignar»; a los integrantes no les aparece la línea.
+- El setlist de un borrador solo lo ven quienes editan; para los demás dice «Setlist pendiente». Publicado, lo ve quien participa.
+- La vista «Todas» de varias iglesias, los turnos y el historial de cantos no cambian: solo lo publicado y propio.

@@ -102,6 +102,8 @@ function Screen({ church }: { church: Church }) {
   const editable = Boolean(setlist?.canEdit) && edit
   // Un integrante solo ve la parte en la que participa.
   const { praise, preaching } = setlist?.access ?? { praise: true, preaching: true }
+  // En un borrador un integrante ve quién está, no lo que todavía se prepara.
+  const pending = Boolean(setlist && !setlist.canEdit && setlist.service.status === 'DRAFT')
   const back = setlist && monthOf(setlist.service.date) !== monthOf(todayIn()) ? `/?mes=${monthOf(setlist.service.date)}` : '/'
 
   // Un servicio cancelado o de otra iglesia no se comparte desde aquí; un enlace de una fecha pasada o de un borrador lo rechaza la API (los borradores solo entran en el enlace de predicación).
@@ -146,11 +148,13 @@ function Screen({ church }: { church: Church }) {
               </div>
             </header>
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-              {praise && <SetlistSection key={serviceId} setlist={setlist} editable={editable} />}
+              {pending ? <Pending title="Setlist pendiente">Se verá cuando se publique el servicio.</Pending>
+                : praise && <SetlistSection key={serviceId} setlist={setlist} editable={editable} />}
               {service && (editable || !setlist.canEdit) && (
                 <div className="grid gap-6">
-                  {praise && <div><ServiceParticipations service={service} canEdit={editable} /></div>}
+                  <div><ServiceParticipations service={service} canEdit={editable} /></div>
                   {preaching && (other ? Boolean(other.preaching) : church.usesPreaching) && <div><PreachingSection service={service} canEdit={editable} /></div>}
+                  {!preaching && pending && church.usesPreaching && <Pending title="Predicación sin detalles">La ven quien predica y quienes editan.</Pending>}
                 </div>
               )}
             </div>
@@ -175,7 +179,7 @@ function Screen({ church }: { church: Church }) {
 function Heading({ setlist, service, usesPreaching, onAssign }: { setlist: Setlist; service?: Service; usesPreaching: boolean; onAssign?: () => void }) {
   const { title, date, time, slot } = setlist.service
   // Quien edita ve todo; a un integrante la API le dice qué parte es suya (`access`).
-  const summary = service && serviceSummary({ ...service, title, access: setlist.access }, 'full', usesPreaching)
+  const summary = service && serviceSummary({ ...service, title, status: setlist.service.status, access: setlist.access }, usesPreaching)
   const day = longDayTitle(date)
   const headline = (summary ? summary.headline : specialName(title)) || day
   return (
@@ -196,6 +200,15 @@ function Heading({ setlist, service, usesPreaching, onAssign }: { setlist: Setli
         </div>
       )}
     </>
+  )
+}
+
+function Pending({ title, children }: { title: string; children: string }) {
+  return (
+    <div className="grid content-start gap-1 rounded-lg bg-surface p-4">
+      <p className="m-0 font-bold">{title}</p>
+      <p className="m-0 text-[0.9375rem] text-text-2">{children}</p>
+    </div>
   )
 }
 
