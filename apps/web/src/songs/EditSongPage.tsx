@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams }
 import { Button, Icon, Notice, Sheet, Switch, TextField, showToast } from '../ui'
 import { ApiError } from '../calendar/api'
 import { useGoBack } from '../calendar/go-back'
+import { waitingText } from '../calendar/since-opened'
 import { useLeaveGuard } from '../calendar/leave-guard'
 import { useSongs, type Song } from '../setlist/setlist-api'
 import { DuplicateSheet } from '../lyrics/DuplicateSheet'
@@ -42,10 +43,11 @@ function Panel({ song }: { song: Song }) {
   const access = useLibraryAccess()
   const lyrics = useLyrics(song.id, true)
   const mark = useChurchSong(song.id)
-  if (access.isPending || lyrics.isPending || mark.isPending) return <p role="status" className="p-4">Cargando…</p>
+  if (access.isPending || lyrics.isPending || mark.isPending) return <p role="status" className="p-4">{waitingText(lyrics.isPaused)}</p>
   // Al recargar la letra (tras un conflicto) el editor empieza de nuevo; título y autor viven aquí y se conservan.
   if (lyrics.data?.replacedBy) return <ToVersion id={lyrics.data.replacedBy} screen="editar" />
-  if (access.data?.canCreate && lyrics.data?.canEdit) return <Unified song={{ ...song, bpm: lyrics.data.bpm ?? song.bpm, links: lyrics.data.links ?? song.links, visibleToCongregation: lyrics.data.visibleToCongregation ?? song.visibleToCongregation, isNew: mark.data?.isNew ?? false }} canMark={mark.data?.canEdit ?? false} lyrics={lyrics.data} loadedAt={lyrics.dataUpdatedAt} />
+  // La canción de la ruta puede ser vieja (se conserva al recargar): lo que diga el servidor manda.
+  if (access.data?.canCreate && lyrics.data?.canEdit) return <Unified song={{ ...song, title: lyrics.data.title ?? song.title, author: lyrics.data.author ?? song.author, bpm: lyrics.data.bpm === undefined ? song.bpm : lyrics.data.bpm, links: lyrics.data.links ?? song.links, visibleToCongregation: lyrics.data.visibleToCongregation ?? song.visibleToCongregation, isNew: mark.data?.isNew ?? false }} canMark={mark.data?.canEdit ?? false} lyrics={lyrics.data} loadedAt={lyrics.dataUpdatedAt} />
   return <SongScreen songId={song.id} />
 }
 
@@ -62,7 +64,7 @@ function SongScreen({ songId }: { songId: string }) {
       <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col sm:max-w-[720px] lg:min-h-full lg:max-w-[480px]">
         <div className="lg:hidden"><EditHeader title="Editar canción" onBack={back} /></div>
         <main className="grid gap-4 p-4">
-          {query.isPending && <p role="status" className="m-0 text-text-2">Cargando…</p>}
+          {query.isPending && <p role="status" className="m-0 text-text-2">{waitingText(query.isPaused)}</p>}
           {query.isError && <LyricsLoadFailure error={query.error} onRetry={() => void query.refetch()} />}
           {query.data && <Notice title="Solo lectura">Los cantos los editan quienes administran o editan servicios en tu iglesia.</Notice>}
         </main>

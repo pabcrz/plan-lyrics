@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
+import { useSinceOpened } from '../calendar/since-opened'
 import { transposedBody, type Lyrics, type OrderEntry, type Section, type SectionType } from './lyrics-model'
 
 export const key = (songId: string) => ['lyrics', songId]
@@ -8,14 +9,16 @@ export const path = (songId: string) => `/api/songs/${encodeURIComponent(songId)
 
 /**
  * La letra de una canción. Al editar (`stable`) no se vuelve a pedir sola al volver a la ventana: lo que alguien
- * escribe no se reemplaza a escondidas; el servidor rechaza con 409 un guardado sobre una versión vieja.
+ * escribe no se reemplaza a escondidas; el servidor rechaza con 409 un guardado sobre una versión vieja. Por lo mismo,
+ * al editar no entrega lo que ya estaba en caché: el formulario se llena una sola vez y guardaría datos viejos.
  */
 export function useLyrics(songId: string, stable = false, enabled = true) {
   const api = useApiFetch()
-  return useQuery({
+  const query = useQuery({
     queryKey: key(songId), queryFn: () => api<Lyrics>(path(songId)), retry: false, enabled,
-    ...(stable ? { refetchOnWindowFocus: false, refetchOnReconnect: false } : {}),
+    ...(stable ? { refetchOnMount: 'always', refetchOnWindowFocus: false, refetchOnReconnect: false } : {}),
   })
+  return useSinceOpened(query, stable)
 }
 
 /** Una sección al guardar: con acordes basta `chordPro` (el texto sale de él); sin ellos va el `text` y `chordPro: null`. */
