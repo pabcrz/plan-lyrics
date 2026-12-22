@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Button, Field, Icon, Notice, Segmented, Sheet, showToast, Switch, TextField, Toast, inputClass } from '../ui'
 import { cx } from '../ui/cx'
 import { useLeaveGuard } from '../calendar/leave-guard'
+import { waitingText } from '../calendar/since-opened'
 import { useGoBack } from '../calendar/go-back'
 import { ApiError } from '../calendar/api'
 import { PasteSheet, UnknownChords } from './PasteSong'
@@ -56,7 +57,7 @@ export function LyricsEditPage() {
     <div className="mx-auto min-h-dvh max-w-[480px] sm:max-w-[720px]">
       <EditHeader title="Editar letra" onBack={() => goBack(viewPath, { title: nav.title, back: nav.back, key: nav.key, order: nav.order })} />
       <main className="grid gap-4 p-4">
-        {query.isPending && <p role="status" className="m-0 text-text-2">Cargando la letra…</p>}
+        {query.isPending && <p role="status" className="m-0 text-text-2">{waitingText(query.isPaused, 'Cargando la letra…')}</p>}
         {query.isError && <LyricsLoadFailure error={query.error} onRetry={() => void query.refetch()} />}
         {lyrics && !lyrics.canEdit && (
           <>

@@ -34,6 +34,8 @@ function server(options: LyricsOptions & { songFailure?: Response } = {}) {
       patches.push(JSON.parse(String(init.body)))
       return options.songFailure ?? reply(200, { id: 's1', ...JSON.parse(String(init.body)) })
     }
+    // Cada canto responde con sus datos, como la API real.
+    if (url === '/api/songs/s2/lyrics') return reply(200, { ...await (await lyricsFetch(url, init)).json(), title: library[1]!.title, author: library[1]!.author })
     return lyricsFetch(url, init)
   }))
   return { patches, marks, puts: lyrics.writes }

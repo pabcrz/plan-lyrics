@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
+import { useSinceOpened } from '../calendar/since-opened'
 import type { Song } from '../setlist/setlist-api'
 
 /** Quién puede crear canciones en la biblioteca compartida; el servidor vuelve a comprobarlo al crear. */
@@ -36,7 +37,7 @@ export const lyricsPath = (songId: string) => `/canciones/${encodeURIComponent(s
 export type ChurchSongMark = { inChurch: boolean; isNew: boolean; canEdit: boolean }
 export function useChurchSong(songId: string) {
   const api = useApiFetch()
-  return useQuery({ queryKey: ['songs', 'church', songId], queryFn: () => api<ChurchSongMark>(`/api/songs/${encodeURIComponent(songId)}/church`), retry: false })
+  return useSinceOpened(useQuery({ queryKey: ['songs', 'church', songId], queryFn: () => api<ChurchSongMark>(`/api/songs/${encodeURIComponent(songId)}/church`), retry: false, refetchOnMount: 'always' }))
 }
 
 /** Agrega cantos de General a Mi iglesia, todos en una sola petición. */
