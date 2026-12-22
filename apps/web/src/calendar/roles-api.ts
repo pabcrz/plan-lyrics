@@ -36,7 +36,11 @@ export function useRoleActions() {
   return {
     createRole: useCallback((name: string) => run(() => api<MusicalRole>('/api/roles', { method: 'POST', body: { name } })), [api, run]),
     /** Con `confirmed` procede aunque haya asignaciones en servicios futuros (el servidor avisa con `Future assignments`). */
-    removeRole: useCallback((id: string, confirmed = false) => run(() => api<void>(`/api/roles/${encodeURIComponent(id)}${confirmed ? '?confirm=future-assignments' : ''}`, { method: 'DELETE' })), [api, run]),
+    removeRole: useCallback(async (id: string, confirmed = false) => {
+      await run(() => api<void>(`/api/roles/${encodeURIComponent(id)}${confirmed ? '?confirm=future-assignments' : ''}`, { method: 'DELETE' }))
+      // Las personas ya leídas todavía traen el rol; se olvidan en vez de invalidarse porque los formularios las copian al abrirse.
+      for (const key of ['people', 'person', 'platform']) client.removeQueries({ queryKey: [key] })
+    }, [api, client, run]),
     addRestriction: useCallback((first: string, second: string) => run(() => api<RoleRestriction>('/api/role-restrictions', { method: 'POST', body: { first, second } })), [api, run]),
     removeRestriction: useCallback((id: string) => run(() => api<void>(`/api/role-restrictions/${encodeURIComponent(id)}`, { method: 'DELETE' })), [api, run]),
   }

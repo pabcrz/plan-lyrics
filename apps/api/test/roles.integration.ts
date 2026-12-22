@@ -16,6 +16,7 @@ const reset = async () => {
   await db.roleRestriction.deleteMany({ where: { churchId: { in: churches } } })
   await db.musicalRole.deleteMany({ where: { churchId: { in: churches } } })
   await db.church.updateMany({ where: { id: { in: churches } }, data: { rolesSeeded: false } })
+  await db.churchPerson.updateMany({ where: { churchId: 'church-a', personId: 'person-a' }, data: { canPlay: false, roleIds: [] } })
 }
 beforeAll(async () => { await seedFixtures(db); await reset() })
 beforeEach(reset)
@@ -122,6 +123,26 @@ test('deleting a role removes it and the restrictions that mention it; the other
   expect((await call('admin', 'DELETE', `/api/roles/${drums}`)).status).toBe(404)
   // The name is free again.
   expect((await call('admin', 'POST', '/api/roles', { name: 'Batería' })).status).toBe(201)
+})
+
+test('deleting a role takes it away from the people who had it, so they can get its replacement', async () => {
+  const [drums, guitar] = [await idOf('Batería'), await idOf('Guitarra')]
+  const give = (roleIds: string[]) => call('admin', 'PUT', '/api/people/person-a/roles', { roleIds })
+  const held = async () => (await db.churchPerson.findUniqueOrThrow({ where: { churchId_personId: { churchId: 'church-a', personId: 'person-a' } } })).roleIds
+  await db.churchPerson.update({ where: { churchId_personId: { churchId: 'church-a', personId: 'person-a' } }, data: { canPlay: true } })
+  expect((await give([drums, guitar])).status).toBe(200)
+  expect((await call('admin', 'DELETE', `/api/roles/${drums}`)).status).toBe(204)
+  expect(await held()).toEqual([guitar])
+  const replacement = ((await (await call('admin', 'POST', '/api/roles', { name: 'Batería' })).json()) as Role).id
+  expect((await give([...await held(), replacement])).status).toBe(200)
+})
+
+test('the cleanup migration drops the ids of roles that no longer exist and keeps the order of the rest', async () => {
+  const [drums, guitar] = [await idOf('Batería'), await idOf('Guitarra')]
+  const where = { churchId_personId: { churchId: 'church-a', personId: 'person-a' } }
+  await db.churchPerson.update({ where, data: { roleIds: [guitar, 'rol-borrado', drums] } })
+  await db.$executeRawUnsafe(readFileSync(new URL('../prisma/migrations/20261222120000_drop_deleted_role_ids/migration.sql', import.meta.url), 'utf8'))
+  expect((await db.churchPerson.findUniqueOrThrow({ where })).roleIds).toEqual([guitar, drums])
 })
 
 test('a church that deletes every role does not get the defaults back', async () => {
