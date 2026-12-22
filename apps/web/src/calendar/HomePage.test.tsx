@@ -500,3 +500,12 @@ test('the color invitation comes after the next service, never before it', async
   const notice = screen.getByText('Un color para cada iglesia')
   expect(card.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
+
+test('a later card with no topic says nothing about it; the next one still does', async () => {
+  stubApi({ services: [service({ id: 'x', date: '2026-11-13', title: 'Culto especial' }), service({ id: 'y', date: '2026-11-20', title: 'Otro culto especial' })], church: preachingChurch })
+  mount(<HomePage />)
+  const [next, later] = await screen.findAllByRole('link', { name: /Dirige: Ana Ramírez/ })
+  expect(within(next).getByText('Sin tema')).toBeTruthy()
+  expect(later.textContent).not.toContain('Sin tema')
+  expect(later.getAttribute('aria-label')).not.toContain('Sin tema')
+})

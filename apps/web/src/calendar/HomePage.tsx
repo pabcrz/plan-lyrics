@@ -9,7 +9,8 @@ import { DaySheet } from './DaySheet'
 import { MonthGrid, closedOn } from './MonthGrid'
 import { useAgenda, useClosedDates, useMyChurches, useServices, useSwitchChurch, type AgendaService } from './api'
 import { formatDay, formatLongDay, monthOf, monthTitle, shiftMonth, todayIn } from './dates'
-import { NO_TOPIC, serviceSummary, type Person, type Summary } from './service-summary'
+import { People } from './People'
+import { NO_TOPIC, serviceSummary, type Summary } from './service-summary'
 import { ChurchFilter, SwitchNotice, useSwitchNotice } from './ChurchFilter'
 import { ChurchColorNotice } from './church-identity'
 import { useChurchColors } from './church-colors'
@@ -230,20 +231,6 @@ function TurnChip({ turn, className }: { turn: string; className?: string }) {
   return <span className={cx('w-fit rounded-full border border-accent bg-accent-soft px-2.5 py-0.5 text-[0.8125rem] font-semibold text-accent-soft-text', className)}>{turn}</span>
 }
 
-/** Quién dirige y quién predica, en grande; el equipo se ve al abrir el servicio. */
-function People({ people }: { people: Person[] }) {
-  return (
-    <span className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 [overflow-wrap:anywhere]">
-      {people.map(({ role, name }) => (
-        <span key={role} className="grid min-w-0 content-start">
-          <span className="text-xs font-semibold tracking-wide text-text-2 uppercase">{role}<span className="sr-only">: </span></span>
-          <span className="font-bold">{name}</span>
-        </span>
-      ))}
-    </span>
-  )
-}
-
 function NextService({ service, usesPreaching }: { service: Service; usesPreaching: boolean }) {
   const summary = serviceSummary(service, usesPreaching)
   const { headline, topic, people, turn, when, songs } = summary
@@ -267,16 +254,18 @@ function NextService({ service, usesPreaching }: { service: Service; usesPreachi
 }
 
 function ServiceRow({ service, usesPreaching, church }: { service: Service; usesPreaching?: boolean; church?: { id: string; name: string; tone: React.CSSProperties; open: () => void } }) {
-  // shortcut: en «Todas» no se sabe si cada iglesia usa predicación, así que «Sin tema» solo sale si ya hay algo guardado; para cambiarlo, la agenda tendría que decirlo.
   const summary = serviceSummary(service, usesPreaching)
-  const { headline, topic, people, turn, when, songs } = summary
+  const { people, turn, when, songs } = summary
+  // En las fechas de más adelante, que falte el tema no se anuncia: se ve en la siguiente y al abrir el servicio.
+  const headline = summary.headline === NO_TOPIC ? '' : summary.headline
+  const topic = summary.topic === NO_TOPIC ? '' : summary.topic
   return (
-    <Link to={`/servicios/${service.id}`} onClick={church?.open} aria-label={label(summary, service, church?.name)}
+    <Link to={`/servicios/${service.id}`} onClick={church?.open} aria-label={label({ ...summary, headline }, service, church?.name)}
       className="flex items-start gap-3.5 rounded-lg bg-surface px-4 py-3.5 text-text no-underline hover:bg-surface-2">
       <DateTile date={service.date} tone={church?.tone} />
       <span className="grid min-w-0 flex-1 gap-0.5">
         {church && <span className="tone text-sm font-semibold text-[var(--tone-ink)]" style={church.tone}>{church.name}</span>}
-        {headline && <b className={cx('leading-snug [overflow-wrap:anywhere]', headline === NO_TOPIC && 'text-text-2')}>{headline}</b>}
+        {headline && <b className="leading-snug [overflow-wrap:anywhere]">{headline}</b>}
         {topic && <span className="text-sm text-text-2">{topic}</span>}
         {turn && <TurnChip turn={turn} className="my-0.5" />}
         <People people={people} />

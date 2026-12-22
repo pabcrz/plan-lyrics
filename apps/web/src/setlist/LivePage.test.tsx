@@ -578,7 +578,7 @@ test('my order is changed by dragging a row; there are no up and down buttons', 
   expect(listed()).toEqual(['Ofrenda', 'Segundo canto', 'Primer canto', 'Canto sin letra'])
 })
 
-test.each([['Domingo 15', 'Domingo 15 de noviembre'], ['Santa Cena', 'Santa Cena']])('the live header of «%s» is «%s»', async (title, shown) => {
+test.each([['Domingo 15', 'Domingo, 15 de noviembre'], ['Santa Cena', 'Santa Cena']])('the live header of «%s» is «%s»', async (title, shown) => {
   stub(initial(), { '/api/services/s1/setlist': { service: { id: 's1', title, date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED' }, version: 1, canEdit: false, canCreateSongs: false, entries: initial() } })
   page()
   expect(await screen.findByRole('heading', { level: 1, name: shown })).toBeInTheDocument()

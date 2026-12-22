@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { cx } from '../ui/cx'
-import { Button, Icon, Notice, StatusChip, Toast, format12h, from24h } from '../ui'
+import { Button, Icon, Notice, Sheet, StatusChip, Toast, format12h, from24h } from '../ui'
 import { AppShell } from '../calendar/AppShell'
 import { ChurchGate } from '../calendar/ChurchGate'
 import { ApiError, useApiFetch, useServices, useSwitchChurch, type AgendaService } from '../calendar/api'
 import { getActiveChurch } from '../calendar/active-church'
 import { ServiceNotice } from '../notices/ServiceNotice'
 import { formatSavedAt, monthOf, todayIn } from '../calendar/dates'
+import { People } from '../calendar/People'
 import type { Church, Service } from '../calendar/model'
 import { NO_TOPIC, serviceSummary } from '../calendar/service-summary'
 import { longDayTitle, specialName } from '../calendar/service-title'
@@ -56,12 +57,14 @@ export function ServicePage() {
 }
 
 
+type CopyState = 'idle' | 'saving' | 'saved' | 'failed'
+
 /** Descarga este servicio para usarlo sin conexión, solo cuando la persona lo pide: nada se descarga solo. */
-function OfflineCopy({ serviceId, church, preaching }: { serviceId: string; church?: string; preaching: boolean }) {
+// El estado vive en la pantalla: así no se pierde al cerrar «Compartir».
+function OfflineCopy({ serviceId, church, preaching, state, setState }: { serviceId: string; church?: string; preaching: boolean; state: CopyState; setState: (state: CopyState) => void }) {
   const client = useQueryClient()
   const api = useApiFetch()
   const online = useOnline()
-  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const at = client.getQueryState(['setlist', serviceId])?.dataUpdatedAt
   const download = async () => {
     setState('saving')
@@ -97,6 +100,8 @@ function Screen({ church }: { church: Church }) {
   const [editing, setEditing] = useState(false)
   const [proposing, setProposing] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [sharing, setSharing] = useState(false)
+  const [copy, setCopy] = useState<CopyState>('idle')
   // Quien edita ve el servicio en lectura; «Editar» abre las herramientas y «Terminar» las cierra.
   const [edit, setEdit] = useState(false)
   const editable = Boolean(setlist?.canEdit) && edit
@@ -111,6 +116,9 @@ function Screen({ church }: { church: Church }) {
   const canPropose = Boolean(setlist?.canEdit && setlist.service.status !== 'CANCELLED' && !other)
   // Ya publicado y con cantos, la propuesta deja de ser un paso: se vuelve a habilitar desde «Editar servicio».
   const listClosed = Boolean(setlist && setlist.service.status !== 'DRAFT' && setlist.entries.some((entry) => entry.kind === 'SONG'))
+
+  // Quien puede compartir la encuentra dentro de «Compartir»; los demás, a la vista.
+  const offlineCopy = <OfflineCopy serviceId={serviceId} church={other?.churchId} preaching={other ? Boolean(other.preaching) : church.usesPreaching} state={copy} setState={setCopy} />
 
   return (
     <AppShell church={church} current="home" wide>
@@ -140,11 +148,10 @@ function Screen({ church }: { church: Church }) {
                 {setlist.canEdit && (edit
                   ? <Button variant="primary" onClick={() => setEdit(false)}>Terminar</Button>
                   : <Button variant="secondary" onClick={() => setEdit(true)}><Icon name="edit" width={16} height={16} />Editar</Button>)}
-                {shareable && setlist.service.status !== 'DRAFT' && setlist.service.date >= todayIn() && <Link to={`/compartir/enlace?servicio=${encodeURIComponent(serviceId)}`} className={shareLink}><Icon name="share" width={16} height={16} />Compartir enlace</Link>}
-                {shareable && <Link to={`/compartir/documento/imagen?servicio=${encodeURIComponent(serviceId)}`} className={shareLink}><Icon name="image" width={16} height={16} />Exportar imagen</Link>}
+                {shareable && <Button variant="quiet" onClick={() => setSharing(true)}><Icon name="share" width={16} height={16} />Compartir</Button>}
                 {editable && <Button variant="quiet" onClick={() => setEditing(true)}><Icon name="edit" width={16} height={16} />Editar servicio</Button>}
                 {editable && canPropose && !listClosed && <Button variant="quiet" onClick={() => setProposing(true)}><Icon name="link" width={16} height={16} />Propuesta del director</Button>}
-                <OfflineCopy serviceId={serviceId} church={other?.churchId} preaching={other ? Boolean(other.preaching) : church.usesPreaching} />
+                {!shareable && offlineCopy}
               </div>
             </header>
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -160,6 +167,15 @@ function Screen({ church }: { church: Church }) {
               )}
             </div>
             {praise && <ServiceMetronome entries={setlist.entries} />}
+            <Sheet open={sharing} onClose={() => setSharing(false)} title="Compartir">
+              {sharing && (
+                <div className="grid justify-items-start gap-1">
+                  {setlist.service.status !== 'DRAFT' && setlist.service.date >= todayIn() && <Link to={`/compartir/enlace?servicio=${encodeURIComponent(serviceId)}`} className={shareLink}><Icon name="share" width={16} height={16} />Compartir enlace</Link>}
+                  <Link to={`/compartir/documento/imagen?servicio=${encodeURIComponent(serviceId)}`} className={shareLink}><Icon name="image" width={16} height={16} />Exportar imagen</Link>
+                  {offlineCopy}
+                </div>
+              )}
+            </Sheet>
             {proposing && <ProposalSheet serviceId={serviceId} onClose={() => setProposing(false)} />}
             {editing && (
               <EditServiceSheet church={church} service={setlist.service} directorId={service?.director?.id} onClose={() => setEditing(false)}
@@ -196,7 +212,7 @@ function Heading({ setlist, service, usesPreaching, onAssign }: { setlist: Setli
       </div>
       {summary && summary.people.length > 0 && (
         <div className="grid w-full justify-items-start gap-1 border-t border-line pt-3 [overflow-wrap:anywhere]">
-          {summary.people.map(({ role, name }) => <p key={role} className="m-0"><span className="text-text-2">{role}:</span> <span className="font-semibold">{name}</span></p>)}
+          <div className="w-full"><People people={summary.people} /></div>
           {onAssign && !service.director && <Button variant="secondary" onClick={onAssign}>Asignar director</Button>}
         </div>
       )}

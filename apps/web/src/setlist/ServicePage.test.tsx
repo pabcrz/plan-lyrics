@@ -177,7 +177,7 @@ test('shows the service, the numbered entries in order, and what each one carrie
   stubSetlist()
   page()
   expect(await screen.findByRole('heading', { name: 'Servicio dominical' })).toBeTruthy()
-  expect(screen.getByText('Domingo 15 de noviembre')).toBeTruthy()
+  expect(screen.getByText('Domingo, 15 de noviembre')).toBeTruthy()
   expect(screen.getByText('Borrador')).toBeTruthy()
   expect(screen.getByText('2 canciones · 1 momento')).toBeTruthy()
   expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio'])
@@ -920,10 +920,14 @@ test('dragging a moment carries its whole block', async () => {
   expect(blockTitles('Ofrenda')).toEqual(['Himno ficticio', 'Tema inventado'])
 })
 
+/** Las opciones de compartir viven detrás de un solo botón. */
+const openShare = async () => fireEvent.click(await screen.findByRole('button', { name: 'Compartir' }))
+
 test('a service is downloaded for offline use only when asked, and says when', async () => {
   const lyr: Lyr = { key: 'G', sections: [{ type: 'verso', typeName: 'Verso', label: null, text: 'Línea inventada', chordPro: '[G]Línea inventada', repeat: 1 }] }
   const server = stubSetlist({ lyrics: { [lib[0]!.id]: lyr, [lib[2]!.id]: { ...lyr, key: 'Bbm' } } })
   page()
+  await openShare()
   const button = await screen.findByRole('button', { name: 'Disponible sin conexión' })
   const asked = () => server.calls.filter(({ url }) => url.includes('/lyrics') || url === '/api/me/song-preferences').map(({ url }) => url)
   expect(asked()).toEqual([])
@@ -934,11 +938,25 @@ test('a service is downloaded for offline use only when asked, and says when', a
   expect(screen.getByRole('button', { name: 'Actualizar copia' })).toBeTruthy()
 })
 
+test('closing «Compartir» does not forget that the copy was saved', async () => {
+  stubSetlist()
+  page()
+  await openShare()
+  fireEvent.click(await screen.findByRole('button', { name: 'Disponible sin conexión' }))
+  expect(await screen.findByText(/^Guardado · /)).toBeTruthy()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Actualizar copia' })).toBeNull())
+  await openShare()
+  expect(screen.getByRole('button', { name: 'Actualizar copia' })).toBeTruthy()
+  expect(screen.getByText(/^Guardado · /)).toBeTruthy()
+})
+
 test('a download that misses something says so', async () => {
   stubSetlist()
   const server = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => (url.includes('/lyrics') ? Promise.reject(new TypeError('Failed to fetch')) : server(url, init))))
   page()
+  await openShare()
   fireEvent.click(await screen.findByRole('button', { name: 'Disponible sin conexión' }))
   expect(await screen.findByText('No se pudo descargar todo. Revisa tu conexión e inténtalo de nuevo.')).toBeTruthy()
 })
@@ -1051,7 +1069,7 @@ test.each([['edits', undefined], ['directs and preaches', both]])('the header of
 
 test('a member who only takes part in the praise gets the date once as title and nothing of the preaching', async () => {
   const { heading, box } = await header({ access: praiseOnly })
-  expect(heading).toBe('Domingo 15 de noviembre')
+  expect(heading).toBe('Domingo, 15 de noviembre')
   expect(box.textContent!.match(/15 de noviembre/g)).toHaveLength(1)
   expect(box.textContent).not.toContain('La gracia')
   expect(box.textContent).not.toContain('Predica')
@@ -1077,7 +1095,7 @@ test('a special name is the title, with the topic below only for whoever sees th
 test('without a topic the header says «Sin tema»; without preaching in the church it is the date', async () => {
   expect((await header({ topic: '' })).heading).toBe('Sin tema')
   cleanup(); vi.unstubAllGlobals()
-  expect((await header({ usesPreaching: false })).heading).toBe('Domingo 15 de noviembre')
+  expect((await header({ usesPreaching: false })).heading).toBe('Domingo, 15 de noviembre')
 })
 
 test('reading mode hides what edits, and Editar brings it back until Terminar', async () => {
@@ -1141,6 +1159,8 @@ test('whoever edits can share the service from its own screen, in reading and in
   stubSetlist({ serviceStatus: 'PUBLISHED' })
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
+  await openShare()
   expect(screen.getByRole('link', { name: 'Compartir enlace' }).getAttribute('href')).toBe('/compartir/enlace?servicio=s1')
   expect(screen.getByRole('link', { name: 'Exportar imagen' }).getAttribute('href')).toBe('/compartir/documento/imagen?servicio=s1')
   fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
@@ -1151,12 +1171,15 @@ test('nothing to share for who cannot edit or for a cancelled service; a past on
   stubSetlist({ canEdit: false })
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: 'Compartir' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Disponible sin conexión' })).toBeTruthy()
   expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'Exportar imagen' })).toBeNull()
   cleanup()
   stubSetlist({ serviceStatus: 'CANCELLED' })
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: 'Compartir' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'Exportar imagen' })).toBeNull()
   cleanup()
@@ -1164,6 +1187,7 @@ test('nothing to share for who cannot edit or for a cancelled service; a past on
   stubSetlist({ serviceStatus: 'PUBLISHED' })
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
+  await openShare()
   expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
   expect(screen.getByRole('link', { name: 'Exportar imagen' })).toBeTruthy()
 })
@@ -1199,6 +1223,7 @@ test('a draft cannot get a link (the API leaves drafts out of them) but its imag
   stubSetlist({ serviceStatus: 'DRAFT' })
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
+  await openShare()
   expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
   expect(screen.getByRole('link', { name: 'Exportar imagen' })).toBeTruthy()
 })
@@ -1214,6 +1239,7 @@ test('a service of another church is only read here: nothing to share', async ()
     </QueryClientProvider>,
   )
   expect(await screen.findByText('Servicio de Otra iglesia')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Compartir' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'Exportar imagen' })).toBeNull()
 })
