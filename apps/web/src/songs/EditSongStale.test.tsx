@@ -14,13 +14,15 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); onlineManager.setOnline(true
 // Solo datos ficticios. La aplicación arranca con lo último visto, guardado en el dispositivo, y eso puede ser viejo.
 const old = { title: 'Título viejo', author: 'Autora vieja', bpm: 72, links: ['https://youtu.be/ejemplo'] }
 
-function open(wide: boolean, lyricsStatus?: number, screenPath = 'editar') {
+function open(wide: boolean, lyricsStatus?: number, screenPath = 'editar', fromList = true) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: wide, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }))
   stubLyrics({ song: { title: 'Título nuevo', author: '', bpm: null, links: [] }, sections: chorded, readStatus: lyricsStatus })
   const lyricsFetch = globalThis.fetch
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const reply = (body: unknown) => new Response(JSON.stringify(body))
     if (url === '/api/active-church') return reply(church)
+    // La primera página de la biblioteca no trae este canto.
+    if (url.startsWith('/api/songs?')) return reply([])
     if (url === '/api/songs/access') return reply({ canCreate: true })
     // Llega después de la letra, como en una red lenta.
     if (url.endsWith('/church')) return await new Promise((done) => setTimeout(done, 100)), reply({ inChurch: true, isNew: true, canEdit: true })
@@ -31,7 +33,7 @@ function open(wide: boolean, lyricsStatus?: number, screenPath = 'editar') {
   client.setQueryData(['songs', 'church', 's1'], { inChurch: true, isNew: false, canEdit: true })
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[{ pathname: `/canciones/s1/${screenPath}`, state: { song: { id: 's1', ...old } } }]}>
+      <MemoryRouter initialEntries={[{ pathname: `/canciones/s1/${screenPath}`, state: fromList ? { song: { id: 's1', ...old } } : null }]}>
         <Routes>
           <Route path="/canciones/:songId/editar" element={<EditSongPage />} />
           <Route path="/canciones/:songId/letra/editar" element={<LyricsEditPage />} />
@@ -61,4 +63,10 @@ for (const [name, wide, screenPath] of [['phone', false, 'editar'], ['desktop', 
   open(wide, undefined, screenPath)
   expect(await screen.findByText('Sin conexión. Conéctate para editar.')).toBeInTheDocument()
   expect(screen.queryByLabelText('Título')).not.toBeInTheDocument()
+})
+
+// Al recargar no queda nada de la lista: el canto se abre por su id, esté o no entre los primeros resultados.
+test('reloading the desktop editor opens the song even when the first page of the library does not include it', async () => {
+  open(true, undefined, 'editar', false)
+  expect(await screen.findByDisplayValue('Título nuevo')).toBeInTheDocument()
 })

@@ -132,7 +132,7 @@ function Library({ church }: { church: Church }) {
   const guarded = (go: () => void) => (dirty ? ask(go) : go())
   const add = () => guarded(() => void navigate({ pathname: '/canciones/nueva', search }, { state: { title: text.trim() } }))
   const edit = (song: { id: string }) => {
-    if (editing !== song.id) guarded(() => void navigate({ pathname: `/canciones/${encodeURIComponent(song.id)}/editar`, search }, { state: { song } }))
+    if (editing !== song.id) guarded(() => void navigate({ pathname: `/canciones/${encodeURIComponent(song.id)}/editar`, search }))
   }
 
   return (

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { Button, Icon, Notice, Sheet, Switch, TextField, showToast } from '../ui'
 import { ApiError } from '../calendar/api'
 import { useGoBack } from '../calendar/go-back'
 import { waitingText } from '../calendar/since-opened'
 import { useLeaveGuard } from '../calendar/leave-guard'
-import { useSongs, type Song } from '../setlist/setlist-api'
+import type { Song } from '../setlist/setlist-api'
 import { DuplicateSheet } from '../lyrics/DuplicateSheet'
 import { canTranspose, KeyPicker, TransposeSheet } from '../lyrics/KeyPicker'
 import { useTransposeSong } from '../lyrics/lyrics-api'
@@ -27,28 +27,22 @@ import { lyricsPath, useChurchSong, useDeleteSong, useLibraryAccess, useUpdateSo
 export function EditSongPage() {
   const { songId = '' } = useParams()
   const desktop = useDesktop()
-  return desktop ? <DesktopPanel songId={songId} /> : <SongScreen songId={songId} />
+  return desktop ? <Panel key={songId} songId={songId} /> : <SongScreen songId={songId} />
 }
 
-/** En escritorio la canción llega por el estado de la ruta o, al recargar, de la biblioteca. */
-function DesktopPanel({ songId }: { songId: string }) {
-  const fromState = (useLocation().state as { song?: Song } | null)?.song
-  const library = useSongs('', !fromState)
-  const song = fromState ?? library.data?.find((candidate) => candidate.id === songId)
-  if (song) return <Panel key={song.id} song={song} />
-  return library.isPending ? <p role="status" className="p-4">Cargando…</p> : <Navigate to="/canciones" replace />
-}
-
-function Panel({ song }: { song: Song }) {
+/** En escritorio el canto se pide por su id: al recargar no depende de la lista ni de lo que traía la ruta. */
+function Panel({ songId }: { songId: string }) {
   const access = useLibraryAccess()
-  const lyrics = useLyrics(song.id, true)
-  const mark = useChurchSong(song.id)
+  const lyrics = useLyrics(songId, true)
+  const mark = useChurchSong(songId)
   if (access.isPending || lyrics.isPending || mark.isPending) return <p role="status" className="p-4">{waitingText(lyrics.isPaused)}</p>
   // Al recargar la letra (tras un conflicto) el editor empieza de nuevo; título y autor viven aquí y se conservan.
   if (lyrics.data?.replacedBy) return <ToVersion id={lyrics.data.replacedBy} screen="editar" />
-  // La canción de la ruta puede ser vieja (se conserva al recargar): lo que diga el servidor manda.
-  if (access.data?.canCreate && lyrics.data?.canEdit) return <Unified song={{ ...song, title: lyrics.data.title ?? song.title, author: lyrics.data.author ?? song.author, bpm: lyrics.data.bpm === undefined ? song.bpm : lyrics.data.bpm, links: lyrics.data.links ?? song.links, visibleToCongregation: lyrics.data.visibleToCongregation ?? song.visibleToCongregation, isNew: mark.data?.isNew ?? false }} canMark={mark.data?.canEdit ?? false} lyrics={lyrics.data} loadedAt={lyrics.dataUpdatedAt} />
-  return <SongScreen songId={song.id} />
+  if (access.data?.canCreate && lyrics.data?.canEdit) {
+    const { title = '', author = '', bpm, links, visibleToCongregation } = lyrics.data
+    return <Unified song={{ id: songId, title, author, bpm, links, visibleToCongregation, isNew: mark.data?.isNew ?? false }} canMark={mark.data?.canEdit ?? false} lyrics={lyrics.data} loadedAt={lyrics.dataUpdatedAt} />
+  }
+  return <SongScreen songId={songId} />
 }
 
 /** Los datos de la canción (título, autor, tonalidad y BPM) con su letra para leer; «Editar letra y acordes» abre el editor. */
