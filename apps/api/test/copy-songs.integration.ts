@@ -18,7 +18,8 @@ beforeEach(reset)
 afterAll(async () => { await reset(); await db.$disconnect() })
 
 // The source is only read through `song.findMany`, so a stub with the same row shape stands in for the other database.
-const sourceOf = (songs: unknown[]) => ({ song: { findMany: async () => songs } }) as unknown as PrismaClient
+const sourceOf = (songs: unknown[]) => ({ song: { findMany: async ({ where }: { where?: { churchId?: null } }) =>
+  where?.churchId === null ? (songs as { churchId?: string }[]).filter(row => !row.churchId) : songs } }) as unknown as PrismaClient
 const known = await db.sectionType.findFirstOrThrow({ where: { system: { not: null } }, orderBy: { position: 'asc' } })
 const section = (position: number, type: { name: string; nameKey: string; keywords: string[] }) =>
   ({ position, ref: `ref-${position}`, label: String(position + 1), text: `texto ${position}`, chordPro: `[G]texto ${position}`, repeat: 2, type })
@@ -61,4 +62,15 @@ test('a song the target already has is never touched, and running it again creat
   expect((await stored()).find(row => row.title === 'Canto Dos')).toMatchObject({ bpm: 99, lyrics: null })
   expect(await copySongs(sourceOf(sources()), db, true)).toEqual({ created: 0, skipped: 2, sectionTypesCreated: 0 })
   expect(await db.song.count()).toBe(2)
+})
+
+test('only General is copied: what belongs to a church neither travels nor hides a General song', async () => {
+  const church = await db.church.create({ data: { name: 'Iglesia inventada' } })
+  await db.song.create({ data: { title: 'Canto Dos', author: 'Ana', titleKey: nameKey('Canto Dos'), authorKey: nameKey('Ana'), churchId: church.id } })
+  const theirs = { ...song('Canto Privado'), churchId: 'otra-iglesia' }
+  expect(await copySongs(sourceOf([...sources(), theirs]), db, true)).toMatchObject({ created: 2, skipped: 0 })
+  expect((await stored()).map(row => [row.title, row.churchId])).toEqual(expect.arrayContaining([['Canto Uno', null], ['Canto Dos', null]]))
+  expect(await db.song.count({ where: { title: 'Canto Privado' } })).toBe(0)
+  await reset()
+  await db.church.delete({ where: { id: church.id } })
 })
