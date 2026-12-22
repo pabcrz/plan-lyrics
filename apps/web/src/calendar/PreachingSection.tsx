@@ -146,7 +146,7 @@ export function EditBody({ service, data, onClose, onDone }: { service: Service;
             {form.preacherId && <Button variant="quiet" block onClick={() => { change({ preacherId: null }); setChoosing(false) }}>Dejar sin predicador</Button>}
           </>
         )}
-        <p className="m-0 text-[0.8125rem] text-text-3">No hace falta que la persona tenga cuenta. Dirigir y predicar el mismo servicio está permitido.</p>
+        <p className="m-0 text-[0.8125rem] text-text-3">No hace falta que la persona tenga cuenta. Quien dirige este servicio no puede predicar en él.</p>
       </div>
       <TextField label="Tema" value={form.topic} maxLength={LIMITS.topic + 40} error={issues.topic} onChange={(event) => change({ topic: event.target.value })} />
       <TextArea label="Citas bíblicas" rows={3} value={form.passages} error={issues.passages} onChange={(event) => change({ passages: event.target.value })}
