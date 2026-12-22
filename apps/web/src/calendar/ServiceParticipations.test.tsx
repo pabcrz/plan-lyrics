@@ -34,6 +34,9 @@ async function openService(over: Parameters<typeof stubApi>[0] = {}) {
   const calls = stubApi({ ...base, ...over })
   mount(<Routes><Route path="/servicios/:serviceId" element={<ServicePage />} /></Routes>, '/servicios/s1')
   await screen.findByRole('heading', { level: 1, name: 'Servicio de viernes' })
+  // El servicio se abre en lectura: las participaciones y la predicación se trabajan con «Editar».
+  const edit = screen.queryByRole('button', { name: 'Editar' })
+  if (edit) fireEvent.click(edit)
   const sheet = screen.getByRole('main')
   await waitFor(() => expect(within(sheet).queryByText('Cargando participaciones…')).toBeNull())
   return { calls, sheet: within(sheet) }
@@ -164,6 +167,12 @@ test('changing a service offers to set up that role', async () => {
   fireEvent.click(sheet.getByRole('button', { name: 'Voces: Luis Herrera. Cambiar' }))
   const link = within(screen.getByRole('dialog', { name: 'Voces' })).getByRole('button', { name: 'Configurar el rol Voces' })
   expect(link).toBeTruthy()
+})
+
+test('a reader sees a pending role without the instructions meant for whoever edits', async () => {
+  await openService({ church: { ...church, canEdit: false }, assignments: { s1: [row('a-1', 'Piano', null, { pending: 'COMBINATION', proposed: ana })] } })
+  expect(await screen.findByText('Pendiente')).toBeTruthy()
+  expect(screen.queryByText(/coincide aquí con otro rol/)).toBeNull()
 })
 
 test('past services and readers see the participations as a record, without controls', async () => {

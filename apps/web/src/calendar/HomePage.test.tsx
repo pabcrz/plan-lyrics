@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { HomePage } from './HomePage'
 import { churchColorsStore } from './church-colors'
 import { homeAll } from './home-filter'
-import { church, detail, mount, service, stubApi } from './test-utils'
+import { church, mount, service, stubApi } from './test-utils'
 
 vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-ficticio' }), UserButton: () => <button>Cuenta</button> }))
 
@@ -372,7 +372,6 @@ test('one church shows the rest of the month, and from its last week also the ne
 })
 
 const withPreaching = service({ id: 'p', date: '2026-11-13', title: 'Viernes 13', songCount: 6, preaching: { topic: 'El día de reposo', preacher: { id: 'p3', name: 'Fernando Maya' } } })
-const mine = (over: Record<string, unknown>) => detail({ id: 'me', name: 'Yo', isYou: true, canDirect: false, canPlay: false, canPreach: false, ...over })
 const preachingChurch = { ...church, usesPreaching: true }
 
 test('who administers sees the card complete: topic, who directs, who preaches, hour and setlist', async () => {
@@ -408,20 +407,31 @@ test('in a church that preaches, a service with no topic yet says so', async () 
   expect(card.textContent).toContain('Predica: Sin asignar')
 })
 
-test('a member of the worship group only sees who directs, when and the setlist', async () => {
-  stubApi({ services: [withPreaching], church: { ...preachingChurch, canEdit: false, canConfigure: false }, directory: [mine({ canPlay: true })] })
+test('a member who takes no part in preaching sees who directs and the team, and nothing of preaching', async () => {
+  stubApi({ services: [{ ...withPreaching, preaching: null, access: { praise: true, preaching: false }, team: [{ role: 'Voces', people: [{ name: 'Luis', isYou: false }, { name: 'Yo', isYou: true }] }] }], church: { ...preachingChurch, canEdit: false, canConfigure: false } })
   mount(<HomePage />)
   const card = await screen.findByRole('link', { name: /Dirige: Ana Ramírez/ })
+  expect(card.textContent).toContain('Voces: Luis, Yo (tú)')
+  // The label replaces the card for a screen reader, so the team has to be in it.
+  expect(card.getAttribute('aria-label')).toContain('Voces: Luis, Yo (tú)')
   expect(within(card).getByText('6 canciones en el setlist')).toBeTruthy()
-  expect(within(card).queryByText(/Fernando Maya|El día de reposo/)).toBeNull()
+  expect(card.textContent).not.toContain('Predica')
 })
 
-test('a member who only preaches sees the topic, who preaches and when, without the setlist', async () => {
-  stubApi({ services: [withPreaching], church: { ...preachingChurch, canEdit: false, canConfigure: false }, directory: [mine({ canPreach: true })] })
+test('whoever preaches sees their topic and name along with who directs, without the setlist', async () => {
+  stubApi({ services: [{ ...withPreaching, songCount: 0, access: { praise: false, preaching: true } }], church: { ...preachingChurch, canEdit: false, canConfigure: false } })
   mount(<HomePage />)
   const card = await screen.findByRole('link', { name: /El día de reposo/ })
   expect(card.textContent).toContain('Predica: Fernando Maya')
-  expect(within(card).queryByText(/canciones|Ana Ramírez/)).toBeNull()
+  expect(card.textContent).toContain('Dirige: Ana Ramírez')
+  expect(card.textContent).not.toMatch(/canciones|Setlist/)
+})
+
+test('a member reads a draft on the home with its setlist still pending', async () => {
+  stubApi({ services: [service({ status: 'DRAFT', songCount: 0, access: { praise: true, preaching: false } })], church: { ...church, canEdit: false, canConfigure: false } })
+  mount(<HomePage />)
+  const card = await screen.findByRole('link', { name: /Dirige: Ana Ramírez/ })
+  expect(card.textContent).toContain('Setlist pendiente')
 })
 
 test('without network, picking another church changes nothing and does not claim it did', async () => {
@@ -462,4 +472,25 @@ test('«Todas» has neither the month bar nor the rest-of-month button when noth
   await screen.findByRole('link', { name: /Culto norte/ })
   expect(screen.queryByRole('button', { name: /Ver el resto/ })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Mes siguiente' })).toBeNull()
+})
+
+test('the card of a service says when it is your turn to direct or preach', async () => {
+  stubApi({ services: [
+    service({ id: 'a', date: '2026-11-13', yours: { directs: true, preaches: false } }),
+    service({ id: 'b', date: '2026-11-20', yours: { directs: true, preaches: true } }),
+    service({ id: 'c', date: '2026-11-27' }),
+  ] })
+  mount(<HomePage />)
+  const [next, both, other] = await screen.findAllByRole('link', { name: /Dirige: Ana Ramírez/ })
+  expect(within(next).getByText('Te toca dirigir')).toBeTruthy()
+  expect(next.getAttribute('aria-label')).toContain('Te toca dirigir')
+  expect(within(both).getByText('Te toca dirigir y predicar')).toBeTruthy()
+  expect(other.textContent).not.toContain('Te toca')
+})
+
+test('a date that already passed no longer says it is your turn', async () => {
+  stubApi({ services: [service({ id: 'old', date: '2026-11-06', yours: { directs: true, preaches: false } })] })
+  mount(<HomePage />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Ver anteriores (1)' }))
+  expect((await screen.findByRole('link', { name: /Dirige: Ana Ramírez/ })).textContent).not.toContain('Te toca')
 })

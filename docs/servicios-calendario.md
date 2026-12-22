@@ -74,7 +74,7 @@ El lote se crea en una sola operación atómica, así que lo armado (mes, días,
 
 ## Quién ve qué
 
-Quien administra o edita servicios ve todo. Un integrante solo ve los servicios publicados en los que participa, y solo su parte:
+Quien administra o edita servicios ve todo. Un integrante solo ve los servicios publicados en los que participa, y solo su parte; la excepción es el [rol en el inicio](#el-rol-en-el-inicio):
 
 | Participa en | Ve |
 | --- | --- |
@@ -111,3 +111,31 @@ Quien administra o edita servicios ve todo. Un integrante solo ve los servicios 
 
 - **Color de toda la aplicación (opcional, por dispositivo):** en Apariencia, quien tiene varias iglesias elige **Fijo** (predeterminado: un tema para todas) o **Según la iglesia** (al cambiar de iglesia, toda la aplicación toma su tono). En este segundo modo se elige el tono de cada iglesia en la misma hoja; es el mismo que se ve en «Todas». «Todas» conserva el color de la última iglesia activa. Se avisa una sola vez en el inicio que la opción existe, con «Activarlo» y «Ahora no». El último tono se guarda en el dispositivo para que la aplicación arranque ya con él, sin parpadeo; los colores de estado (éxito, error) no cambian.
 - **La iglesia siempre se ve:** con varias iglesias, la inicial junto al nombre de la iglesia en el encabezado y en el menú lateral lleva el color de esa iglesia aunque el color de la aplicación sea fijo, de modo que siempre se sabe en cuál se está trabajando.
+
+## Vista de lectura del servicio
+
+Quien administra o edita ve cada servicio **en lectura**: estado, título, fecha y hora, quién dirige y predica, el tema, el setlist y los enlaces de referencia de cada canción como enlaces que se abren. Se ocultan las herramientas de edición (asas y «Reordenar», «Agregar canto o momento», «Asignar director», «Editar servicio», «Propuesta del director», el aviso al equipo, las participaciones y la predicación). El aviso «Llegó una propuesta de cantos» sigue visible porque requiere una acción.
+
+- El botón **Editar** abre las herramientas; **Terminar** vuelve a la lectura. Cada visita arranca en lectura: el modo no se recuerda ni pasa de un servicio a otro.
+- En lectura, tocar un canto abre **su pantalla** (letra, tono del servicio y orden propio, con el servicio como regreso). Los momentos y el modo de edición siguen abriendo la hoja del servicio.
+- Quien no edita ve lo mismo que antes, con los enlaces de las canciones abribles.
+- No hay cambios en la API ni en los permisos: el servidor sigue decidiendo qué se puede modificar.
+
+## Metrónomo
+
+Para escuchar el tempo antes de tocar (pensado para la batería). Todo es local: no se guarda nada, ni en la canción ni en el servicio.
+
+- **Uno solo, fijo:** un botón redondo abajo a la derecha, siempre en el mismo lugar y con el BPM actual (`80`, `72`…), en la pantalla del servicio y en el modo en vivo (incluso con los controles ocultos). Al tocarlo se abre el panel; en el modo en vivo, **Ajustes** pasó arriba para dejarle el fondo.
+- **Qué tempo toma:** arranca en **80**. La canción que se está viendo pone el suyo si tiene BPM; si no tiene, se queda en el que había. En el modo en vivo sigue a la canción abierta; en el servicio arranca con la primera y el panel tiene una lista para elegir otra.
+- **Cómo:** solo suena con **Iniciar**. Se mueve con −1, +1, −5 y +5 o escribiendo el número (entero de 20 a 300; otro valor no se aplica). Un destello marca cada pulso y el estado se anuncia («Sonando a 72 BPM»).
+- **Es temporal:** al cambiar de canción se detiene y toma el BPM de la nueva; al salir de la pantalla se detiene y desaparece lo que se movió.
+- **Técnica:** clic con Web Audio agendado por adelantado en el reloj del audio, con un solo contexto de audio para toda la página (`setlist/metronome.ts`); sin compás ni acento por ahora.
+
+## El rol en el inicio
+
+El inicio muestra una tarjeta por fecha con quién dirige y el equipo, **desde que el servicio se programa** (también en borrador).
+
+- El grupo de alabanza (`canPlay` o `canDirect`) ve todas las fechas; quien no está en él, solo aquellas donde participa. Administración y edición ven todo.
+- Predicador y tema: administración, edición y quien predica esa fecha (también en borrador). Quien dirige ve además **solo el nombre** de quien predica en su servicio, para saber a quién ceder el lugar. Sin nadie asignado, administración y edición ven «Predica: Sin asignar»; a los integrantes no les aparece la línea.
+- El setlist de un borrador solo lo ven quienes editan; para los demás dice «Setlist pendiente». Publicado, lo ve quien participa.
+- La vista «Todas» de varias iglesias, los turnos y el historial de cantos no cambian: solo lo publicado y propio.

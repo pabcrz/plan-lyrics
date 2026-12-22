@@ -8,7 +8,8 @@ import { useLibraryAccess } from './songs-api'
 /** Texto de un fallo al guardar título y autor. */
 export function songFailureText(caught: unknown) {
   return caught instanceof ApiError && caught.code === 'Song exists' ? 'Ya existe una canción con ese título y autor. Búscala en la biblioteca.'
-    : caught instanceof ApiError && caught.status === 403 ? 'No tienes permiso para modificar canciones.'
+    : caught instanceof ApiError && caught.code === 'Song replaced' ? 'Tu iglesia ya tiene su versión de este canto. Ábrela desde Canciones para cambiarla.'
+      : caught instanceof ApiError && caught.status === 403 ? 'No tienes permiso para modificar canciones.'
       : caught instanceof ApiError && caught.status === 404 ? 'La canción ya no existe.'
         : 'No se pudo guardar la canción. Inténtalo de nuevo.'
 }

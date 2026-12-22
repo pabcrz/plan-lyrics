@@ -6,13 +6,13 @@ import { generateForServices, leaveAhead, servicesAhead } from './participation-
 import { checkSettings } from './settings-rules.js'
 import { findSameAfterEdit, findSamePerson, lockPeople, newPersonBody, peopleRoleQuery, personPatch, personRolesBody } from './people-rules.js'
 import { singleLine, TOPIC_MAX } from './preaching-rules.js'
-import { closedDateBody, dateCapacity, isoDate, monthQuery, newServiceBody, planEdit, planSlot, servicePatch, todayInZone, visibleTo, ownAssignments, partsOf, type Parts, type Viewer } from './service-rules.js'
+import { closedDateBody, dateCapacity, isoDate, monthQuery, newServiceBody, planEdit, planSlot, servicePatch, todayInZone, visibleTo, listedFor, ownAssignments, partsOf, turnOf, type Parts, type Viewer } from './service-rules.js'
 import { DIRECTOR_KEY, combinationAllowed } from './role-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 export const timeZone = 'America/Mexico_City'
 
-export type Active = { support?: boolean; churchId: string; name: string; sundayDouble: boolean; usesPreaching: boolean; usesRotation: boolean; songRepeat: { unit: 'WEEKS' | 'SERVICES'; amount: number } | null; congregationShowsPreacher: boolean; newSongLeadWeeks: number; canEdit: boolean; canConfigure: boolean; personId: string | null }
+export type Active = { support?: boolean; churchId: string; name: string; sundayDouble: boolean; usesPreaching: boolean; usesRotation: boolean; songRepeat: { unit: 'WEEKS' | 'SERVICES'; amount: number } | null; congregationShowsPreacher: boolean; newSongLeadWeeks: number; canEdit: boolean; canConfigure: boolean; personId: string | null; seesPreaching: boolean; seesRoster: boolean }
 
 /**
  * The active church is one of the caller's memberships. With several, the client picks it with `X-Church-Id`; the
@@ -32,13 +32,21 @@ export async function activeChurch(db: PrismaClient, subject: string, requestedI
   if (memberships.length > 1) return 'ambiguous'
   const { role, church } = memberships[0]
   const canEdit = role === 'ADMIN' || role === 'EDITOR'
-  // A member only reaches the services their person takes part in.
-  const person = canEdit ? null : await db.person.findFirst({ where: { user: { clerkSubject: subject }, churches: { some: { churchId: church.id, removedAt: null } } }, select: { id: true } })
+  // A member only reaches the services their person takes part in; whoever edits also needs theirs to learn it is their turn.
+  const person = await db.person.findFirst({
+    where: { user: { clerkSubject: subject }, churches: { some: { churchId: church.id, removedAt: null } } },
+    select: { id: true, churches: { where: { churchId: church.id }, select: { canDirect: true, canPreach: true, canPlay: true } } },
+  })
+  const flags = person?.churches[0]
+  // Holding a date counts as preaching even if the church later unmarked the person.
+  const preaches = canEdit || Boolean(flags?.canPreach) || Boolean(person && await db.servicePreaching.findFirst({ where: { churchId: church.id, preacherId: person.id }, select: { serviceId: true } }))
   // Church settings: the church administrator or the platform owner (who still needs an active church).
   const owner = role === 'ADMIN' ? null : await db.platformOwner.findFirst({ where: { user: { clerkSubject: subject } }, select: { id: true } })
   return {
     churchId: church.id, name: church.name, sundayDouble: church.sundayDouble, usesPreaching: church.usesPreaching, usesRotation: church.usesRotation, songRepeat: repeatRule(church), congregationShowsPreacher: church.congregationShowsPreacher, newSongLeadWeeks: church.newSongLeadWeeks,
     canEdit, canConfigure: role === 'ADMIN' || Boolean(owner), personId: person?.id ?? null,
+    // The preaching plan is for whoever preaches or edits; the roster, for the worship group or whoever edits.
+    seesPreaching: preaches, seesRoster: canEdit || Boolean(flags?.canPlay || flags?.canDirect),
   }
 }
 
@@ -47,7 +55,7 @@ async function supportChurch(db: PrismaClient, subject: string, id: string): Pro
   const owner = await db.platformOwner.findFirst({ where: { user: { clerkSubject: subject } }, select: { id: true } })
   const church = owner ? await db.church.findUnique({ where: { id }, select: { id: true, name: true, sundayDouble: true, usesPreaching: true, usesRotation: true, songRepeatUnit: true, songRepeatAmount: true, congregationShowsPreacher: true, newSongLeadWeeks: true } }) : null
   if (!church) return 'none'
-  return { support: true, churchId: church.id, name: church.name, sundayDouble: church.sundayDouble, usesPreaching: church.usesPreaching, usesRotation: church.usesRotation, songRepeat: repeatRule(church), congregationShowsPreacher: church.congregationShowsPreacher, newSongLeadWeeks: church.newSongLeadWeeks, canEdit: true, canConfigure: true, personId: null }
+  return { support: true, churchId: church.id, name: church.name, sundayDouble: church.sundayDouble, usesPreaching: church.usesPreaching, usesRotation: church.usesRotation, songRepeat: repeatRule(church), congregationShowsPreacher: church.congregationShowsPreacher, newSongLeadWeeks: church.newSongLeadWeeks, canEdit: true, canConfigure: true, personId: null, seesPreaching: true, seesRoster: true }
 }
 
 const serviceSelect = {
@@ -76,8 +84,15 @@ const present = (row: Row, usesPreaching = false, parts?: Parts) => ({
   ...(parts ? { access: parts } : {}),
 })
 /** The list item of whoever is looking: a member also learns which sides of it are theirs. */
-const presentFor = (viewer: Viewer, row: Row & { directorId: string | null; assignments: unknown[]; preaching?: { preacherId: string | null } | null }) =>
-  present(row, viewer.usesPreaching, viewer.canEdit ? undefined : partsOf(viewer, row))
+const presentFor = (viewer: Viewer, row: Row & { directorId: string | null; assignments: unknown[]; preaching?: { preacherId: string | null } | null }) => {
+  const parts = viewer.canEdit ? undefined : partsOf(viewer, row)
+  // Who directs is part of the calendar for whoever lists the service; a member's setlist waits until it is published.
+  const songs = parts && (!parts.praise || row.status === 'DRAFT') ? 0 : row._count.setlist
+  const listed = present(row, viewer.usesPreaching, parts)
+  // Whoever directs needs to know whom to hand over to: the preacher's name, never the topic or anything else.
+  const handover = parts && !parts.preaching && viewer.usesPreaching && viewer.personId !== null && row.directorId === viewer.personId && row.preaching
+  return { ...listed, preaching: handover ? { topic: '', preacher: row.preaching!.preacher?.person ?? null } : listed.preaching, director: row.director?.person ?? null, songCount: songs, yours: turnOf(viewer, row) }
+}
 
 const personSelect = { id: true, name: true, phone: true, email: true, userId: true } as const
 // `roleIds` are the musical roles the person may hold; `canDirect`/`canPreach` say who the director and preacher pickers offer.
@@ -131,7 +146,7 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
     })
     return {
       id: church.churchId, name: church.name, sundayDouble: church.sundayDouble, usesPreaching: church.usesPreaching, usesRotation: church.usesRotation, songRepeat: church.songRepeat, congregationShowsPreacher: church.congregationShowsPreacher, newSongLeadWeeks: church.newSongLeadWeeks,
-      canEdit: church.canEdit, canConfigure: church.canConfigure, ...(church.support ? { support: true } : {}), timeZone, days,
+      canEdit: church.canEdit, canConfigure: church.canConfigure, seesPreaching: church.seesPreaching, ...(church.support ? { support: true } : {}), timeZone, days,
     }
   }
 
@@ -317,10 +332,22 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
     if (!month.success) return c.json({ error: 'Invalid request' }, 400)
     const [year, number] = month.data.split('-').map(Number)
     const rows = await db.service.findMany({
-      where: { churchId: church.churchId, date: { gte: new Date(Date.UTC(year, number - 1, 1)), lt: new Date(Date.UTC(year, number, 1)) }, ...visibleTo(church) },
-      orderBy: [{ date: 'asc' }, { slot: 'asc' }], select: { ...serviceSelect, assignments: ownAssignments(church.personId) },
+      where: { churchId: church.churchId, date: { gte: new Date(Date.UTC(year, number - 1, 1)), lt: new Date(Date.UTC(year, number, 1)) }, ...listedFor(church) },
+      orderBy: [{ date: 'asc' }, { slot: 'asc' }], select: { ...serviceSelect, assignments: { where: { personId: { not: null } }, select: { personId: true, roleName: true } } },
     })
-    return c.json(rows.map(row => presentFor(church, row)))
+    const ids = [...new Set(rows.flatMap(row => row.assignments.map(item => item.personId!)))]
+    const links = await db.churchPerson.findMany({ where: { churchId: church.churchId, personId: { in: ids } }, select: { person: { select: { id: true, name: true } } } })
+    const names = new Map(links.map(link => [link.person.id, link.person.name]))
+    const isYou = (id: string) => id === church.personId
+    return c.json(rows.map(row => {
+      const roles = [...new Set(row.assignments.map(item => item.roleName))].sort((a, b) => a.localeCompare(b, 'es'))
+      return {
+        ...presentFor(church, { ...row, assignments: row.assignments.filter(item => isYou(item.personId!)) }),
+        team: roles.map(role => ({ role, people: row.assignments.filter(item => item.roleName === role)
+          .map(item => ({ name: names.get(item.personId!) ?? '', isYou: isYou(item.personId!) }))
+          .sort((a, b) => a.name.localeCompare(b.name, 'es')) })),
+      }
+    }))
   }))
 
   routes.post('/api/services', guarded('service_creation_failed', async (c, db, church) => {
@@ -333,6 +360,7 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
     if (topic.length > TOPIC_MAX) return c.json({ error: 'Invalid request' }, 400)
     // Nothing of preaching can be stored while the church has it switched off.
     if (preacher && !church.usesPreaching) return c.json({ error: 'Preaching disabled' }, 409)
+    if (directorId && preacher?.personId === directorId) return c.json({ error: 'Directs and preaches' }, 400)
     const plan = planSlot({ date, sundayDouble: church.sundayDouble, slot: fields.slot, time: fields.time })
     if ('error' in plan) return c.json({ error: plan.error }, 400)
     const dateValue = new Date(`${date}T00:00:00Z`)
@@ -374,7 +402,7 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
     const id = c.req.param('serviceId')!
     const result = await db.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM "Church" WHERE id = ${church.churchId} FOR UPDATE`
-      const current = await tx.service.findFirst({ where: { id, churchId: church.churchId }, select: { date: true, slot: true, time: true, directorId: true } })
+      const current = await tx.service.findFirst({ where: { id, churchId: church.churchId }, select: { date: true, slot: true, time: true, directorId: true, preaching: { select: { preacherId: true } } } })
       if (!current) return 'missing' as const
       const currentDate = current.date.toISOString().slice(0, 10)
       // Title, status and director never re-plan the slot: a service created before the church enabled a double Sunday stays editable.
@@ -391,6 +419,7 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
       }
       const { directorId } = body.data
       if (directorId && directorId !== current.directorId) {
+        if (current.preaching?.preacherId === directorId) return 'both' as const
         if (!await tx.churchPerson.findFirst({ where: { ...activeLink(church.churchId), personId: directorId, canDirect: true }, select: { personId: true } })) return 'invalid' as const
         const [held, restrictions] = await Promise.all([
           tx.assignment.findMany({ where: { serviceId: id, personId: directorId }, select: { roleId: true } }),
@@ -411,6 +440,7 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
       if (plan.date !== currentDate) await tx.shareLink.updateMany({ where: { serviceId: id, churchId: church.churchId }, data: { fromDate: dateValue, toDate: dateValue } })
       return updated
     }).catch(error => { if (safeErrorCode(error) === 'P2002') return 'full' as const; throw error })
+    if (result === 'both') return c.json({ error: 'Directs and preaches' }, 400)
     if (result === 'missing') return c.json({ error: 'Not found' }, 404)
     if (result === 'invalid') return c.json({ error: 'Invalid request' }, 400)
     if (result === 'past') return c.json({ error: 'Date in the past' }, 400)

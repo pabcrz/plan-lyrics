@@ -1,25 +1,31 @@
 import { randomUUID } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import { Prisma, type PrismaClient } from './generated/prisma/client.ts'
+import { canEditSong, churchVersion, editorRights } from './church-version.js'
 import { safeErrorCode } from './errors.js'
+import { followOriginal } from './follow-original.js'
 import { nameKey } from './people-rules.js'
 import { chordSuffixBody, lyricsBodySchema, sectionTypeBody, sectionTypeConflict, sectionTypePatch, orderOf, transposeLyrics, transposeQuery, type LyricsBody } from './lyrics-rules.js'
+import { notReplaced, visibleSongs } from './song-scope.js'
+import { activeChurch, type Active } from './services.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
 
-const sectionSelect = { ref: true, typeId: true, type: { select: { name: true } }, label: true, text: true, chordPro: true, repeat: true } as const
+const sectionSelect = { ref: true, typeId: true, type: { select: { name: true } }, label: true, text: true, chordPro: true, repeat: true, baseRef: true, ownText: true, reviewChords: true } as const
 const lyricsSelect = { version: true, published: true, key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: sectionSelect } } as const
 
-/** A stored section as clients see it: its type's id and name instead of the relation. */
-const clientSection = <T extends { typeId: string; type: { name: string } }>({ typeId, type, ...section }: T) => ({ ...section, type: typeId, typeName: type.name })
+/** A stored section as clients see it: its type's id and name instead of the relation, and the marks of a version only when set. */
+// `baseRef` stays in the server.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const clientSection = <T extends { typeId: string; type: { name: string }; baseRef: string | null; ownText: boolean; reviewChords: boolean }>({ typeId, type, baseRef: _baseRef, ownText, reviewChords, ...section }: T) =>
+  ({ ...section, type: typeId, typeName: type.name, ...(ownText ? { ownText } : {}), ...(reviewChords ? { reviewChords } : {}) })
 
 /**
- * What the caller may do with the shared library: the owner, the library editors and the administrators and editors of a
- * church write; whoever belongs to at least one church reads (lyrics are internal data of the ministry). An account with
- * neither sees no library.
+ * What the caller may do with the library: the owner, the library editors and the administrators and editors of a church
+ * write (which song each one changes is `canEditSong`); whoever belongs to at least one church reads. `userId` is the
+ * caller's account, `null` without one.
  */
-/** Who may read and write the shared library; `userId` is the caller's account, `null` without one. */
 export async function libraryAccess(db: PrismaClient, subject: string) {
   const user = await db.user.findUnique({ where: { clerkSubject: subject }, select: { id: true, libraryEditor: true, ownership: { select: { id: true } }, memberships: { select: { role: true } } } })
   if (!user) return { read: false, write: false, userId: null }
@@ -32,8 +38,8 @@ export async function libraryAccess(db: PrismaClient, subject: string) {
  * `transposition` the chords and the key are calculated for this answer only: nothing is stored. `'impossible'`
  * means the request cannot be done (for example a target key of another mode).
  */
-async function readLyrics(db: Pick<PrismaClient, 'song'>, songId: string, canEdit: boolean, transposition: { semitones?: number; toKey?: string } | null = null) {
-  const song = await db.song.findUnique({ where: { id: songId }, select: { title: true, author: true, bpm: true, links: true, visibleToCongregation: true, lyrics: { select: lyricsSelect } } })
+async function readLyrics(db: Pick<PrismaClient, 'song'>, songId: string, scope: Prisma.SongWhereInput, canEdit: boolean, transposition: { semitones?: number; toKey?: string } | null = null) {
+  const song = await db.song.findFirst({ where: { id: songId, ...scope }, select: { title: true, author: true, bpm: true, links: true, visibleToCongregation: true, lyrics: { select: lyricsSelect } } })
   if (!song) return null
   const sections = (song.lyrics?.sections ?? []).map(clientSection)
   const stored = { title: song.title, author: song.author, bpm: song.bpm, links: song.links, visibleToCongregation: song.visibleToCongregation, version: song.lyrics?.version ?? 0, published: song.lyrics?.published ?? false, key: song.lyrics?.key ?? null, canEdit, sections, order: orderOf(song.lyrics?.arrangement, sections) }
@@ -47,7 +53,8 @@ async function readLyrics(db: Pick<PrismaClient, 'song'>, songId: string, canEdi
  * that does not exist yet is version 0; two creations at once end with one winner (the unique song id).
  */
 export async function replace(tx: Tx, songId: string, body: LyricsBody) {
-  if (!await tx.song.findUnique({ where: { id: songId }, select: { id: true } })) return { result: 'missing' as const }
+  const song = await tx.song.findUnique({ where: { id: songId }, select: { baseSongId: true } })
+  if (!song) return { result: 'missing' as const }
   const [current] = await tx.$queryRaw<Array<{ id: string; version: number; arrangement: unknown }>>`SELECT id, version, arrangement FROM "SongLyrics" WHERE "songId" = ${songId} FOR UPDATE`
   if ((current?.version ?? 0) !== body.version) return { result: 'stale' as const, version: current?.version ?? 0 }
   const types = [...new Set(body.sections.map(section => section.type))]
@@ -65,25 +72,66 @@ export async function replace(tx: Tx, songId: string, body: LyricsBody) {
   }
   // A section without `ref` keeps the one of the identical text in its position; otherwise it is a new one.
   const taken = new Set(body.sections.flatMap(section => section.ref ?? []))
-  const rows = body.sections.map(({ chordPro, ref, type, ...section }, position) => {
+  const rows = body.sections.map(({ chordPro, ref, type, reviewed, ...section }, position) => {
     const same = previous[position]?.text === section.text ? previous[position] : undefined
     const kept = same && !taken.has(same.ref) ? same.ref : randomUUID()
-    return { ...section, typeId: type, ref: ref ?? kept, position, chordPro: chordPro === undefined ? (same ? same.chordPro : null) : chordPro }
+    return { reviewed, row: { ...section, typeId: type, ref: ref ?? kept, position, chordPro: chordPro === undefined ? (same ? same.chordPro : null) : chordPro } }
+  })
+  // In a version, a section stays tied to its section of the original by its ref; its text is its own once it differs.
+  const stored = new Map(previous.map(section => [section.ref, section]))
+  const original = song.baseSongId ? new Map((await tx.lyricsSection.findMany({ where: { lyrics: { songId: song.baseSongId } }, select: { ref: true, text: true } })).map(section => [section.ref, section.text])) : null
+  const marked = rows.map(({ row, reviewed }) => {
+    const before = stored.get(row.ref)
+    const baseRef = before?.baseRef ?? null
+    return { ...row, baseRef, ownText: baseRef !== null && original?.get(baseRef) !== row.text, reviewChords: Boolean(!reviewed && before?.reviewChords && before.text === row.text && before.chordPro === row.chordPro) }
   })
   // A client that does not know about orders omits it: the stored one survives only while no section was added or removed.
-  const arrangement = body.order !== undefined ? body.order.map(({ section, times }) => ({ ref: rows[section]!.ref, times }))
+  const arrangement = body.order !== undefined ? body.order.map(({ section, times }) => ({ ref: marked[section]!.ref, times }))
     : rows.length === previous.length ? current?.arrangement : undefined
   const order = Array.isArray(arrangement) && arrangement.length > 0 ? arrangement as Prisma.InputJsonValue : Prisma.DbNull
   if (!current) {
-    await tx.songLyrics.create({ data: { songId, published: body.published ?? body.sections.length > 0, key: body.key ?? null, arrangement: order, sections: { create: rows } }, select: { id: true } })
+    await tx.songLyrics.create({ data: { songId, published: body.published ?? body.sections.length > 0, key: body.key ?? null, arrangement: order, sections: { create: marked } }, select: { id: true } })
   } else {
     await tx.lyricsSection.deleteMany({ where: { lyricsId: current.id } })
     await tx.songLyrics.update({
       where: { id: current.id }, select: { id: true },
-      data: { version: { increment: 1 }, arrangement: order, ...(body.published === undefined ? {} : { published: body.published }), ...(body.key === undefined ? {} : { key: body.key }), sections: { create: rows } },
+      data: { version: { increment: 1 }, arrangement: order, ...(body.published === undefined ? {} : { published: body.published }), ...(body.key === undefined ? {} : { key: body.key }), sections: { create: marked } },
     })
   }
+  if (!song.baseSongId) await followOriginal(tx, songId, marked)
   return { result: 'ok' as const }
+}
+
+const comparable = async (tx: Tx, songId: string) => {
+  const lyrics = await tx.songLyrics.findUnique({ where: { songId }, select: lyricsSelect })
+  const sections = (lyrics?.sections ?? []).map(({ ref, typeId, label, text, chordPro, repeat }) => ({ ref, typeId, label, text, chordPro, repeat }))
+  return JSON.stringify([lyrics?.key ?? null, sections, orderOf(lyrics?.arrangement, sections)])
+}
+
+/** Undoes a version that the save did not need, carrying what to answer. */
+class NoVersion extends Error {
+  constructor(readonly outcome: Awaited<ReturnType<typeof replace>>) { super('no version') }
+}
+
+/**
+ * A church saving a General song: `replace` over a version created here. A save that is refused or changes no content
+ * leaves no version; publishing alone stays on the General song. Once the version exists nothing is written through the
+ * General id: its lyrics count their versions apart, so a screen left on General could overwrite the church's work.
+ */
+async function replaceAsChurch(db: PrismaClient, sourceId: string, churchId: string, body: LyricsBody) {
+  try {
+    return await db.$transaction(async tx => {
+      const version = await churchVersion(tx, sourceId, churchId)
+      if (!version.created) return { result: 'replaced' as const, songId: version.id }
+      const outcome = await replace(tx, version.id, body)
+      if (outcome.result !== 'ok' || await comparable(tx, version.id) === await comparable(tx, sourceId)) throw new NoVersion(outcome)
+      return { ...outcome, songId: version.id }
+    })
+  } catch (error) {
+    if (!(error instanceof NoVersion)) throw error
+    if (error.outcome.result === 'ok' && body.published !== undefined) await db.songLyrics.updateMany({ where: { songId: sourceId }, data: { published: body.published } })
+    return { ...error.outcome, songId: sourceId }
+  }
 }
 
 export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
@@ -92,11 +140,14 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
   routes.use(path, requireSession(config))
   routes.use(path, async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
 
-  const guard = (event: string, handler: (c: Context<SessionEnvironment>, db: PrismaClient, access: { read: boolean; write: boolean }) => Promise<Response>) =>
+  const guard = (event: string, handler: (c: Context<SessionEnvironment>, db: PrismaClient, access: { read: boolean; write: boolean; church?: Active; scope: Prisma.SongWhereInput }) => Promise<Response>) =>
     async (c: Context<SessionEnvironment>) => {
       if (!db) return c.json({ error: 'Access unavailable' }, 503)
       try {
-        return await handler(c, db, await libraryAccess(db, c.get('clerkSubject')))
+        const subject = c.get('clerkSubject')
+        const active = await activeChurch(db, subject, c.req.header('X-Church-Id'))
+        const church = typeof active === 'object' ? active : undefined
+        return await handler(c, db, { ...await libraryAccess(db, subject), church, scope: visibleSongs(church?.churchId) })
       } catch (error) {
         console.error(JSON.stringify({ event, code: safeErrorCode(error) }))
         return c.json({ error: 'Access unavailable' }, 503)
@@ -107,9 +158,17 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
     if (!access.read) return c.json({ error: 'Forbidden' }, 403)
     const query = transposeQuery({ semitones: c.req.query('semitones'), toKey: c.req.query('toKey') })
     if (!query.ok) return c.json({ error: 'Invalid request' }, 400)
-    const lyrics = await readLyrics(db, c.req.param('songId')!, access.write, query.request)
+    const songId = c.req.param('songId')!
+    const song = await db.song.findFirst({ where: { id: songId, ...access.scope }, select: { churchId: true } })
+    const rights = await editorRights(db, c.get('clerkSubject'))
+    const canEdit = Boolean(song) && canEditSong(song!, rights, access.church)
+    const lyrics = await readLyrics(db, songId, access.scope, canEdit, query.request)
     if (lyrics === 'impossible') return c.json({ error: 'Invalid request' }, 400)
-    return lyrics ? c.json(lyrics) : c.json({ error: 'Not found' }, 404)
+    if (!lyrics) return c.json({ error: 'Not found' }, 404)
+    // What a church editor needs on a General song: saving will copy it, or the church already has its version.
+    if (!canEdit || rights.general || song!.churchId !== null) return c.json(lyrics)
+    const version = await db.song.findFirst({ where: { churchId: access.church!.churchId, replacesSongId: songId }, select: { id: true } })
+    return c.json({ ...lyrics, ...(version ? { replacedBy: version.id } : { makesCopy: true }) })
   }))
 
   // The whole library with its lyrics in one answer, to read it without network. Same access and shape as a single read.
@@ -118,7 +177,8 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
   routes.use(library, async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
   routes.get(library, guard('library_read_failed', async (c, db, access) => {
     if (!access.read) return c.json({ error: 'Forbidden' }, 403)
-    const songs = await db.song.findMany({ orderBy: [{ titleKey: 'asc' }, { authorKey: 'asc' }], select: { id: true, title: true, author: true, lyrics: { select: lyricsSelect } } })
+    const { general } = await editorRights(db, c.get('clerkSubject'))
+    const songs = await db.song.findMany({ where: { AND: [access.scope, notReplaced(general, access.church?.churchId)] }, orderBy: [{ titleKey: 'asc' }, { authorKey: 'asc' }], select: { id: true, title: true, author: true, lyrics: { select: lyricsSelect } } })
     return c.json(songs.map(({ lyrics, ...song }) => {
       if (!lyrics) return { ...song, lyrics: null }
       const sections = lyrics.sections.map(clientSection)
@@ -130,21 +190,29 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
   routes.put(path, guard('lyrics_write_failed', async (c, db, access) => {
     if (!access.write) return c.json({ error: 'Forbidden' }, 403)
     const songId = c.req.param('songId')!
+    const song = await db.song.findFirst({ where: { id: songId, ...access.scope }, select: { churchId: true } })
+    if (!song) return c.json({ error: 'Not found' }, 404)
+    const rights = await editorRights(db, c.get('clerkSubject'))
+    if (!canEditSong(song, rights, access.church)) return c.json({ error: 'Forbidden' }, 403)
     const accepted = new Set((await db.acceptedChordSuffix.findMany({ select: { suffix: true } })).map(row => row.suffix))
     const body = lyricsBodySchema(accepted).safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
-    const outcome = await db.$transaction(tx => replace(tx, songId, body.data)).catch(error => {
+    const asChurch = song.churchId === null && !rights.general
+    const save = asChurch ? replaceAsChurch(db, songId, access.church!.churchId, body.data) : db.$transaction(async tx => ({ ...await replace(tx, songId, body.data), songId }))
+    const outcome = await save.catch(error => {
       if (safeErrorCode(error) !== 'P2002') throw error
-      return { result: 'stale' as const, version: undefined }
+      return { result: 'stale' as const, version: undefined, songId }
     })
+    if (outcome.result === 'replaced') return c.json({ error: 'Song replaced', songId: outcome.songId }, 409)
     if (outcome.result === 'missing') return c.json({ error: 'Not found' }, 404)
     if (outcome.result === 'invalid') return c.json({ error: 'Invalid request' }, 400)
     if (outcome.result === 'chords') return c.json({ error: 'chords_would_be_lost', sections: outcome.sections }, 409)
     if (outcome.result === 'stale') {
-      const version = outcome.version ?? (await db.songLyrics.findUnique({ where: { songId }, select: { version: true } }))?.version ?? 0
+      const version = outcome.version ?? (await db.songLyrics.findUnique({ where: { songId: outcome.songId }, select: { version: true } }))?.version ?? 0
       return c.json({ error: 'Lyrics changed', version }, 409)
     }
-    return c.json(await readLyrics(db, songId, true))
+    // `songId` is the version when the save created or reached one: the client goes on with that song.
+    return c.json({ ...(await readLyrics(db, outcome.songId, access.scope, true)) as object, ...(outcome.songId === songId ? {} : { songId: outcome.songId }) })
   }))
 
   // The uncommon chord suffixes the editors accepted, shared by the whole library.

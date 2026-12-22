@@ -9,13 +9,13 @@ vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
-const page = (entry: Parameters<typeof mountAt>[1] = '/canciones/c1/letra') => mountAt(
+const page = (entry: Parameters<typeof mountAt>[1] = '/canciones/c1/letra', tools = true) => (tools && localStorage.setItem('plan-lyrics.lyrics-tools', 'open'), mountAt(
   <Routes>
     <Route path="/canciones/:songId/letra" element={<LyricsPage />} />
     <Route path="/canciones/:songId/letra/editar" element={<p>Pantalla de edición</p>} />
     <Route path="/canciones/:songId/editar" element={<p>Pantalla de editar canción</p>} />
     <Route path="*" element={<p>Otra pantalla</p>} />
-  </Routes>, entry)
+  </Routes>, entry))
 
 test('shows the sections in order with their name (type and numbering), repetitions and line breaks', async () => {
   stubLyrics({ published: true })
@@ -83,12 +83,53 @@ test('offers editing only to whoever can edit the library, with one action that 
   expect(await screen.findByText('Pantalla de editar canción')).toBeInTheDocument()
 })
 
-test('a member who cannot edit sees no editing action and is told why', async () => {
+test('the tone, note and view controls start folded behind «Tono y vista», and the choice is remembered', async () => {
+  stubLyrics({ key: 'G', song: { title: 'Canción de ejemplo', author: 'Autora Uno', bpm: 72 } })
+  page('/canciones/c1/letra', false)
+  await screen.findAllByRole('listitem')
+  const toggle = screen.getByRole('button', { name: /Tono y vista/ })
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('group', { name: 'Tonalidad' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('switch', { name: /acordes/i })).not.toBeInTheDocument()
+  fireEvent.click(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByRole('button', { name: 'Comprimida' })).toBeInTheDocument()
+  cleanup()
+  stubLyrics({ key: 'G', song: { title: 'Canción de ejemplo', author: 'Autora Uno', bpm: 72 } })
+  page('/canciones/c1/letra', false)
+  await screen.findAllByRole('listitem')
+  expect(screen.getByRole('button', { name: /Tono y vista/ })).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('a member who cannot edit sees no editing action', async () => {
   stubLyrics({ canEdit: false })
   page()
   await screen.findAllByRole('listitem')
   expect(screen.queryByRole('button', { name: /letra$/i })).not.toBeInTheDocument()
-  expect(screen.getByText('Solo quien edita la biblioteca puede cambiar la letra y los acordes.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Editar canción' })).not.toBeInTheDocument()
+})
+
+test('for rehearsing, the reference links open with one tap and the editing action is a quiet one in the header', async () => {
+  stubLyrics({ canEdit: true, song: { title: 'Canción de ejemplo', author: 'Autora Uno', bpm: 72, links: ['https://youtu.be/ejemplo', 'https://open.spotify.com/track/ejemplo'] } })
+  page()
+  await screen.findAllByRole('listitem')
+  expect(screen.getByRole('link', { name: 'Escuchar en YouTube' })).toHaveAttribute('href', 'https://youtu.be/ejemplo')
+  expect(screen.getByRole('link', { name: 'Escuchar en Spotify' })).toHaveAttribute('href', 'https://open.spotify.com/track/ejemplo')
+  expect(screen.getByText('72 BPM')).toBeInTheDocument()
+  expect(within(screen.getByRole('heading', { name: 'Letra' }).parentElement!).getByRole('button', { name: 'Editar canción' })).toBeInTheDocument()
+})
+
+test("the service's link replaces the song's links, and a song without links shows none", async () => {
+  stubLyrics({ song: { title: 'Canción de ejemplo', author: 'Autora Uno', bpm: null, links: ['https://youtu.be/ejemplo'] } })
+  page({ pathname: '/canciones/c1/letra', state: { link: 'https://open.spotify.com/track/servicio' } })
+  await screen.findAllByRole('listitem')
+  expect(screen.getByRole('link', { name: 'Escuchar en Spotify' })).toHaveAttribute('href', 'https://open.spotify.com/track/servicio')
+  expect(screen.queryByRole('link', { name: 'Escuchar en YouTube' })).not.toBeInTheDocument()
+  cleanup()
+  stubLyrics({ song: { title: 'Canción de ejemplo', author: 'Autora Uno', bpm: null } })
+  page()
+  await screen.findAllByRole('listitem')
+  expect(screen.queryByRole('link', { name: /Escuchar en/ })).not.toBeInTheDocument()
 })
 
 test('a song without lyrics shows an empty state, with the way to write them only for editors', async () => {

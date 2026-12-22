@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { Button, Field, Icon, Notice, Segmented, Sheet, TextField, inputClass } from '../ui'
 import { ApiError } from '../calendar/api'
 import { ChordLine, linesOf } from '../lyrics/ChordParts'
@@ -257,6 +257,7 @@ export function EditSheet({ entry, canEdit, canEditSong = false, moments = [], s
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
   const location = useLocation()
+  const { serviceId } = useParams()
   const song = entry.song
   // Puede haber dos enlaces del mismo sitio; la dirección los distingue.
   const reference = entryLinks(entry).map(({ url, origin }) => (
@@ -291,7 +292,7 @@ export function EditSheet({ entry, canEdit, canEditSong = false, moments = [], s
       <div className="grid gap-4">
         {song && <p className="m-0 text-sm text-text-2">{song.author ? `${song.author} · de` : 'De'} la biblioteca compartida; aquí solo cambian la tonalidad, el orden y el enlace de este servicio.</p>}
         {song && (
-          <Link to={`/canciones/${encodeURIComponent(song.id)}/letra`} state={{ title: song.title, back: location.pathname, key: entry.key ?? undefined, order: entry.order ?? undefined }}
+          <Link to={`/canciones/${encodeURIComponent(song.id)}/letra`} state={{ title: song.title, back: location.pathname, key: entry.key ?? undefined, order: entry.order ?? undefined, link: entry.link ?? undefined, serviceId, entryId: entry.id, canEditService: canEdit }}
             className="inline-flex min-h-touch items-center gap-1.5 font-semibold text-accent underline">
             <Icon name="music" width={16} height={16} />Ver letra
           </Link>

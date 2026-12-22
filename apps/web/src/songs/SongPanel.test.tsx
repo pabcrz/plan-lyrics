@@ -34,6 +34,8 @@ function server(options: LyricsOptions & { songFailure?: Response } = {}) {
       patches.push(JSON.parse(String(init.body)))
       return options.songFailure ?? reply(200, { id: 's1', ...JSON.parse(String(init.body)) })
     }
+    // Cada canto responde con sus datos, como la API real.
+    if (url === '/api/songs/s2/lyrics') return reply(200, { ...await (await lyricsFetch(url, init)).json(), title: library[1]!.title, author: library[1]!.author })
     return lyricsFetch(url, init)
   }))
   return { patches, marks, puts: lyrics.writes }
@@ -140,6 +142,17 @@ test('when the song does not save, the lyrics are not sent and the edits stay', 
   expect(await screen.findByText(/Ya existe una canción con ese título y autor\..*No se guardó nada/)).toBeInTheDocument()
   expect(api.puts()).toHaveLength(0)
   expect(screen.getAllByLabelText('Texto')[0]).toHaveValue('Texto nuevo inventado')
+})
+
+test('saving a song whose title and author match another one is not refused: it saves and says which one is the same', async () => {
+  desktop(true)
+  const same = { id: 's2', title: 'Canción de ejemplo', author: '' }
+  server({ songFailure: new Response(JSON.stringify({ id: 's1', title: 'Canción de ejemplo', author: '', sameAs: same }), { status: 200 }) })
+  await open()
+  fireEvent.change(screen.getByLabelText('Autor (opcional)'), { target: { value: '' } })
+  fireEvent.click(save())
+  expect(await screen.findByText(/Guardado\. Ya hay otra canción con ese título y autor: Canción de ejemplo\./)).toBeInTheDocument()
+  expect(screen.queryByText(/Ya existe una canción/)).not.toBeInTheDocument()
 })
 
 test('a published lyric asks before saving, and a version conflict is explained, from the panel', async () => {

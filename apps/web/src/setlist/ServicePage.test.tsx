@@ -42,7 +42,7 @@ type Options = { title?: string; serviceStatus?: Setlist['service']['status']; b
 
 /** Servidor ficticio en memoria con las mismas reglas que la API: versión, orden y respuestas completas. */
 function stubSetlist(options: Options = {}) {
-  const state = { version: 4, entries: options.entries ?? initial(), library: [...lib], stale: options.staleOnce ?? false, next: 100, status: options.serviceStatus ?? 'DRAFT' as Setlist['service']['status'] }
+  const state = { version: 4, entries: options.entries ?? initial(), library: [...lib], stale: options.staleOnce ?? false, next: 100, status: options.serviceStatus ?? (options.canEdit === false ? 'PUBLISHED' : 'DRAFT') as Setlist['service']['status'] }
   const calls: Array<{ method: string; url: string; body?: Record<string, unknown> }> = []
   const blockEnd = (momentId: string) => {
     let at = state.entries.findIndex((item) => item.id === momentId) + 1
@@ -144,7 +144,23 @@ function stubSetlist(options: Options = {}) {
   return { calls, state, writes: () => calls.filter((call) => call.method !== 'GET' && !call.url.startsWith('/api/songs')) }
 }
 
-const page = () => mount(<Routes><Route path="/servicios/:serviceId" element={<ServicePage />} /><Route path="*" element={<p>Calendario</p>} /></Routes>, '/servicios/s1')
+let stopEditing: (() => void) | undefined
+afterEach(() => stopEditing?.())
+/** La pantalla arranca en lectura; casi todas las pruebas son de edición, así que pulsan «Editar» en cuanto aparece. */
+function page(reading = false) {
+  const view = mount(<Routes><Route path="/servicios/:serviceId" element={<ServicePage />} /><Route path="*" element={<p>Calendario</p>} /></Routes>, '/servicios/s1')
+  if (!reading) {
+    const observer = new MutationObserver(() => {
+      const button = screen.queryByRole('button', { name: 'Editar' })
+      if (!button) return
+      observer.disconnect()
+      fireEvent.click(button)
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+    stopEditing = () => observer.disconnect()
+  }
+  return view
+}
 const titles = () => within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem').map((row) => row.querySelector('b')?.textContent)
 const grip = (label: RegExp) => screen.getByRole('button', { name: label })
 
@@ -289,32 +305,28 @@ test('shows an empty setlist, a missing service and a load failure with retry', 
   expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy()
 })
 
-test('a song entry offers the links of the song, and the link of the service replaces them', async () => {
+test('a song entry shows the links of the song, and the link of the service replaces them', async () => {
   const withLinks = { ...lib[0], links: ['https://music.youtube.com/watch?v=ejemplo', 'https://open.spotify.com/track/ejemplo'] }
   stubSetlist({ canEdit: false, entries: [song('e1', withLinks), song('e2', { ...withLinks, id: 'l9', title: 'Otro canto' }, { link: 'https://youtu.be/servicio' })] })
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Ver Canción de ejemplo' }))
-  let sheet = await screen.findByRole('dialog')
-  expect(within(sheet).getByRole('link', { name: 'Abrir en YouTube Music' }).getAttribute('href')).toBe(withLinks.links[0])
-  expect(within(sheet).getByRole('link', { name: 'Abrir en Spotify' }).getAttribute('href')).toBe(withLinks.links[1])
-  fireEvent.click(within(sheet).getByRole('button', { name: 'Cerrar' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Ver Otro canto' }))
-  sheet = await screen.findByRole('dialog', { name: 'Otro canto' })
-  expect(within(sheet).getAllByRole('link', { name: /Abrir en/ }).map((link) => link.getAttribute('href'))).toEqual(['https://youtu.be/servicio'])
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  const [first, second] = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')
+  expect(within(first).getAllByRole('link', { name: /Abrir en/ }).map((link) => link.getAttribute('href'))).toEqual(withLinks.links)
+  expect(within(second).getAllByRole('link', { name: /Abrir en/ }).map((link) => link.getAttribute('href'))).toEqual(['https://youtu.be/servicio'])
 })
 
-test('a member only reads: no handle, no add button, and the entry opens read-only with its reference', async () => {
+test('a member only reads: no handle, no add button, and the song opens its own screen', async () => {
   const server = stubSetlist({ canEdit: false })
-  page()
+  mount(<Routes>
+    <Route path="/servicios/:serviceId" element={<ServicePage />} />
+    <Route path="/canciones/:songId/letra" element={<LyricsRoute />} />
+  </Routes>, '/servicios/s1')
   await screen.findByRole('heading', { name: 'Servicio dominical' })
   expect(screen.queryByRole('button', { name: /Mover/ })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Agregar canto o momento' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Ver Canción de ejemplo' }))
-  const sheet = await screen.findByRole('dialog')
-  const link = within(sheet).getByRole('link', { name: /Abrir en YouTube/ })
-  expect(link.getAttribute('href')).toBe('https://www.youtube.com/watch?v=ejemplo')
-  expect(link.getAttribute('rel')).toContain('noopener')
-  expect(within(sheet).queryByRole('button', { name: 'Quitar del setlist' })).toBeNull()
+  expect(await screen.findByText(/^Letra de l1: Canción de ejemplo/)).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
   expect(server.writes()).toEqual([])
 })
 
@@ -523,19 +535,35 @@ function LyricsRoute() {
   const location = useLocation()
   const { songId } = useParams()
   const state = location.state as { title: string; back: string; key?: string }
-  return <p>{`Letra de ${songId}: ${state.title}, desde ${state.back}${state.key ? `, tono ${state.key}` : ''}`}</p>
+  return <><p>{`Letra de ${songId}: ${state.title}, desde ${state.back}${state.key ? `, tono ${state.key}` : ''}`}</p><pre data-testid="nav-state">{JSON.stringify(state)}</pre></>
 }
 
-test('every member can open the lyrics of a song from its entry, with the title and the way back', async () => {
-  stubSetlist({ canEdit: false })
+test('in reading, a song opens its screen with the title, the way back, the key and what the service says about it', async () => {
+  stubSetlist({ canEdit: false, entries: [song('e1', lib[0], { key: 'G', link: 'https://youtu.be/servicio', order: [{ ref: 'verso-1', times: 2 }] })] })
   mount(<Routes>
     <Route path="/servicios/:serviceId" element={<ServicePage />} />
     <Route path="/canciones/:songId/letra" element={<LyricsRoute />} />
   </Routes>, '/servicios/s1')
   fireEvent.click(await screen.findByRole('button', { name: 'Ver Canción de ejemplo' }))
-  const sheet = await screen.findByRole('dialog')
-  fireEvent.click(within(sheet).getByRole('link', { name: 'Ver letra' }))
   expect(await screen.findByText('Letra de l1: Canción de ejemplo, desde /servicios/s1, tono G')).toBeTruthy()
+  expect(JSON.parse(screen.getByTestId('nav-state').textContent!)).toEqual({
+    title: 'Canción de ejemplo', back: '/servicios/s1', key: 'G', link: 'https://youtu.be/servicio', order: [{ ref: 'verso-1', times: 2 }], serviceId: 's1', entryId: 'e1', canEditService: false,
+  })
+})
+
+test('whoever can edit also opens the song screen in reading, but still opens the sheet in edit mode', async () => {
+  stubSetlist()
+  mount(<Routes>
+    <Route path="/servicios/:serviceId" element={<ServicePage />} />
+    <Route path="/canciones/:songId/letra" element={<LyricsRoute />} />
+  </Routes>, '/servicios/s1')
+  fireEvent.click(await screen.findByRole('button', { name: 'Ver Canción de ejemplo' }))
+  await screen.findByText(/^Letra de l1/)
+  expect(JSON.parse(screen.getByTestId('nav-state').textContent!).canEditService).toBe(true)
+  cleanup()
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
+  expect(await screen.findByRole('dialog')).toBeTruthy()
 })
 
 test('a moment has no lyrics to open', async () => {
@@ -601,17 +629,6 @@ test('a song without a saved key keeps the free choice of mode and key', async (
   fireEvent.click(within(sheet).getByRole('button', { name: 'Cambiar tono' }))
   expect(within(sheet).getByRole('button', { name: 'Menor' })).toBeTruthy()
   expect(within(sheet).queryByRole('region', { name: /Vista previa/ })).toBeNull()
-})
-
-test('the lyrics link carries the key of the service, so the chords are shown in it', async () => {
-  stubSetlist({ canEdit: false })
-  mount(<Routes>
-    <Route path="/servicios/:serviceId" element={<ServicePage />} />
-    <Route path="/canciones/:songId/letra" element={<LyricsRoute />} />
-  </Routes>, '/servicios/s1')
-  fireEvent.click(await screen.findByRole('button', { name: 'Ver Canción de ejemplo' }))
-  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('link', { name: 'Ver letra' }))
-  expect(await screen.findByText('Letra de l1: Canción de ejemplo, desde /servicios/s1, tono G')).toBeTruthy()
 })
 
 const withoutDirector = [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'DRAFT', director: null, songCount: 0 }]
@@ -978,14 +995,13 @@ test('a proposal waiting for review is announced on the service, without opening
   expect(await screen.findByRole('dialog', { name: 'Propuesta del director' })).toBeTruthy()
 })
 
-test('a member who only preaches sees no setlist and no team', async () => {
+test('a member who only preaches sees the team but no setlist', async () => {
   const { calls } = stubSetlist({ canEdit: false, usesPreaching: true, entries: [], access: { praise: false, preaching: true }, services: [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED', director: null, songCount: 0 }] })
   page()
   expect(await screen.findByRole('heading', { name: 'Servicio dominical' })).toBeTruthy()
   await waitFor(() => expect(calls.some((call) => call.url.startsWith('/api/services?month='))).toBe(true))
   expect(screen.queryByRole('heading', { name: /^Setlist/ })).toBeNull()
-  expect(screen.queryByText('Dirige:')).toBeNull()
-  expect(calls.some((call) => call.url.endsWith('/assignments'))).toBe(false)
+  await waitFor(() => expect(calls.some((call) => call.url.endsWith('/assignments'))).toBe(true))
 })
 
 test('a member who only takes part in the praise sees no preaching', async () => {
@@ -1041,11 +1057,11 @@ test('a member who only takes part in the praise gets the date once as title and
   expect(box.textContent).not.toContain('Predica')
 })
 
-test('a member who only preaches gets the topic and no «Dirige»', async () => {
+test('a member who only preaches gets the topic and also who directs', async () => {
   const { heading, box } = await header({ access: preachingOnly })
   expect(heading).toBe('La gracia')
   expect(box.textContent).toContain('Predica: Luis Herrera')
-  expect(box.textContent).not.toContain('Dirige')
+  expect(box.textContent).toContain('Dirige')
 })
 
 test('a special name is the title, with the topic below only for whoever sees the preaching', async () => {
@@ -1062,4 +1078,132 @@ test('without a topic the header says «Sin tema»; without preaching in the chu
   expect((await header({ topic: '' })).heading).toBe('Sin tema')
   cleanup(); vi.unstubAllGlobals()
   expect((await header({ usesPreaching: false })).heading).toBe('Domingo 15 de noviembre')
+})
+
+test('reading mode hides what edits, and Editar brings it back until Terminar', async () => {
+  stubSetlist()
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  const editNames = ['Agregar canto o momento', 'Editar servicio', 'Propuesta del director', 'Reordenar']
+  for (const name of editNames) expect(screen.queryByRole('button', { name })).toBeNull()
+  expect(screen.queryByText(/Los tonos, el BPM y las notas son solo para el equipo/)).toBeNull()
+  expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio'])
+  expect(screen.getByText('Borrador')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+  for (const name of editNames) expect(screen.getByRole('button', { name })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Terminar' }))
+  for (const name of editNames) expect(screen.queryByRole('button', { name })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Editar' })).toBeTruthy()
+})
+
+test('who cannot edit has no Editar button and sees the same screen as before', async () => {
+  stubSetlist({ canEdit: false })
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Terminar' })).toBeNull()
+  expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio'])
+})
+
+test('in reading mode the reference links of a song open, and in edit mode they are only text', async () => {
+  stubSetlist()
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  const open = screen.getByRole('link', { name: 'Abrir en YouTube' })
+  expect(open.getAttribute('href')).toBe('https://www.youtube.com/watch?v=ejemplo')
+  expect(open.getAttribute('target')).toBe('_blank')
+  expect(open.getAttribute('rel')).toBe('noopener noreferrer')
+  fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+  expect(screen.queryByRole('link', { name: 'Abrir en YouTube' })).toBeNull()
+  expect(screen.getByText('YouTube')).toBeTruthy()
+})
+
+test('whoever edits can share the service from its own screen, in reading and in edit mode', async () => {
+  stubSetlist({ serviceStatus: 'PUBLISHED' })
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.getByRole('link', { name: 'Compartir enlace' }).getAttribute('href')).toBe('/compartir/enlace?servicio=s1')
+  expect(screen.getByRole('link', { name: 'Exportar imagen' }).getAttribute('href')).toBe('/compartir/documento/imagen?servicio=s1')
+  fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+  expect(screen.getByRole('link', { name: 'Compartir enlace' })).toBeTruthy()
+})
+
+test('nothing to share for who cannot edit or for a cancelled service; a past one only exports the image', async () => {
+  stubSetlist({ canEdit: false })
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Exportar imagen' })).toBeNull()
+  cleanup()
+  stubSetlist({ serviceStatus: 'CANCELLED' })
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Exportar imagen' })).toBeNull()
+  cleanup()
+  vi.setSystemTime(new Date('2026-11-20T18:00:00Z'))
+  stubSetlist({ serviceStatus: 'PUBLISHED' })
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'Exportar imagen' })).toBeTruthy()
+})
+
+test('the service has one fixed metronome that starts with the first song and lets the panel pick another', async () => {
+  const { writes } = stubSetlist()
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  // Ya no hay un botón por canción.
+  expect(screen.queryByRole('button', { name: /^Metrónomo de/ })).toBeNull()
+  const pill = screen.getByRole('button', { name: 'Metrónomo, 72 BPM' })
+  fireEvent.click(pill)
+  const select = screen.getByRole('combobox', { name: 'Canción del metrónomo' }) as HTMLSelectElement
+  expect([...select.options].map((option) => option.textContent)).toEqual(['Canción de ejemplo · 72 BPM', 'Himno ficticio · sin BPM'])
+  fireEvent.click(screen.getByRole('button', { name: 'Subir 5 BPM' }))
+  // Una canción sin BPM deja el tempo que había.
+  fireEvent.change(select, { target: { value: 'e3' } })
+  expect((screen.getByRole('textbox', { name: 'BPM' }) as HTMLInputElement).value).toBe('77')
+  expect(writes()).toEqual([])
+})
+
+test('a member who only reads also has the metronome, and it writes nothing', async () => {
+  const server = stubSetlist({ canEdit: false })
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  fireEvent.click(screen.getByRole('button', { name: 'Metrónomo, 72 BPM' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Subir 5 BPM' }))
+  expect((screen.getByRole('textbox', { name: 'BPM' }) as HTMLInputElement).value).toBe('77')
+  expect(server.writes()).toEqual([])
+})
+
+test('a draft cannot get a link (the API leaves drafts out of them) but its image can be exported', async () => {
+  stubSetlist({ serviceStatus: 'DRAFT' })
+  page(true)
+  await screen.findByRole('heading', { name: 'Servicio dominical' })
+  expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'Exportar imagen' })).toBeTruthy()
+})
+
+test('a service of another church is only read here: nothing to share', async () => {
+  stubSetlist({ serviceStatus: 'PUBLISHED' })
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // La agenda de todas las iglesias ya sabe que este servicio es de otra.
+  client.setQueryData(['agenda'], [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED', director: null, songCount: 2, churchId: 'church-b', churchName: 'Otra iglesia' }])
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/servicios/s1']}><Routes><Route path="/servicios/:serviceId" element={<ServicePage />} /></Routes></MemoryRouter>
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('Servicio de Otra iglesia')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'Exportar imagen' })).toBeNull()
+})
+
+test('a member opens a draft and finds the setlist pending and the preaching without details', async () => {
+  stubSetlist({ canEdit: false, usesPreaching: true, serviceStatus: 'DRAFT', entries: [], access: { praise: true, preaching: false }, services: [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'DRAFT', director: null, songCount: 0 }] })
+  page()
+  expect(await screen.findByText('Setlist pendiente')).toBeTruthy()
+  expect(screen.getByText('Predicación sin detalles')).toBeTruthy()
+  expect(screen.queryByRole('heading', { name: /^Setlist$/ })).toBeNull()
 })

@@ -7,7 +7,9 @@ import type { RefEntry } from '../lyrics/lyrics-model'
 
 /** `hasLyrics` y `hasChords` solo vienen en la lista de la biblioteca. */
 /** `lastUsed` y `uses`: último servicio cumplido de esta iglesia con la canción (YYYY-MM-DD) y cuántas veces. `blockedBy`: con la regla de repetición, la fecha del uso que impide ponerla en el servicio que se arma. */
-export type Song = { id: string; title: string; author: string; bpm?: number | null; links?: string[]; visibleToCongregation?: boolean; isNew?: boolean; inChurch?: boolean; key?: string | null; hasLyrics?: boolean; hasChords?: boolean; lastUsed?: string | null; uses?: number; blockedBy?: string | null }
+export type Song = { id: string; title: string; author: string; bpm?: number | null; links?: string[]; visibleToCongregation?: boolean; isNew?: boolean; inChurch?: boolean; key?: string | null; hasLyrics?: boolean; hasChords?: boolean; lastUsed?: string | null; uses?: number; blockedBy?: string | null
+  /** Al editar: otra canción con el mismo título y autor. Es un aviso; la identidad de la canción es su id. */
+  sameAs?: { id: string; title: string; author: string } | null }
 /** `order` es el orden propio de la canción en este servicio; sin él vale el de la biblioteca. `momentId`: el momento al que pertenece el canto (solo cantos). */
 export type Entry = { id: string; kind: 'SONG' | 'MOMENT'; song: Song | null; moment: string | null; key: string | null; link: string | null; order?: RefEntry[] | null; momentId: string | null }
 export type Setlist = {
@@ -73,6 +75,16 @@ export const entryLinks = (entry: Entry) => (entry.link ? [entry.link] : entry.s
 })
 
 export const key = (serviceId: string) => ['setlist', serviceId]
+
+/** Guarda el tono de un canto solo en ese servicio (no toca la canción ni sus acordes). */
+export function useSaveEntryKey() {
+  const api = useApiFetch()
+  const client = useQueryClient()
+  return useCallback(async (serviceId: string, entryId: string, toKey: string) => {
+    await api<Setlist>(`/api/services/${encodeURIComponent(serviceId)}/setlist/entries/${encodeURIComponent(entryId)}`, { method: 'PATCH', body: { key: toKey } })
+    await client.invalidateQueries({ queryKey: key(serviceId) })
+  }, [api, client])
+}
 
 export function useSetlist(serviceId: string) {
   const api = useApiFetch()

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import { Button, Icon, Notice, Sheet } from '../ui'
 import { AppShell } from './AppShell'
 import { ChurchGate } from './ChurchGate'
@@ -12,7 +12,7 @@ const slotText = { SINGLE: '', MORNING: ' · Mañana', AFTERNOON: ' · Tarde' } 
 
 /** Lugar propio de la predicación: fechas, predicador y tema de cada mes, sin pasar por el setlist. */
 export function PreachingPlanPage() {
-  return <ChurchGate>{(church) => <Plan church={church} />}</ChurchGate>
+  return <ChurchGate>{(church) => church.canEdit || church.seesPreaching !== false ? <Plan church={church} /> : <Navigate to="/" replace />}</ChurchGate>
 }
 
 function Plan({ church }: { church: Church }) {

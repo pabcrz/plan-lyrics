@@ -81,7 +81,7 @@ Parte de la etapa 1, con la opción de desactivarla por iglesia. No es un rol mu
 - Las **notas** son los puntos a considerar que el editor define al organizar una serie de temas (entre una y tres personas los acuerdan para delimitar el tema). No son el bosquejo del predicador: eso queda fuera de la aplicación. Admiten un formato mínimo: líneas con `- ` como viñetas, negritas y subrayado; no se admite un editor de texto enriquecido completo. Las citas se capturan en un campo aparte, una por línea, y se muestran como texto o etiquetas sin interpretarlas.
 - La predicación se asigna con las mismas reglas que la dirección: lista ordenada de personas, repetición opcional hasta cubrir las fechas, cambio por fecha e intercambio entre dos fechas. Los turnos pueden repetirse varias veces seguidas; no se exige una rotación estricta.
 - Un editor de servicios puede agregar y editar predicaciones sin importar qué rol musical tenga ni si es predicador. Ser predicador no concede permisos de edición.
-- Una persona puede dirigir la alabanza y predicar el mismo servicio; la regla de un solo rol aplica a los roles musicales, no a la predicación.
+- Una persona no puede dirigir la alabanza y predicar en el mismo servicio. Las combinaciones de roles musicales que define cada iglesia no aplican a la predicación.
 - La predicación es opcional por iglesia: un interruptor «Usa predicación» en la configuración de la iglesia muestra u oculta la sección en el servicio y en el lote.
 - Las notas de predicación son internas: en la aplicación las ven quienes administran o editan servicios y las personas con asignación de predicador que tengan cuenta; fuera de ella solo llegan por un enlace o PDF del ministerio (ver [Compartir servicios](#compartir-servicios)), nunca por la vista de congregantes.
 
@@ -99,14 +99,14 @@ Quien recibe lo compartido no necesita crear una cuenta: pastores, familiares y 
 
 ### Accesos acordados
 
-La administración de una iglesia y la edición de la biblioteca compartida son responsabilidades distintas, pero quien administra una iglesia o edita servicios también puede editar la biblioteca (decisión explícita: «los editores también pueden editar la biblioteca»). Editar la biblioteca por sí solo no da administración alguna.
+La administración de una iglesia y la edición de **General** (la biblioteca compartida) son responsabilidades distintas. General la editan el superadministrador y los editores de biblioteca. Quien administra una iglesia o edita servicios edita solo lo de su iglesia: al cambiar un canto de General se crea la versión de su iglesia. Editar la biblioteca por sí solo no da administración alguna.
 
 | Acceso | Alcance acordado |
 | --- | --- |
 | Superadministrador | Existe uno solo: la persona propietaria del proyecto. Tiene acceso total a la plataforma, a todas las iglesias y a la biblioteca musical compartida, y puede modificar todos los roles. Ningún otro nivel equivale a este acceso global. |
-| Administrador de iglesia | Gestiona personas, servicios, asignaciones y configuración de su iglesia. También puede editar la biblioteca compartida. |
+| Administrador de iglesia | Gestiona personas, servicios, asignaciones y configuración de su iglesia. Edita los cantos de su iglesia; no edita General. |
 | Editor de biblioteca (editor general) | Crea y modifica canciones compartidas, sus letras y acordes. No administra iglesias ni usuarios salvo que tenga también el acceso correspondiente. |
-| Editor de servicios | Crea y edita servicios, fechas, dirección, participantes y setlists, y ajusta tonos dentro de su iglesia. No administra miembros, accesos ni configuración de iglesia, También puede editar la biblioteca compartida (canciones, letras y acordes). |
+| Editor de servicios | Crea y edita servicios, fechas, dirección, participantes y setlists, y ajusta tonos dentro de su iglesia. No administra miembros, accesos ni configuración de iglesia. Edita los cantos de su iglesia (canciones, letras y acordes); no edita General. |
 | Integrante | Consulta la información interna que le corresponda, sin editar. |
 | Gestor de cuentas | Capacidad global que solo el superadministrador otorga y retira a personas concretas. Crea cuentas, envía invitaciones y vincula o desvincula la cuenta de una persona. No concede por sí sola acceso a iglesias, roles por iglesia ni edición de la biblioteca, y no equivale al superadministrador. |
 
@@ -133,7 +133,7 @@ Preservar la relación entre letra y acordes, permitir transposición respetando
 
 ### Requisitos transversales
 
-- Biblioteca musical compartida (**General**) más el repertorio de cada iglesia (**Mi iglesia**). Un canto de Mi iglesia es una **referencia** a General, no una copia: recibe sus mejoras mientras la iglesia no lo edite (la copia al editar llega en una entrega posterior). Poner un canto en un setlist o en una propuesta aceptada, o crearlo, lo agrega solo a Mi iglesia; también se agregan varios a la vez con la selección múltiple. La marca «Canto nuevo» es de cada iglesia: puede ser conocido para una y nuevo para otra. Quedan por entregar la edición propia con copia, las solicitudes de cambios a General y la lista pública por iglesia (hoy `/cantos` es una sola lista para toda la plataforma). Diseño: [biblioteca por iglesia](superpowers/specs/2026-12-13-biblioteca-por-iglesia-design.md).
+- Biblioteca musical compartida (**General**) más el repertorio de cada iglesia (**Mi iglesia**). Un canto de Mi iglesia es una **referencia** a General, no una copia: recibe sus mejoras mientras la iglesia no lo edite; al editarlo se crea su versión, privada de esa iglesia. Poner un canto en un setlist o en una propuesta aceptada, o crearlo, lo agrega solo a Mi iglesia; también se agregan varios a la vez con la selección múltiple. La marca «Canto nuevo» es de cada iglesia: puede ser conocido para una y nuevo para otra. Quedan por entregar la edición propia con copia, las solicitudes de cambios a General y la lista pública por iglesia (hoy `/cantos` es una sola lista para toda la plataforma). Diseño: [biblioteca por iglesia](superpowers/specs/2026-12-13-biblioteca-por-iglesia-design.md).
 - Adaptaciones opcionales de iglesia y servicio heredan de la base. Los cambios heredados siguen vigentes incluso en contenido publicado; los overrides explícitos se conservan. No se exigen snapshots ni clones obligatorios.
 - La edición editorial global es distinta de la administración local de iglesia.
 - Un setlist público de servicio y sus letras podrán consultarse sin iniciar sesión. La vista pública no expondrá datos personales, listas de miembros, tonalidades internas, asignaciones privadas, BPM, acordes ni notas internas; la única excepción es el nombre y tema del predicador, si la iglesia lo activa (ver [Compartir servicios](#compartir-servicios)).
@@ -156,9 +156,9 @@ No ampliar la primera entrega con confirmaciones de asistencia, servicios recurr
 - Existe un único superadministrador, correspondiente a la persona propietaria del proyecto, con acceso total a todas las iglesias y capacidad de modificar todos los roles.
 - Solo el superadministrador o un gestor de cuentas puede crear usuarios, invitarlos y vincular o desvincular la cuenta de una persona; no hay registro público. Un administrador de iglesia, editor o integrante sin esa capacidad no puede realizar esas altas.
 - Un gestor de cuentas sin otros accesos no puede ver ni modificar iglesias, roles por iglesia ni la biblioteca; solo el superadministrador le otorga o retira esa capacidad.
-- Un administrador de iglesia puede modificar la biblioteca compartida; un integrante no.
+- Un administrador de iglesia que modifica un canto de General obtiene la versión de su iglesia; General y las demás iglesias no cambian. Un integrante no puede modificar nada.
 - Un editor de biblioteca sin acceso administrativo no puede administrar iglesias ni usuarios; una persona con ambos accesos puede ejercer cada uno en su ámbito.
-- Un editor de servicios puede preparar setlists, ajustar tonos de su iglesia y modificar la biblioteca compartida; un integrante no puede editar.
+- Un editor de servicios puede preparar setlists, ajustar tonos de su iglesia y editar los cantos de su iglesia; un integrante no puede editar.
 - Un enlace público permite consultar el setlist sin cuenta y no revela asignaciones privadas, BPM, acordes o notas internas.
 - En etapas posteriores, una modificación heredada se refleja donde no exista override y un override explícito permanece intacto.
 - En etapas posteriores, la vista de letras y la vista con acordes derivan de una misma fuente; la transposición conserva alineación.

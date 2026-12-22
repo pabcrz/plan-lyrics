@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
+import { useSinceOpened } from '../calendar/since-opened'
 import { transposedBody, type Lyrics, type OrderEntry, type Section, type SectionType } from './lyrics-model'
 
 export const key = (songId: string) => ['lyrics', songId]
@@ -8,14 +9,16 @@ export const path = (songId: string) => `/api/songs/${encodeURIComponent(songId)
 
 /**
  * La letra de una canción. Al editar (`stable`) no se vuelve a pedir sola al volver a la ventana: lo que alguien
- * escribe no se reemplaza a escondidas; el servidor rechaza con 409 un guardado sobre una versión vieja.
+ * escribe no se reemplaza a escondidas; el servidor rechaza con 409 un guardado sobre una versión vieja. Por lo mismo,
+ * al editar no entrega lo que ya estaba en caché: el formulario se llena una sola vez y guardaría datos viejos.
  */
 export function useLyrics(songId: string, stable = false, enabled = true) {
   const api = useApiFetch()
-  return useQuery({
+  const query = useQuery({
     queryKey: key(songId), queryFn: () => api<Lyrics>(path(songId)), retry: false, enabled,
-    ...(stable ? { refetchOnWindowFocus: false, refetchOnReconnect: false } : {}),
+    ...(stable ? { refetchOnMount: 'always', refetchOnWindowFocus: false, refetchOnReconnect: false } : {}),
   })
+  return useSinceOpened(query, stable)
 }
 
 /** Una sección al guardar: con acordes basta `chordPro` (el texto sale de él); sin ellos va el `text` y `chordPro: null`. */
@@ -38,15 +41,21 @@ export function useTransposedLyrics(songId: string, transposition: Transposition
   })
 }
 
-/** Reemplazo completo de la letra; la respuesta (con la versión nueva) reemplaza la caché. */
+/**
+ * Reemplazo completo de la letra; la respuesta (con la versión nueva) reemplaza la caché. `id` cambia cuando el guardado
+ * de los datos ya creó la versión de la iglesia; si la crea este, la respuesta trae su `songId`.
+ */
 export function useSaveLyrics(songId: string) {
   const api = useApiFetch()
   const client = useQueryClient()
-  return useCallback(async (body: LyricsBody) => {
-    const saved = await api<Lyrics>(path(songId), { method: 'PUT', body })
-    client.setQueryData(key(songId), saved)
+  return useCallback(async (body: LyricsBody, id = songId) => {
+    const saved = await api<Lyrics>(path(id), { method: 'PUT', body })
+    const target = saved.songId ?? id
+    client.setQueryData(key(target), saved)
     // Las lecturas transpuestas se hicieron sobre la letra anterior.
-    client.removeQueries({ queryKey: [...key(songId), 'view'] })
+    client.removeQueries({ queryKey: [...key(target), 'view'] })
+    // La letra de General queda vieja para esta iglesia: se vuelve a pedir al abrirla y ahí dice cuál es su versión.
+    if (target !== songId) await Promise.all([client.invalidateQueries({ queryKey: key(songId), refetchType: 'none' }), client.invalidateQueries({ queryKey: ['songs'] })])
     return saved
   }, [api, client, songId])
 }
@@ -55,10 +64,10 @@ export function useSaveLyrics(songId: string) {
 export function useTransposeSong(songId: string) {
   const api = useApiFetch()
   const save = useSaveLyrics(songId)
-  return useCallback(async (toKey: string) => {
-    const body = transposedBody(await api<Lyrics>(path(songId)), toKey)
+  return useCallback(async (toKey: string, id = songId) => {
+    const body = transposedBody(await api<Lyrics>(path(id)), toKey)
     if (!body) throw new Error('Cannot transpose')
-    return save(body)
+    return save(body, id)
   }, [api, save, songId])
 }
 

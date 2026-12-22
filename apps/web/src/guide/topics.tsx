@@ -19,7 +19,8 @@ export const TOPICS: Topic[] = [
     parts: [
       { title: 'Ver tus servicios', steps: [
         { text: <>En <b>Inicio</b> <Glyph name="home" /> el siguiente servicio aparece primero y después los demás.</> },
-        { text: 'Toca un servicio para abrirlo y ver quién participa y qué se va a cantar.' },
+        { text: 'Cada fecha muestra quién dirige y el equipo, desde que se programa.' },
+        { text: 'Toca un servicio para abrirlo. El setlist se ve cuando se publica.' },
         { text: <>Toca el nombre del mes <Glyph name="calendar" /> para ver el calendario.</> },
       ] },
       { title: 'Ver la letra de un canto', steps: [

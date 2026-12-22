@@ -1,3 +1,4 @@
+import { generalSongs } from './song-scope.js'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { convertCho, type SectionCatalog } from './import-cho.js'
 import { replace, type Tx } from './lyrics.js'
@@ -29,13 +30,13 @@ async function importOne(tx: Tx, { file, content }: ImportFile, catalog: Section
   const keys = { titleKey: nameKey(converted.title), authorKey: nameKey(converted.author) }
   const write = async (songId: string, version: number) => (await replace(tx, songId, { ...parsed.data, version })).result === 'ok'
 
-  const exact = await tx.song.findUnique({ where: { titleKey_authorKey: keys }, select: { id: true, lyrics: { select: { version: true, _count: { select: { sections: true } } } } } })
+  const exact = await tx.song.findFirst({ where: { ...keys, ...generalSongs }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, lyrics: { select: { version: true, _count: { select: { sections: true } } } } } })
   if (exact) {
     if ((exact.lyrics?._count.sections ?? 0) > 0) return 'skipped'
     return await write(exact.id, exact.lyrics?.version ?? 0) ? 'filled' : 'changed'
   }
   // Without an exact match, a song of the same title without lyrics is the one: a file without author fits any author, a file with one only a song without it.
-  const candidates = await tx.song.findMany({ where: { titleKey: keys.titleKey, ...(keys.authorKey ? { authorKey: '' } : {}), ...lyricless }, select: { id: true, lyrics: { select: { version: true } } } })
+  const candidates = await tx.song.findMany({ where: { titleKey: keys.titleKey, ...generalSongs, ...(keys.authorKey ? { authorKey: '' } : {}), ...lyricless }, select: { id: true, lyrics: { select: { version: true } } } })
   if (candidates.length > 1) return 'ambiguous'
   if (candidates[0]) return await write(candidates[0].id, candidates[0].lyrics?.version ?? 0) ? 'filled' : 'changed'
   const song = await tx.song.create({ data: { title: converted.title, author: converted.author, ...keys }, select: { id: true } })

@@ -90,6 +90,9 @@ export function visibleTo({ canEdit, personId, usesPreaching }: Viewer, part?: k
   return { status: { not: 'DRAFT' as const }, OR: sides.length ? sides : [{ id: { in: [] as string[] } }] }
 }
 
+/** What a member may open, drafts included: every service for the worship group, otherwise those they take part in. What of it they read is up to `partsOf`. */
+export const listedFor = (viewer: Viewer & { seesRoster: boolean }) => (viewer.canEdit || viewer.seesRoster ? {} : { OR: visibleTo(viewer).OR })
+
 /** The viewer's own participations, selected with a service so `partsOf` can read them. */
 export const ownAssignments = (personId: string | null) => ({ where: { personId: personId ?? '' }, take: 1, select: { id: true } })
 
@@ -102,4 +105,12 @@ export function partsOf(viewer: Viewer, service: { directorId: string | null; as
     praise: service.directorId === personId || service.assignments.length > 0,
     preaching: viewer.usesPreaching && service.preaching?.preacherId === personId,
   }
+}
+
+/** What the viewer personally leads in a service; `undefined` when it is not their turn (or it was cancelled). */
+export function turnOf(viewer: { personId: string | null; usesPreaching: boolean }, row: { status: string; directorId: string | null; preaching?: { preacherId: string | null } | null }) {
+  if (!viewer.personId || row.status === 'CANCELLED') return undefined
+  const directs = row.directorId === viewer.personId
+  const preaches = viewer.usesPreaching && row.preaching?.preacherId === viewer.personId
+  return directs || preaches ? { directs, preaches } : undefined
 }

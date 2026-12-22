@@ -1,3 +1,5 @@
+import { idsForChurch } from './church-version.js'
+import { visibleSongs } from './song-scope.js'
 import { Hono } from 'hono'
 import { guarded } from './active-guard.js'
 import { rememberSongs } from './church-songs.js'
@@ -87,7 +89,8 @@ export function proposalLinkRoutes(config: SessionConfig, db: PrismaClient | und
     const body = acceptBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const id = c.req.param('id') ?? ''
-    const { songIds, sentAt } = body.data
+    const { sentAt } = body.data
+    const songIds = await idsForChurch(db, c.get('clerkSubject'), church.churchId, body.data.songIds)
     const result = await db.$transaction(async tx => {
       const link = await tx.proposalLink.findFirst({ where: { id, churchId: church.churchId }, select: { serviceId: true } })
       if (!link || !await lockService(tx, church.churchId, link.serviceId)) return { kind: 'missing' as const }
@@ -97,7 +100,7 @@ export function proposalLinkRoutes(config: SessionConfig, db: PrismaClient | und
       if (!live.proposedAt) return { kind: 'unsent' as const }
       // The editor reviewed one version of the proposal; if the director replaced it since, nothing is accepted.
       if (live.proposedAt.toISOString() !== sentAt) return { kind: 'changed' as const }
-      if (await tx.song.count({ where: { id: { in: songIds } } }) !== songIds.length) return { kind: 'song' as const }
+      if (await tx.song.count({ where: { id: { in: songIds }, ...visibleSongs(church.churchId) } }) !== songIds.length) return { kind: 'song' as const }
       const entries = await currentEntries(tx, link.serviceId)
       const present = new Set(entries.map(entry => entry.songId))
       const added = songIds.filter(songId => !present.has(songId))

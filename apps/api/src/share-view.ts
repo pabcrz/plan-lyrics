@@ -1,10 +1,11 @@
+import { generalSongs, visibleSongs } from './song-scope.js'
 import { getConnInfo } from '@hono/node-server/conninfo'
-import { Hono, type Context, type Next } from 'hono'
+import { Hono, type Context, type MiddlewareHandler, type Next } from 'hono'
 import { safeErrorCode } from './errors.js'
 import { linkPreview, previewPage, unavailablePreview } from './link-preview.js'
 import type { Prisma, PrismaClient } from './generated/prisma/client.ts'
 import { publicLyrics } from './lyrics-rules.js'
-import { trustedClientIp } from './client-ip.js'
+import { networkOf, trustedClientIp } from './client-ip.js'
 import { createLimiter, type Limiter } from './rate-limit.js'
 import { todayInZone } from './service-rules.js'
 import { linkStatus, type ShareVersion } from './share-rules.js'
@@ -75,7 +76,7 @@ export async function buildView(db: PrismaClient, link: Link) {
   const lyricsBySong = new Map<string, Parameters<typeof publicLyrics>[0]>()
   if (songIds.length > 0) {
     const published = await db.songLyrics.findMany({
-      where: { songId: { in: songIds }, published: true },
+      where: { songId: { in: songIds }, published: true, song: visibleSongs(link.churchId) },
       select: { songId: true, published: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, type: { select: { name: true } }, label: true, text: true, repeat: true, position: true } } },
     })
     for (const lyrics of published) lyricsBySong.set(lyrics.songId, lyrics)
@@ -116,8 +117,14 @@ export async function buildView(db: PrismaClient, link: Link) {
 
 export const clientKey = (c: Context, trustHeaders: boolean) => {
   // Behind Vercel the socket address is the platform's, so only its own headers identify the client.
-  if (trustHeaders) return trustedClientIp(c.req.raw.headers) ?? 'unknown'
-  try { return getConnInfo(c).remote.address ?? 'unknown' } catch { return 'unknown' }
+  if (trustHeaders) return networkOf(trustedClientIp(c.req.raw.headers) ?? 'unknown')
+  try { return networkOf(getConnInfo(c).remote.address ?? 'unknown') } catch { return 'unknown' }
+}
+
+/** Answers `429` once an address passes the limit; goes right before the handler, after any body limit. */
+export const limited = (limiter: Limiter, trustHeaders: boolean): MiddlewareHandler => async (c, next) => {
+  if (!limiter(clientKey(c, trustHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+  await next()
 }
 
 /** Every public answer, errors included, is private: not cached, not indexable and without referrer. */
@@ -135,14 +142,14 @@ export async function privateHeaders(c: Context, next: Next) {
  */
 export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date, limiter: Limiter = createLimiter({ limit: 120, windowMs: 60_000 }), trustClientIpHeaders = false) {
   const routes = new Hono()
+  const limit = limited(limiter, trustClientIpHeaders)
   routes.use('/api/public/*', privateHeaders)
   // The public songbook: every song whose lyrics an editor published, by title. Never chords, keys, ids or anything of a church.
-  routes.get('/api/public/songbook', async c => {
-    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+  routes.get('/api/public/songbook', limit, async c => {
     if (!db) return c.json({ error: 'Access unavailable' }, 503)
     try {
       const rows = await db.songLyrics.findMany({
-        where: { published: true, sections: { some: {} } },
+        where: { published: true, sections: { some: {} }, song: generalSongs },
         select: { published: true, arrangement: true, song: { select: { title: true, author: true } }, sections: { orderBy: { position: 'asc' }, select: { ref: true, type: { select: { name: true } }, label: true, text: true, repeat: true, position: true } } },
       })
       const songs = rows.flatMap(row => { const sections = publicLyrics(row); return sections ? [{ title: row.song.title, author: row.song.author, sections }] : [] })
@@ -155,11 +162,10 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
   // The public list of songs for the congregation: every song an editor leaves visible, with or without lyrics, by title.
   // Title, author, base key and tempo (only the ones that exist), plus an opaque `id` and `hasLyrics` (a published lyrics) so the
   // page can ask for one lyrics when it is opened. Never lyrics themselves, chords or anything of a church.
-  routes.get('/api/public/songs', async c => {
-    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+  routes.get('/api/public/songs', limit, async c => {
     if (!db) return c.json({ error: 'Access unavailable' }, 503)
     try {
-      const rows = await db.song.findMany({ where: { visibleToCongregation: true }, select: { id: true, title: true, author: true, bpm: true, lyrics: { select: { key: true, published: true, _count: { select: { sections: true } } } } } })
+      const rows = await db.song.findMany({ where: { visibleToCongregation: true, ...generalSongs }, select: { id: true, title: true, author: true, bpm: true, lyrics: { select: { key: true, published: true, _count: { select: { sections: true } } } } } })
       const songs = rows.map(({ id, title, author, bpm, lyrics }) => ({
         id, title, ...(author ? { author } : {}), ...(lyrics?.key ? { key: lyrics.key } : {}), ...(bpm == null ? {} : { bpm }),
         ...(lyrics?.published && lyrics._count.sections > 0 ? { hasLyrics: true } : {}),
@@ -172,12 +178,11 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
   })
   // The lyrics of one visible song, only when an editor published them: the sections as text, never chords. Anything else
   // (unknown id, hidden song, unpublished or empty lyrics) answers the same 404.
-  routes.get('/api/public/songs/:songId/lyrics', async c => {
-    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+  routes.get('/api/public/songs/:songId/lyrics', limit, async c => {
     if (!db) return c.json({ error: 'Access unavailable' }, 503)
     try {
       const row = await db.songLyrics.findFirst({
-        where: { songId: c.req.param('songId'), published: true, sections: { some: {} }, song: { visibleToCongregation: true } },
+        where: { songId: c.req.param('songId'), published: true, sections: { some: {} }, song: { visibleToCongregation: true, ...generalSongs } },
         select: { published: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, type: { select: { name: true } }, label: true, text: true, repeat: true, position: true } } },
       })
       const sections = row ? publicLyrics(row) : null
@@ -188,8 +193,7 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
     }
   })
   // The two public pages say how many songs they hold today and the newest ones; if that cannot be read, what they are.
-  const catalogue = (path: string, title: string, plain: string, what: string, where: Prisma.SongWhereInput) => routes.get(path, async c => {
-    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+  const catalogue = (path: string, title: string, plain: string, what: string, where: Prisma.SongWhereInput) => routes.get(path, limit, async c => {
     if (!db) return previewPage(c, title, plain)
     try {
       const [count, newest] = await Promise.all([db.song.count({ where }), db.song.findMany({ where, orderBy: { createdAt: 'desc' }, take: 3, select: { title: true } })])
@@ -199,8 +203,8 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
       return previewPage(c, title, plain)
     }
   })
-  catalogue('/cantos', 'Lista de cantos', 'Los cantos que cantamos, con su tono y letra.', 'con su tono y letra', { visibleToCongregation: true })
-  catalogue('/cancionero', 'Cancionero', 'Las letras de los cantos.', 'con letra', { lyrics: { is: { published: true, sections: { some: {} } } } })
+  catalogue('/cantos', 'Lista de cantos', 'Los cantos que cantamos, con su tono y letra.', 'con su tono y letra', { visibleToCongregation: true, ...generalSongs })
+  catalogue('/cancionero', 'Cancionero', 'Las letras de los cantos.', 'con letra', { ...generalSongs, lyrics: { is: { published: true, sections: { some: {} } } } })
   /** The link behind a token, only while it works. */
   const activeLink = async (db: PrismaClient, token: string) => {
     if (!isTokenShape(token)) return null
@@ -212,8 +216,7 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
   }
   // Built from the same view as the page, so the preview never says more than the link shows.
   routes.use('/m/:token', privateHeaders)
-  routes.get('/m/:token', async c => {
-    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+  routes.get('/m/:token', limit, async c => {
     if (!db) return c.json({ error: 'Access unavailable' }, 503)
     try {
       const link = await activeLink(db, c.req.param('token'))
@@ -225,8 +228,7 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
       return c.json({ error: 'Access unavailable' }, 503)
     }
   })
-  routes.get('/api/public/links/:token', async c => {
-    if (!limiter(clientKey(c, trustClientIpHeaders))) { c.header('Retry-After', '60'); return c.json({ error: 'Too many requests' }, 429) }
+  routes.get('/api/public/links/:token', limit, async c => {
     const token = c.req.param('token')
     if (!isTokenShape(token)) return c.json({ error: 'Not found' }, 404)
     if (!db) return c.json({ error: 'Access unavailable' }, 503)

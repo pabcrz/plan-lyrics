@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
+import { useSinceOpened } from '../calendar/since-opened'
 import type { Song } from '../setlist/setlist-api'
 
 /** Quién puede crear canciones en la biblioteca compartida; el servidor vuelve a comprobarlo al crear. */
@@ -36,7 +37,7 @@ export const lyricsPath = (songId: string) => `/canciones/${encodeURIComponent(s
 export type ChurchSongMark = { inChurch: boolean; isNew: boolean; canEdit: boolean }
 export function useChurchSong(songId: string) {
   const api = useApiFetch()
-  return useQuery({ queryKey: ['songs', 'church', songId], queryFn: () => api<ChurchSongMark>(`/api/songs/${encodeURIComponent(songId)}/church`), retry: false })
+  return useSinceOpened(useQuery({ queryKey: ['songs', 'church', songId], queryFn: () => api<ChurchSongMark>(`/api/songs/${encodeURIComponent(songId)}/church`), retry: false, refetchOnMount: 'always' }))
 }
 
 /** Agrega cantos de General a Mi iglesia, todos en una sola petición. */
@@ -57,7 +58,7 @@ export function useUpdateSong() {
   // va aparte y solo cuando cambia.
   return useCallback(async (songId: string, { isNew, ...song }: { title: string; author: string; bpm?: number | null; links?: string[]; key?: string | null; visibleToCongregation?: boolean; isNew?: boolean }) => {
     const saved = await api<Song>(`/api/songs/${encodeURIComponent(songId)}`, { method: 'PATCH', body: song })
-    if (isNew !== undefined) await api(`/api/songs/${encodeURIComponent(songId)}/church`, { method: 'PUT', body: { isNew } })
+    if (isNew !== undefined) await api(`/api/songs/${encodeURIComponent(saved.id)}/church`, { method: 'PUT', body: { isNew } })
     // La letra trae los datos de la canción: queda vieja pero no se vuelve a pedir ya, para no reiniciar un editor abierto.
     await Promise.all([refreshSongs(client), client.invalidateQueries({ queryKey: ['lyrics', songId], refetchType: 'none' })])
     return saved

@@ -11,6 +11,8 @@ import { fakeCaches } from '../songs/offline-library-test-utils'
 import { LivePage } from './LivePage'
 import type { Entry } from './setlist-api'
 
+const engine = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn(), setBpm: vi.fn(), running: false }))
+vi.mock('./metronome', async (original) => ({ ...(await original<typeof import('./metronome')>()), createMetronome: () => engine }))
 vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-ficticio' }), UserButton: () => <button>Cuenta</button> }))
 
 // TanStack Query recuerda el último evento `offline`: la red vuelve después de cada prueba.
@@ -580,4 +582,66 @@ test.each([['Domingo 15', 'Domingo 15 de noviembre'], ['Santa Cena', 'Santa Cena
   stub(initial(), { '/api/services/s1/setlist': { service: { id: 's1', title, date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED' }, version: 1, canEdit: false, canCreateSongs: false, entries: initial() } })
   page()
   expect(await screen.findByRole('heading', { level: 1, name: shown })).toBeInTheDocument()
+})
+
+/** «Primer canto» marca 72 BPM; los demás no tienen. */
+const withTempo = () => [{ ...song('a', 'Primer canto'), song: { id: 'c-a', title: 'Primer canto', author: '', bpm: 72 } } as Entry, offering, song('b', 'Segundo canto'), song('c', 'Canto sin letra')]
+
+const tempo = () => (screen.getByRole('textbox', { name: 'BPM' }) as HTMLInputElement).value
+
+test('the metronome is one fixed button, opened by hand, that starts at 80 and only sounds on Iniciar', async () => {
+  engine.start.mockClear(); engine.stop.mockClear()
+  const { calls } = stub()
+  page()
+  await screen.findByRole('navigation', { name: 'Controles en vivo' })
+  // Ninguna de las canciones de esta prueba trae BPM: arranca en 80.
+  expect(screen.queryByRole('group', { name: 'Metrónomo' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Metrónomo, 80 BPM' }))
+  expect(tempo()).toBe('80')
+  expect(engine.start).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Subir 5 BPM' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Iniciar' }))
+  expect(engine.start).toHaveBeenCalledWith(85, expect.any(Function))
+  expect(calls.filter(({ method, url }) => method !== 'GET' && !url.startsWith('/api/me/song-preferences'))).toEqual([])
+})
+
+test('each song with a BPM sets the tempo and stops it; a song without one keeps the previous tempo', async () => {
+  engine.start.mockClear(); engine.stop.mockClear()
+  stub(withTempo())
+  page()
+  await screen.findByRole('navigation', { name: 'Controles en vivo' })
+  fireEvent.click(screen.getByRole('button', { name: 'Metrónomo, 72 BPM' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Iniciar' }))
+  engine.stop.mockClear()
+  fireEvent.click(bar().getByRole('button', { name: 'Canto siguiente' }))
+  await waitFor(() => expect(showing()).toBe('Segundo canto'))
+  expect(engine.stop).toHaveBeenCalled()
+  // «Segundo canto» no tiene BPM: se queda en 72 y detenido.
+  expect(screen.getByRole('button', { name: 'Metrónomo, 72 BPM' })).toBeTruthy()
+  expect(tempo()).toBe('72')
+  expect(screen.getByRole('button', { name: 'Iniciar' })).toBeTruthy()
+})
+
+test('with the controls hidden the metronome button stays, so it can still be stopped', async () => {
+  engine.start.mockClear(); engine.stop.mockClear()
+  stub(withTempo())
+  page()
+  await screen.findByRole('navigation', { name: 'Controles en vivo' })
+  fireEvent.click(screen.getByRole('button', { name: 'Metrónomo, 72 BPM' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Iniciar' }))
+  fireEvent.click(openSettings().getByRole('button', { name: /Ocultar controles/ }))
+  expect(screen.queryByRole('navigation', { name: 'Controles en vivo' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Metrónomo, sonando a 72 BPM' })).toBeTruthy()
+  engine.stop.mockClear()
+  fireEvent.click(screen.getByRole('button', { name: 'Detener' }))
+  expect(engine.stop).toHaveBeenCalled()
+})
+
+test('Ajustes sits at the top so the metronome has the bottom to itself', async () => {
+  stub(withTempo())
+  page()
+  await screen.findByRole('navigation', { name: 'Controles en vivo' })
+  const settings = bar().getByRole('button', { name: 'Ajustes' })
+  expect(settings.parentElement?.className).toContain('top-16')
+  expect(settings.parentElement?.className).not.toContain('bottom-')
 })

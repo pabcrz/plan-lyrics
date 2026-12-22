@@ -21,7 +21,7 @@ Errores: `400 {"error":"Date in the past"}` (los servicios de fechas pasadas son
 
 ## Reglas
 
-- **Predicador:** una persona del directorio de la iglesia (clave compuesta a `ChurchPerson`), con o sin cuenta. Quien dirige también puede predicar el mismo servicio y puede predicar varias fechas seguidas: la regla de combinaciones de roles musicales no aplica a la predicación y no hay rotación estricta. Una persona dada de baja del directorio se conserva en la fecha donde ya estaba (se puede seguir editando el resto de la sección), pero no se puede elegir de nuevo ni participar en un intercambio.
+- **Predicador:** una persona del directorio de la iglesia (clave compuesta a `ChurchPerson`), con o sin cuenta. Quien dirige un servicio no puede predicar en él. Sí puede predicar varias fechas seguidas: la regla de combinaciones de roles musicales no aplica a la predicación y no hay rotación estricta. Una persona dada de baja del directorio se conserva en la fecha donde ya estaba (se puede seguir editando el resto de la sección), pero no se puede elegir de nuevo ni participar en un intercambio.
 - **Notas internas:** las lee quien administra o edita servicios y la persona asignada como predicadora **de ese servicio** que tenga cuenta (y siga en el directorio). Ninguna otra respuesta de la API incluye notas: ni los listados de servicios ni las asignaciones ni la lista de turnos. Salen del servicio solo por un enlace del ministerio con el bloque de notas y por el documento imprimible, ambos para quien edita (ver [compartir](compartir.md)); la vista de congregantes nunca las incluye.
 - **Formato de las notas:** texto plano; una línea que empieza con `- ` es una viñeta, `**texto**` es negrita y `__texto__` es subrayado. El servidor no convierte nada a marcado: solo conserva los marcadores tal cual, y la interfaz los lee.
 - **Saneamiento:** se eliminan caracteres de control, marcas invisibles y anulaciones de dirección del texto; el tema es una sola línea (espacios colapsados); las citas son una por línea (las vacías se descartan, se conserva el orden y se guardan sin interpretar); las notas recortan cada línea y reducen las líneas vacías seguidas a una. Límites, **sin truncar en silencio** (excederlos es `400`): tema 160 caracteres, 20 citas de hasta 80, notas 4 000 caracteres y 100 líneas. La base de datos repite esos límites con restricciones `CHECK`.
@@ -49,3 +49,10 @@ Producto no define lo siguiente; se aplicó el criterio más restrictivo y queda
 - La lista de predicadores de un lote **no se guarda** para continuarla en el lote siguiente (la continuidad desde el lote anterior es una regla de la dirección que producto no repite para la predicación).
 - Las fechas pasadas no se modifican (mismo criterio que las participaciones).
 - Fuera de alcance de este corte (ya cubierto en [compartir](compartir.md)): enlaces, PDF de predicaciones y vista de congregantes. Sigue fuera: la predicación en el formulario de «Nuevo servicio» (se agrega después desde el detalle) y avisar de turnos de predicación al dar de baja a una persona del directorio.
+
+## Acceso y regla de dirección
+
+- Una persona no puede dirigir y predicar en el mismo servicio. La API rechaza la combinación con `400 Directs and preaches` al crear el servicio (individual o en lote), guardar la predicación, intercambiar predicadores o cambiar de director. Los datos guardados antes de esta regla no se modifican.
+- «Predicaciones» (sección y `GET /api/preaching`) se abre a quien administra o edita y a quien predica: marcado como predicador o con alguna fecha asignada. Cada integrante solo ve sus fechas.
+
+La única excepción está en la lista de servicios: quien dirige una fecha recibe el **nombre** de quien predica en ella, sin tema, pasajes ni notas.

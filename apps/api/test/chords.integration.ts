@@ -51,7 +51,7 @@ test('chords are saved with the lyrics under the same version check, and every r
   ] })
   expect(await read('member', song.id)).toEqual({ ...saved, canEdit: false })
   // Whoever administers a church or edits services may also edit the library (decision of the platform owner).
-  for (const subject of ['editor', 'admin']) expect(await read(subject, song.id), subject).toEqual({ ...saved, canEdit: true })
+  for (const subject of ['editor', 'admin']) expect(await read(subject, song.id), subject).toEqual({ ...saved, canEdit: true, makesCopy: true })
   const stale = await put('owner', song.id, { version: 0, sections: [chordedVerse] })
   expect(stale.status).toBe(409)
   expect(await json(stale)).toEqual({ error: 'Lyrics changed', version: 1 })

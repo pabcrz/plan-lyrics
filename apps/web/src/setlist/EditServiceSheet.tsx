@@ -15,6 +15,7 @@ export function updateFailure(error: unknown) {
   const status = error instanceof ApiError ? error.status : 0
   const code = error instanceof ApiError ? error.code : ''
   if (status === 403) return 'No tienes permiso para editar servicios.'
+  if (code === 'Directs and preaches') return 'Esa persona predica en este servicio: no puede dirigirlo también. Si no ves la predicación, actívala en Ajustes para cambiarla.'
   if (code === 'Date in the past') return 'No puedes mover el servicio a una fecha pasada.'
   if (code === 'Date closed') return 'Esa fecha está marcada como «No hay culto».'
   if (code === 'Date full') return 'Esa fecha ya tiene el máximo de servicios.'

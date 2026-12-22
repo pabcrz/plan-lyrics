@@ -22,6 +22,18 @@ function shown(lyrics: Lyrics, serviceKey: string | undefined, offset: number): 
 }
 
 /**
+ * En qué tono suena el canto y en cuál lo toca cada quien. Suena el del servicio (si es del mismo modo que el base) y, si no,
+ * el base: manda la biblioteca y después el servicio. Tu tono es solo cómo lo tocas (formas de acordes, capo…): no cambia
+ * cómo suena; `capo` es el traste que lleva lo que tocas al tono en que suena.
+ */
+export function playingKeys(baseKey: string | null | undefined, serviceKey?: string | null, personalKey?: string | null) {
+  const sounds = baseKey && serviceKey && sameMode(baseKey, serviceKey) ? serviceKey : baseKey ?? null
+  const plays = personalKey && baseKey && sameMode(baseKey, personalKey) ? personalKey : sounds
+  const capo = plays && sounds ? (semitonesBetween(plays, sounds)! + 12) % 12 : 0
+  return { sounds, plays, capo }
+}
+
+/**
  * La letra de un canto tal como se muestra: en tu tono (si es del mismo modo que el base), si no en el del servicio, y con
  * lo que la persona mueva a mano encima.
  */

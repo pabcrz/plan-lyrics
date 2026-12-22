@@ -4,7 +4,7 @@ import { safeErrorCode } from './errors.js'
 import { lockChurch, planOf, roleSelect, slotOrder, teamLinks, type Tx } from './participation-generation.js'
 import { assignmentBody, canGo, newAssignmentBody, participationBody, personFits, previewTurns, swapBody } from './participation-rules.js'
 import { ensureSeeded } from './roles.js'
-import { isoDate, todayInZone, visibleTo, weekdayOf, ownAssignments, partsOf } from './service-rules.js'
+import { isoDate, todayInZone, visibleTo, weekdayOf, listedFor } from './service-rules.js'
 import { activeChurch, type Active } from './services.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
@@ -100,12 +100,11 @@ export function participationRoutes(config: SessionConfig, db?: PrismaClient, no
 
   // Assignments of one service, with the role they belong to and who was proposed when a role is pending.
   routes.get('/api/services/:serviceId/assignments', guarded('assignments_list_failed', async (c, db, church) => {
-    const service = await db.service.findFirst({ where: { id: param(c, 'serviceId'), churchId: church.churchId, ...visibleTo(church) }, select: { id: true, title: true, date: true, slot: true, directorId: true, assignments: ownAssignments(church.personId), preaching: { select: { preacherId: true } } } })
+    const service = await db.service.findFirst({ where: { id: param(c, 'serviceId'), churchId: church.churchId, ...listedFor(church) }, select: { id: true, title: true, date: true, slot: true, directorId: true } })
     if (!service) return c.json({ error: 'Not found' }, 404)
-    // The team is the praise side: a member who only preaches gets it empty.
-    const { praise } = partsOf(church, service)
-    const rows = !praise ? [] : await db.assignment.findMany({ where: { serviceId: service.id, churchId: church.churchId }, orderBy: [{ roleName: 'asc' }, { createdAt: 'asc' }], select: assignmentSelect })
-    const directorId = praise ? service.directorId : null
+    // Whoever can open the service reads its team.
+    const rows = await db.assignment.findMany({ where: { serviceId: service.id, churchId: church.churchId }, orderBy: [{ roleName: 'asc' }, { createdAt: 'asc' }], select: assignmentSelect })
+    const { directorId } = service
     const names = await nameMap(db, church.churchId, [...(directorId ? [directorId] : []), ...rows.flatMap(row => [row.personId, row.proposedPersonId].filter((id): id is string => id !== null))])
     return c.json({
       service: { id: service.id, title: service.title, date: day(service.date), slot: service.slot, director: person(names, directorId) },

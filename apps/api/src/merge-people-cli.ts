@@ -24,7 +24,7 @@ async function main() {
     const report = await mergePeople(db, apply)
     process.stdout.write(`${apply ? 'Aplicado' : 'Simulacro (no se escribió nada)'}: ${report.merged.length} grupos fusionados, ${report.skipped.length} omitidos\n`)
     for (const group of report.merged) process.stdout.write(`  se queda ${label(group.keep)}  <-  ${group.removed.map(label).join(', ')}\n`)
-    for (const group of report.skipped) process.stdout.write(`  omitido (${group.reason === 'two-accounts' ? 'más de una cuenta' : 'ambiguo'}): ${group.people.map(label).join(', ')}\n`)
+    for (const group of report.skipped) process.stdout.write(`  omitido (${{ 'two-accounts': 'más de una cuenta', ambiguous: 'ambiguo', 'directs-and-preaches': 'quedaría dirigiendo y predicando el mismo servicio' }[group.reason]}): ${group.people.map(label).join(', ')}\n`)
     if (!apply) process.stdout.write('\nPara escribir, repite el comando con --aplicar.\n')
   } catch {
     process.stderr.write('Merge unavailable.\n')

@@ -348,3 +348,16 @@ test('a role nobody can fill that day gets no one, and an unrestricted person is
   const friday = await json(await createService('2026-11-20'))
   expect(await pairs(friday.id)).toEqual([`Piano:${ana}`])
 })
+
+// Batería nace «uno por servicio» y sin plan guardado: el plan solo se crea al guardar cómo participa el rol.
+test('creating a service works when a one-per-service role has a team but nobody has saved its plan', async () => {
+  const drums = await roleId('Batería')
+  // The director cannot also play drums: their turn would stay pending instead of naming anyone.
+  await db.churchPerson.updateMany({ where: { churchId: 'church-a', personId: 'person-a' }, data: { roleIds: { set: (await db.churchPerson.findFirstOrThrow({ where: { churchId: 'church-a', personId: 'person-a' } })).roleIds.filter(id => id !== drums) } } })
+  expect((await createService('2026-11-13')).status).toBe(201)
+  expect((await createService('2026-11-20')).status).toBe(201)
+  const [first, second] = [await holder('2026-11-13', 'Batería'), await holder('2026-11-20', 'Batería')]
+  expect(first).toBeTruthy()
+  expect(second).toBeTruthy()
+  expect(second).not.toBe(first)
+})

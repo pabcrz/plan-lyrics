@@ -96,6 +96,8 @@ export function roleRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
       if (services.length > 0 && !confirmed) return { services: services.length }
       await tx.assignment.updateMany({ where: ahead, data: { roleId: null, personId: null, pending: 'ROLE_REMOVED', proposedPersonId: null } })
       await tx.musicalRole.deleteMany({ where: { id: roleId, churchId: church.churchId } })
+      // People hold role ids in a plain list, with no foreign key to clear it: a leftover id would make every later save of their roles fail.
+      await tx.$executeRaw`UPDATE "ChurchPerson" SET "roleIds" = array_remove("roleIds", ${roleId}) WHERE "churchId" = ${church.churchId} AND ${roleId} = ANY("roleIds")`
       await tx.roleRestriction.deleteMany({ where: { churchId: church.churchId, OR: [{ first: roleId }, { second: roleId }] } })
       return 'removed' as const
     })

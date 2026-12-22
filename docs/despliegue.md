@@ -142,11 +142,16 @@ Salidas: `Initial owner created.` (éxito) y los códigos de [persistencia local
 ## 6. Publicar una versión
 
 1. Fusiona el trabajo en `develop` y compruébalo en el dominio de pruebas.
-2. Si hay migraciones nuevas, aplícalas a la base de **producción** ([paso 4](#4-aplicar-las-migraciones-desde-tu-terminal)) **antes** de fusionar. Si fusionas primero, producción despliega código que consulta tablas o columnas que aún no existen.
+2. Si hay migraciones nuevas, haz un [respaldo](#8-respaldos) y aplícalas a la base de **producción** ([paso 4](#4-aplicar-las-migraciones-desde-tu-terminal)), desde `develop` actualizado, **antes** de fusionar. Fusiona enseguida. Si fusionas primero, producción despliega código que consulta tablas o columnas que aún no existen.
 3. Revisa que las variables de *Production* estén al día.
 4. Abre un PR `develop` → `main` y fusiónalo con *merge commit*, no con *squash*. La fusión despliega producción de inmediato.
 5. Comprueba la [verificación](#7-verificación-posterior).
 6. Devuelve el *merge commit* a `develop` con un PR `main` → `develop`, para que el siguiente release no arrastre esa diferencia.
+7. Avisa al equipo que cierre y vuelva a abrir la aplicación: quien la dejó abierta sigue con la versión anterior, que puede mostrar un borrador como «Setlist sin preparar» o fallar al guardar por segunda vez un canto de General.
+
+**Si algo falla después de publicar, corrige hacia adelante.** No uses *Instant Rollback* a una versión anterior a las versiones de cantos por iglesia: ese código no filtra por iglesia y mostraría a todas las versiones y los cantos propios de cada una.
+
+**Acceso al rol.** Desde que el inicio muestra el rol, quien tiene marcado que toca o dirige lee todos los servicios, también en borrador. Antes de publicar esa versión, revisa esas marcas en **Personas** y entra al dominio de pruebas con una cuenta de integrante.
 
 ## 7. Verificación posterior
 
@@ -183,7 +188,7 @@ unset DIRECT_URL
 
 ## 9. Copiar los cantos de otro entorno (opcional)
 
-Sirve para llenar un entorno con los cantos de otro (por ejemplo, producción con los de pruebas) sin arrastrar servicios, setlists ni personas. Copia **todos** los cantos del origen, incluidos los de prueba: revisa antes esa biblioteca.
+Sirve para llenar un entorno con los cantos de otro (por ejemplo, producción con los de pruebas) sin arrastrar servicios, setlists ni personas. Copia **todos los cantos de General** del origen, incluidos los de prueba: revisa antes esa biblioteca. Los cantos y las versiones propias de cada iglesia son privados y no se copian.
 
 1. **Respaldo** de la base de destino ([paso 8](#8-respaldos)) antes de escribir.
 2. **Simulacro.** No escribe nada. El destino es `DATABASE_URL`:
@@ -198,7 +203,7 @@ Sirve para llenar un entorno con los cantos de otro (por ejemplo, producción co
    Comprueba que el `Origen` y el `Destino` que imprime son los que esperas (si están al revés, copiaría en sentido contrario) y que los conteos tienen sentido.
 3. **Aplicar.** Repite el mismo comando con `--aplicar` y, al terminar, `unset SOURCE_DATABASE_URL DATABASE_URL`.
 
-Crea solo los cantos que el destino no tiene (mismo título y autor); los que ya existen no se tocan. Copia la letra con sus secciones, el tono, el orden y la marca «Publicable» (la marca «Canto nuevo» es de cada iglesia y no se copia), y crea los tipos de sección que falten. No imprime letras. No es transaccional: si se interrumpe, repite el comando; retoma lo que falte sin duplicar.
+Crea solo los cantos que General no tiene en el destino (mismo título y autor); los que ya existen no se tocan. Copia la letra con sus secciones, el tono, el orden y la marca «Publicable» (la marca «Canto nuevo» es de cada iglesia y no se copia), y crea los tipos de sección que falten. No imprime letras. No es transaccional: si se interrumpe, repite el comando; retoma lo que falte sin duplicar.
 
 ## Problemas frecuentes
 

@@ -6,15 +6,14 @@ import { cx } from '../ui/cx'
 import { useSwipe } from '../ui/use-swipe'
 import { ChurchGate, PageHeader } from '../calendar/ChurchGate'
 import { longDayTitle, specialName } from '../calendar/service-title'
-import { useShownLyrics } from '../lyrics/shown-lyrics'
+import { playingKeys, useShownLyrics } from '../lyrics/shown-lyrics'
 import { KeyControl, NoteControl } from '../lyrics/KeyControl'
 import { useSongPreferences } from '../lyrics/song-preferences'
-import { semitonesBetween } from '../lyrics/chords'
-import { sameMode } from '../lyrics/transpose'
 import { SongSections } from '../lyrics/SongSections'
 import { useViewPrefs, withOrder, type ViewPrefs } from '../lyrics/view-prefs'
 import { seedLyrics, useOfflineLibrary } from '../songs/offline-library'
 import { AddMySong } from './AddMySong'
+import { FloatingMetronome } from './MetronomePanel'
 import { keepPlace, useOpenSong, useWakeLock } from './live-screen'
 import { useMyOrder } from './my-order'
 import { moveItem, useDragReorder, type Rect } from './reorder'
@@ -189,6 +188,7 @@ function Songs({ setlist, reading: wantsReading, onReading }: { setlist: Setlist
           </div>
         </nav>
       )}
+      {current && <FloatingMetronome song={{ id: current.id, title: current.song!.title, bpm: current.song!.bpm }} className={reading ? 'bottom-4' : 'bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))]'} />}
       <Sheet open={sheet === 'songs'} onClose={() => { setSheet(null); setMoving(false) }} title="Ir a un canto">
         {setlistPanel}
       </Sheet>
@@ -256,15 +256,15 @@ function SettingsPopup({ open, onOpenChange, children }: { open: boolean; onOpen
   return (
     <>
       {open && <div data-testid="settings-backdrop" role="presentation" className="fixed inset-0 z-10" onClick={close} />}
-      <div className="absolute right-3 bottom-full z-20 mb-3 flex flex-col items-end gap-2">
+      <div className="fixed top-16 right-3 z-20 flex flex-col items-end gap-2">
+        <button ref={button} type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => onOpenChange(!open)}
+          className="min-h-touch cursor-pointer rounded-full border-0 bg-accent-soft px-5 font-display text-base font-extrabold text-accent-soft-text shadow-3">Ajustes</button>
         {open && (
           <div ref={panel} role="dialog" aria-label="Ajustes" tabIndex={-1}
             className="grid max-h-[65dvh] w-[min(21rem,calc(100vw-1.5rem))] divide-y divide-line overflow-y-auto overscroll-contain rounded-lg bg-surface px-4 py-1 shadow-3 outline-none [&>*]:py-3">
             {children}
           </div>
         )}
-        <button ref={button} type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => onOpenChange(!open)}
-          className="min-h-touch cursor-pointer rounded-full border-0 bg-accent-soft px-5 font-display text-base font-extrabold text-accent-soft-text shadow-3">Ajustes</button>
       </div>
     </>
   )
@@ -285,8 +285,7 @@ function useLiveSong(entry: Entry) {
   const { stored, preferred } = shown
   const key = (preferred ? mine?.key : entry.key) ?? stored?.key
   // Quien toca en otro tono (guitarra con capo) necesita saber en cuál debe sonar.
-  const sounds = entry.key && stored?.key && sameMode(stored.key, entry.key) ? entry.key : stored?.key
-  const capo = preferred && sounds ? (semitonesBetween(mine!.key!, sounds)! + 12) % 12 : 0
+  const { sounds, capo } = playingKeys(stored?.key, entry.key, mine?.key)
   return { ...shown, mine, key, sounds, capo }
 }
 

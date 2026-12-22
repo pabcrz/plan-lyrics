@@ -14,8 +14,8 @@ const BASE: ReadonlyArray<SectionItem> = [
   { id: 'people', label: 'Personas', icon: 'users', path: '/personas' },
 ]
 /** Las secciones del menú; «Predicaciones» solo existe si la iglesia usa predicación. */
-export const sections = (church: Pick<Church, 'usesPreaching'>): ReadonlyArray<SectionItem> =>
-  church.usesPreaching ? [BASE[0]!, BASE[1]!, { id: 'preaching', label: 'Predicaciones', icon: 'mic', path: '/predicaciones' }, BASE[2]!] : BASE
+export const sections = (church: Pick<Church, 'usesPreaching' | 'canEdit' | 'seesPreaching'>): ReadonlyArray<SectionItem> =>
+  church.usesPreaching && (church.canEdit || church.seesPreaching !== false) ? [BASE[0]!, BASE[1]!, { id: 'preaching', label: 'Predicaciones', icon: 'mic', path: '/predicaciones' }, BASE[2]!] : BASE
 /** Secciones secundarias («Más»): el mismo menú para todos los roles; solo cambia lo que cada quien puede abrir. */
 export const extras = (church: Pick<Church, 'canEdit' | 'canConfigure'>) => [
   ...(church.canEdit ? [{ label: 'Compartir', icon: 'link' as const, path: '/compartir' }] : []),

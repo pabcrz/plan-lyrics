@@ -38,6 +38,8 @@ const sectionSchema = (accepted: ReadonlySet<string>) => z.strictObject({
   text: z.string().optional(),
   chordPro: z.string().nullish(),
   repeat: z.number().int().min(1).max(LYRICS_LIMITS.maxRepeat).default(1),
+  // «I checked these chords»: clears the review mark a correction of the original left on a version's section.
+  reviewed: z.boolean().optional(),
 }).transform((value, context) => {
   const fail = () => { context.addIssue({ code: 'custom', message: 'Invalid section' }); return z.NEVER }
   let chordPro: string | null | undefined = value.chordPro === null ? null : undefined
@@ -55,11 +57,11 @@ const sectionSchema = (accepted: ReadonlySet<string>) => z.strictObject({
     // A chorded text is already canonical (and may be only chords): normalizing it again would lose its spacing.
     if (chordPro !== null) {
       return canonical.text.length <= LYRICS_LIMITS.maxText && !hasControl(canonical.text)
-        ? { ref: value.ref, type: value.type, label: value.label, text: canonical.text, chordPro, repeat: value.repeat } : fail()
+        ? { ref: value.ref, type: value.type, label: value.label, text: canonical.text, chordPro, repeat: value.repeat, ...(value.reviewed ? { reviewed: true } : {}) } : fail()
     }
   }
   const clean = text.safeParse(candidate)
-  return clean.success ? { ref: value.ref, type: value.type, label: value.label, text: clean.data, chordPro, repeat: value.repeat } : fail()
+  return clean.success ? { ref: value.ref, type: value.type, label: value.label, text: clean.data, chordPro, repeat: value.repeat, ...(value.reviewed ? { reviewed: true } : {}) } : fail()
 })
 
 /** A line without words: an intro, an instrumental or a blank one. */
