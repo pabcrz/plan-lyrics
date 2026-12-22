@@ -133,7 +133,7 @@ Para escuchar el tempo antes de tocar (pensado para la batería). Todo es local:
 
 ## El rol en el inicio
 
-El inicio muestra una tarjeta por fecha con quién dirige y el equipo, **desde que el servicio se programa** (también en borrador).
+El inicio muestra una tarjeta por fecha con quién dirige y quién predica, **desde que el servicio se programa** (también en borrador). El equipo completo se ve al abrir el servicio, en «Participaciones», sin necesidad de entrar en modo de edición.
 
 - El grupo de alabanza (`canPlay` o `canDirect`) ve todas las fechas; quien no está en él, solo aquellas donde participa. Administración y edición ven todo.
 - Predicador y tema: administración, edición y quien predica esa fecha (también en borrador). Quien dirige ve además **solo el nombre** de quien predica en su servicio, para saber a quién ceder el lugar. Sin nadie asignado, administración y edición ven «Predica: Sin asignar»; a los integrantes no les aparece la línea.

@@ -407,13 +407,10 @@ test('in a church that preaches, a service with no topic yet says so', async () 
   expect(card.textContent).toContain('Predica: Sin asignar')
 })
 
-test('a member who takes no part in preaching sees who directs and the team, and nothing of preaching', async () => {
-  stubApi({ services: [{ ...withPreaching, preaching: null, access: { praise: true, preaching: false }, team: [{ role: 'Voces', people: [{ name: 'Luis', isYou: false }, { name: 'Yo', isYou: true }] }] }], church: { ...preachingChurch, canEdit: false, canConfigure: false } })
+test('a member who takes no part in preaching sees who directs on the card and nothing of preaching', async () => {
+  stubApi({ services: [{ ...withPreaching, preaching: null, access: { praise: true, preaching: false } }], church: { ...preachingChurch, canEdit: false, canConfigure: false } })
   mount(<HomePage />)
   const card = await screen.findByRole('link', { name: /Dirige: Ana Ramírez/ })
-  expect(card.textContent).toContain('Voces: Luis, Yo (tú)')
-  // The label replaces the card for a screen reader, so the team has to be in it.
-  expect(card.getAttribute('aria-label')).toContain('Voces: Luis, Yo (tú)')
   expect(within(card).getByText('6 canciones en el setlist')).toBeTruthy()
   expect(card.textContent).not.toContain('Predica')
 })
@@ -493,4 +490,22 @@ test('a date that already passed no longer says it is your turn', async () => {
   mount(<HomePage />)
   fireEvent.click(await screen.findByRole('button', { name: 'Ver anteriores (1)' }))
   expect((await screen.findByRole('link', { name: /Dirige: Ana Ramírez/ })).textContent).not.toContain('Te toca')
+})
+
+test('the color invitation comes after the next service, never before it', async () => {
+  stubApi({ services: [service({ id: 'x', date: '2026-11-13' })], myChurches: two, agenda: [] })
+  mount(<HomePage />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Betel' }))
+  const card = await screen.findByRole('link', { name: /Dirige: Ana Ramírez/ })
+  const notice = screen.getByText('Un color para cada iglesia')
+  expect(card.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test('a later card with no topic says nothing about it; the next one still does', async () => {
+  stubApi({ services: [service({ id: 'x', date: '2026-11-13', title: 'Culto especial' }), service({ id: 'y', date: '2026-11-20', title: 'Otro culto especial' })], church: preachingChurch })
+  mount(<HomePage />)
+  const [next, later] = await screen.findAllByRole('link', { name: /Dirige: Ana Ramírez/ })
+  expect(within(next).getByText('Sin tema')).toBeTruthy()
+  expect(later.textContent).not.toContain('Sin tema')
+  expect(later.getAttribute('aria-label')).not.toContain('Sin tema')
 })

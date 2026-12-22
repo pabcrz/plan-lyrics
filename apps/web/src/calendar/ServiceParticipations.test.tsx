@@ -186,3 +186,9 @@ test('past services and readers see the participations as a record, without cont
   expect(reader.sheet.queryByRole('button', { name: /Cambiar|Agregar participación/ })).toBeNull()
   expect(reader.sheet.getByText('Luis Herrera')).toBeTruthy()
 })
+
+test('in reading, each role is written once with everyone who has it', async () => {
+  await openService({ church: { ...church, canEdit: false }, assignments: { s1: [row('a', 'Voces', luis), row('b', 'Voces', ana), row('c', 'Guitarra', ana)] } })
+  const list = await screen.findByRole('list', { name: 'Participaciones' })
+  expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Voces: Luis Herrera, Ana Ramírez', 'Guitarra: Ana Ramírez'])
+})
