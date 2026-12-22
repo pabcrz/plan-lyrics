@@ -22,10 +22,10 @@ export function PushPanel({ push: { state, enable, disable }, invite = false }: 
   if (invite) {
     if (state !== 'off') return null
     return (
-      <>
+      <div className="grid gap-2">
         <Button variant="secondary" block loading={busy} onClick={() => void run(enable)}><Icon name="bell" />Activar avisos</Button>
         {failed && <Notice tone="warn" icon="alert" role="alert">No se pudo cambiar los avisos. Inténtalo de nuevo.</Notice>}
-      </>
+      </div>
     )
   }
   const help = 'm-0 text-[0.8125rem] text-text-3'

@@ -149,11 +149,12 @@ function Screen({ church }: { church: Church }) {
             </header>
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
               {pending ? <Pending title="Setlist pendiente">Se verá cuando se publique el servicio.</Pending>
-                : praise && <SetlistSection key={serviceId} setlist={setlist} editable={editable} />}
-              {service && (editable || !setlist.canEdit) && (
+                : praise && <SetlistSection key={serviceId} setlist={setlist} editable={editable} onPrepare={setlist.canEdit && !edit ? () => setEdit(true) : undefined} />}
+              {service && (
                 <div className="grid gap-6">
                   <div><ServiceParticipations service={service} canEdit={editable} /></div>
-                  {preaching && (other ? Boolean(other.preaching) : church.usesPreaching) && <div><PreachingSection service={service} canEdit={editable} /></div>}
+                  {/* En lectura, quien edita ya ve en la cabecera quién predica y el tema. */}
+                  {preaching && (editable || !setlist.canEdit) && (other ? Boolean(other.preaching) : church.usesPreaching) && <div><PreachingSection service={service} canEdit={editable} /></div>}
                   {!preaching && pending && church.usesPreaching && <Pending title="Predicación sin detalles">La ven quien predica y quienes editan.</Pending>}
                 </div>
               )}
@@ -218,7 +219,7 @@ type Undo = { message: string; restore?: () => void }
 /** Con mouse o trackpad no hay un dedo que se desplace por la lista, así que las asas pueden estar siempre. */
 const hasPrecisePointer = () => window.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? false
 
-function SetlistSection({ setlist, editable: canEdit }: { setlist: Setlist; editable: boolean }) {
+function SetlistSection({ setlist, editable: canEdit, onPrepare }: { setlist: Setlist; editable: boolean; onPrepare?: () => void }) {
   const { service, entries, canCreateSongs } = setlist
   const actions = useSetlistActions(service.id)
   const navigate = useNavigate()
@@ -377,7 +378,8 @@ function SetlistSection({ setlist, editable: canEdit }: { setlist: Setlist; edit
         {entries.length === 0 ? (
           <div className="grid gap-1 text-[0.9375rem]">
             <p className="m-0 font-bold">El setlist está vacío</p>
-            <p className="m-0">{canEdit ? 'Agrega canciones de la biblioteca y los momentos del servicio, en el orden en que ocurren.' : 'Quien edita los servicios todavía no lo ha preparado.'}</p>
+            <p className="m-0">{canEdit || onPrepare ? 'Agrega canciones de la biblioteca y los momentos del servicio, en el orden en que ocurren.' : 'Quien edita los servicios todavía no lo ha preparado.'}</p>
+            {onPrepare && <Button variant="secondary" className="mt-2 w-fit" onClick={onPrepare}>Preparar setlist</Button>}
           </div>
         ) : (
           <>

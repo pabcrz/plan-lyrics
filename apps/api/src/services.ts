@@ -333,21 +333,9 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
     const [year, number] = month.data.split('-').map(Number)
     const rows = await db.service.findMany({
       where: { churchId: church.churchId, date: { gte: new Date(Date.UTC(year, number - 1, 1)), lt: new Date(Date.UTC(year, number, 1)) }, ...listedFor(church) },
-      orderBy: [{ date: 'asc' }, { slot: 'asc' }], select: { ...serviceSelect, assignments: { where: { personId: { not: null } }, select: { personId: true, roleName: true } } },
+      orderBy: [{ date: 'asc' }, { slot: 'asc' }], select: { ...serviceSelect, assignments: ownAssignments(church.personId) },
     })
-    const ids = [...new Set(rows.flatMap(row => row.assignments.map(item => item.personId!)))]
-    const links = await db.churchPerson.findMany({ where: { churchId: church.churchId, personId: { in: ids } }, select: { person: { select: { id: true, name: true } } } })
-    const names = new Map(links.map(link => [link.person.id, link.person.name]))
-    const isYou = (id: string) => id === church.personId
-    return c.json(rows.map(row => {
-      const roles = [...new Set(row.assignments.map(item => item.roleName))].sort((a, b) => a.localeCompare(b, 'es'))
-      return {
-        ...presentFor(church, { ...row, assignments: row.assignments.filter(item => isYou(item.personId!)) }),
-        team: roles.map(role => ({ role, people: row.assignments.filter(item => item.roleName === role)
-          .map(item => ({ name: names.get(item.personId!) ?? '', isYou: isYou(item.personId!) }))
-          .sort((a, b) => a.name.localeCompare(b.name, 'es')) })),
-      }
-    }))
+    return c.json(rows.map(row => presentFor(church, row)))
   }))
 
   routes.post('/api/services', guarded('service_creation_failed', async (c, db, church) => {

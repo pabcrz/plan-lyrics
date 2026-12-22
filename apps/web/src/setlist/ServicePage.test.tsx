@@ -1097,6 +1097,24 @@ test('reading mode hides what edits, and Editar brings it back until Terminar', 
   expect(screen.getByRole('button', { name: 'Editar' })).toBeTruthy()
 })
 
+test('whoever edits sees the team while reading, and changes it only after Editar', async () => {
+  stubSetlist({ services: [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'DRAFT', director: null, songCount: 0 }] })
+  page(true)
+  await screen.findByRole('heading', { name: 'Participaciones' })
+  await screen.findByText('Este servicio no tiene participaciones cargadas.')
+  expect(screen.queryByRole('button', { name: 'Agregar participación' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+  expect(await screen.findByRole('button', { name: 'Agregar participación' })).toBeTruthy()
+})
+
+test('with an empty setlist, whoever edits is invited to prepare it instead of being told someone else will', async () => {
+  stubSetlist({ entries: [] })
+  page(true)
+  fireEvent.click(await screen.findByRole('button', { name: 'Preparar setlist' }))
+  expect(screen.queryByText(/todavía no lo ha preparado/)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Agregar canto o momento' })).toBeTruthy()
+})
+
 test('who cannot edit has no Editar button and sees the same screen as before', async () => {
   stubSetlist({ canEdit: false })
   page(true)

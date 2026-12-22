@@ -25,8 +25,6 @@ export type Service = {
   preaching?: { topic: string; preacher: { id: string; name: string } | null } | null
   /** Solo para un integrante: qué parte del servicio es suya; la otra llega vacía. */
   access?: Access
-  /** Quién tiene cada rol; solo en las listas. */
-  team?: Array<{ role: string; people: Array<{ name: string; isYou: boolean }> }>
   /** Solo en las listas y cuando a quien mira le toca dirigir o predicar ese servicio. */
   yours?: { directs: boolean; preaches: boolean }
 }
