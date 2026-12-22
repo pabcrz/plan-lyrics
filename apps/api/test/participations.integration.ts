@@ -348,3 +348,11 @@ test('a role nobody can fill that day gets no one, and an unrestricted person is
   const friday = await json(await createService('2026-11-20'))
   expect(await pairs(friday.id)).toEqual([`Piano:${ana}`])
 })
+
+// Batería nace «uno por servicio» y sin plan guardado: el plan solo se crea al guardar cómo participa el rol.
+test('creating a service works when a one-per-service role has a team but nobody has saved its plan', async () => {
+  await roleId('Batería')
+  expect((await createService('2026-11-13')).status).toBe(201)
+  expect((await createService('2026-11-20')).status).toBe(201)
+  expect(await holder('2026-11-13', 'Batería')).not.toBe(await holder('2026-11-20', 'Batería'))
+})

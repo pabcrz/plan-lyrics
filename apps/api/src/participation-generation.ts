@@ -75,6 +75,8 @@ export async function generateForServices(tx: Tx, churchId: string, services: re
   for (const plan of plans.filter(plan => plan.rotationOn)) {
     const [{ weekday, memberIds, nextPersonId }] = plan.sequences
     if (before.get(`${plan.roleId}:${weekday}`) === nextPersonId) continue
+    // A one-per-service role takes turns without anyone having saved its plan, and the sequence hangs from the plan.
+    await tx.rolePlan.upsert({ where: { roleId: plan.roleId }, update: {}, create: { roleId: plan.roleId, churchId, habitualIds: [] } })
     await tx.rotationSequence.upsert({ where: { roleId_weekday: { roleId: plan.roleId, weekday } }, update: { memberIds, nextPersonId }, create: { roleId: plan.roleId, weekday, memberIds, nextPersonId } })
   }
 }
