@@ -57,7 +57,7 @@ export function useUpdateSong() {
   // va aparte y solo cuando cambia.
   return useCallback(async (songId: string, { isNew, ...song }: { title: string; author: string; bpm?: number | null; links?: string[]; key?: string | null; visibleToCongregation?: boolean; isNew?: boolean }) => {
     const saved = await api<Song>(`/api/songs/${encodeURIComponent(songId)}`, { method: 'PATCH', body: song })
-    if (isNew !== undefined) await api(`/api/songs/${encodeURIComponent(songId)}/church`, { method: 'PUT', body: { isNew } })
+    if (isNew !== undefined) await api(`/api/songs/${encodeURIComponent(saved.id)}/church`, { method: 'PUT', body: { isNew } })
     // La letra trae los datos de la canción: queda vieja pero no se vuelve a pedir ya, para no reiniciar un editor abierto.
     await Promise.all([refreshSongs(client), client.invalidateQueries({ queryKey: ['lyrics', songId], refetchType: 'none' })])
     return saved

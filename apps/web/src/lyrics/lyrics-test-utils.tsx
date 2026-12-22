@@ -40,6 +40,10 @@ export type LyricsOptions = {
   preferences?: Array<{ songId: string; key: string | null; note: string | null }>
 
   canEdit?: boolean
+  /** Lo que la API dice de un canto de General a quien edita en su iglesia: se copiará al guardar o ya tiene versión. */
+  versionOf?: { makesCopy?: boolean; replacedBy?: string }
+  /** El guardado crea la versión de la iglesia y contesta con su id. */
+  movesTo?: string
   /** Tonalidad guardada de la letra. */
   key?: string | null
   /** Respuestas a las lecturas transpuestas, por su consulta (`toKey=A`, `semitones=3`); otra consulta es un 400 como en la API. */
@@ -69,6 +73,7 @@ export function stubLyrics(options: LyricsOptions = {}) {
   const suffixes: string[] = []
   const calls: Array<{ method: string; url: string; body?: Write }> = []
   const snapshot = (): Lyrics => ({ ...options.song, version: state.version, published: state.published, key: state.key, canEdit: options.canEdit ?? true, sections: structuredClone(state.sections), ...(options.order ? { order: options.order } : {}) })
+  const read = (route: string) => ({ ...snapshot(), ...(route === `/api/songs/${options.movesTo}/lyrics` ? {} : options.versionOf) })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     const body = init?.body ? (JSON.parse(String(init.body)) as Write) : undefined
@@ -90,7 +95,7 @@ export function stubLyrics(options: LyricsOptions = {}) {
     if (!/^\/api\/songs\/[^/]+\/lyrics$/.test(route)) return reply(404, { error: 'Not found' })
     if (method === 'GET') {
       if (options.readStatus) return reply(options.readStatus, { error: 'x' })
-      if (!query) return reply(200, snapshot())
+      if (!query) return reply(200, read(route!))
       const moved = options.transposed?.[query]
       return moved ? reply(200, { ...snapshot(), ...moved }) : reply(400, { error: 'Invalid request' })
     }
@@ -112,7 +117,7 @@ export function stubLyrics(options: LyricsOptions = {}) {
       return { ...section, typeName: typeName(section.type), chordPro, text: chordPro ? chordPro.replace(/\[[^\]]*\]/g, '') : section.text, label: section.label?.trim() || null }
     })
     if (body.published !== undefined) state.published = body.published
-    return reply(200, snapshot())
+    return reply(200, { ...snapshot(), ...(options.movesTo ? { songId: options.movesTo } : {}) })
   }))
   return { calls, state, writes: () => calls.filter((call) => call.method === 'PUT') }
 }

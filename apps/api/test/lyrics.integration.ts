@@ -55,7 +55,7 @@ test('everyone who sees the library reads the lyrics, the internal data included
     const response = await call(subject, 'GET', path(song.id))
     expect(response.status, subject).toBe(200)
     expect(response.headers.get('cache-control')).toBe('no-store')
-    expect(await json(response)).toEqual({ title: song.title, author: song.author, bpm: null, links: [], visibleToCongregation: true, version: 0, published: false, key: null, canEdit: ['library', 'owner', 'editor', 'admin'].includes(subject), sections: [], order: [] })
+    expect(await json(response)).toEqual({ title: song.title, author: song.author, bpm: null, links: [], visibleToCongregation: true, version: 0, published: false, key: null, canEdit: ['library', 'owner', 'editor', 'admin'].includes(subject), ...(['editor', 'admin'].includes(subject) ? { makesCopy: true } : {}), sections: [], order: [] })
   }
   await put('library', song.id, { version: 0, sections: [verse(), chorus()] })
   expect((await read('member', song.id)).sections.map(section => [section.type, section.typeName])).toEqual([['verso', 'Verso'], ['coro', 'Coro']])
@@ -82,6 +82,8 @@ test('the owner, library editors and church administrators and editors write; a 
   expect(await db.songLyrics.count()).toBe(0)
   for (const subject of ['library', 'owner', 'combined', 'editor', 'admin', 'b-editor']) {
     await db.songLyrics.deleteMany()
+    // A church that saved a General song has its version: each subject starts without one.
+    await db.song.deleteMany({ where: { replacesSongId: song.id } })
     expect((await put(subject, song.id, { version: 0, sections: [verse()] })).status, subject).toBe(200)
   }
 })
@@ -378,7 +380,7 @@ test('stores the order of the song over unique sections, with refs that survive 
 test('the public list shows every visible song, with or without lyrics, and only what exists', async () => {
   const [full, bare, hidden] = await Promise.all([newSong('Lista completa ficticia', 'Autora Tres'), newSong('Lista sin datos ficticia', ''), newSong('Lista oculta ficticia', 'Autor Cuatro')])
   expect((await put('library', full.id, { version: 0, published: false, key: 'D', sections: [verse('Texto interno')] })).status).toBe(200)
-  expect((await call('editor', 'PATCH', `/api/songs/${full.id}`, { title: full.title, author: full.author, bpm: 72, key: 'D' })).status).toBe(200)
+  expect((await call('combined', 'PATCH', `/api/songs/${full.id}`, { title: full.title, author: full.author, bpm: 72, key: 'D' })).status).toBe(200)
   expect((await call('editor', 'PATCH', `/api/songs/${hidden.id}`, { title: hidden.title, author: hidden.author, visibleToCongregation: false })).status).toBe(200)
   expect((await json<Array<{ title: string; visibleToCongregation: boolean }>>(await call('member', 'GET', '/api/songs'))).find(item => item.title === hidden.title)?.visibleToCongregation).toBe(false)
   const response = await api.request('/api/public/songs')
@@ -389,7 +391,7 @@ test('the public list shows every visible song, with or without lyrics, and only
   expect(body).toEqual([{ id: full.id, title: 'Lista completa ficticia', author: 'Autora Tres', key: 'D', bpm: 72 }, { id: bare.id, title: 'Lista sin datos ficticia' }])
   expect(JSON.stringify(body)).not.toMatch(/Texto interno|Lista oculta|"sections"/)
   // A song only edited elsewhere keeps its switch: leaving the field out does not turn it back on.
-  expect((await call('editor', 'PATCH', `/api/songs/${hidden.id}`, { title: hidden.title, author: hidden.author, bpm: 90 })).status).toBe(200)
+  expect((await call('combined', 'PATCH', `/api/songs/${hidden.id}`, { title: hidden.title, author: hidden.author, bpm: 90 })).status).toBe(200)
   expect(await json<unknown[]>(await api.request('/api/public/songs'))).toHaveLength(2)
   expect((await call('editor', 'PATCH', `/api/songs/${hidden.id}`, { title: hidden.title, author: hidden.author, visibleToCongregation: true })).status).toBe(200)
   expect(await json<unknown[]>(await api.request('/api/public/songs'))).toHaveLength(3)
@@ -437,7 +439,7 @@ test('the public songbook follows the order of the song', async () => {
   expect(songs.find(item => item.title === 'Canción ordenada')?.sections.map(item => `${item.text} x${item.repeat}`)).toEqual(['Coro inventado x1', 'Estrofa inventada x1', 'Coro inventado x2'])
 })
 
-test('duplicating as a new arrangement copies sections and order into an independent, unpublished song', async () => {
+test('duplicating as a new arrangement copies sections and order into an unpublished version', async () => {
   const song = await newSong()
   await put('library', song.id, { version: 0, published: true, key: 'G', sections: [{ type: 'verso', chordPro: '[G]Línea inventada' }, chorus()], order: [{ section: 1, times: 2 }, { section: 0 }] })
   const duplicate = (subject: string | undefined, id: string, body: unknown) => call(subject, 'POST', `/api/songs/${id}/duplicate`, body)
@@ -445,7 +447,8 @@ test('duplicating as a new arrangement copies sections and order into an indepen
   expect((await duplicate('member', song.id, { title: 'Arreglo' })).status).toBe(403)
   expect((await duplicate('editor', 'no-existe', { title: 'Arreglo' })).status).toBe(404)
   expect((await duplicate('editor', song.id, { title: '' })).status).toBe(400)
-  const same = await duplicate('editor', song.id, { title: song.title, author: song.author })
+  // Title and author are unique per scope: General refuses a second one; a church's version may keep the original's.
+  const same = await duplicate('combined', song.id, { title: song.title, author: song.author })
   expect(same.status).toBe(409)
   expect(await db.song.count()).toBe(1)
 
@@ -453,7 +456,7 @@ test('duplicating as a new arrangement copies sections and order into an indepen
   expect(created.status).toBe(201)
   const copy = await json<{ id: string }>(created)
   const [original, copied] = [await read('editor', song.id), await read('editor', copy.id)]
-  expect(copied).toEqual({ ...original, title: 'Canción ficticia uno (acústica)', version: 1, published: false })
+  expect(copied).toEqual({ ...original, makesCopy: undefined, title: 'Canción ficticia uno (acústica)', version: 1, published: false })
   await put('editor', copy.id, { version: 1, sections: [verse('Texto cambiado inventado')] })
   expect(await read('editor', song.id)).toEqual(original)
 })

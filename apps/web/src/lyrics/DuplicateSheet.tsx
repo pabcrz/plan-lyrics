@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Button, Notice, Sheet, TextField } from '../ui'
 import { ApiError, useApiFetch } from '../calendar/api'
 
-/** «Duplicar como arreglo nuevo»: otra canción de la biblioteca, con su propia copia de las secciones y el orden. */
+/** «Duplicar como arreglo nuevo»: una versión ligada a la canción, con sus propios acordes, orden y tono. */
 export function DuplicateSheet({ songId, title: source, onClose, onCreated }: {
   songId: string; title: string; onClose: () => void; onCreated: (song: { id: string; title: string }) => void
 }) {
@@ -33,7 +33,7 @@ export function DuplicateSheet({ songId, title: source, onClose, onCreated }: {
   return (
     <Sheet open onClose={onClose} title="Duplicar como arreglo nuevo">
       <form onSubmit={(event) => void submit(event)} noValidate className="grid gap-3">
-        <p className="m-0 text-sm text-text-2">Crea otra canción en la biblioteca con la misma letra, acordes y orden. Después cada una se edita por separado.</p>
+        <p className="m-0 text-sm text-text-2">Crea una versión de este canto: parte de la misma letra, acordes y orden. Los cambias sin tocar el original y las correcciones de su letra le siguen llegando.</p>
         <TextField label="Título" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} autoComplete="off" />
         <TextField label="Autor (opcional)" value={author} onChange={(event) => setAuthor(event.target.value)} maxLength={120} autoComplete="off" />
         {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}

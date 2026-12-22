@@ -86,6 +86,9 @@ export function parseChordPro(source: string, accepted?: ReadonlySet<string>): P
   return parseMarks(source, token => parseChord(token, accepted))
 }
 
+/** A stored chorded text: its marks were accepted when saved, whatever the suffix. */
+export const parseStoredChordPro = (source: string) => parseMarks(source, parseStoredChord)
+
 function parseMarks(source: string, valid: (token: string) => Chord | null): Parsed {
   let text = ''
   const chords: Array<{ offset: number; chord: string }> = []
