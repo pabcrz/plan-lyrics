@@ -30,7 +30,9 @@ export async function canEditLibrary(db: PrismaClient, subject: string) {
 
 /** A new song enters the library and the repertoire of the church that created it, or neither. */
 const createdForChurch = (db: PrismaClient, churchId: string, data: Prisma.SongCreateInput) => db.$transaction(async tx => {
-  const created = await tx.song.create({ data, select: songSelect })
+  // Created hidden, it is hidden for the church too.
+  const hidden = data.visibleToCongregation === false ? { churches: { create: { churchId, hidden: true } } } : {}
+  const created = await tx.song.create({ data: { ...data, ...hidden }, select: songSelect })
   await rememberSongs(tx, churchId, [created.id])
   return created
 })

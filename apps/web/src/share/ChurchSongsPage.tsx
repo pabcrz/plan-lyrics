@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAccess } from '../access/access-api'
@@ -126,14 +126,21 @@ function Choose() {
   const page = useSongPage()
   const client = useQueryClient()
   const show = useShowSong()
+  const saving = useRef(0)
   const [query, setQuery] = useState('')
   const [failure, setFailure] = useState('')
   const mark = (id: string, visible: boolean) => client.setQueryData<SongPage>(SONG_PAGE, (now) => now && { ...now, songs: now.songs.map((song) => (song.id === id ? { ...song, visible } : song)) })
 
   async function change(id: string, title: string, visible: boolean) {
     setFailure('')
+    saving.current += 1
+    // Una lista pedida antes de este cambio llegaría con lo viejo y pondría el interruptor al revés.
+    await client.cancelQueries({ queryKey: SONG_PAGE })
     mark(id, visible)
     try { await show(id, visible) } catch { mark(id, !visible); setFailure(`No se pudo guardar el cambio de «${title}». Inténtalo de nuevo.`) }
+    // Al terminar el último cambio se vuelve a leer lo que quedó guardado.
+    saving.current -= 1
+    if (saving.current === 0) void client.invalidateQueries({ queryKey: SONG_PAGE })
   }
 
   if (!page.data) return page.isError

@@ -15,16 +15,16 @@ type List = { songs: Song[]; church?: string; copy: boolean }
 const ask = (path: string, signal: AbortSignal) => fetch(apiUrl(path), { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal })
 /** La lista general o, con dirección, la de una iglesia: de dónde se pide y dónde se guarda su copia. */
 const sourceOf = (address?: string) => address === undefined
-  ? { path: '/api/public/songs', copy: 'plan-lyrics.song-list', key: ['song-list'] }
-  : { path: `/api/public/churches/${encodeURIComponent(address)}/songs`, copy: `plan-lyrics.song-list.${address}`, key: ['church-songs', address] }
+  ? { path: '/api/public/songs', copy: 'plan-lyrics.song-list', church: false, key: ['song-list'] }
+  : { path: `/api/public/churches/${encodeURIComponent(address)}/songs`, copy: `plan-lyrics.song-list.${address}`, church: true, key: ['church-songs', address] }
 type Source = ReturnType<typeof sourceOf>
 
 /** Con conexión pide la lista y guarda una copia; sin ella, o si falla, usa la última copia guardada. */
-async function loadSongs({ path, copy }: Source, signal: AbortSignal): Promise<List> {
+async function loadSongs({ path, copy, church }: Source, signal: AbortSignal): Promise<List> {
   try {
     const response = await ask(path, signal)
     // La iglesia desactivó su enlace: tampoco queda copia en el dispositivo.
-    if (response.status === 404) { try { localStorage.removeItem(copy) } catch { /* sin almacenamiento */ } }
+    if (church && response.status === 404) { try { localStorage.removeItem(copy) } catch { /* sin almacenamiento */ } }
     if (!response.ok) throw new ApiError(response.status)
     const body = (await response.json()) as Song[] | { church: string; songs: Song[] }
     const list = Array.isArray(body) ? { songs: body } : body
@@ -53,7 +53,7 @@ export function SongListPage() {
   const [query, setQuery] = useState('')
   const page = useHymnPage()
   const list = useQuery({ queryKey: source.key, queryFn: ({ signal }) => loadSongs(source, signal), retry: false })
-  const off = list.error instanceof ApiError && list.error.status === 404
+  const off = source.church && list.error instanceof ApiError && list.error.status === 404
   const heading = !off && list.data?.church ? `Cantos de ${list.data.church}` : 'Cantos'
   useDiscreet(heading)
   // El número de cada canto es su lugar en la lista completa: buscar no lo cambia.

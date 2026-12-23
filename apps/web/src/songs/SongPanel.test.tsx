@@ -422,3 +422,20 @@ test('on desktop, a published song still confirms after choosing what to do with
   expect(roots(api.puts()[0]!.body).key).toBe('A')
   expect(roots(api.puts()[0]!.body).sections[0]!.chordPro).toBe('[G]Línea inventada [D]de la introducción')
 })
+
+test('when the mark of the church cannot be saved, the song is not saved either, so trying again works', async () => {
+  desktop(false)
+  const api = server({ versionOf: { makesCopy: true } })
+  const answers = globalThis.fetch
+  let fails = true
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (fails && url === '/api/songs/s1/church' && init?.method === 'PUT' ? new Response('{}', { status: 503 }) : answers(url, init))))
+  app('/canciones/s1/editar')
+  fireEvent.click(await screen.findByRole('switch', { name: /Visible para la congregación de Betel/ }))
+  fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Otro título' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  await screen.findByRole('alert')
+  expect(api.patches).toEqual([])
+  fails = false
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+  await waitFor(() => expect([api.marks, api.patches.length]).toEqual([[{ visible: false }], 1]))
+})

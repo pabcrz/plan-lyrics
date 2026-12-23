@@ -105,6 +105,28 @@ test('each song is shown or hidden with its switch, and a failure puts it back',
   expect(screen.getByRole('switch', { name: /Bendito ficticio/ })).toBeChecked()
 })
 
+test('a list asked before a change and answered after it does not undo the switch', async () => {
+  server({ address: 'betel' })
+  const answers = globalThis.fetch
+  const late: Array<() => void> = []
+  let asked = 0
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const response = await answers(url, init)
+    if (url !== '/api/song-page' || init?.method === 'PUT' || ++asked !== 2) return response
+    const old = await response.text()
+    return new Promise<Response>((resolve) => late.push(() => resolve(new Response(old))))
+  }))
+  app()
+  fireEvent.click(await screen.findByRole('button', { name: 'Elegir cantos' }))
+  const first = await screen.findByRole('switch', { name: /Bendito ficticio/ })
+  await waitFor(() => expect(late).toHaveLength(1))
+  fireEvent.click(first)
+  await waitFor(() => expect(first).not.toBeChecked())
+  late[0]!()
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(screen.getByRole('switch', { name: /Bendito ficticio/ })).not.toBeChecked()
+})
+
 const publicPage = (client = new QueryClient()) => render(
   <QueryClientProvider client={client}><MemoryRouter initialEntries={['/cantos/betel']}><Routes><Route path="/cantos" element={<p>General</p>} /><Route path="/cantos/:address" element={<SongListPage />} /></Routes></MemoryRouter></QueryClientProvider>)
 const answer = (url: string) => new Response(JSON.stringify(url.endsWith('/lyrics') ? { sections: [{ name: 'Verso', text: 'Línea pública', repeat: 1 }] } : { church: 'Betel', songs: [{ id: 's1', title: 'Bendito ficticio', hasLyrics: true }] }))

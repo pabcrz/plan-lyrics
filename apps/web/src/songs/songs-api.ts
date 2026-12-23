@@ -60,8 +60,9 @@ export function useUpdateSong() {
   // `key` es la tonalidad base de la letra: sin ella no cambia; con null se quita. `isNew` y `visible` son de la iglesia, no
   // del canto: van aparte y solo cuando cambian.
   return useCallback(async (songId: string, { isNew, visible, ...song }: { title: string; author: string; bpm?: number | null; links?: string[]; key?: string | null; visibleToCongregation?: boolean; isNew?: boolean; visible?: boolean }) => {
+    // Primero las marcas: si guardar el canto crea la versión de la iglesia, se van con ella, y un fallo a medias se puede reintentar.
+    if (isNew !== undefined || visible !== undefined) await api(`/api/songs/${encodeURIComponent(songId)}/church`, { method: 'PUT', body: { isNew, visible } })
     const saved = await api<Song>(`/api/songs/${encodeURIComponent(songId)}`, { method: 'PATCH', body: song })
-    if (isNew !== undefined || visible !== undefined) await api(`/api/songs/${encodeURIComponent(saved.id)}/church`, { method: 'PUT', body: { isNew, visible } })
     // La letra trae los datos de la canción: queda vieja pero no se vuelve a pedir ya, para no reiniciar un editor abierto.
     await Promise.all([refreshSongs(client), client.invalidateQueries({ queryKey: ['lyrics', songId], refetchType: 'none' })])
     return saved

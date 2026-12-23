@@ -138,6 +138,13 @@ test('a hidden song stays hidden in the version the church makes of it, and when
   expect(await db.song.findUniqueOrThrow({ where: { id: own }, select: { churchId: true, visibleToCongregation: true } })).toEqual({ churchId: null, visibleToCongregation: false })
 })
 
+test('a song created hidden starts hidden in its church', async () => {
+  await pages()
+  expect((await call('editor', 'POST', '/api/songs', { title: 'Canto reservado', author: '', visibleToCongregation: false })).status).toBe(201)
+  expect((await call('editor', 'POST', '/api/songs', { title: 'Canto nuevo', author: '' })).status).toBe(201)
+  expect(await titles('iglesia-a')).toEqual(['Canto nuevo'])
+})
+
 test('the administrator picks, changes and turns off the address; an editor sees it and a member does not', async () => {
   const id = await song('Canto elegido', { churches: ['church-a'] })
   const put = (subject: string, address: unknown, church?: string) => call(subject, 'PUT', '/api/song-page', { address }, church)
