@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { guarded } from './active-guard.js'
 import type { PrismaClient } from './generated/prisma/client.ts'
-import { proposalServiceBody, unseen } from './proposal-rules.js'
+import { proposalServiceBody, seenBody, unseen } from './proposal-rules.js'
 import { todayInZone } from './service-rules.js'
 import { linkStatus } from './share-rules.js'
 import { hashToken, newNonce, secretIsUsable, tokenFor } from './share-token.js'
@@ -65,9 +65,9 @@ export function proposalLinkRoutes(config: SessionConfig, db: PrismaClient | und
   // An editor saw the list the director sent: the notice goes away until the next send.
   routes.post('/api/proposal-links/seen', guarded(db, 'proposal_seen_failed', async (c, db, church) => {
     if (!church.canEdit) return c.json({ error: 'Forbidden' }, 403)
-    const body = proposalServiceBody.safeParse(await c.req.json().catch(() => undefined))
+    const body = seenBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
-    await db.proposalLink.updateMany({ where: { churchId: church.churchId, serviceId: body.data.serviceId, proposedAt: { not: null } }, data: { seenAt: now() } })
+    await db.proposalLink.updateMany({ where: { churchId: church.churchId, serviceId: body.data.serviceId, proposedAt: { lte: new Date(body.data.sentAt) } }, data: { seenAt: now() } })
     return c.body(null, 204)
   }))
 

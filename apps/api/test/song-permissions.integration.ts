@@ -67,6 +67,8 @@ test('editing a General song creates the version of that church and leaves Gener
   expect((await json(await call('editor', 'GET', '/api/songs/library'))).map((song: { id: string }) => song.id)).toEqual([version!.id])
   const entry = async (serviceId: string) => (await db.setlistEntry.findFirstOrThrow({ where: { serviceId } })).songId
   expect([await entry(serviceA.id), await entry(serviceB.id)]).toEqual([version!.id, id])
+  // Whoever read the setlist before has to read it again.
+  expect((await db.service.findMany({ where: { id: { in: [serviceA.id, serviceB.id] } }, orderBy: { churchId: 'asc' } })).map(row => row.setlistVersion)).toEqual([1, 0])
   expect(await db.churchSong.findMany({ where: { churchId: 'church-a' }, select: { songId: true, isNew: true } })).toEqual([{ songId: version!.id, isNew: true }])
   const preferences = await db.songPreference.findMany({ where: { songId: version!.id }, orderBy: { userId: 'asc' }, select: { userId: true, key: true, note: true } })
   expect(preferences).toEqual([{ userId: 'editor', key: 'A', note: 'nota ficticia' }, { userId: 'member', key: 'D', note: null }])

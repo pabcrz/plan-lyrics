@@ -10,7 +10,13 @@ export const keysOf = (list: ListSong[]) => list.map(songKey)
 export const sameKeys = (a: string[], b: string[]) => a.length === b.length && a.every((key, index) => key === b[index])
 
 /** Junta lo que falta enviar con la lista de hoy: respeta lo que agregó, quitó y ordenó quien dirige, y suma o quita lo que cambió el equipo. */
-export function withCurrent({ base, picked }: Unsent, current: ListSong[]): ListSong[] {
+export function withCurrent({ base, picked: chosen }: Unsent, current: ListSong[]): ListSong[] {
+  // Un título escrito que ya llegó a la lista es ese canto (por ejemplo, si se envió y la respuesta se perdió).
+  const arrived = new Map(current.map((song) => [songKey({ title: song.title }), song]))
+  const picked = chosen.flatMap((song) => {
+    const same = song.id ? undefined : arrived.get(songKey(song))
+    return same && chosen.some((other) => other.id === same.id) ? [] : [same ?? song]
+  })
   const [was, now, mine] = [new Set(base), new Set(keysOf(current)), new Set(keysOf(picked))]
   const list = picked.filter((song) => now.has(songKey(song)) || !was.has(songKey(song)))
   current.forEach((song, index) => {

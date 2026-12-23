@@ -18,3 +18,8 @@ test('a written title is the same song whatever its case or accents', () => {
   expect(withCurrent({ base: [], picked: [typed] }, [])).toEqual([typed])
   expect(withCurrent({ base: ['titulo:cancion'], picked: [typed] }, [])).toEqual([])
 })
+
+test('a written title that already reached the list is that song, not a second one', () => {
+  const saved = { id: 'x1', title: 'Canto conocido', author: '', pending: true }
+  expect(withCurrent({ base: [], picked: [{ title: 'canto conocido', author: '' }] }, [saved])).toEqual([saved])
+})

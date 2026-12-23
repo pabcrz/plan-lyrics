@@ -120,16 +120,27 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
       if (row.service.setlistVersion !== body.data.version) return c.json({ error: 'Setlist changed' }, 409)
       const judged = await judge(db, found)
       const byId = new Map(judged.map(song => [song.id, song]))
-      // A title typed twice is the same unregistered song, so it also answers to the rules.
-      const typed = new Map(judged.filter(song => song.pending).map(song => [song.titleKey, song.id]))
-      const wanted = body.data.songs.map(item => 'songId' in item ? item : typed.has(nameKey(item.title)) ? { songId: typed.get(nameKey(item.title))! } : item)
+      // A written title that the library already has is that song and answers to its rules: the one in the setlist, then one
+      // that can be used (the church's first), then a refused one. One the church hides counts too, and stays unknown.
+      const titleKeys = body.data.songs.flatMap(item => 'title' in item ? [nameKey(item.title)] : [])
+      const hidden = titleKeys.length === 0 ? [] : await db.song.findMany({ where: { AND: [visibleSongs(row.churchId), notReplaced(false, row.churchId)], titleKey: { in: titleKeys }, visibleToCongregation: false, churches: { some: { churchId: row.churchId } } }, select: { id: true, titleKey: true } })
+      const typed = new Map([
+        ...hidden,
+        ...judged.filter(song => song.reason),
+        ...judged.filter(song => !song.reason).sort((a, b) => Number(a.inChurch) - Number(b.inChurch)),
+        ...row.service.setlist.map(({ song }) => ({ id: song!.id, titleKey: nameKey(song!.title) })),
+      ].map(song => [song.titleKey, song.id]))
+      const wanted = body.data.songs.map(item => {
+        const songId = 'songId' in item ? item.songId : typed.get(nameKey(item.title))
+        return 'songId' in item ? item : songId ? { songId, title: item.title } : item
+      })
       const present = new Set(row.service.setlist.map(({ song }) => song!.id))
-      const blocked: Array<{ songId: string; reason: 'REPEAT' | 'TOO_SOON' | 'UNKNOWN'; date?: string }> = []
+      const blocked: Array<{ songId: string; title?: string; reason: 'REPEAT' | 'TOO_SOON' | 'UNKNOWN'; date?: string }> = []
       for (const item of wanted) {
         if (!('songId' in item) || present.has(item.songId)) continue
         const song = byId.get(item.songId)
-        if (!song) blocked.push({ songId: item.songId, reason: 'UNKNOWN' })
-        else if (song.reason) blocked.push({ songId: item.songId, reason: song.reason, date: song.date! })
+        if (!song) blocked.push({ ...item, reason: 'UNKNOWN' })
+        else if (song.reason) blocked.push({ ...item, reason: song.reason, date: song.date! })
       }
       if (blocked.length > 0) return c.json({ error: 'Song rules', blocked }, 409)
       const saved = await db.$transaction(async tx => {
@@ -138,6 +149,12 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
         const live = await tx.service.findUniqueOrThrow({ where: { id: row.serviceId }, select: { status: true } })
         if (live.status !== 'DRAFT') return 'closed' as const
         if (locked.setlistVersion !== body.data.version) return 'stale' as const
+        const written = wanted.flatMap(item => 'songId' in item ? [] : [nameKey(item.title)])
+        if (written.length > 0) {
+          // One send at a time creates songs in a church. If another just created this title, the page reads and sends again.
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`written-songs:${row.churchId}`}))`
+          if (await tx.song.count({ where: { churchId: row.churchId, titleKey: { in: written } } }) > 0) return 'stale' as const
+        }
         const claimed = await tx.proposalLink.updateMany({ where: { id: row.id, revokedAt: null, submissions: { lt: MAX_SENDS } }, data: { proposedAt: now(), submissions: { increment: 1 } } })
         if (claimed.count === 0) return 'missing' as const
         const entries = await currentEntries(tx, row.serviceId)
@@ -165,7 +182,7 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
         await bump(tx, row.serviceId)
         await rememberSongs(tx, row.churchId, [...songIds].filter(songId => !present.has(songId)))
         // An unregistered song that leaves the list and that nobody worked on leaves nothing behind.
-        await tx.song.deleteMany({ where: { id: { in: removed.map(entry => entry.songId!) }, churchId: row.churchId, pending: true, entries: { none: {} }, versions: { none: {} }, proposals: { none: {} }, lyrics: { is: null } } })
+        await tx.song.deleteMany({ where: { id: { in: removed.map(entry => entry.songId!) }, churchId: row.churchId, pending: true, entries: { none: {} }, versions: { none: {} }, proposals: { none: {} }, preferences: { none: {} }, lyrics: { is: null } } })
         return 'ok' as const
       }).catch(error => { if (error instanceof SetlistFull) return 'full' as const; throw error })
       if (saved === 'missing') return c.json(notFound, 404)

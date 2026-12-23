@@ -8,8 +8,8 @@ export type ProposalView = {
   church: string; service: { title: string; date: string; slot: 'SINGLE' | 'MORNING' | 'AFTERNOON' }
   state: 'OPEN' | 'SENT' | 'CLOSED'; version: number; list: ListSong[]; songs: ProposalSong[]
 }
-/** Un canto que las reglas rechazaron al enviar; `UNKNOWN` es un canto que ya no está disponible. */
-export type Blocked = { songId: string; reason: 'REPEAT' | 'TOO_SOON' | 'UNKNOWN'; date?: string }
+/** Un canto que las reglas rechazaron al enviar; `UNKNOWN` es un canto que ya no está disponible; `title` llega si se envió escrito. */
+export type Blocked = { songId: string; title?: string; reason: 'REPEAT' | 'TOO_SOON' | 'UNKNOWN'; date?: string }
 
 const MONTHS = ['ene.', 'feb.', 'mar.', 'abr.', 'may.', 'jun.', 'jul.', 'ago.', 'sep.', 'oct.', 'nov.', 'dic.']
 /** «30 de nov.» */

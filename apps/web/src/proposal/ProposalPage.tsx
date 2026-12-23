@@ -79,9 +79,7 @@ function Board({ token, view }: { token: string; view: ProposalView }) {
       }
     } catch (caught) {
       if (caught instanceof ProposalError && caught.status === 409 && caught.blocked) {
-        const gone = new Set(caught.blocked.map((item) => item.songId))
-        // Un título escrito que resultó ser un canto bloqueado se quita por su título.
-        const blocked = new Set([...gone, ...view.songs.filter((song) => gone.has(song.id)).map((song) => songKey({ title: song.title }))])
+        const blocked = new Set(caught.blocked.map(({ songId, title }) => (title ? songKey({ title }) : songId)))
         const names = picked.filter((song) => blocked.has(songKey(song))).map((song) => song.title)
         keep(picked.filter((song) => !blocked.has(songKey(song))))
         setFailure(`Algunos cantos ya no están disponibles${names.length ? `: ${names.join(', ')}` : ''}. Revisa tu lista y vuelve a enviarla.`)

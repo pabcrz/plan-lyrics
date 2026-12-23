@@ -4,13 +4,13 @@ import { useProposalActions, useProposalLinks } from './proposal-links-api'
 
 /** Dice en el servicio que quien dirige envió su lista, aunque no haya llegado ninguna notificación. */
 export function PendingProposal({ serviceId }: { serviceId: string }) {
-  const waiting = useProposalLinks(serviceId).data?.some((link) => link.unseen)
+  const waiting = useProposalLinks(serviceId).data?.filter((link) => link.unseen).map((link) => link.sentAt ?? '').sort().at(-1)
   const { seen } = useProposalActions(serviceId)
   const [busy, setBusy] = useState(false)
   if (!waiting) return null
   async function done() {
     setBusy(true)
-    try { await seen() } catch { showToast('No se pudo guardar. Inténtalo de nuevo.') } finally { setBusy(false) }
+    try { await seen(waiting!) } catch { showToast('No se pudo guardar. Inténtalo de nuevo.') } finally { setBusy(false) }
   }
   return (
     <div className="w-full">

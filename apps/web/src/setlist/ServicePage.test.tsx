@@ -1021,7 +1021,7 @@ test('the list the director sent is announced on the draft until the editor says
   expect(await screen.findByText('Llegó la lista de quien dirige')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Entendido' }))
   await waitFor(() => expect(screen.queryByText('Llegó la lista de quien dirige')).toBeNull())
-  expect(posted).toEqual([{ serviceId: 's1' }])
+  expect(posted).toEqual([{ serviceId: 's1', sentAt: '2026-11-12T18:00:00Z' }])
 })
 
 test('a member who only preaches sees the team but no setlist', async () => {

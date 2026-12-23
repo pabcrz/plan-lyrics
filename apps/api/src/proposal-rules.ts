@@ -30,5 +30,8 @@ export type Sent = { proposedAt: Date | null; seenAt: Date | null }
 /** The director sent a list after the last time an editor looked. */
 export const unseen = ({ proposedAt, seenAt }: Sent) => proposedAt !== null && (seenAt === null || seenAt < proposedAt)
 
-/** Creating a link, or saying its list was seen: only the service. The church is always the caller's active church. */
+/** Saying the list was seen: the send the editor was looking at, so one that arrived later is still announced. */
+export const seenBody = z.strictObject({ serviceId: z.string().trim().min(1).max(64), sentAt: z.iso.datetime() })
+
+/** Creating a link: only the service. The church is always the caller's active church. */
 export const proposalServiceBody = z.strictObject({ serviceId: z.string().trim().min(1).max(64) })

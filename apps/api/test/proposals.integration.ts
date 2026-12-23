@@ -44,7 +44,7 @@ const service = (date: string, over: Record<string, unknown> = {}) =>
 const song = (title: string, repertoire = false) => db.song.create({ data: { title, author: 'Autora Uno', titleKey: nameKey(title), authorKey: nameKey('Autora Uno'), ...(repertoire && { churches: { create: { churchId: 'church-a' } } }) } })
 const createLink = (serviceId: string, subject = 'editor') => call(subject, 'POST', '/api/proposal-links', { serviceId })
 const direct = (path: string, version: number, ...songs: Array<{ id: string }>) => api.request(`/api/public${path.replace('/p/', '/proposals/')}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, songs: songs.map(({ id }) => ({ songId: id })) }) })
-const seen = (serviceId: string, subject = 'editor') => call(subject, 'POST', '/api/proposal-links/seen', { serviceId })
+const seen = (serviceId: string, subject = 'editor', sentAt = clock.toISOString()) => call(subject, 'POST', '/api/proposal-links/seen', { serviceId, sentAt })
 const listed = async (serviceId: string) => (await json(await call('editor', 'GET', `/api/proposal-links?serviceId=${serviceId}`)))[0]
 const waiting = async (subject: string) => (await json(await call(subject, 'GET', '/api/services?month=2026-11'))).map((item: { proposalWaiting?: boolean }) => item.proposalWaiting)
 
@@ -90,6 +90,9 @@ test('what the director sends is in the setlist of the editor, announced until i
   expect((await waiting('member')).filter(Boolean)).toEqual([])
   expect((await seen(target.id, 'member')).status).toBe(403)
   expect((await seen(target.id, 'b-editor')).status).toBe(204)
+  expect(await waiting('editor')).toEqual([true])
+  // Seeing an earlier list does not hide the one that arrived since.
+  expect((await seen(target.id, 'editor', '2026-11-12T17:00:00.000Z')).status).toBe(204)
   expect(await waiting('editor')).toEqual([true])
   expect((await seen(target.id)).status).toBe(204)
   expect([await waiting('editor'), (await listed(target.id)).unseen]).toEqual([[undefined], false])

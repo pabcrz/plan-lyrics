@@ -27,8 +27,8 @@ export function useProposalActions(serviceId: string) {
     try { return await api<ProposalLink>(`/api/proposal-links/${encodeURIComponent(id)}/revoke`, { method: 'POST' }) } finally { await refresh() }
   }, [api, refresh])
   /** La lista ya se vio: el aviso se quita aquí y en Inicio. */
-  const seen = useCallback(async () => {
-    try { await api<void>('/api/proposal-links/seen', { method: 'POST', body: { serviceId } }) } finally {
+  const seen = useCallback(async (sentAt: string) => {
+    try { await api<void>('/api/proposal-links/seen', { method: 'POST', body: { serviceId, sentAt } }) } finally {
       await Promise.all([refresh(), client.invalidateQueries({ queryKey: ['services'] }), client.invalidateQueries({ queryKey: ['agenda'] })])
     }
   }, [api, client, refresh, serviceId])

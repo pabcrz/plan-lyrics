@@ -144,7 +144,7 @@ test('an unregistered song sung nearby answers to the repetition rule, and one s
   const next = await service('2026-11-29')
   const other = await link(next.id)
   const refused = await send(other.token, { version: 0, songs: items('Canto conocido') })
-  expect([refused.status, await json(refused)]).toEqual([409, { error: 'Song rules', blocked: [{ songId: written.id, reason: 'REPEAT', date: '2026-11-22' }] }])
+  expect([refused.status, await json(refused)]).toEqual([409, { error: 'Song rules', blocked: [{ songId: written.id, title: 'Canto conocido', reason: 'REPEAT', date: '2026-11-22' }] }])
   await db.songLyrics.create({ data: { songId: written.id } })
   expect((await send(token, { version: 1, songs: items(free) })).status).toBe(200)
   expect(await titles(target.id)).toEqual(['Canto libre'])
@@ -162,6 +162,46 @@ test('a blocked, too-soon, hidden or unknown song refuses the whole send and sav
   await db.setlistEntry.create({ data: { serviceId: target.id, position: 0, songId: hidden.id } })
   expect((await send(token, { version: 0, songs: items(hidden, free) })).status).toBe(200)
   expect(await titles(target.id)).toEqual(['Canto oculto', 'Canto libre'])
+})
+
+test('writing the title of a song the library already has is that song, with its rules', async () => {
+  const { target, token, free, used, fresh, hidden, outside } = await scene()
+  const refused = await send(token, { version: 0, songs: items('canto USADO', 'Canto estrenado', 'Canto oculto') })
+  expect([refused.status, await json(refused)]).toEqual([409, { error: 'Song rules', blocked: [
+    { songId: used.id, title: 'canto USADO', reason: 'REPEAT', date: '2026-11-15' },
+    { songId: fresh.id, title: 'Canto estrenado', reason: 'TOO_SOON', date: '2026-11-26' },
+    { songId: hidden.id, title: 'Canto oculto', reason: 'UNKNOWN' },
+  ] }])
+  expect(await json(await send(token, { version: 0, songs: items('canto libre', 'Canto ajeno') }))).toMatchObject({ list: [{ id: free.id }, { id: outside.id }] })
+  expect([await titles(target.id), await db.song.count({ where: { pending: true } })]).toEqual([['Canto libre', 'Canto ajeno'], 0])
+})
+
+test('a written song keeps answering to the repetition rule after an editor registers it', async () => {
+  const { token } = await scene()
+  await send(token, { version: 0, songs: items('Canto conocido') })
+  await db.song.updateMany({ where: { pending: true }, data: { pending: false } })
+  const other = await link((await service('2026-11-29')).id)
+  expect((await send(other.token, { version: 0, songs: items('Canto conocido') })).status).toBe(409)
+})
+
+test('the same title written from two services at once creates one song', async () => {
+  const { token } = await scene()
+  const other = await link((await service('2026-12-27')).id)
+  const both = await Promise.all([token, other.token].map(each => send(each, { version: 0, songs: items('Canto conocido') })))
+  expect(await db.song.count({ where: { pending: true } })).toBe(1)
+  for (const [index, answer] of both.entries()) if (answer.status !== 200) {
+    expect(await json(answer)).toEqual({ error: 'Setlist changed' })
+    expect((await send([token, other.token][index]!, { version: 0, songs: items('Canto conocido') })).status).toBe(200)
+  }
+  expect(await db.song.count({ where: { pending: true } })).toBe(1)
+})
+
+test('removing a written song keeps it when someone saved their key or note', async () => {
+  const { token, free } = await scene()
+  const view = await json(await send(token, { version: 0, songs: items(free, 'Canto conocido') }))
+  await db.songPreference.create({ data: { userId: 'member', songId: view.list[1].id, key: 'D' } })
+  expect((await send(token, { version: 1, songs: items(free) })).status).toBe(200)
+  expect(await db.songPreference.count()).toBe(1)
 })
 
 test('a full setlist refuses the send and leaves no written song behind', async () => {
