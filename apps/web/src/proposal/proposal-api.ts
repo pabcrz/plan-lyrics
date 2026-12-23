@@ -1,10 +1,12 @@
 import { apiUrl } from '../api-url'
 
-export type ProposalSong = { id: string; title: string; author: string; status: 'AVAILABLE' | 'BLOCKED' | 'TOO_SOON'; lastUsed?: string; freeFrom?: string; availableFrom?: string }
-/** Lo que ve el director: el servicio, su propuesta enviada (ids en orden) y cada canto visible con su estado para esa fecha. */
+/** Un canto del servicio; sin `id` es un título escrito que aún no se envía. */
+export type ListSong = { id?: string; title: string; author: string; pending?: boolean }
+export type ProposalSong = { id: string; title: string; author: string; inChurch: boolean; status: 'AVAILABLE' | 'BLOCKED' | 'TOO_SOON'; lastUsed?: string; freeFrom?: string; availableFrom?: string }
+/** Lo que ve quien dirige: el servicio, los cantos que tiene hoy su borrador (en orden, con la versión que se leyó) y los que se pueden elegir para esa fecha. */
 export type ProposalView = {
   church: string; service: { title: string; date: string; slot: 'SINGLE' | 'MORNING' | 'AFTERNOON' }
-  state: 'OPEN' | 'SENT' | 'ACCEPTED'; sent: string[]; songs: ProposalSong[]
+  state: 'OPEN' | 'SENT' | 'CLOSED'; version: number; list: ListSong[]; songs: ProposalSong[]
 }
 /** Un canto que las reglas rechazaron al enviar; `UNKNOWN` es un canto que ya no está disponible. */
 export type Blocked = { songId: string; reason: 'REPEAT' | 'TOO_SOON' | 'UNKNOWN'; date?: string }
@@ -27,9 +29,10 @@ export async function fetchProposal(token: string, signal?: AbortSignal): Promis
   return (await response.json()) as ProposalView
 }
 
-/** Reemplaza la propuesta; el servidor vuelve a revisar todas las reglas y rechaza el envío completo si alguna falla. */
-export async function sendProposal(token: string, songIds: string[]): Promise<ProposalView> {
-  const response = await fetch(path(token), { ...options, method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ songIds }) })
+/** Cambia el setlist del borrador; el servidor revisa las reglas de los cantos nuevos y rechaza el envío completo si alguna falla o si la lista cambió desde `version`. */
+export async function sendProposal(token: string, version: number, list: ListSong[]): Promise<ProposalView> {
+  const songs = list.map(({ id, title }) => (id ? { songId: id } : { title }))
+  const response = await fetch(path(token), { ...options, method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version, songs }) })
   if (!response.ok) {
     const body = response.status === 409 || response.status === 429 ? ((await response.json().catch(() => ({}))) as { blocked?: Blocked[]; error?: string }) : {}
     throw new ProposalError(response.status, body.blocked, typeof body.error === 'string' ? body.error : '')

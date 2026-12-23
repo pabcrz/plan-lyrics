@@ -27,6 +27,8 @@ export type Service = {
   access?: Access
   /** Solo en las listas y cuando a quien mira le toca dirigir o predicar ese servicio. */
   yours?: { directs: boolean; preaches: boolean }
+  /** Solo para quien edita: quien dirige envió su lista y nadie la ha visto. */
+  proposalWaiting?: boolean
 }
 
 export type Access = { praise: boolean; preaching: boolean }

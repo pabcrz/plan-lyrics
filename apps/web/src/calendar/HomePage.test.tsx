@@ -485,6 +485,14 @@ test('the card of a service says when it is your turn to direct or preach', asyn
   expect(other.textContent).not.toContain('Te toca')
 })
 
+test('the cards say that the list of the director arrived', async () => {
+  stubApi({ services: [service({ id: 'a', date: '2026-11-13', status: 'DRAFT', proposalWaiting: true }), service({ id: 'b', date: '2026-11-20', status: 'DRAFT', proposalWaiting: true }), service({ id: 'c', date: '2026-11-27', status: 'DRAFT' })] })
+  mount(<HomePage />)
+  const cards = await screen.findAllByRole('link', { name: /Dirige: Ana Ramírez/ })
+  expect(cards.map((card) => within(card).queryByText('Llegó la lista de cantos') !== null)).toEqual([true, true, false])
+  expect(cards[0]!.getAttribute('aria-label')).toContain('Llegó la lista de cantos')
+})
+
 test('a date that already passed no longer says it is your turn', async () => {
   stubApi({ services: [service({ id: 'old', date: '2026-11-06', yours: { directs: true, preaches: false } })] })
   mount(<HomePage />)
