@@ -138,6 +138,18 @@ test('a hidden song stays hidden in the version the church makes of it, and when
   expect(await db.song.findUniqueOrThrow({ where: { id: own }, select: { churchId: true, visibleToCongregation: true } })).toEqual({ churchId: null, visibleToCongregation: false })
 })
 
+test('the marks saved just before an edit go with the version it creates, in that church only', async () => {
+  const id = await song('Canto base', { churches: ['church-a', 'church-b'] })
+  // The order the edit screen uses: the marks on the General song, then the change that makes the version.
+  await call('editor', 'PUT', `/api/songs/${id}/church`, { isNew: true, visible: false })
+  const version = await json(await call('editor', 'PATCH', `/api/songs/${id}`, { title: 'Canto cambiado', author: 'Autora Uno' }))
+  expect(version.id).not.toBe(id)
+  expect(await db.churchSong.findMany({ orderBy: { churchId: 'asc' }, select: { churchId: true, songId: true, isNew: true, hidden: true } })).toEqual([
+    { churchId: 'church-a', songId: version.id, isNew: true, hidden: true },
+    { churchId: 'church-b', songId: id, isNew: false, hidden: false },
+  ])
+})
+
 test('a song created hidden starts hidden in its church', async () => {
   await pages()
   expect((await call('editor', 'POST', '/api/songs', { title: 'Canto reservado', author: '', visibleToCongregation: false })).status).toBe(201)
