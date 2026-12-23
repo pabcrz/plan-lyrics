@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
 import { findSameAfterEdit, findSamePerson, lockPeople, platformLinkBody, platformPersonBody, platformPersonPatch } from './people-rules.js'
-import { leaveAhead } from './participation-generation.js'
+import { leaveAhead, lockChurch } from './participation-generation.js'
 import { rewriteIds } from './person-ids.js'
 import { todayInZone } from './service-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
@@ -96,6 +96,8 @@ export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, n
       const person = await tx.person.findUnique({ where: { id: personId }, select: { userId: true } })
       if (!person) return 'missing' as const
       if (person.userId) return 'account' as const
+      // En orden de id, para que dos eliminaciones no se esperen entre sí; así no se escapa un servicio que se está creando.
+      await tx.$queryRaw`SELECT id FROM "Church" WHERE id IN (SELECT "churchId" FROM "ChurchPerson" WHERE "personId" = ${personId}) ORDER BY id FOR UPDATE`
       await tx.assignment.updateMany({ where: { personId }, data: { personId: null, pending: 'PERSON_REMOVED', proposedPersonId: null } })
       await tx.assignment.updateMany({ where: { proposedPersonId: personId }, data: { proposedPersonId: null } })
       await tx.service.updateMany({ where: { directorId: personId }, data: { directorId: null } })
@@ -117,7 +119,7 @@ export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, n
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
     const result = await db.$transaction(async tx => {
       if (!await tx.person.findUnique({ where: { id: personId }, select: { id: true } })) return 'missing' as const
-      if ((await tx.$queryRaw<unknown[]>`SELECT id FROM "Church" WHERE id = ${churchId} FOR UPDATE`).length === 0) return 'missing' as const
+      if ((await lockChurch(tx, churchId)).length === 0) return 'missing' as const
       if (await tx.musicalRole.count({ where: { churchId, id: { in: body.data.roleIds } } }) !== body.data.roleIds.length) return 'invalid' as const
       const data = { canPlay: body.data.canPlay, canDirect: body.data.canDirect, canPreach: body.data.canPreach, roleIds: body.data.roleIds, removedAt: null }
       return tx.churchPerson.upsert({ where: { churchId_personId: { churchId, personId } }, update: data, create: { churchId, personId, ...data }, select: { canPlay: true, canDirect: true, canPreach: true, roleIds: true } })
@@ -131,6 +133,7 @@ export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, n
     const personId = c.req.param('personId')!, churchId = c.req.param('churchId')!
     const today = new Date(`${todayInZone(now())}T00:00:00Z`)
     const removed = await db.$transaction(async tx => {
+      await lockChurch(tx, churchId)
       const link = await tx.churchPerson.updateMany({ where: { personId, churchId, removedAt: null }, data: { removedAt: new Date() } })
       if (link.count > 0) await leaveAhead(tx, churchId, personId, today)
       return link.count

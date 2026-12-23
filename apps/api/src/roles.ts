@@ -1,9 +1,9 @@
-import { Hono, type Context } from 'hono'
+import { Hono } from 'hono'
 import type { PrismaClient } from './generated/prisma/client.ts'
+import { guarded as guardedBy } from './active-guard.js'
 import { safeErrorCode } from './errors.js'
 import { nameKey } from './people-rules.js'
 import { DEFAULT_ROLES, DIRECTOR_KEY, newRestrictionBody, newRoleBody, roleNameTaken, sortedPair } from './role-rules.js'
-import { activeChurch, type Active } from './services.js'
 import { todayInZone } from './service-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
@@ -44,20 +44,7 @@ export function roleRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     routes.use(path, async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
   }
 
-  // Same envelope as the service routes: the church is always the caller's active one, never part of the request.
-  const guarded = (event: string, handler: (c: Context<SessionEnvironment>, db: PrismaClient, church: Active) => Promise<Response>) =>
-    async (c: Context<SessionEnvironment>) => {
-      if (!db) return c.json({ error: 'Access unavailable' }, 503)
-      try {
-        const church = await activeChurch(db, c.get('clerkSubject'), c.req.header('X-Church-Id'))
-        if (church === 'none') return c.json({ error: 'Not found' }, 404)
-        if (church === 'ambiguous') return c.json({ error: 'Active church required' }, 409)
-        return await handler(c, db, church)
-      } catch (error) {
-        console.error(JSON.stringify({ event, code: safeErrorCode(error) }))
-        return c.json({ error: 'Access unavailable' }, 503)
-      }
-    }
+  const guarded = (event: string, handler: Parameters<typeof guardedBy>[2]) => guardedBy(db, event, handler)
 
   // Reading is open to everyone with access to the church; only its administrator configures.
   routes.get('/api/roles', guarded('roles_list_failed', async (c, db, church) => {

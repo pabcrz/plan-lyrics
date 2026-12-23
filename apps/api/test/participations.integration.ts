@@ -87,6 +87,20 @@ test('editor and admin read the roles and choose how the team goes; member and a
   expect(await json(saved)).toMatchObject({ name: 'Voces', takeTurns: true, team: [{ id: ana }, { id: luis }] })
 })
 
+test('reading the participations takes the same queries however many roles the church has', async () => {
+  await roleId('Voces')
+  let queries = 0
+  const counted = db.$extends({ query: { $allOperations({ args, query }) { queries++; return query(args) } } }) as unknown as typeof db
+  const read = async () => {
+    queries = 0
+    const response = await createApp(fixture.config, counted, () => clock).request('/api/role-participations', { headers: { Authorization: `Bearer ${fixture.token('fixture-editor')}` } })
+    return { roles: (await json<unknown[]>(response)).length, queries }
+  }
+  const few = await read()
+  await db.musicalRole.createMany({ data: ['Bajo', 'Coro', 'Sonido'].map(name => ({ churchId: 'church-a', name, nameKey: name.toLowerCase() })) })
+  expect(await read()).toEqual({ roles: few.roles + 3, queries: few.queries })
+})
+
 test('the church comes from the session: a church field, another church\'s role and an unknown role are refused', async () => {
   const voices = await roleId('Voces')
   expect((await call('editor', 'PUT', `/api/role-participations/${voices}`, { takeTurns: true, churchId: 'church-b' })).status).toBe(400)

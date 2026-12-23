@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from './generated/prisma/client.ts'
-import { activeChurch } from './services.js'
+import { activeChurch } from './active-guard.js'
 
 /** The songs of General: no church owns them. Whatever is shared by the whole platform reads only these. */
 export const generalSongs: Prisma.SongWhereInput = { churchId: null }

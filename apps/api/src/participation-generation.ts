@@ -3,7 +3,7 @@ import { generateAssignments, SHARED_WEEKDAY, teamPlan, type RolePlan } from './
 
 export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
 export const slotOrder = { SINGLE: 0, MORNING: 1, AFTERNOON: 2 } as const
-export const lockChurch = (tx: Tx, churchId: string) => tx.$queryRaw`SELECT id FROM "Church" WHERE id = ${churchId} FOR UPDATE`
+export const lockChurch = (tx: Tx, churchId: string) => tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Church" WHERE id = ${churchId} FOR UPDATE`
 
 export const roleSelect = { id: true, name: true, onePerService: true, plan: { select: { takeTurns: true, sequences: { where: { weekday: SHARED_WEEKDAY }, select: { nextPersonId: true } } } } } as const
 type Role = { id: string; name: string; onePerService: boolean; plan: { takeTurns: boolean; sequences: { nextPersonId: string | null }[] } | null }

@@ -303,3 +303,19 @@ test('the days a person can go are the church service days: all of them means an
     await db.churchPerson.updateMany({ where: { personId: 'person-a' }, data: { availableDays: [] } })
   }
 })
+
+/** Quita a la persona mientras otra operación tiene la iglesia y crea un servicio suyo: quitar espera y ve ese servicio. */
+const removeDuringCreation = async (path: string, subject: string, personId: string) => {
+  let removal: Promise<Response> | undefined
+  const { id } = await db.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Church" WHERE id = 'church-a' FOR UPDATE`
+    removal = Promise.resolve(call(subject, 'DELETE', path))
+    await new Promise(done => setTimeout(done, 300))
+    return tx.service.create({ data: { churchId: 'church-a', title: 'Prueba simultánea', date: new Date('2026-12-04T00:00:00Z'), directorId: personId }, select: { id: true } })
+  })
+  return { status: (await removal!).status, director: (await db.service.findUniqueOrThrow({ where: { id }, select: { directorId: true } })).directorId }
+}
+
+test('removing a person while a service of theirs is being created does not leave them directing it', async () => {
+  expect(await removeDuringCreation('/api/people/person-a', 'admin', 'person-a')).toEqual({ status: 204, director: null })
+})
