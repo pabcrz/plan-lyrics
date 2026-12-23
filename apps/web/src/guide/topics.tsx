@@ -86,7 +86,7 @@ export const TOPICS: Topic[] = [
       { title: 'Con tu equipo', steps: [
         { text: <>Toca <b>Más</b> <Glyph name="more" /> y luego <b><Glyph name="link" /> Compartir</b>.</> },
         { text: <>Elige <b>Ministerio</b> para mandar el rol de quién dirige y predica, o <b>Predicaciones</b> para quienes predican. No necesitan cuenta.</> },
-        { text: 'El enlace sigue activo hasta 30 días después del último servicio que incluye, y puedes revocarlo.' },
+        { text: 'El enlace de un servicio sigue activo una semana más; el de varias fechas, 15 días después de la última. Puedes revocarlo cuando quieras.' },
         { text: <>También puedes crear el <b>Setlist en imagen</b>, el <b>Setlist en PDF</b> o la <b>Lista mensual de dirección</b>.</> },
       ] },
       { title: 'Con la congregación', steps: [

@@ -140,6 +140,6 @@ Actualizar `docs/accesos.md` (quitar «Una cuenta, una iglesia»), `docs/servici
 
 - **Fuga entre iglesias** si una llave de caché o una ruta olvida la iglesia: es el riesgo principal; se cubre con la entrega 1.
 - **Contrato público**: hoy las vistas públicas nunca devuelven letras; `lyrics` y el cancionero cambian eso a propósito y por decisión tuya. Solo salen letras **publicadas**.
-- **Vigencia**: un enlace de servicio vence 30 días después del servicio; lo ya guardado en el dispositivo sigue disponible. El cancionero no vence.
+- **Vigencia**: un enlace de servicio vence 7 días después del servicio; lo ya guardado en el dispositivo sigue disponible. El cancionero no vence.
 - **Modo soporte** da poder de administrador en una iglesia ajena: se limita al superadministrador y la API lo vuelve a comprobar.
 - **Alcance oficial**: `docs/producto.md` solo dice que una persona puede estar en varias iglesias; hay que registrar ahí que una cuenta también.

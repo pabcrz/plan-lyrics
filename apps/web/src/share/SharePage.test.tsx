@@ -29,7 +29,10 @@ test('lists the links with their state, and says when there are none', async () 
     link({ id: 'l3', version: 'PREACHING', scope: { kind: 'range', from: '2026-10-01', to: '2026-10-31' }, status: 'EXPIRED', activeUntil: '2026-11-30', path: null, canReactivate: true }),
   ] })
   home()
-  const rows = await screen.findAllByRole('listitem')
+  const older = (await screen.findByText('Anteriores (2)')).closest('details')!
+  expect(older.open).toBe(false)
+  // Folded, but there: the active ones go first.
+  const rows = screen.getAllByRole('listitem', { hidden: true })
   expect(rows.map((row) => row.textContent)).toEqual([
     'Servicio completo · Diciembre 2026Activo hasta 26 ene 2027Activo',
     'Alabanza con dirección · vie 20 novRevocado a manoDesactivado',
@@ -39,6 +42,10 @@ test('lists the links with their state, and says when there are none', async () 
   stubShare({ links: [] })
   home()
   expect(await screen.findByText('Aún no hay enlaces. Los que crees aparecerán aquí.')).toBeTruthy()
+  cleanup()
+  stubShare({ links: [link({ status: 'EXPIRED', path: null })] })
+  home()
+  expect(await screen.findByText('No hay enlaces activos.')).toBeTruthy()
 })
 
 test('a failed list is announced and can be retried', async () => {
@@ -96,7 +103,7 @@ test('revoking asks first, then the link shows as deactivated and offers reactiv
   expect(row.textContent).toContain('Desactivado')
 })
 
-test('a deactivated link is reactivated for 30 days; one already reactivated is not offered again', async () => {
+test('a deactivated link is reactivated for 15 days; one already reactivated is not offered again', async () => {
   const { calls } = stubShare({ links: [link({ status: 'EXPIRED', path: null, canReactivate: true, activeUntil: '2026-11-12' }), link({ id: 'l2', version: 'PRAISE', status: 'REVOKED', path: null, reactivated: true, canReactivate: false })] })
   home()
   fireEvent.click(await screen.findByRole('button', { name: /^Alabanza con dirección ·/ }))
@@ -105,9 +112,9 @@ test('a deactivated link is reactivated for 30 days; one already reactivated is 
   fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   fireEvent.click(screen.getByRole('button', { name: /Servicio completo/ }))
-  expect(screen.getByText(/Puedes reactivarlo por otros 30 días, solo para consulta/)).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Reactivar por 30 días' }))
-  expect(await screen.findByText('Reactivado por 30 días')).toBeTruthy()
+  expect(screen.getByText(/Puedes reactivarlo por otros 15 días, solo para consulta/)).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Reactivar por 15 días' }))
+  expect(await screen.findByText('Reactivado por 15 días')).toBeTruthy()
   expect(requests(calls, 'POST').map((call) => call.url)).toEqual(['/api/share-links/l1/reactivate'])
   expect((await screen.findByRole('button', { name: /Servicio completo/ })).textContent).toContain('Activo hasta 13 dic 2026')
 })
@@ -116,7 +123,7 @@ test('a refused change is explained in the sheet', async () => {
   stubShare({ links: [link({ status: 'EXPIRED', path: null, canReactivate: true })], reactivate: () => ({ status: 409, body: { error: 'Reactivation used' } }) })
   home()
   fireEvent.click(await screen.findByRole('button', { name: /Servicio completo/ }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Reactivar por 30 días' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Reactivar por 15 días' }))
   expect((await screen.findByRole('alert')).textContent).toContain('ya se reactivó una vez')
 })
 
@@ -128,7 +135,7 @@ test('a new link for a range shows how many services it covers and until when, a
   await screen.findByRole('button', { name: /^Hasta:/ })
   pickDate('Hasta', '2026-11-30')
   // The cancelled service of the 29th does not count: the last one is the 27th.
-  expect(await screen.findByText('2 servicios · activo hasta 27 dic 2026')).toBeTruthy()
+  expect(await screen.findByText('2 servicios · activo hasta 12 dic 2026')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Crear enlace' }))
   expect(await screen.findByText('Enlace listo')).toBeTruthy()
   expect(requests(calls, 'POST')[0]?.body).toEqual({ version: 'MINISTRY', scope: { kind: 'range', from: '2026-11-01', to: '2026-11-30' }, blocks: { keys: false, notes: false, people: true } })
@@ -158,6 +165,15 @@ test('a range whose services already passed says so, and still can be shared to 
   create()
   await screen.findByText(/activo hasta/)
   expect(screen.queryByText('Todos estos servicios ya pasaron')).toBeNull()
+})
+
+test('a range that ended more than 15 days ago cannot become a link: it would be born expired', async () => {
+  vi.setSystemTime(new Date('2026-11-30T18:00:00Z'))
+  stubShare({ services: [calendarService({ id: 'old', date: '2026-11-13' })] })
+  create()
+  expect(await screen.findByText('Estos servicios pasaron hace más de 15 días')).toBeTruthy()
+  expect(screen.queryByText(/activo hasta/)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Crear enlace' })).toHaveProperty('disabled', true)
 })
 
 test('each link for someone has nothing to configure', async () => {
@@ -195,7 +211,7 @@ test('one service is chosen from the upcoming ones, never a cancelled one', asyn
   await waitFor(() => expect(select.options.length).toBe(3))
   expect([...select.options].map((option) => option.textContent)).toEqual(['vie 20 nov · Servicio de viernes', 'vie 27 nov · Servicio de viernes', 'vie 4 dic · Servicio de viernes'])
   fireEvent.change(select, { target: { value: 's2' } })
-  expect(await screen.findByText('1 servicio · activo hasta 27 dic 2026')).toBeTruthy()
+  expect(await screen.findByText('1 servicio · activo hasta 4 dic 2026')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Crear enlace' }))
   await screen.findByText('Enlace listo')
   expect(requests(calls, 'POST')[0]?.body).toMatchObject({ scope: { kind: 'service', serviceId: 's2' } })
@@ -341,7 +357,7 @@ test('drafts are not offered or counted for a link, because the API leaves them 
   stubShare({ services: [calendarService({ id: 'a', date: '2026-11-20' }), calendarService({ id: 'd', date: '2026-11-27', status: 'DRAFT' })], church: { usesPreaching: true } })
   create()
   // El rol del ministerio deja fuera el borrador.
-  expect(await screen.findByText('1 servicio · activo hasta 20 dic 2026')).toBeTruthy()
+  expect(await screen.findByText('1 servicio · activo hasta 5 dic 2026')).toBeTruthy()
   cleanup()
   create('predicaciones')
   expect(await screen.findByText(/^2 servicios · activo hasta/)).toBeTruthy()

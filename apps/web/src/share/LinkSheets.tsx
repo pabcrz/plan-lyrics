@@ -91,7 +91,7 @@ function LinkBody({ link, onClose, onDone }: { link: ShareLink; onClose: () => v
       <p className="m-0 text-text-2">
         {active
           ? `${expiryNote(link)}. ${link.version === 'CONGREGATION' ? 'Quien lo tenga ve los cantos y sus letras.' : link.version === 'CUSTOM' ? `Quien lo tenga ve ${customContents(link.blocks)}.` : `Quien lo tenga ve nombres${link.blocks.notes ? ' y notas' : ''}.`}`
-          : `${expiryNote(link)}. ${link.canReactivate ? 'Puedes reactivarlo por otros 30 días, solo para consulta.' : 'Ya se reactivó una vez: crea un enlace nuevo si hace falta.'}`}
+          : `${expiryNote(link)}. ${link.canReactivate ? 'Puedes reactivarlo por otros 15 días, solo para consulta.' : 'Ya se reactivó una vez: crea un enlace nuevo si hace falta.'}`}
       </p>
       {active && url && <Address url={url} />}
       {(failure || deliver.failure) && <Notice tone="warn" icon="alert" role="alert">{failure || deliver.failure}</Notice>}
@@ -109,7 +109,7 @@ function LinkBody({ link, onClose, onDone }: { link: ShareLink; onClose: () => v
         </>
       ) : (
         <>
-          {link.canReactivate && <Button block loading={busy} onClick={() => void change(() => reactivate(link.id), 'Reactivado por 30 días')}>Reactivar por 30 días</Button>}
+          {link.canReactivate && <Button block loading={busy} onClick={() => void change(() => reactivate(link.id), 'Reactivado por 15 días')}>Reactivar por 15 días</Button>}
           <Button variant="quiet" block onClick={onClose}>Cerrar</Button>
         </>
       )}

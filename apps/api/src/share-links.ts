@@ -77,7 +77,7 @@ export function shareLinkRoutes(config: SessionConfig, db: PrismaClient | undefi
       last = latest ? day(latest.date) : undefined
     }
     if (!last) return c.json({ error: 'No services in scope' }, 409)
-    const activeUntil = validUntil(last)
+    const activeUntil = validUntil(last, scope.kind)
     // A link whose validity already ended would be born deactivated.
     if (activeUntil < todayInZone(now())) return c.json({ error: 'Scope in the past' }, 400)
 

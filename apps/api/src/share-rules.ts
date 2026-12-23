@@ -3,7 +3,9 @@ import { isoDate } from './service-rules.js'
 
 /** Pure rules of the ministry links; the routes only add access and persistence around them. */
 
-export const LINK_DAYS = 30
+/** Days a link lasts after its last service: one service is reread until the next one; several dates, a little longer. */
+export const LINK_DAYS = { service: 7, range: 15 } as const
+export const REACTIVATION_DAYS = 15
 export const RANGE_DAYS_MAX = 366
 export const versions = ['PRAISE', 'PREACHING', 'FULL', 'CONGREGATION', 'MINISTRY', 'CUSTOM'] as const
 export type ShareVersion = (typeof versions)[number]
@@ -17,10 +19,10 @@ const time = (date: string) => Date.parse(`${date}T00:00:00Z`)
 export const addDays = (date: string, days: number) => new Date(time(date) + days * DAY).toISOString().slice(0, 10)
 export const daysBetween = (from: string, to: string) => Math.round((time(to) - time(from)) / DAY)
 
-/** A link is active from its creation until 30 days after the date of the last service it includes. */
-export const validUntil = (lastServiceDate: string) => addDays(lastServiceDate, LINK_DAYS)
-/** A reactivation lasts another 30 days, counted from the day it is done. */
-export const reactivationEnd = (today: string) => addDays(today, LINK_DAYS)
+/** A link is active from its creation until `LINK_DAYS` after the date of the last service it includes. */
+export const validUntil = (lastServiceDate: string, kind: keyof typeof LINK_DAYS) => addDays(lastServiceDate, LINK_DAYS[kind])
+/** A reactivation lasts another 15 days, counted from the day it is done. */
+export const reactivationEnd = (today: string) => addDays(today, REACTIVATION_DAYS)
 
 type Lifecycle = { revoked: boolean; activeUntil: string }
 

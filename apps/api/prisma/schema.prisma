@@ -312,7 +312,7 @@ model ShareLink {
   // Only the custom version asks for these two; in the others the version itself decides.
   showLyrics Boolean @default(false)
   showPreaching Boolean @default(false)
-  // Last day (inclusive, America/Mexico_City) the link answers: 30 days after the last service it covers.
+  // Last day (inclusive, America/Mexico_City) the link answers: a week after its one service, or 15 days after the last one of a range.
   activeUntil DateTime @db.Date
   revokedAt DateTime?
   // A deactivated link can be reactivated once; the strictest reading of an open product decision.

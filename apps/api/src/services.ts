@@ -9,6 +9,7 @@ import { findSameAfterEdit, findSamePerson, lockPeople, newPersonBody, peopleRol
 import { singleLine, TOPIC_MAX } from './preaching-rules.js'
 import { closedDateBody, dateCapacity, isoDate, monthQuery, newServiceBody, planEdit, planSlot, servicePatch, todayInZone, visibleTo, listedFor, ownAssignments, partsOf, turnOf, type Parts, type Viewer } from './service-rules.js'
 import { DIRECTOR_KEY, combinationAllowed } from './role-rules.js'
+import { validUntil } from './share-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 export const timeZone = 'America/Mexico_City'
@@ -368,8 +369,13 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
       if (directorId && !current.directorId && await tx.assignment.count({ where: { serviceId: id } }) === 0) {
         await generateForServices(tx, church.churchId, [{ id, date: plan.date, slot: plan.slot, directorId }])
       }
-      // A link of this single service follows its date.
-      if (plan.date !== currentDate) await tx.shareLink.updateMany({ where: { serviceId: id, churchId: church.churchId }, data: { fromDate: dateValue, toDate: dateValue } })
+      // A link of this single service follows its date, and its validity never ends before a week after it.
+      if (plan.date !== currentDate) {
+        const links = { serviceId: id, churchId: church.churchId }
+        const activeUntil = new Date(`${validUntil(plan.date, 'service')}T00:00:00Z`)
+        await tx.shareLink.updateMany({ where: links, data: { fromDate: dateValue, toDate: dateValue } })
+        await tx.shareLink.updateMany({ where: { ...links, activeUntil: { lt: activeUntil } }, data: { activeUntil } })
+      }
       return updated
     }).catch(error => { if (safeErrorCode(error) === 'P2002') return 'full' as const; throw error })
     if (result === 'both') return c.json({ error: 'Directs and preaches' }, 400)

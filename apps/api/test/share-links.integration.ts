@@ -86,7 +86,7 @@ test('only whoever administers or edits services creates and lists links; member
   expect((await json(await call('editor', 'GET', '/api/share-links'))).length).toBe(2)
 })
 
-test('a link for a range is valid until 30 days after the last service it covers and stores no token', async () => {
+test('a link for a range is valid until 15 days after the last service it covers and stores no token', async () => {
   await service('2026-11-13')
   await service('2026-11-27')
   await service('2026-12-04')
@@ -94,7 +94,7 @@ test('a link for a range is valid until 30 days after the last service it covers
   const link = await json(response)
   expect(link).toEqual({
     id: expect.any(String), version: 'FULL', scope: { kind: 'range', from: '2026-11-01', to: '2026-11-30' },
-    blocks: { keys: false, notes: false, people: true }, status: 'ACTIVE', activeUntil: '2026-12-27', reactivated: false, canReactivate: false,
+    blocks: { keys: false, notes: false, people: true }, status: 'ACTIVE', activeUntil: '2026-12-12', reactivated: false, canReactivate: false,
     createdAt: expect.any(String), path: expect.stringMatching(/^\/m\/[A-Za-z0-9_-]{12}$/),
   })
   // The database holds the nonce and the hash, never the token itself.
@@ -105,12 +105,12 @@ test('a link for a range is valid until 30 days after the last service it covers
   expect((await json(await call('admin', 'GET', '/api/share-links')))[0].path).toBe(link.path)
 })
 
-test('a link for one service covers only that service and lasts 30 days after it', async () => {
+test('a link for one service covers only that service and lasts a week after it', async () => {
   const first = await service('2026-11-13')
   await service('2026-11-20')
   const link = await json(await create('editor', { version: 'PRAISE', scope: { kind: 'service', serviceId: first.id } }))
   expect(link.scope).toEqual({ kind: 'service', serviceId: first.id, date: '2026-11-13' })
-  expect(link.activeUntil).toBe('2026-12-13')
+  expect(link.activeUntil).toBe('2026-11-20')
   const view = await json(await open(link.path))
   expect(view.services.map((item: { date: string }) => item.date)).toEqual(['2026-11-13'])
 })
@@ -152,7 +152,7 @@ test('the praise version shows dates, director and setlist; tones only when aske
   await fullService()
   const plain = await json(await open((await json(await create('editor', { version: 'PRAISE' }))).path))
   expect(plain).toEqual({
-    version: 'PRAISE', church: 'Fixture Church A', activeUntil: '2026-12-13', blocks: { keys: false, notes: false, people: true }, closedDates: [],
+    version: 'PRAISE', church: 'Fixture Church A', activeUntil: '2026-11-28', blocks: { keys: false, notes: false, people: true }, closedDates: [],
     services: [{
       date: '2026-11-13', slot: 'SINGLE', director: 'Director person-a',
       setlist: [
@@ -269,11 +269,11 @@ test('a missing, malformed, expired or revoked token answers the same 404, priva
 test('a link answers through its last day and stops the day after', async () => {
   await service('2026-11-13')
   const link = await json(await create('editor'))
-  expect(link.activeUntil).toBe('2026-12-13')
-  clock = new Date('2026-12-14T05:59:00Z')
+  expect(link.activeUntil).toBe('2026-11-28')
+  clock = new Date('2026-11-29T05:59:00Z')
   expect((await open(link.path)).status).toBe(200)
-  // Midnight in Mexico City (UTC-6): it is already the 14th there.
-  clock = new Date('2026-12-14T06:00:00Z')
+  // Midnight in Mexico City (UTC-6): it is already the 29th there.
+  clock = new Date('2026-11-29T06:00:00Z')
   expect((await open(link.path)).status).toBe(404)
   const [listed] = await json(await call('editor', 'GET', '/api/share-links'))
   expect(listed).toMatchObject({ status: 'EXPIRED', path: null, canReactivate: true })
@@ -293,7 +293,7 @@ test('revoking is immediate, needs edit rights and cannot be repeated', async ()
   expect((await call('editor', 'POST', '/api/share-links/missing/revoke')).status).toBe(404)
 })
 
-test('a deactivated link is reactivated once for 30 more days from today, read only', async () => {
+test('a deactivated link is reactivated once for 15 more days from today, read only', async () => {
   await service('2026-11-13')
   const link = await json(await create('editor'))
   expect(await json(await call('editor', 'POST', `/api/share-links/${link.id}/reactivate`))).toEqual({ error: 'Link active' })
@@ -302,7 +302,7 @@ test('a deactivated link is reactivated once for 30 more days from today, read o
   expect((await open(link.path)).status).toBe(404)
   const again = await call('editor', 'POST', `/api/share-links/${link.id}/reactivate`)
   expect(again.status).toBe(200)
-  expect(await json(again)).toMatchObject({ id: link.id, status: 'ACTIVE', activeUntil: '2027-02-09', reactivated: true, canReactivate: false, path: link.path })
+  expect(await json(again)).toMatchObject({ id: link.id, status: 'ACTIVE', activeUntil: '2027-01-25', reactivated: true, canReactivate: false, path: link.path })
   // Same address as before: nobody has to be sent a new one.
   expect((await open(link.path)).status).toBe(200)
   // It cannot be reactivated again, expired or revoked (the strictest reading of the open decision).
@@ -316,7 +316,7 @@ test('a revoked link that is still in date can be reactivated too', async () => 
   const link = await json(await create('editor'))
   await call('editor', 'POST', `/api/share-links/${link.id}/revoke`)
   const back = await json(await call('editor', 'POST', `/api/share-links/${link.id}/reactivate`))
-  expect(back).toMatchObject({ status: 'ACTIVE', activeUntil: '2026-12-12', reactivated: true })
+  expect(back).toMatchObject({ status: 'ACTIVE', activeUntil: '2026-11-27', reactivated: true })
   expect((await open(back.path)).status).toBe(200)
 })
 
@@ -361,10 +361,10 @@ test('the congregation view shows the setlist with authors and nothing that is i
   await fullService()
   await db.church.update({ where: { id: 'church-a' }, data: { congregationShowsPreacher: false } })
   const link = await json(await create('editor', { version: 'CONGREGATION' }))
-  expect(link).toMatchObject({ version: 'CONGREGATION', blocks: { keys: false, notes: false, people: false }, status: 'ACTIVE', activeUntil: '2026-12-13' })
+  expect(link).toMatchObject({ version: 'CONGREGATION', blocks: { keys: false, notes: false, people: false }, status: 'ACTIVE', activeUntil: '2026-11-28' })
   const view = await json(await open(link.path))
   expect(view).toEqual({
-    version: 'CONGREGATION', church: 'Fixture Church A', activeUntil: '2026-12-13', blocks: { keys: false, notes: false, people: false }, closedDates: [],
+    version: 'CONGREGATION', church: 'Fixture Church A', activeUntil: '2026-11-28', blocks: { keys: false, notes: false, people: false }, closedDates: [],
     services: [{
       date: '2026-11-13', slot: 'SINGLE',
       setlist: [{ kind: 'SONG', title: 'Canción ficticia uno', author: 'Autora Uno' }, { kind: 'MOMENT', name: 'Ofrenda' }, { kind: 'SONG', title: 'Canción ficticia dos', author: 'Autor Dos' }],
@@ -469,7 +469,7 @@ test('asking again for the same link gives the one that is active, with its vali
   expect(await json(again)).toEqual(first)
   // The service moved: the same address goes on, with the new date and validity.
   await db.service.update({ where: { id: created.id }, data: { date: at('2026-11-20') } })
-  expect(await json(await create('editor', { version: 'CONGREGATION', scope }))).toMatchObject({ id: first.id, path: first.path, scope: { date: '2026-11-20' }, activeUntil: '2026-12-20' })
+  expect(await json(await create('editor', { version: 'CONGREGATION', scope }))).toMatchObject({ id: first.id, path: first.path, scope: { date: '2026-11-20' }, activeUntil: '2026-11-27' })
   expect((await json(await create('editor', { version: 'PREACHING', scope }))).id).not.toBe(first.id)
   expect((await json(await create('editor', { version: 'CONGREGATION' }))).id).not.toBe(first.id)
   // A revoked link is never handed out again.
@@ -477,6 +477,19 @@ test('asking again for the same link gives the one that is active, with its vali
   const fresh = await create('editor', { version: 'CONGREGATION', scope })
   expect(fresh.status).toBe(201)
   expect((await json(fresh)).id).not.toBe(first.id)
+})
+
+test('moving a service takes its link along: it works on the new date and a week after, never less than before', async () => {
+  const created = await service('2026-11-13')
+  const link = await json(await create('editor', { version: 'CONGREGATION', scope: { kind: 'service', serviceId: created.id } }))
+  const revoked = await json(await create('editor', { version: 'PRAISE', scope: { kind: 'service', serviceId: created.id } }))
+  await call('editor', 'POST', `/api/share-links/${revoked.id}/revoke`)
+  expect((await call('editor', 'PATCH', `/api/services/${created.id}`, { date: '2026-11-27' })).status).toBe(200)
+  const listed = async (id: string) => (await json(await call('editor', 'GET', '/api/share-links'))).find((item: { id: string }) => item.id === id)
+  expect(await listed(link.id)).toMatchObject({ scope: { date: '2026-11-27' }, activeUntil: '2026-12-04', status: 'ACTIVE' })
+  expect((await listed(revoked.id)).status).toBe('REVOKED')
+  expect((await call('editor', 'PATCH', `/api/services/${created.id}`, { date: '2026-11-20' })).status).toBe(200)
+  expect(await listed(link.id)).toMatchObject({ scope: { date: '2026-11-20' }, activeUntil: '2026-12-04' })
 })
 
 test('the custom link shows the bare list of songs until something is turned on, and then only that', async () => {
