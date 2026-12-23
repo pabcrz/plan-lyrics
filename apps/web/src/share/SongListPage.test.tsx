@@ -14,7 +14,7 @@ const songs = [
   { id: 's3', title: 'Sin datos ficticio' },
 ]
 const open = () => render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><SongListPage /></MemoryRouter></QueryClientProvider>)
-const names = () => screen.queryAllByRole('heading', { level: 2 }).map((heading) => songs.find((song) => heading.textContent?.startsWith(song.title))?.title)
+const names = () => screen.queryAllByRole('heading', { level: 2 }).map((heading) => songs.find((song) => heading.textContent?.replace(/^\d+/, '').startsWith(song.title))?.title)
 
 test('lists every song without a session, even one with no author, key or tempo', async () => {
   const fetcher = vi.fn(async (url: string, init?: RequestInit) => { void url; void init; return new Response(JSON.stringify(songs)) })
