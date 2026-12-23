@@ -125,3 +125,10 @@ test('the notice for new songs defaults to 2 weeks, is saved from 0 to 26 and st
   expect((await save('admin', { ...valid, newSongLeadWeeks: 1.5 })).status).toBe(400)
   expect((await save('editor', { ...valid, newSongLeadWeeks: 4 })).status).toBe(403)
 })
+
+test('a tab still open on the previous version, which sends the old rotation switch, can save', async () => {
+  const saved = await call('admin', 'PUT', '/api/active-church', { ...valid, usesRotation: true })
+  expect(saved.status).toBe(200)
+  expect(await saved.json()).not.toHaveProperty('usesRotation')
+  expect(await db.church.findUnique({ where: { id: 'church-a' }, select: { usesRotation: true } })).toEqual({ usesRotation: false })
+})
