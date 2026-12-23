@@ -22,7 +22,7 @@ import { publicShareRoutes } from './share-view.js'
 import { lyricsRoutes } from './lyrics.js'
 import { songPreferenceRoutes } from './song-preferences.js'
 import { songRoutes } from './songs.js'
-import { accountManagerBody, createUser, newUserBody, setAccountManager, userCapability } from './users.js'
+import { accountManagerBody, setAccountManager, userCapability } from './users.js'
 
 /**
  * `shareSecret` derives the tokens of ministry links (`SHARE_LINK_SECRET`); `publicLimiter` throttles the public view;
@@ -84,20 +84,6 @@ export function createApp(config: SessionConfig = {}, database?: PrismaClient, n
       return church ? c.json(church, 201) : c.json({ error: 'Not found' }, 404)
     } catch (error) {
       console.error(JSON.stringify({ event: 'church_creation_failed', code: safeErrorCode(error) }))
-      return c.json({ error: 'Access unavailable' }, 503)
-    }
-  })
-  app.post('/api/users', requireSession(config), async (c) => {
-    if (!database) return c.json({ error: 'Access unavailable' }, 503)
-    try {
-      const capability = await userCapability(database, c.get('clerkSubject'))
-      if (!capability?.owner && !capability?.accountManager) return c.json({ error: 'Not found' }, 404)
-      const body = newUserBody.safeParse(await c.req.json().catch(() => undefined))
-      if (!body.success) return c.json({ error: 'Invalid request' }, 400)
-      return c.json(await createUser(database, body.data.clerkSubject), 201)
-    } catch (error) {
-      if (safeErrorCode(error) === 'P2002') return c.json({ error: 'Conflict' }, 409)
-      console.error(JSON.stringify({ event: 'user_creation_failed', code: safeErrorCode(error) }))
       return c.json({ error: 'Access unavailable' }, 503)
     }
   })

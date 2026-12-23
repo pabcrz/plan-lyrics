@@ -17,14 +17,13 @@ No hay envío de invitaciones, CRUD general de usuarios, servicios, setlists ni 
 
 ## Alta interna y gestores de cuentas
 
-Ambas rutas requieren Bearer de sesión y consultan las capacidades actuales en PostgreSQL en cada petición, no los claims de permisos del token. Retirar `accountManager` tiene efecto para la siguiente petición incluso con un token ya emitido. Todas las respuestas usan `Cache-Control: no-store`.
+La ruta requiere Bearer de sesión y consulta las capacidades actuales en PostgreSQL en cada petición, no los claims de permisos del token. Retirar `accountManager` tiene efecto para la siguiente petición incluso con un token ya emitido. Todas las respuestas usan `Cache-Control: no-store`.
 
 | Ruta y cuerpo JSON | Quién puede llamarla | Resultado |
 | --- | --- | --- |
-| `POST /api/users`, `{"clerkSubject":"user_ejemplo"}` | Propietario (`PlatformOwner`, ID 1) o gestor de cuentas | `201`, `{"id":"<id interno>"}`. Crea solo `User`, sin membresías, con `libraryEditor=false` y `accountManager=false`. |
 | `PUT /api/users/:userId/account-manager`, `{"enabled":true}` o `false` | Solo el propietario | `200`, `{"id":"<id interno>","accountManager":true}` (o `false`). No modifica la fila del propietario. |
 
-El sujeto se recorta antes de validar: entre 1 y 128 caracteres, solo letras ASCII, dígitos, `_` y `-`. Ambos cuerpos rechazan campos adicionales; `enabled` debe ser booleano. JSON inválido o cuerpo inválido: `400`, `{"error":"Invalid request"}`. Un sujeto duplicado, también ante altas concurrentes: `409`, `{"error":"Conflict"}`, sin cambios adicionales.
+El cuerpo rechaza campos adicionales; `enabled` debe ser booleano. JSON inválido o cuerpo inválido: `400`, `{"error":"Invalid request"}`.
 
 Sin capacidad, usuario destino inexistente o intento de modificar al propietario: `404`, `{"error":"Not found"}`. Sin token válido: `401`, `{"error":"Unauthorized"}`. Sin base o ante fallo de persistencia: `503`, `{"error":"Access unavailable"}`; los fallos de autenticación conservan el contrato de [sesión](autenticacion-api.md#contrato-y-límites). Los logs de fallos de estas operaciones contienen solo el evento y un código seguro, nunca sujetos ni tokens. Crear un usuario o ser gestor no concede lectura de iglesias.
 

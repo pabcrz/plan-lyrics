@@ -16,12 +16,6 @@ export async function userCapability(db: PrismaClient, subject: string) {
   return rows[0]
 }
 
-export function createUser(db: PrismaClient, clerkSubject: string) {
-  // Reuse Prisma's ID and capability defaults; never provision related access rows.
-  // The unique constraint (not a preflight lookup) arbitrates concurrent duplicates.
-  return db.user.create({ data: { clerkSubject }, select: { id: true } })
-}
-
 export async function setAccountManager(db: PrismaClient, id: string, enabled: boolean) {
   // Exclude ownership in the write itself; preserve every other field and relation.
   const rows = await db.user.updateManyAndReturn({

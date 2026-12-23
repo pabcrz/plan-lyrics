@@ -16,7 +16,7 @@ Implementa los [accesos acordados](producto.md#accesos-acordados) y el [alta de 
 | `PUT /api/users/:userId/account-manager` `{ enabled }` | solo superadmin | Otorga o retira la capacidad de gestor (ruta previa). |
 | `PUT /api/accounts/:userId/library-editor` `{ enabled }` | solo superadmin | Otorga o retira el acceso de editor de biblioteca. |
 
-Quien no tiene la capacidad recibe `404` genérico (no se revela que la ruta existe). Un gestor nunca ve ni toca la cuenta del superadministrador (`404`). `POST /api/users` (registro interno por `clerkSubject`) se mantiene sin cambios.
+Quien no tiene la capacidad recibe `404` genérico (no se revela que la ruta existe). Un gestor nunca ve ni toca la cuenta del superadministrador (`404`).
 
 ### Todas las personas (solo superadministrador)
 
