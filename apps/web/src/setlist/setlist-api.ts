@@ -121,7 +121,7 @@ export function useSetlistActions(serviceId: string) {
   const edit = useCallback((entryId: string, patch: EntryPatch) =>
     api<Setlist>(`${base}/entries/${encodeURIComponent(entryId)}`, { method: 'PATCH', body: patch }).then(accept), [api, base, accept])
   const remove = useCallback((entryId: string) => api<Setlist>(`${base}/entries/${encodeURIComponent(entryId)}`, { method: 'DELETE' }).then(accept), [api, base, accept])
-  const createSong = useCallback(async (song: { title: string; author?: string; bpm?: number }) => {
+  const createSong = useCallback(async (song: { title: string; author?: string; bpm?: number; forChurch?: boolean }) => {
     const created = await api<Song>('/api/songs', { method: 'POST', body: song })
     await refreshSongs(client)
     return created

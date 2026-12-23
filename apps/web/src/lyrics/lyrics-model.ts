@@ -32,6 +32,8 @@ export type RefEntry = { ref: string; times: number }
 export type Lyrics = { order?: OrderEntry[]; title?: string; author?: string; bpm?: number | null; links?: string[]; visibleToCongregation?: boolean; version: number; published: boolean; key: string | null; canEdit: boolean; sections: Section[]; semitones?: number
   /** Canto de General visto por quien edita en una iglesia: al guardar se copia, o su iglesia ya tiene la versión. */
   makesCopy?: boolean; replacedBy?: string
+  /** Canto que solo tiene esta iglesia. `toGeneral`, solo para quien administra la plataforma: puede pasar a General, o antes debe pasar su original. */
+  ofChurch?: boolean; toGeneral?: 'ready' | 'original'
   /** Solo en la respuesta de un guardado que creó o alcanzó la versión de la iglesia. */
   songId?: string }
 

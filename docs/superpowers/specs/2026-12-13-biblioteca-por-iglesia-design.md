@@ -8,7 +8,7 @@ Hoy hay una sola biblioteca y quien administra o edita servicios en cualquier ig
 
 ## Cómo funciona
 
-- **General:** la biblioteca común. El superadministrador la edita directo, sin copia ni aprobación, trabaje en la iglesia que trabaje: no hay una «iglesia principal». Sus altas y ediciones valen para todas las iglesias.
+- **General:** la biblioteca común. El superadministrador la edita directo, sin copia ni aprobación, trabaje en la iglesia que trabaje: no hay una «iglesia principal». Sus altas y ediciones valen para todas las iglesias, salvo el canto nuevo o el arreglo que cree con «Solo esta iglesia» (decisión del 2026-12-23), que después puede pasar a General.
 - **Mi iglesia:** el repertorio de cada iglesia. Se llena solo al poner un canto en un setlist, o a mano con «Agregar a Mi iglesia».
 - Un canto agregado desde General es una **referencia**: las mejoras de General llegan solas.
 - Quien administra o edita servicios en una iglesia **no edita General**: edita solo lo suyo. Al editar un canto de General se crea su **versión** de esa iglesia y esa iglesia deja de recibir las mejoras de ese canto.
@@ -107,6 +107,10 @@ Cambio respecto a hoy: administradores y editores de servicios dejan de editar G
 - Si la iglesia vuelve a editar antes de la resolución, se revisa la versión actual; aprobar una versión que ya cambió se rechaza, como hoy al guardar una letra.
 
 En código se llaman «propuestas de canto» (`SongProposal`); «propuesta» a secas ya nombra los enlaces para sugerir cantos a un servicio.
+
+**Destino de un canto nuevo (hecho, 2026-12-23):** quien edita General y también la iglesia activa elige al crear un canto (en Canciones o desde un setlist) o un arreglo: «General», marcado por defecto, o «Solo esta iglesia». A los demás no se les pregunta. El arreglo de un canto de la iglesia siempre se queda en ella.
+
+**Pasar a General (hecho, 2026-12-23):** el superadministrador pasa directo, sin propuesta, un canto que solo tiene la iglesia en la que trabaja. Es el mismo canto: conserva letra, setlists y tonos personales, y sigue en Mi iglesia. No tiene regreso. Se rechaza si General ya tiene uno con el mismo título y autor. Un arreglo entra después que su original. La versión nacida al editar un canto de General no pasa por aquí: hay que decidir si reemplaza al original o se suma, y eso es de la entrega 3.
 
 **Buscador:** la pantalla Canciones abre en «Mi iglesia», con filtro para «General». Al agregar a un setlist se busca en ambas, con «Mi iglesia» primero. Un canto de General que la iglesia ya versionó no se muestra dos veces. «Quitar de Mi iglesia» solo aplica a referencias y no toca setlists.
 

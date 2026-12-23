@@ -16,6 +16,7 @@ import { CopyNotice, ToVersion } from '../lyrics/SongVersion'
 import { useLyrics } from '../lyrics/lyrics-api'
 import type { Lyrics } from '../lyrics/lyrics-model'
 import { useViewPrefs } from '../lyrics/view-prefs'
+import { PromoteSong } from './PromoteSong'
 import { BPM_ERROR, LINKS_ERROR, LinksField, readBpm, readLinks, songFailureText } from './SongForm'
 import { useDesktop, type PanelContext } from './SongsPage'
 import { lyricsPath, useChurchSong, useDeleteSong, useLibraryAccess, useUpdateSong, type ChurchSongMark } from './songs-api'
@@ -158,6 +159,7 @@ function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: L
         </section>
 
         <div className="mt-6 grid gap-2 px-4">
+          <PromoteSong songId={songId} title={saved.title} lyrics={lyrics} visible={saved.visible} />
           {hasLyrics && <Button variant="quiet" block onClick={() => setDuplicating(true)}>Duplicar como arreglo nuevo</Button>}
           {!lyrics.makesCopy && <DeleteSong song={{ id: songId, title: saved.title }} />}
         </div>
@@ -178,7 +180,7 @@ function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: L
       </div>
 
       {duplicating && (
-        <DuplicateSheet songId={songId} title={saved.title} onClose={() => setDuplicating(false)}
+        <DuplicateSheet songId={songId} title={saved.title} ofChurch={lyrics.ofChurch} onClose={() => setDuplicating(false)}
           onCreated={(song) => { setDuplicating(false); void navigate(lyricsPath(song.id), { replace: true, state: { title: song.title, back: '/canciones' } }) }} />
       )}
       <TransposeSheet open={asking} from={saved.key} to={key} onClose={() => setAsking(false)} onChoose={(transpose) => void save(transpose)} />
@@ -241,7 +243,7 @@ function Unified({ song, lyrics, loadedAt, canMark }: { song: Song; lyrics: Lyri
           {canMark && <Switch checked={isNew} onCheckedChange={setIsNew} label="Canto nuevo" description="Se puede proponer en un setlist solo con la anticipación que fijan los Ajustes. Quita la marca cuando deje de ser nuevo." />}
         </div>
       ),
-      footer: lyrics.makesCopy ? null : <DeleteSong song={song} />,
+      footer: lyrics.makesCopy ? null : <div className="grid gap-2"><PromoteSong songId={song.id} title={saved.title} lyrics={lyrics} visible={saved.visible} /><DeleteSong song={song} /></div>,
     }} />
   )
 }
