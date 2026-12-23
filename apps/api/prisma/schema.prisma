@@ -135,6 +135,8 @@ model Church {
   newSongLeadWeeks Int @default(2)
   // Opt-in per church: the congregation view then shows each service's preacher and topic (never notes or passages).
   congregationShowsPreacher Boolean @default(false)
+  // The address of its public song page (`/cantos/<songPage>`); null = the page is off.
+  songPage String? @unique
   // Set once the default musical roles and restriction were created; deleting every role never re-seeds them.
   rolesSeeded Boolean @default(false)
   people ChurchPerson[]
@@ -376,7 +378,7 @@ model Song {
   bpm Int?
   // Reference links (YouTube, YouTube Music, Spotify), in the order they were added.
   links String[] @default([])
-  // Whether the public list of songs for the congregation shows this song. On by default: the whole library is shown until an editor hides a song.
+  // Whether the general public list (`/cantos`) shows this song; each church hides its own in `ChurchSong.hidden`. On by default.
   visibleToCongregation Boolean @default(true)
   entries SetlistEntry[]
   lyrics SongLyrics?
@@ -440,6 +442,8 @@ model ChurchSong {
   churchId String
   songId String
   isNew Boolean @default(false)
+  // Left out of what this church shows its congregation: its public song page and the links to propose songs.
+  hidden Boolean @default(false)
   church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
   song Song @relation(fields: [songId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
