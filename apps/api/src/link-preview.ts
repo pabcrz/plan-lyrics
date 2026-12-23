@@ -51,15 +51,18 @@ function rosterLine(service: Shown, both: boolean) {
   return `${shortDay.format(at(service.date))} ${at(service.date).getUTCDate()}: ${detail}`
 }
 
-/** What a shared link says about itself, made only of what the link shows. */
-export function linkPreview({ version, church, services }: { version: string; church: string; services: Shown[] }) {
+/** What a shared link says about itself, made only of what the link shows. `today` is the church's calendar day. */
+export function linkPreview({ version, church, services }: { version: string; church: string; services: Shown[] }, today: string) {
   const kind = KINDS[version] ?? 'Servicio'
   const [first, last] = [services[0], services.at(-1)]
   if (!first || !last) return { title: kind, description: church }
   if (services.length === 1) return { title: kind === 'Alabanza' && /^alabanza/i.test(first.name ?? '') ? first.name! : `${kind} · ${first.name || previewDay(first.date, first.slot)}`, description: [first.name && previewDay(first.date, first.slot), ...oneService(first), church].filter(Boolean).join(' · ') }
   const [from, to] = [first, last].map(service => monthName.format(at(service.date)))
-  const rest = services.length > DATES ? [`y ${services.length - DATES} más`] : []
-  return { title: `${kind} · ${from === to ? from : `${from} a ${to}`}`, description: [...services.slice(0, DATES).map(service => rosterLine(service, version === 'MINISTRY')), ...rest, church].join(' · ') }
+  // A range usually starts on the first of the month: only the dates ahead are news, unless it is all over.
+  const ahead = services.filter(service => service.date >= today)
+  const named = ahead.length ? ahead : services
+  const rest = named.length > DATES ? [`y ${named.length - DATES} más`] : []
+  return { title: `${kind} · ${from === to ? from : `${from} a ${to}`}`, description: [...named.slice(0, DATES).map(service => rosterLine(service, version === 'MINISTRY')), ...rest, church].join(' · ') }
 }
 
 export function previewPage(c: Context, title: string, description: string, status: 200 | 404 = 200) {

@@ -3,11 +3,11 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { Button, Field, Notice, Segmented, Switch, inputClass } from '../ui'
 import { ChurchGate, PageHeader, TopBar } from '../calendar/ChurchGate'
 import { useServices } from '../calendar/api'
-import { formatDaySlot, monthOf, shiftMonth, todayIn } from '../calendar/dates'
+import { addDays, formatDaySlot, monthOf, shiftMonth, todayIn } from '../calendar/dates'
 import { compareSlots, type Church } from '../calendar/model'
 import { CreatedSheet, createFailure } from './LinkSheets'
 import { useShareLinkActions } from './share-api'
-import { estimate, formatFull, lastDateOf, monthsBetween, type NewLink, type ShareLink } from './share-model'
+import { LINK_DAYS, estimate, formatFull, lastDateOf, monthsBetween, type NewLink, type ShareLink } from './share-model'
 import { DateField } from '../calendar/PickerFields'
 
 /** Tres enlaces son para alguien y muestran siempre lo mismo; el personalizado es para excepciones y empieza con todo apagado. */
@@ -55,6 +55,9 @@ function Form({ church }: { church: Church }) {
   const scope: NewLink['scope'] = kind === 'service' ? { kind: 'service', serviceId: chosen?.id ?? '' } : { kind: 'range', from, to }
   const reversed = kind === 'range' && from > to
   const summary = reversed || (kind === 'service' && !chosen) ? null : estimate(services, scope, drafts)
+
+  // La vigencia se cuenta desde el último servicio: si es menor que la de uno de hoy, ya pasaron todos.
+  const allPast = summary !== null && summary.activeUntil < addDays(today, LINK_DAYS)
 
   async function submit() {
     setSending(true)
@@ -116,6 +119,7 @@ function Form({ church }: { church: Church }) {
               30 días después del último servicio que incluye. Cualquiera que tenga el enlace puede verlo, sin cuenta{version === 'CONGREGATION' ? '' : ': compártelo solo con quien corresponde'}.
             </Notice>
           )}
+          {!loading && !error && allPast && <Notice tone="warn" icon="alert" title="Todos estos servicios ya pasaron">Puedes compartirlos como consulta, o elegir otras fechas.</Notice>}
           {!loading && !error && !summary && !reversed && <Notice tone="warn" icon="alert" title="No hay servicios en estas fechas">Elige otro rango.</Notice>}
           {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
         </div>

@@ -118,6 +118,15 @@ test('a long range names the months and only its first dates', async () => {
   expect(shown.description).toBe('dom 15: por confirmar · dom 22: por confirmar · dom 29: por confirmar · dom 6: por confirmar · y 2 más · Fixture Church A')
 })
 
+test('a range already under way names the dates ahead, today included; one that is over keeps its dates', async () => {
+  for (const date of ['2026-10-25', '2026-11-01', '2026-11-03', '2026-11-08', '2026-11-10', '2026-11-12', '2026-11-15']) await service(date)
+  const shown = await preview(await link('/api/share-links', { version: 'PRAISE', scope: november, blocks: { people: false } }))
+  expect(shown.title).toBe('Alabanza · noviembre')
+  expect(shown.description).toBe('jue 12: por confirmar · dom 15: por confirmar · Fixture Church A')
+  const over = await preview(await link('/api/share-links', { version: 'PRAISE', scope: { kind: 'range', from: '2026-10-25', to: '2026-11-08' }, blocks: { people: false } }))
+  expect(over.description).toBe('dom 25: por confirmar · dom 1: por confirmar · mar 3: por confirmar · dom 8: por confirmar · Fixture Church A')
+})
+
 test('the song list and the songbook preview how many songs they hold and the newest ones', async () => {
   await addSongs((await service('2026-11-22')).id, ['Canto recién llegado'])
   const list = await preview('/cantos')
