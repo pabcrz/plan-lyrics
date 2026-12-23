@@ -269,20 +269,39 @@ test('saves the tempo and the base key with the song, stays on the screen and ch
   expect(api.patches[2]).toEqual({ title: 'Otro título', author: 'Autora Uno', bpm: 72 })
 })
 
-test('the switch «Visible para la congregación» starts on and is sent only when it changes', async () => {
+test('whoever edits General changes the general list and the one of their church apart, each only when it changes', async () => {
   desktop(false)
   const api = server()
   app('/canciones/s1/editar')
-  const visible = await screen.findByRole('switch', { name: /Visible para la congregación/ })
+  const visible = await screen.findByRole('switch', { name: /Visible en la lista general/ })
   expect(visible).toBeChecked()
   fireEvent.click(visible)
   fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
   await waitFor(() => expect(api.patches).toHaveLength(1))
   expect(api.patches[0]).toEqual({ title: 'Canción de ejemplo', author: 'Autora Uno', bpm: null, visibleToCongregation: false })
+  expect(api.marks).toEqual([])
+  fireEvent.click(screen.getByRole('switch', { name: /Visible para la congregación de Betel/ }))
   fireEvent.change(screen.getByLabelText('Título'), { target: { value: 'Otro título' } })
   fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
   await waitFor(() => expect(api.patches).toHaveLength(2))
   expect(api.patches[1]).not.toHaveProperty('visibleToCongregation')
+  await waitFor(() => expect(api.marks).toEqual([{ visible: false }]))
+})
+
+test.each([false, true])('from a church only its own visibility is offered, for a General song or its own (desktop: %s)', async (wide) => {
+  for (const versionOf of [{ makesCopy: true }, { ofChurch: true }]) {
+    desktop(wide)
+    const api = server({ versionOf })
+    app('/canciones/s1/editar')
+    const visible = await screen.findByRole('switch', { name: /Visible para la congregación de Betel/ })
+    expect(visible).toBeChecked()
+    expect(screen.queryByRole('switch', { name: /lista general/ })).not.toBeInTheDocument()
+    fireEvent.click(visible)
+    fireEvent.click(screen.getByRole('button', { name: wide ? 'Guardar' : 'Guardar cambios' }))
+    await waitFor(() => expect(api.marks).toEqual([{ visible: false }]))
+    expect(api.patches[0]).not.toHaveProperty('visibleToCongregation')
+    cleanup()
+  }
 })
 
 test('the switch «Canto nuevo» starts off and is saved on the church only when it changes', async () => {

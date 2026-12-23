@@ -5,7 +5,7 @@ import { Button, Notice, Sheet, showToast } from '../ui'
 import { usePromoteSong } from './songs-api'
 
 /** Un canto que solo tiene esta iglesia: quien administra la plataforma puede pasarlo a General, tras saber quién lo verá. */
-export function PromoteSong({ songId, title, lyrics, visible }: { songId: string; title: string; lyrics: Lyrics; visible: boolean }) {
+export function PromoteSong({ songId, title, lyrics, visible, onDone }: { songId: string; title: string; lyrics: Lyrics; visible: boolean; onDone: () => void }) {
   const promote = usePromoteSong()
   const church = useChurch()
   const [confirming, setConfirming] = useState(false)
@@ -19,6 +19,7 @@ export function PromoteSong({ songId, title, lyrics, visible }: { songId: string
     setFailure('')
     try {
       await promote(songId)
+      onDone()
       showToast('El canto ya está en General')
     } catch (caught) {
       setFailure(caught instanceof ApiError && caught.code === 'Song exists' ? 'General ya tiene un canto con ese título y autor. Usa ese, o cambia el título de este y guárdalo antes de pasarlo.'

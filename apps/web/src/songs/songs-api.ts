@@ -36,8 +36,8 @@ export function useCreateSong() {
 
 export const lyricsPath = (songId: string) => `/canciones/${encodeURIComponent(songId)}/letra`
 
-/** Lo que esta iglesia dice de un canto: si está en Mi iglesia, si lo marcó como nuevo y si quien mira puede marcarlo. */
-export type ChurchSongMark = { inChurch: boolean; isNew: boolean; canEdit: boolean }
+/** Lo que esta iglesia dice de un canto: si está en Mi iglesia, si lo marcó como nuevo, si lo ve su congregación y si quien mira puede marcarlo. */
+export type ChurchSongMark = { inChurch: boolean; isNew: boolean; visible?: boolean; canEdit: boolean }
 export function useChurchSong(songId: string) {
   const api = useApiFetch()
   return useSinceOpened(useQuery({ queryKey: ['songs', 'church', songId], queryFn: () => api<ChurchSongMark>(`/api/songs/${encodeURIComponent(songId)}/church`), retry: false, refetchOnMount: 'always' }))
@@ -57,11 +57,11 @@ export function useAddToChurch() {
 export function useUpdateSong() {
   const api = useApiFetch()
   const client = useQueryClient()
-  // `key` es la tonalidad base de la letra: sin ella no cambia; con null se quita. `isNew` es de la iglesia, no del canto:
-  // va aparte y solo cuando cambia.
-  return useCallback(async (songId: string, { isNew, ...song }: { title: string; author: string; bpm?: number | null; links?: string[]; key?: string | null; visibleToCongregation?: boolean; isNew?: boolean }) => {
+  // `key` es la tonalidad base de la letra: sin ella no cambia; con null se quita. `isNew` y `visible` son de la iglesia, no
+  // del canto: van aparte y solo cuando cambian.
+  return useCallback(async (songId: string, { isNew, visible, ...song }: { title: string; author: string; bpm?: number | null; links?: string[]; key?: string | null; visibleToCongregation?: boolean; isNew?: boolean; visible?: boolean }) => {
     const saved = await api<Song>(`/api/songs/${encodeURIComponent(songId)}`, { method: 'PATCH', body: song })
-    if (isNew !== undefined) await api(`/api/songs/${encodeURIComponent(saved.id)}/church`, { method: 'PUT', body: { isNew } })
+    if (isNew !== undefined || visible !== undefined) await api(`/api/songs/${encodeURIComponent(saved.id)}/church`, { method: 'PUT', body: { isNew, visible } })
     // La letra trae los datos de la canción: queda vieja pero no se vuelve a pedir ya, para no reiniciar un editor abierto.
     await Promise.all([refreshSongs(client), client.invalidateQueries({ queryKey: ['lyrics', songId], refetchType: 'none' })])
     return saved

@@ -49,8 +49,9 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/p/:token" element={<ProposalPage />} />
           {/* Cancionero público: letras publicadas, sin Clerk ni sesión. */}
           <Route path="/cancionero" element={<SongbookPage />} />
-          {/* Lista pública de cantos de la iglesia: sin Clerk ni sesión. */}
+          {/* Listas públicas de cantos, la general y la de cada iglesia: sin Clerk ni sesión. */}
           <Route path="/cantos" element={<SongListPage />} />
+          <Route path="/cantos/:address" element={<SongListPage />} />
           <Route path="*" element={<Suspense fallback={null}><ClerkApp publishableKey={import.meta.env.VITE_CLERK_PUBLISHABLE_KEY} /></Suspense>} />
         </Routes>
         {/* Avisos breves que siguen a la vista al cambiar de pantalla (`showToast`). */}

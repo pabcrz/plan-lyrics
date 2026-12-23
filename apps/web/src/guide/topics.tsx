@@ -92,6 +92,7 @@ export const TOPICS: Topic[] = [
       { title: 'Con la congregación', steps: [
         { text: <>Abre el servicio, toca <b>Compartir</b> y luego <b>Compartir alabanza</b>.</> },
         { text: 'Muestra los cantos con sus letras publicadas, sin equipos ni directores. Siempre es el mismo enlace para ese servicio.' },
+        { text: <>Para compartir todos los cantos de tu iglesia, usa <b>Copiar enlace</b> en <b>Compartir</b>; en <b>Elegir cantos</b> ocultas los que no quieras mostrar.</> },
       ] },
     ],
   },

@@ -4,6 +4,7 @@ import { Button, Icon, Notice, Switch, Toast, type IconName } from '../ui'
 import { ChurchGate, PageHeader, TopBar } from '../calendar/ChurchGate'
 import { ApiError, useSaveChurch } from '../calendar/api'
 import type { Church } from '../calendar/model'
+import { ChurchSongs } from './ChurchSongsPage'
 import { LinkSheet } from './LinkSheets'
 import { useShareLinks } from './share-api'
 import { customContents, expiryNote, scopeLabel, versionLabel, type ShareLink } from './share-model'
@@ -103,6 +104,7 @@ function Home({ church }: { church: Church }) {
             <CreateRow icon="settings" title="Personalizado" hint="Para una excepción: eliges qué incluir." to="/compartir/enlace?para=personalizado" />
           </div>
         </section>
+        <ChurchSongs church={church} onDone={setToast} />
         <section aria-labelledby="crear" className="grid gap-2">
           <h2 id="crear" className="m-0 font-display text-xl font-extrabold">Imágenes y PDF</h2>
           <div className="grid divide-y divide-line overflow-hidden rounded-lg bg-surface">
