@@ -56,7 +56,7 @@ export function linkPreview({ version, church, services }: { version: string; ch
   const kind = KINDS[version] ?? 'Servicio'
   const [first, last] = [services[0], services.at(-1)]
   if (!first || !last) return { title: kind, description: church }
-  if (services.length === 1) return { title: `${kind} · ${first.name || previewDay(first.date, first.slot)}`, description: [first.name && previewDay(first.date, first.slot), ...oneService(first), church].filter(Boolean).join(' · ') }
+  if (services.length === 1) return { title: kind === 'Alabanza' && /^alabanza/i.test(first.name ?? '') ? first.name! : `${kind} · ${first.name || previewDay(first.date, first.slot)}`, description: [first.name && previewDay(first.date, first.slot), ...oneService(first), church].filter(Boolean).join(' · ') }
   const [from, to] = [first, last].map(service => monthName.format(at(service.date)))
   const rest = services.length > DATES ? [`y ${services.length - DATES} más`] : []
   return { title: `${kind} · ${from === to ? from : `${from} a ${to}`}`, description: [...services.slice(0, DATES).map(service => rosterLine(service, version === 'MINISTRY')), ...rest, church].join(' · ') }

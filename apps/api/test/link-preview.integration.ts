@@ -102,6 +102,10 @@ test('a special service is previewed by its name, and the ministry roster names 
   const praise = await preview(await link('/api/share-links', { version: 'CONGREGATION', scope: { kind: 'service', serviceId: special.id } }))
   expect(praise.title).toBe('Alabanza · Aniversario')
   expect(praise.description).toBe('domingo 22 de noviembre · Fixture Church A')
+  // A name that already says «Alabanza» is not said twice, as in the page.
+  await db.service.update({ where: { id: special.id }, data: { title: 'Alabanza de fin de año' } })
+  expect((await preview(await link('/api/share-links', { version: 'CONGREGATION', scope: { kind: 'service', serviceId: special.id } }))).title).toBe('Alabanza de fin de año')
+  await db.service.update({ where: { id: special.id }, data: { title: 'Aniversario' } })
   const roster = await preview(await link('/api/share-links', { version: 'MINISTRY', scope: november }))
   expect(roster.title).toBe('Ministerio · noviembre')
   expect(roster.description).toBe(`dom 22: Aniversario, La fe, dirige ${await directorName()}, predica ${await directorName()} · dom 29: dirige ${await directorName()} · Fixture Church A`)

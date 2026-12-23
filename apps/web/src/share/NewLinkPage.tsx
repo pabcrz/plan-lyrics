@@ -36,7 +36,8 @@ function Form({ church }: { church: Church }) {
   const { create } = useShareLinkActions()
   const today = todayIn()
   const [kind, setKind] = useState<'range' | 'service'>(initialScope)
-  const [from, setFrom] = useState(today)
+  // Desde el día 1 y no desde hoy: con las mismas fechas la API devuelve el mismo enlace todo el mes.
+  const [from, setFrom] = useState(`${monthOf(today)}-01`)
   const [to, setTo] = useState(lastDateOf(monthOf(today)))
   const [serviceId, setServiceId] = useState('')
   const [blocks, setBlocks] = useState({ lyrics: false, keys: false, preaching: false, notes: false, people: false })

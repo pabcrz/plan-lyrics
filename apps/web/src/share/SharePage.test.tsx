@@ -135,6 +135,17 @@ test('a new link for a range shows how many services it covers and until when, a
   expect(within(screen.getByRole('dialog')).getByText(new RegExp(`^${window.location.origin}/m/`))).toBeTruthy()
 })
 
+test('a range starts on the first of the month, so asking again on another day is the same link', async () => {
+  const { calls } = stubShare({ services, church: { usesPreaching: true } })
+  create()
+  await screen.findByText(/activo hasta/)
+  fireEvent.click(screen.getByRole('button', { name: 'Crear enlace' }))
+  await screen.findByText('Enlace listo')
+  const { scope } = requests(calls, 'POST')[0]!.body as { scope: { from: string; to: string } }
+  expect(scope.from).toMatch(/-01$/)
+  expect(scope.to.slice(0, 7)).toBe(scope.from.slice(0, 7))
+})
+
 test('each link for someone has nothing to configure', async () => {
   for (const [name, title, version, blocks] of [
     [/^Alabanza/, 'Enlace de alabanza', 'CONGREGATION', { keys: false, notes: false, people: false }],
@@ -340,6 +351,8 @@ test('the custom link is the last one, starts with everything off and sends only
   await screen.findByText('Enlace listo')
   expect(requests(calls, 'POST')[0]?.body).toMatchObject({ version: 'CUSTOM', blocks: { lyrics: false, keys: true, preaching: false, notes: false, people: false } })
   fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
-  fireEvent.click(await screen.findByRole('button', { name: /^Personalizado ·/ }))
+  const row = await screen.findByRole('button', { name: /^Personalizado ·/ })
+  expect(row.textContent).toContain('los cantos, tonos y BPM')
+  fireEvent.click(row)
   expect((await screen.findByRole('dialog')).textContent).toContain('Quien lo tenga ve los cantos, tonos y BPM.')
 })

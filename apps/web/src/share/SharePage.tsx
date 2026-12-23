@@ -6,7 +6,7 @@ import { ApiError, useSaveChurch } from '../calendar/api'
 import type { Church } from '../calendar/model'
 import { LinkSheet } from './LinkSheets'
 import { useShareLinks } from './share-api'
-import { expiryNote, scopeLabel, versionLabel, type ShareLink } from './share-model'
+import { customContents, expiryNote, scopeLabel, versionLabel, type ShareLink } from './share-model'
 
 export function SharePage() {
   return <ChurchGate>{(church) => (church.canEdit ? <Home church={church} /> : <ReadOnly church={church} />)}</ChurchGate>
@@ -32,7 +32,7 @@ function LinkRow({ link, onOpen }: { link: ShareLink; onOpen: () => void }) {
   return (
     <li>
       <button type="button" onClick={onOpen} className="flex min-h-16 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-4 py-2 text-left hover:bg-surface-2">
-        <span className="flex-1 font-semibold">{versionLabel[link.version]} · {scopeLabel(link.scope)}<small className="block font-normal text-text-3">{expiryNote(link)}</small></span>
+        <span className="flex-1 font-semibold">{versionLabel[link.version]} · {scopeLabel(link.scope)}<small className="block font-normal text-text-3">{link.version === 'CUSTOM' && <span className="block first-letter:uppercase">{customContents(link.blocks)}</span>}{expiryNote(link)}</small></span>
         <Pill active={link.status === 'ACTIVE'} />
       </button>
     </li>
