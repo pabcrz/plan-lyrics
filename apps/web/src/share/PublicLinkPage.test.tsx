@@ -31,12 +31,12 @@ function serve(status: number, body: unknown) {
 test('shows the service without a session: no Authorization, no cookies, no cache', async () => {
   const fetcher = serve(200, view())
   open()
-  expect(await screen.findByRole('heading', { name: 'Servicio completo' })).toBeTruthy()
+  // Un enlace de un solo servicio dice qué es y de qué iglesia encima de la fecha.
+  expect(await screen.findByText('Servicio completo · Betel')).toBeTruthy()
   const [url, init] = fetcher.mock.calls[0]!
   expect(url).toBe(`/api/public/links/${token}`)
   expect(init).toMatchObject({ credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' })
   expect(JSON.stringify(init)).not.toMatch(/Authorization/i)
-  expect(screen.getByText('Betel')).toBeTruthy()
   expect(screen.getByText('Solo lectura · disponible hasta el 26 ene 2027')).toBeTruthy()
 })
 
@@ -71,8 +71,8 @@ test('tones appear only when the link carries them, and notes only when it inclu
   expect(setlist.textContent).toContain('G')
   // El BPM va junto al tono, solo en la canción que lo tiene.
   const [first, second] = within(setlist).getAllByRole('listitem')
-  // Arriba el título y el tono; abajo el autor y el BPM.
-  expect(first.textContent).toBe('1Canción de ejemploGAutora Uno72 BPM')
+  // Título, autor y BPM; el tono, a la derecha.
+  expect(first.textContent).toBe('1Canción de ejemploAutora Uno72 BPMG')
   expect(second.textContent).toBe('2Himno ficticioD')
   expect(screen.getByText('Puntos a considerar')).toBeTruthy()
   expect(screen.getByText('uno').tagName).toBe('STRONG')
@@ -88,13 +88,13 @@ test('tones appear only when the link carries them, and notes only when it inclu
 test('a praise link shows no preaching and a preaching link no setlist, because the API sends neither', async () => {
   serve(200, view({ version: 'PRAISE', services: [{ date: '2026-12-04', slot: 'SINGLE', director: 'Ana Ramírez', setlist: [] }] }))
   open()
-  await screen.findByRole('heading', { name: 'Alabanza' })
+  await screen.findByText('Alabanza · Betel')
   expect(screen.queryByRole('region', { name: 'Predicación' })).toBeNull()
   expect(screen.getByText('El setlist aún no está listo.')).toBeTruthy()
   cleanup()
   serve(200, view({ version: 'PREACHING', services: [{ date: '2026-12-04', slot: 'SINGLE', preaching: null }] }))
   open()
-  await screen.findByRole('heading', { name: 'Predicación' })
+  await screen.findByText('Predicación · Betel')
   expect(screen.queryByRole('list', { name: 'Setlist' })).toBeNull()
   expect(screen.getByText('Sin predicación asignada.')).toBeTruthy()
 })
@@ -104,7 +104,7 @@ test('the morning service of a date is listed before the afternoon one', async (
   serve(200, view({ services: [service('AFTERNOON'), service('MORNING')] }))
   open()
   await screen.findByRole('heading', { name: 'Servicio completo' })
-  const cards = screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.closest('li')?.textContent)
+  const cards = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.closest('li')?.textContent)
   expect(cards[0]).toContain('Mañana')
   expect(cards[1]).toContain('Tarde')
 })
@@ -141,7 +141,7 @@ test('too many requests and a broken connection are said apart, with a retry', a
 test('the page asks not to be indexed or to leak its address, and takes that back on leaving', async () => {
   serve(200, view())
   const { unmount } = open()
-  await screen.findByRole('heading', { name: 'Servicio completo' })
+  await screen.findByText('Servicio completo · Betel')
   expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toContain('noindex')
   expect(document.querySelector('meta[name="referrer"]')?.getAttribute('content')).toBe('no-referrer')
   expect(document.title).toBe('Servicio completo · Betel')
@@ -203,6 +203,30 @@ test('like a hymnal, each song with lyrics opens its own page; one without lyric
   expect(screen.queryByText('Estrofa inventada')).toBeNull()
 })
 
+test('the whole line of a song is the button: its number, its author and the empty space open it too', async () => {
+  serve(200, withLyrics())
+  open()
+  const row = await screen.findByRole('button', { name: 'Canción de ejemplo' })
+  // Una capa ::after sobre la fila no sirve: al presionar, el botón se encoge y la capa se reduce al título.
+  expect(row.parentElement!.tagName).toBe('LI')
+  expect(row.parentElement!.children).toHaveLength(1)
+  fireEvent.click(within(row).getByText('Autora Uno'))
+  expect(screen.getByRole('heading', { level: 1, name: 'Canción de ejemplo' })).toBeTruthy()
+})
+
+test('a link of one service is titled with its date; one of several dates keeps the general title', async () => {
+  const one = withLyrics()
+  serve(200, one)
+  open()
+  expect((await screen.findByRole('heading', { level: 1 })).textContent).toMatch(/de \w+/)
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  cleanup()
+  serve(200, { ...one, services: [...one.services, { ...one.services[0]!, date: '2026-12-11' }] })
+  open()
+  expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Setlist')
+  expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(2)
+})
+
 test('repeats are drawn with slashes, without doubling the ones already written in the lyrics', async () => {
   serve(200, withLyrics())
   open()
@@ -228,15 +252,15 @@ test('the next and previous buttons turn the page between the songs that have ly
   expect(screen.getByRole('list', { name: 'Setlist' })).toBeTruthy()
 })
 
-test('the congregation page buttons say only «Siguiente» and «Anterior»; a ministry link also names the song', async () => {
+test('the congregation page buttons say only «Siguiente» and «Anterior»; a ministry link names the song', async () => {
   for (const [version, extra] of [['CONGREGATION', false], ['FULL', true]] as const) {
     serve(200, { ...withLyrics(), version })
     open()
     fireEvent.click(await screen.findByRole('button', { name: /Canción de ejemplo/ }))
     const next = screen.getByRole('button', { name: /^Siguiente/ })
-    expect(next.textContent, version).toBe(extra ? 'SiguienteHimno ficticio' : 'Siguiente')
+    expect(next.textContent, version).toBe(extra ? 'Himno ficticio' : 'Siguiente')
     fireEvent.click(next)
-    expect(screen.getByRole('button', { name: /^Anterior/ }).textContent, version).toBe(extra ? 'AnteriorCanción de ejemplo' : 'Anterior')
+    expect(screen.getByRole('button', { name: /^Anterior/ }).textContent, version).toBe(extra ? 'Canción de ejemplo' : 'Anterior')
     cleanup()
     window.history.replaceState(null, '', '/')
   }
@@ -276,9 +300,9 @@ test('a moment and the songs that belong to it read as one block, «Ofrenda · 2
     const card = (await screen.findByRole('heading', { name: /viernes,? 4 de diciembre/ })).closest('li')!
     const block = within(card).getByRole('list', { name: 'Cantos de Ofrenda' })
     expect(within(card).getByText('Ofrenda · 2 cantos')).toBeTruthy()
-    expect(within(block).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['2Himno ficticioDAutor Dos', '3Tema inventado'])
+    expect(within(block).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['2Himno ficticioAutor DosD', '3Tema inventado'])
     const setlist = within(card).getByRole('list', { name: 'Setlist' })
-    expect([...setlist.children].map((item) => item.firstElementChild?.textContent)).toEqual(['1', 'Ofrenda · 2 cantos', '4'])
+    expect([...setlist.children].map((item) => item.firstElementChild?.textContent)).toEqual(['1Canción de ejemploAutora UnoG', 'Ofrenda · 2 cantos', '4Otro canto'])
     cleanup()
   }
 })
