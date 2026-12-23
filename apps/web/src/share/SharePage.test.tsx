@@ -135,7 +135,7 @@ test('a new link for a range shows how many services it covers and until when, a
   expect(within(screen.getByRole('dialog')).getByText(new RegExp(`^${window.location.origin}/m/`))).toBeTruthy()
 })
 
-test('there are exactly three links to create, each for someone and with nothing to configure', async () => {
+test('each link for someone has nothing to configure', async () => {
   for (const [name, title, version, blocks] of [
     [/^Alabanza/, 'Enlace de alabanza', 'CONGREGATION', { keys: false, notes: false, people: false }],
     [/^Predicaciones/, 'Enlace de predicaciones', 'PREACHING', { keys: false, notes: true, people: true }],
@@ -320,4 +320,26 @@ test('drafts are not offered or counted for a link, because the API leaves them 
   cleanup()
   create('predicaciones')
   expect(await screen.findByText(/^2 servicios · activo hasta/)).toBeTruthy()
+})
+
+test('the custom link is the last one, starts with everything off and sends only what was turned on', async () => {
+  const { calls } = stubShare({ services, links: [], church: { usesPreaching: true } })
+  home()
+  const rows = within((await screen.findByRole('heading', { name: 'Enlaces' })).closest('section')!).getAllByRole('button')
+  expect(rows.at(-1)!.textContent).toMatch(/^Personalizado/)
+  fireEvent.click(rows.at(-1)!)
+  await screen.findByText(/1 servicio · activo hasta/)
+  expect(screen.getAllByRole('switch').map((item) => item.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false', 'false'])
+  fireEvent.click(screen.getByRole('switch', { name: 'Tonos y BPM' }))
+  // Las notas dependen de la predicación: al apagarla no se quedan encendidas a escondidas.
+  fireEvent.click(screen.getByRole('switch', { name: 'Predicación' }))
+  fireEvent.click(screen.getByRole('switch', { name: 'Notas de predicación' }))
+  fireEvent.click(screen.getByRole('switch', { name: 'Predicación' }))
+  expect(screen.queryByRole('switch', { name: 'Notas de predicación' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Crear enlace' }))
+  await screen.findByText('Enlace listo')
+  expect(requests(calls, 'POST')[0]?.body).toMatchObject({ version: 'CUSTOM', blocks: { lyrics: false, keys: true, preaching: false, notes: false, people: false } })
+  fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Personalizado ·/ }))
+  expect((await screen.findByRole('dialog')).textContent).toContain('Quien lo tenga ve los cantos, tonos y BPM.')
 })

@@ -16,7 +16,7 @@ type Shown = {
   setlist?: Array<{ kind: string; title?: string }>
   preaching?: { topic?: string; passages?: string[]; preacher?: string } | null
 }
-const KINDS: Record<string, string> = { PRAISE: 'Alabanza', PREACHING: 'Predicación', FULL: 'Servicio', CONGREGATION: 'Alabanza', MINISTRY: 'Ministerio' }
+const KINDS: Record<string, string> = { PRAISE: 'Alabanza', PREACHING: 'Predicación', FULL: 'Servicio', CONGREGATION: 'Alabanza', MINISTRY: 'Ministerio', CUSTOM: 'Servicio' }
 const monthName = new Intl.DateTimeFormat('es-MX', { month: 'long', timeZone: 'UTC' })
 const shortDay = new Intl.DateTimeFormat('es-MX', { weekday: 'short', timeZone: 'UTC' })
 const at = (date: string) => new Date(`${date}T00:00:00Z`)

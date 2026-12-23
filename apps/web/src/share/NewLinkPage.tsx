@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { Button, Field, Notice, Segmented, inputClass } from '../ui'
+import { Button, Field, Notice, Segmented, Switch, inputClass } from '../ui'
 import { ChurchGate, PageHeader, TopBar } from '../calendar/ChurchGate'
 import { useServices } from '../calendar/api'
 import { formatDaySlot, monthOf, shiftMonth, todayIn } from '../calendar/dates'
@@ -10,11 +10,12 @@ import { useShareLinkActions } from './share-api'
 import { estimate, formatFull, lastDateOf, monthsBetween, type NewLink, type ShareLink } from './share-model'
 import { DateField } from '../calendar/PickerFields'
 
-/** Los tres enlaces que se crean: cada uno es para alguien y muestra siempre lo mismo, sin opciones que elegir. */
+/** Tres enlaces son para alguien y muestran siempre lo mismo; el personalizado es para excepciones y empieza con todo apagado. */
 const KINDS = {
   alabanza: { version: 'CONGREGATION', title: 'Enlace de alabanza', scope: 'service', shows: 'Los cantos de cada fecha con su letra. Nunca directores, equipos, tonos, BPM ni notas.' },
   predicaciones: { version: 'PREACHING', title: 'Enlace de predicaciones', scope: 'range', shows: 'Quién predica, el tema, las citas y las notas de cada fecha. Sin cantos, tonos ni BPM.' },
   ministerio: { version: 'MINISTRY', title: 'Enlace del ministerio', scope: 'range', shows: 'El rol por fechas: el nombre si es un servicio especial, el tema, quién dirige y quién predica. Sin cantos ni notas.' },
+  personalizado: { version: 'CUSTOM', title: 'Enlace personalizado', scope: 'service', shows: 'La lista de cantos con su autor y solo lo que actives aquí.' },
 } as const
 const kindOf = (query: URLSearchParams) => KINDS[query.get('para') as keyof typeof KINDS] ?? KINDS.alabanza
 
@@ -38,6 +39,8 @@ function Form({ church }: { church: Church }) {
   const [from, setFrom] = useState(today)
   const [to, setTo] = useState(lastDateOf(monthOf(today)))
   const [serviceId, setServiceId] = useState('')
+  const [blocks, setBlocks] = useState({ lyrics: false, keys: false, preaching: false, notes: false, people: false })
+  const block = (key: keyof typeof blocks) => ({ checked: blocks[key], onCheckedChange: (on: boolean) => { setBlocks((prev) => ({ ...prev, [key]: on })); setFailure('') } })
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState('')
   const [created, setCreated] = useState<ShareLink | null>(null)
@@ -56,8 +59,10 @@ function Form({ church }: { church: Church }) {
     setSending(true)
     setFailure('')
     try {
-      // Las notas van en el de predicaciones: son los puntos de quien predica. En los demás la API no admite bloques.
-      setCreated(await create({ version, scope, blocks: { keys: false, notes: version === 'PREACHING', people: version !== 'CONGREGATION' } }))
+      // Las notas van en el de predicaciones: son los puntos de quien predica. Alabanza y ministerio no admiten bloques.
+      setCreated(await create({ version, scope, blocks: version === 'CUSTOM'
+        ? { ...blocks, notes: blocks.preaching && blocks.notes }
+        : { keys: false, notes: version === 'PREACHING', people: version !== 'CONGREGATION' } }))
     } catch (caught) { setFailure(createFailure(caught)) } finally { setSending(false) }
   }
 
@@ -90,6 +95,17 @@ function Form({ church }: { church: Church }) {
             </div>
           )}
         </fieldset>
+
+        {version === 'CUSTOM' && (
+          <fieldset className="m-0 grid gap-3 border-0 p-0">
+            <legend className="mb-2 font-display text-xl font-extrabold">Qué incluye</legend>
+            <Switch {...block('lyrics')} label="Letra" description="La letra publicada de cada canto." />
+            <Switch {...block('keys')} label="Tonos y BPM" />
+            {church.usesPreaching && <Switch {...block('preaching')} label="Predicación" description="El tema y las citas." />}
+            {church.usesPreaching && blocks.preaching && <Switch {...block('notes')} label="Notas de predicación" description="Los puntos a considerar de cada tema." />}
+            <Switch {...block('people')} label="Nombres" description={church.usesPreaching ? 'Quién dirige y, si incluyes la predicación, quién predica.' : 'Quién dirige.'} />
+          </fieldset>
+        )}
 
         <div aria-live="polite" className="grid gap-3">
           {loading && !reversed && <p role="status" className="m-0 text-text-2">Buscando servicios…</p>}

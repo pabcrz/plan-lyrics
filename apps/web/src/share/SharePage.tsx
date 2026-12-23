@@ -100,6 +100,7 @@ function Home({ church }: { church: Church }) {
             <CreateRow icon="music" title="Alabanza" hint="Para la congregación: los cantos con su letra." to="/compartir/enlace?para=alabanza" />
             {church.usesPreaching && <CreateRow icon="doc" title="Predicaciones" hint="Para quienes predican: tema, citas y notas por fecha." to="/compartir/enlace?para=predicaciones" />}
             <CreateRow icon="users" title="Ministerio" hint="Para pastores y líderes: el rol de quién dirige y predica por fecha." to="/compartir/enlace?para=ministerio" />
+            <CreateRow icon="settings" title="Personalizado" hint="Para una excepción: eliges qué incluir." to="/compartir/enlace?para=personalizado" />
           </div>
         </section>
         <section aria-labelledby="crear" className="grid gap-2">

@@ -25,6 +25,7 @@ const reset = async () => {
   await db.shareLink.deleteMany()
   await db.service.deleteMany()
   await db.closedDate.deleteMany()
+  await db.songLyrics.deleteMany()
   await db.song.deleteMany()
   await db.church.updateMany({ data: { congregationShowsPreacher: false } })
   await db.church.update({ where: { id: 'church-a' }, data: { usesPreaching: true } })
@@ -476,4 +477,32 @@ test('asking again for the same link gives the one that is active, with its vali
   const fresh = await create('editor', { version: 'CONGREGATION', scope })
   expect(fresh.status).toBe(201)
   expect((await json(fresh)).id).not.toBe(first.id)
+})
+
+test('the custom link shows the bare list of songs until something is turned on, and then only that', async () => {
+  const created = await fullService()
+  const first = await db.setlistEntry.findFirstOrThrow({ where: { serviceId: created.id, position: 0 }, select: { songId: true } })
+  const type = await db.sectionType.findFirstOrThrow()
+  await db.songLyrics.create({ data: { songId: first.songId!, published: true, sections: { create: { position: 0, typeId: type.id, text: 'Línea inventada' } } } })
+  const custom = async (blocks?: Record<string, boolean>) => {
+    const link = await json(await create('editor', { version: 'CUSTOM', scope: { kind: 'service', serviceId: created.id }, ...(blocks ? { blocks } : {}) }))
+    return { link, service: (await json(await open(link.path))).services[0] }
+  }
+  const bare = await custom()
+  expect(bare.link.blocks).toEqual({ keys: false, notes: false, people: false, lyrics: false, preaching: false })
+  expect(bare.service).toEqual({ date: '2026-11-13', slot: 'SINGLE', setlist: [
+    { kind: 'SONG', title: 'Canción ficticia uno', author: 'Autora Uno' }, { kind: 'MOMENT', name: 'Ofrenda' }, { kind: 'SONG', title: 'Canción ficticia dos', author: 'Autor Dos' },
+  ] })
+  const lyrics = await custom({ lyrics: true })
+  expect(lyrics.link.id).not.toBe(bare.link.id)
+  expect(lyrics.service.setlist[0].lyrics).toHaveLength(1)
+  expect(lyrics.service.setlist[0]).not.toHaveProperty('key')
+  expect((await custom({ keys: true })).service.setlist[0]).toMatchObject({ key: 'G', bpm: 72 })
+  expect((await custom({ people: true })).service).toMatchObject({ director: 'Director person-a' })
+  expect((await custom({ preaching: true })).service.preaching).toEqual({ topic: 'La fe', passages: ['Hebreos 11:1'] })
+  expect((await custom({ preaching: true, notes: true, people: true })).service.preaching).toMatchObject({ preacher: 'Luis Ficticio', notes: '- Nota interna **uno**' })
+  // The same choice is the same link.
+  expect((await custom({ lyrics: true })).link.id).toBe(lyrics.link.id)
+  await db.church.update({ where: { id: 'church-a' }, data: { usesPreaching: false } })
+  expect((await create('editor', { version: 'CUSTOM', blocks: { preaching: true } })).status).toBe(409)
 })

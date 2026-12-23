@@ -89,6 +89,15 @@ describe('blocks', () => {
     for (const asked of [{ keys: true }, { notes: true }, { people: true }]) expect(effectiveBlocks('CONGREGATION', asked)).toBeNull()
   })
 
+  test('the custom version starts with everything off, gives only what is asked, and has no notes without preaching', () => {
+    const off = { keys: false, notes: false, people: false, lyrics: false, preaching: false }
+    expect(effectiveBlocks('CUSTOM', undefined)).toEqual(off)
+    expect(effectiveBlocks('CUSTOM', { lyrics: true, keys: true })).toEqual({ ...off, lyrics: true, keys: true })
+    expect(effectiveBlocks('CUSTOM', { notes: true })).toBeNull()
+    for (const version of ['PRAISE', 'PREACHING', 'FULL', 'CONGREGATION', 'MINISTRY'] as const)
+      for (const asked of [{ lyrics: true }, { preaching: true }]) expect(effectiveBlocks(version, asked)).toBeNull()
+  })
+
   test('a block the version cannot show is rejected, never ignored', () => {
     expect(effectiveBlocks('PRAISE', { notes: true })).toBeNull()
     expect(effectiveBlocks('PREACHING', { keys: true })).toBeNull()

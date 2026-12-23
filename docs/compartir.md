@@ -2,23 +2,24 @@
 
 Parte de la etapa 1 (ver [Compartir servicios](producto.md#compartir-servicios) en el plan de producto). Quien recibe lo compartido no necesita cuenta. Misma regla de iglesia que [servicios y calendario](servicios-calendario.md#iglesia-activa): en las rutas autenticadas la iglesia sale siempre del acceso de la sesión y nunca del cliente (`400` si el cuerpo trae `churchId`; los ids de otra iglesia no existen: `404`).
 
-## Los tres enlaces
+## Los enlaces
 
 | Enlace | Versión | Para quién | Qué muestra |
 | --- | --- | --- | --- |
 | **Alabanza** | `CONGREGATION` | La congregación | Los cantos con su letra. Predicador y tema solo si la iglesia lo activa. |
 | **Predicaciones** | `PREACHING` | Quienes predican | Predicador, tema, citas y notas por fecha. Sin cantos, tonos ni BPM. |
 | **Ministerio** | `MINISTRY` | Pastores, líderes, directores y predicadores | El rol por fechas: nombre especial, tema, quién dirige y quién predica. Sin cantos, citas ni notas. |
+| **Personalizado** | `CUSTOM` | Una excepción | La lista de cantos con su autor y solo lo que se active: letra, tonos y BPM, predicación (y sus notas) y nombres. Todo empieza apagado. |
 
-Son los únicos que se crean desde Compartir y no tienen opciones. Un servicio con nombre especial («Navidad», «Bautizos») se titula con ese nombre y la fecha va debajo; el de alabanza dice «Alabanza Navidad» o «Alabanza» y la fecha.
+Los tres primeros no tienen opciones; el personalizado va al final. Alabanza no ofrece tonos: para eso está el personalizado. Un servicio con nombre especial («Navidad», «Bautizos») se titula con ese nombre y la fecha va debajo; el de alabanza dice «Alabanza Navidad» o «Alabanza» y la fecha.
 
-**Un solo enlace por versión y alcance.** Pedir uno que ya existe y sigue activo devuelve el mismo (`200` en lugar de `201`), con sus fechas y su vigencia al día. Uno revocado o vencido no se reutiliza.
+**Un solo enlace por versión, alcance y opciones.** Pedir uno que ya existe y sigue activo devuelve el mismo (`200` en lugar de `201`), con sus fechas y su vigencia al día. Uno revocado o vencido no se reutiliza.
 
 `PRAISE` y `FULL` llevan setlist y personas. Compartir ya no las ofrece: solo las crea el aviso de participación para quien toca o predica sin cuenta, y siguen valiendo en los enlaces ya enviados.
 
 ## Reglas de los enlaces
 
-Un enlace de solo lectura, sin iniciar sesión, por **un servicio** o por un **rango de fechas** (hasta 366 días). La versión decide qué muestra: las tres de arriba, más `PRAISE` (fechas, quién dirige y setlists) y `FULL` (alabanza y predicación, con horario y orden de los cantos). `CONGREGATION` se detalla en la [vista de congregantes](#vista-de-congregantes).
+Un enlace de solo lectura, sin iniciar sesión, por **un servicio** o por un **rango de fechas** (hasta 366 días). La versión decide qué muestra: las de arriba, más `PRAISE` (fechas, quién dirige y setlists) y `FULL` (alabanza y predicación, con horario y orden de los cantos). `CONGREGATION` se detalla en la [vista de congregantes](#vista-de-congregantes).
 
 ### Rutas
 
@@ -27,7 +28,7 @@ Las tres de gestión exigen sesión y que quien llama administre o edite servici
 | Ruta | Resultado |
 | --- | --- |
 | `GET /api/share-links` | Los últimos 100 enlaces de la iglesia, del más reciente al más antiguo. |
-| `POST /api/share-links` | `201` con el enlace, o `200` con el que ya estaba activo para la misma versión, alcance y bloques. Cuerpo estricto: `{version, scope, blocks?}`; `scope` es `{kind:"service", serviceId}` o `{kind:"range", from, to}` (`YYYY-MM-DD`); `blocks` es `{keys?, notes?, people?}`. |
+| `POST /api/share-links` | `201` con el enlace, o `200` con el que ya estaba activo para la misma versión, alcance y bloques. Cuerpo estricto: `{version, scope, blocks?}`; `scope` es `{kind:"service", serviceId}` o `{kind:"range", from, to}` (`YYYY-MM-DD`); `blocks` es `{keys?, notes?, people?, lyrics?, preaching?}`. |
 | `POST /api/share-links/:id/revoke` | Revoca ahora mismo. `409 {"error":"Link inactive"}` si ya estaba desactivado. |
 | `POST /api/share-links/:id/reactivate` | Vuelve a activarlo por 30 días desde hoy. `409 {"error":"Link active"}` si sigue activo y `409 {"error":"Reactivation used"}` si ya se reactivó una vez. |
 | `GET /api/public/links/:token` | **Pública.** La vista del enlace (ver abajo). |
@@ -44,7 +45,7 @@ Errores al crear: `400 Invalid request` (cuerpo con campos de más, rango invert
 
 ### Bloques
 
-`keys` (tonos y BPM) y `notes` (notas de predicación) están **apagados por defecto**; `people` (quién dirige y predica) está encendido. Pedir un bloque que la versión no puede mostrar (`notes` en alabanza, `keys` en predicación, cualquiera de los dos en ministerio) es `400`, nunca se ignora en silencio. El bloque de tonos muestra la tonalidad contextual del servicio (o, si no tiene, la base de la biblioteca) y, junto a ella, el BPM de la biblioteca solo en las canciones que lo tienen (`bpm` no viene si la canción no lo tiene). Cada canción va en dos renglones: arriba el título y el tono, abajo el autor y el BPM. La versión de la congregación nunca lo muestra.
+`keys` (tonos y BPM) y `notes` (notas de predicación) están **apagados por defecto**; `people` (quién dirige y predica) está encendido. Pedir un bloque que la versión no puede mostrar (`notes` en alabanza, `keys` en predicación, cualquiera de los dos en ministerio) es `400`, nunca se ignora en silencio. En `CUSTOM` los cinco empiezan apagados, también `people`; `lyrics` y `preaching` solo existen ahí, y `notes` exige `preaching`. El bloque de tonos muestra la tonalidad contextual del servicio (o, si no tiene, la base de la biblioteca) y, junto a ella, el BPM de la biblioteca solo en las canciones que lo tienen (`bpm` no viene si la canción no lo tiene). Cada canción va en dos renglones: arriba el título y el tono, abajo el autor y el BPM. La versión de la congregación nunca lo muestra.
 
 ### Vista pública
 
@@ -106,9 +107,9 @@ Producto no define lo siguiente; se aplicó el criterio más restrictivo y queda
 ## Interfaz web
 
 - **Entrada:** el botón de compartir del encabezado del calendario (solo para quien administra o edita servicios). Un integrante que abre `/compartir` ve un aviso y la API nunca recibe la petición.
-- `/compartir`: los tres enlaces («Predicaciones» solo si la iglesia usa la predicación), las imágenes y PDF, y la lista de enlaces con su estado (`Activo hasta …`, `Venció el …`, `Revocado a mano`). Tocar uno abre una hoja: activo, con la dirección completa, «Copiar enlace», «Compartir» (solo si el navegador ofrece el menú de compartir) y «Revocar enlace» con confirmación; desactivado, «Reactivar por 30 días» o, si ya se reactivó, el aviso de que debe crearse uno nuevo.
+- `/compartir`: los cuatro enlaces («Predicaciones» solo si la iglesia usa la predicación), las imágenes y PDF, y la lista de enlaces con su estado (`Activo hasta …`, `Venció el …`, `Revocado a mano`). Tocar uno abre una hoja: activo, con la dirección completa, «Copiar enlace», «Compartir» (solo si el navegador ofrece el menú de compartir) y «Revocar enlace» con confirmación; desactivado, «Reactivar por 30 días» o, si ya se reactivó, el aviso de que debe crearse uno nuevo.
 - **Desde el servicio:** quien administra o edita ve **Compartir**, que abre **Compartir alabanza**, **Exportar imagen** y la copia sin conexión (no en servicios cancelados ni de otra iglesia). «Compartir alabanza» prepara el enlace de ese servicio ahí mismo, listo para copiar o enviar. No se ofrece en fechas pasadas; en un borrador se explica que hace falta publicarlo.
-- `/compartir/enlace?para=alabanza|predicaciones|ministerio`: solo se elige el alcance (un servicio próximo o un rango de fechas; alabanza empieza en un servicio, los otros en el rango de hoy a fin de mes). Avisa cuántos servicios incluye y hasta cuándo estaría activo; es solo una ayuda, la API lo calcula de nuevo. Al crear se abre la hoja «Enlace listo».
+- `/compartir/enlace?para=alabanza|predicaciones|ministerio|personalizado`: se elige el alcance (un servicio próximo o un rango de fechas; alabanza y personalizado empiezan en un servicio, los otros en el rango de hoy a fin de mes). Solo el personalizado tiene opciones. Avisa cuántos servicios incluye y hasta cuándo estaría activo; es solo una ayuda, la API lo calcula de nuevo. Al crear se abre la hoja «Enlace listo».
 - `/m/:token` (**pública**, sin Clerk ni sesión): la vista de solo lectura. Muestra por fecha el horario (completo), quién dirige, el setlist numerado con autor (y tonalidad si el enlace la lleva), y la predicación con predicador, tema, citas y notas con su formato mínimo, siempre como texto. Las fechas «No hay culto» salen con la leyenda. Un enlace inexistente, vencido o revocado se ve igual («Este enlace no está disponible»); `429` y los fallos de conexión se distinguen y ofrecen reintentar. La propia página pide no ser indexada (`<meta name="robots">`) ni citar su origen (`referrer`) mientras está abierta, además de las cabeceras de la API.
 - La dirección completa se arma con el origen de la página; la API solo entrega la ruta `/m/<token>`.
 

@@ -87,12 +87,13 @@ Parte de la etapa 1, con la opción de desactivarla por iglesia. No es un rol mu
 
 ### Compartir servicios
 
-Quien recibe lo compartido no necesita crear una cuenta: pastores, familiares y la congregación lo ven sin iniciar sesión. Hay tres enlaces, cada uno para una audiencia.
+Quien recibe lo compartido no necesita crear una cuenta: pastores, familiares y la congregación lo ven sin iniciar sesión. Hay tres enlaces, cada uno para una audiencia, y uno personalizado para excepciones.
 
 - **Alabanza** (la congregación): los cantos de un servicio con su letra, el objetivo principal de lo que se comparte. Se titula «Alabanza» y la fecha o, en un servicio especial, su nombre («Alabanza Navidad»). Opcionalmente, y activada por la iglesia, puede mostrar de cada servicio solo el nombre del predicador y el tema, sin notas, citas ni otros datos. No incluye directores, equipos ni listas de personas, tonos ni BPM.
 - **Predicaciones** (quienes predican): fechas, predicador, tema, citas y notas. Sin setlist, tonos ni BPM.
 - **Ministerio** (pastores, líderes, directores y predicadores): un rol por fechas con el tema, quién dirige y quién predica. Un servicio especial toma su nombre como título.
-- **Reglas de los enlaces:** son de solo lectura, cubren un servicio o un rango de fechas y no son adivinables. Quien administra o edita servicios puede revocarlos. Cada servicio o rango tiene un solo enlace activo por tipo: volver a compartir entrega el mismo.
+- **Personalizado** (excepciones, por ejemplo un músico invitado sin cuenta): la lista de cantos y solo lo que se active: letra, tonos y BPM, predicación, notas y nombres. Es la última opción y todo empieza desactivado.
+- **Reglas de los enlaces:** son de solo lectura, cubren un servicio o un rango de fechas y no son adivinables. Quien administra o edita servicios puede revocarlos. Cada servicio o rango tiene un solo enlace activo por tipo (y, en el personalizado, por combinación de opciones): volver a compartir entrega el mismo.
 - **Imagen del setlist**: una imagen compartible con la fecha y las canciones numeradas, cada una con su autor entre paréntesis. Hay canciones con el mismo título y distinto autor y distinto contenido, por lo que el autor forma parte de cómo se identifica y muestra una canción.
 - **Setlist en PDF**: un documento imprimible con las letras de un servicio, en su orden, con el orden propio de cada canción y en el tono del servicio; se elige «Solo letra» o «Con acordes». Los momentos aparecen como separadores. Se descarga con la impresión del navegador («Guardar como PDF»).
 - **Lista mensual de dirección de alabanza**: un documento compartible (imagen o PDF) con el título «Rol alabanza» y el mes, una línea por fecha de servicio con su director, y un mensaje o versículo opcional al pie. Las fechas marcadas «No hay culto» aparecen como tales. Cubre el rango de fechas que se elija.

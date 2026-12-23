@@ -15,7 +15,7 @@ const day = (date: Date) => date.toISOString().slice(0, 10)
 
 type Link = {
   churchId: string; version: ShareVersion; fromDate: Date; toDate: Date; serviceId: string | null
-  showKeys: boolean; showNotes: boolean; showPeople: boolean; activeUntil: Date
+  showKeys: boolean; showNotes: boolean; showPeople: boolean; showLyrics: boolean; showPreaching: boolean; activeUntil: Date
   church: { name: string; usesPreaching: boolean; congregationShowsPreacher: boolean }
 }
 type Row = {
@@ -50,7 +50,9 @@ export async function buildView(db: PrismaClient, link: Link) {
   const ministry = link.version === 'MINISTRY'
   const setlist = link.version !== 'PREACHING' && !ministry
   const director = link.version !== 'PREACHING'
-  const preaching = (link.version === 'PREACHING' || link.version === 'FULL') && link.church.usesPreaching
+  // The custom version: the songs, plus only what was turned on.
+  const custom = link.version === 'CUSTOM'
+  const preaching = (link.version === 'PREACHING' || link.version === 'FULL' || (custom && link.showPreaching)) && link.church.usesPreaching
   const full = link.version === 'FULL'
   // The congregation view: the praise side only, and, when the church turns it on, just the preacher and the topic.
   const congregation = link.version === 'CONGREGATION'
@@ -72,10 +74,10 @@ export async function buildView(db: PrismaClient, link: Link) {
       ...(preacherAndTopic ? { preaching: { select: { topic: true, preacher: { select: { person: { select: { name: true } } } } } } } : {}),
     },
   }) as unknown as Row[]
-  // Every version with a setlist carries the lyrics, and only the published ones: they are read in their own query
+  // Every version with a setlist carries the lyrics (the custom one, if asked), and only the published ones: they are read in their own query
   // filtered by `published`, so an unpublished text never reaches this function. The song id is used to match
   // them and never leaves it.
-  const songIds = [...new Set(rows.flatMap(row => (row.setlist ?? []).flatMap(entry => entry.song?.id ? [entry.song.id] : [])))]
+  const songIds = custom && !link.showLyrics ? [] : [...new Set(rows.flatMap(row => (row.setlist ?? []).flatMap(entry => entry.song?.id ? [entry.song.id] : [])))]
   const lyricsBySong = new Map<string, Parameters<typeof publicLyrics>[0]>()
   if (songIds.length > 0) {
     const published = await db.songLyrics.findMany({
@@ -212,7 +214,7 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
   const activeLink = async (db: PrismaClient, token: string) => {
     if (!isTokenShape(token)) return null
     const link = await db.shareLink.findUnique({ where: { tokenHash: hashToken(token) }, select: {
-      churchId: true, version: true, fromDate: true, toDate: true, serviceId: true, showKeys: true, showNotes: true, showPeople: true,
+      churchId: true, version: true, fromDate: true, toDate: true, serviceId: true, showKeys: true, showNotes: true, showPeople: true, showLyrics: true, showPreaching: true,
       activeUntil: true, revokedAt: true, church: { select: { name: true, usesPreaching: true, congregationShowsPreacher: true } },
     } })
     return link && linkStatus({ revoked: link.revokedAt !== null, activeUntil: day(link.activeUntil) }, todayInZone(now())) === 'ACTIVE' ? link : null

@@ -1,7 +1,8 @@
 import { addDays, formatDay, monthTitle } from '../calendar/dates'
 
-export type Version = 'PRAISE' | 'PREACHING' | 'FULL' | 'CONGREGATION' | 'MINISTRY'
-export type Blocks = { keys: boolean; notes: boolean; people: boolean }
+export type Version = 'PRAISE' | 'PREACHING' | 'FULL' | 'CONGREGATION' | 'MINISTRY' | 'CUSTOM'
+/** `lyrics` y `preaching` solo existen en el enlace personalizado; en los demás los decide la versión. */
+export type Blocks = { keys: boolean; notes: boolean; people: boolean; lyrics?: boolean; preaching?: boolean }
 export type LinkStatus = 'ACTIVE' | 'EXPIRED' | 'REVOKED'
 export type Scope = { kind: 'service'; serviceId: string; date: string } | { kind: 'range'; from: string; to: string }
 /** Enlace del ministerio tal como lo ve quien los gestiona; `path` solo existe mientras el enlace funciona. */
@@ -16,7 +17,13 @@ export const LINK_DAYS = 30
 
 /** `PRAISE` y `FULL` no se ofrecen en Compartir: los crea el aviso a participantes sin cuenta (`ServiceNotice`). */
 export const versionLabel: Record<Version, string> = {
-  CONGREGATION: 'Alabanza', PREACHING: 'Predicaciones', MINISTRY: 'Ministerio', PRAISE: 'Alabanza con dirección', FULL: 'Servicio completo',
+  CONGREGATION: 'Alabanza', PREACHING: 'Predicaciones', MINISTRY: 'Ministerio', CUSTOM: 'Personalizado', PRAISE: 'Alabanza con dirección', FULL: 'Servicio completo',
+}
+
+/** Lo que enseña un enlace personalizado; sirve para distinguir uno de otro. */
+export function customContents(blocks: Blocks): string {
+  const parts = ['los cantos', blocks.lyrics && 'letra', blocks.keys && 'tonos', blocks.keys && 'BPM', blocks.preaching && 'predicación', blocks.notes && 'notas', blocks.people && 'nombres'].filter(Boolean)
+  return new Intl.ListFormat('es-MX').format(parts as string[])
 }
 
 /** «3 dic 2026». */

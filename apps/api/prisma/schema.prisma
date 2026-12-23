@@ -59,6 +59,8 @@ enum ShareVersion {
   CONGREGATION
   // The roster by dates: special name, topic, who directs and who preaches. No songs, passages or notes.
   MINISTRY
+  // For exceptions: the songs of each date, plus only the blocks someone turned on. Every block starts off.
+  CUSTOM
 }
 
 enum ChurchRole {
@@ -307,6 +309,9 @@ model ShareLink {
   showKeys Boolean @default(false)
   showNotes Boolean @default(false)
   showPeople Boolean @default(true)
+  // Only the custom version asks for these two; in the others the version itself decides.
+  showLyrics Boolean @default(false)
+  showPreaching Boolean @default(false)
   // Last day (inclusive, America/Mexico_City) the link answers: 30 days after the last service it covers.
   activeUntil DateTime @db.Date
   revokedAt DateTime?

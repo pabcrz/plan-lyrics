@@ -15,7 +15,7 @@ import { formatFull, versionLabel } from './share-model'
 
 const isPraise = (version: PublicView['version']) => version === 'CONGREGATION' || version === 'PRAISE'
 /** Lo que se lee en el encabezado: para quien recibe el enlace, todo lo que trae cantos es «Alabanza». */
-const heading = (version: PublicView['version']) => (isPraise(version) ? 'Alabanza' : versionLabel[version])
+const heading = (version: PublicView['version']) => (isPraise(version) ? 'Alabanza' : version === 'CUSTOM' ? 'Servicio' : versionLabel[version])
 const slotText = { SINGLE: '', MORNING: 'Mañana', AFTERNOON: 'Tarde' } as const
 
 /** Esta página no se indexa ni cita su origen: se pide a los buscadores y al navegador desde la propia página. */
