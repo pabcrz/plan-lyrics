@@ -50,7 +50,7 @@ function CreateRow({ icon, title, hint, to }: { icon: IconName; title: string; h
   )
 }
 
-/** La vista pública del setlist para la congregación; mostrar predicador y tema es un ajuste de la iglesia. */
+/** Lo que el enlace de alabanza enseña a la congregación; mostrar predicador y tema es un ajuste de la iglesia. */
 function Congregation({ church, onDone }: { church: Church; onDone: (message: string) => void }) {
   const save = useSaveChurch()
   const [busy, setBusy] = useState(false)
@@ -67,8 +67,7 @@ function Congregation({ church, onDone }: { church: Church; onDone: (message: st
   }
   return (
     <section aria-labelledby="congregantes" className="grid gap-2">
-      <h2 id="congregantes" className="m-0 font-display text-xl font-extrabold">Vista de congregantes</h2>
-      <div className="overflow-hidden rounded-lg bg-surface"><CreateRow icon="music" title="Enlace para congregantes" hint="El setlist con las letras publicadas, sin directores ni equipos." to="/compartir/enlace?para=congregantes" /></div>
+      <h2 id="congregantes" className="m-0 font-display text-xl font-extrabold">Qué ve la congregación</h2>
       {church.usesPreaching ? (
         <div className="rounded-lg bg-surface p-4">
           <Switch checked={church.congregationShowsPreacher} onCheckedChange={(on) => void change(on)} disabled={busy || !church.canConfigure}
@@ -76,7 +75,7 @@ function Congregation({ church, onDone }: { church: Church; onDone: (message: st
           {!church.canConfigure && <p className="m-0 mt-2 text-[0.8125rem] text-text-3">Solo quien administra la iglesia puede cambiarlo.</p>}
         </div>
       ) : (
-        <p className="m-0 text-[0.8125rem] text-text-3">Tu iglesia no usa la predicación, así que la vista de congregantes solo muestra el setlist.</p>
+        <p className="m-0 text-[0.8125rem] text-text-3">Tu iglesia no usa la predicación, así que el enlace de alabanza solo muestra los cantos.</p>
       )}
       {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
     </section>
@@ -95,10 +94,17 @@ function Home({ church }: { church: Church }) {
       <PageHeader title="Compartir" backLabel="Cerrar y volver al calendario" />
       <main className="grid flex-1 content-start gap-5 p-4">
         <p className="m-0 text-text-2">Quien lo recibe no necesita una cuenta. Elige qué compartir.</p>
-        <section aria-labelledby="crear" className="grid gap-2">
-          <h2 id="crear" className="m-0 font-display text-xl font-extrabold">Crear</h2>
+        <section aria-labelledby="nuevo" className="grid gap-2">
+          <h2 id="nuevo" className="m-0 font-display text-xl font-extrabold">Enlaces</h2>
           <div className="grid divide-y divide-line overflow-hidden rounded-lg bg-surface">
-          <CreateRow icon="link" title="Enlace para el ministerio" hint="Alabanza, predicación o servicio completo. Solo lectura." to="/compartir/enlace" />
+            <CreateRow icon="music" title="Alabanza" hint="Para la congregación: los cantos con su letra." to="/compartir/enlace?para=alabanza" />
+            {church.usesPreaching && <CreateRow icon="doc" title="Predicaciones" hint="Para quienes predican: tema, citas y notas por fecha." to="/compartir/enlace?para=predicaciones" />}
+            <CreateRow icon="users" title="Ministerio" hint="Para pastores y líderes: el rol de quién dirige y predica por fecha." to="/compartir/enlace?para=ministerio" />
+          </div>
+        </section>
+        <section aria-labelledby="crear" className="grid gap-2">
+          <h2 id="crear" className="m-0 font-display text-xl font-extrabold">Imágenes y PDF</h2>
+          <div className="grid divide-y divide-line overflow-hidden rounded-lg bg-surface">
           <CreateRow icon="image" title="Setlist en imagen" hint="La fecha, quién dirige y las canciones numeradas, con su autor." to="/compartir/documento/imagen" />
           <CreateRow icon="doc" title="Setlist en PDF" hint="Las letras del servicio, solo letra o con acordes. Para imprimir." to="/compartir/documento/letras" />
           <CreateRow icon="mic" title="Lista mensual de dirección" hint="«Rol alabanza» del mes, en imagen o PDF." to="/compartir/documento/rol" />
@@ -106,7 +112,7 @@ function Home({ church }: { church: Church }) {
           </div>
         </section>
         <section aria-labelledby="enlaces" className="grid gap-2">
-          <h2 id="enlaces" className="m-0 font-display text-xl font-extrabold">Enlaces del ministerio</h2>
+          <h2 id="enlaces" className="m-0 font-display text-xl font-extrabold">Enlaces activos y anteriores</h2>
           {links.isPending && <p role="status" className="m-0 text-text-2">Cargando enlaces…</p>}
           {links.isError && (
             <>

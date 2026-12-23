@@ -57,6 +57,8 @@ enum ShareVersion {
   FULL
   // The public view for the congregation: the praise side only, with no people and no internal data.
   CONGREGATION
+  // The roster by dates: special name, topic, who directs and who preaches. No songs, passages or notes.
+  MINISTRY
 }
 
 enum ChurchRole {

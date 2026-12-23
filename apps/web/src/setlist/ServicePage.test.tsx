@@ -1155,16 +1155,28 @@ test('in reading mode the reference links of a song open, and in edit mode they 
   expect(screen.getByText('YouTube')).toBeTruthy()
 })
 
-test('whoever edits can share the service from its own screen, in reading and in edit mode', async () => {
-  stubSetlist({ serviceStatus: 'PUBLISHED' })
+test('whoever edits shares the praise of this service without leaving it, always with the same request', async () => {
+  const { writes } = stubSetlist({ serviceStatus: 'PUBLISHED' })
+  const server = globalThis.fetch
+  const asked: unknown[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url !== '/api/share-links') return server(url, init)
+    if (init?.method === 'POST') asked.push(JSON.parse(String(init.body)))
+    return new Response(JSON.stringify({
+      id: 'l1', version: 'CONGREGATION', scope: { kind: 'service', serviceId: 's1', date: '2026-11-15' }, blocks: { keys: false, notes: false, people: false },
+      status: 'ACTIVE', activeUntil: '2026-12-15', reactivated: false, canReactivate: false, createdAt: '2026-11-12T00:00:00.000Z', path: '/m/ficticio',
+    }), { status: 200 })
+  }))
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
-  expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Compartir alabanza' })).toBeNull()
   await openShare()
-  expect(screen.getByRole('link', { name: 'Compartir enlace' }).getAttribute('href')).toBe('/compartir/enlace?servicio=s1')
   expect(screen.getByRole('link', { name: 'Exportar imagen' }).getAttribute('href')).toBe('/compartir/documento/imagen?servicio=s1')
-  fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
-  expect(screen.getByRole('link', { name: 'Compartir enlace' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Compartir alabanza' }))
+  expect(await screen.findByText(`${window.location.origin}/m/ficticio`)).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Copiar enlace' })).toBeTruthy()
+  expect(asked).toEqual([{ version: 'CONGREGATION', scope: { kind: 'service', serviceId: 's1' }, blocks: { keys: false, notes: false, people: false } }])
+  expect(writes()).toEqual([])
 })
 
 test('nothing to share for who cannot edit or for a cancelled service; a past one only exports the image', async () => {
@@ -1173,14 +1185,14 @@ test('nothing to share for who cannot edit or for a cancelled service; a past on
   await screen.findByRole('heading', { name: 'Servicio dominical' })
   expect(screen.queryByRole('button', { name: 'Compartir' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Disponible sin conexión' })).toBeTruthy()
-  expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Compartir alabanza' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'Exportar imagen' })).toBeNull()
   cleanup()
   stubSetlist({ serviceStatus: 'CANCELLED' })
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
   expect(screen.queryByRole('button', { name: 'Compartir' })).toBeNull()
-  expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Compartir alabanza' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'Exportar imagen' })).toBeNull()
   cleanup()
   vi.setSystemTime(new Date('2026-11-20T18:00:00Z'))
@@ -1188,7 +1200,7 @@ test('nothing to share for who cannot edit or for a cancelled service; a past on
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
   await openShare()
-  expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Compartir alabanza' })).toBeNull()
   expect(screen.getByRole('link', { name: 'Exportar imagen' })).toBeTruthy()
 })
 
@@ -1224,7 +1236,8 @@ test('a draft cannot get a link (the API leaves drafts out of them) but its imag
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
   await openShare()
-  expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Compartir alabanza' })).toBeNull()
+  expect(screen.getByText('El enlace de alabanza estará disponible cuando publiques el servicio.')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Exportar imagen' })).toBeTruthy()
 })
 
@@ -1240,7 +1253,7 @@ test('a service of another church is only read here: nothing to share', async ()
   )
   expect(await screen.findByText('Servicio de Otra iglesia')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Compartir' })).toBeNull()
-  expect(screen.queryByRole('link', { name: 'Compartir enlace' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Compartir alabanza' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'Exportar imagen' })).toBeNull()
 })
 

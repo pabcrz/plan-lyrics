@@ -1,6 +1,6 @@
 import { addDays, formatDay, monthTitle } from '../calendar/dates'
 
-export type Version = 'PRAISE' | 'PREACHING' | 'FULL' | 'CONGREGATION'
+export type Version = 'PRAISE' | 'PREACHING' | 'FULL' | 'CONGREGATION' | 'MINISTRY'
 export type Blocks = { keys: boolean; notes: boolean; people: boolean }
 export type LinkStatus = 'ACTIVE' | 'EXPIRED' | 'REVOKED'
 export type Scope = { kind: 'service'; serviceId: string; date: string } | { kind: 'range'; from: string; to: string }
@@ -14,12 +14,9 @@ export type NewLink = { version: Version; scope: { kind: 'service'; serviceId: s
 /** Cuántos días dura un enlace después de su último servicio; la API es quien decide, esto solo lo anticipa. */
 export const LINK_DAYS = 30
 
-export const versionLabel: Record<Version, string> = { PRAISE: 'Alabanza', PREACHING: 'Predicación', FULL: 'Servicio completo', CONGREGATION: 'Congregantes' }
-export const versionHelp: Record<Version, string> = {
-  PRAISE: 'Fechas, quién dirige y setlists con las letras publicadas.',
-  PREACHING: 'Fechas, predicador, tema, citas y notas.',
-  FULL: 'Ambas, con horario, orden de los cantos y sus letras publicadas.',
-  CONGREGATION: 'El setlist de la alabanza con las letras publicadas, sin directores ni equipos.',
+/** `PRAISE` y `FULL` no se ofrecen en Compartir: los crea el aviso a participantes sin cuenta (`ServiceNotice`). */
+export const versionLabel: Record<Version, string> = {
+  CONGREGATION: 'Alabanza', PREACHING: 'Predicaciones', MINISTRY: 'Ministerio', PRAISE: 'Alabanza con dirección', FULL: 'Servicio completo',
 }
 
 /** «3 dic 2026». */

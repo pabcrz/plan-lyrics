@@ -77,8 +77,8 @@ test('only whoever administers or edits services creates and lists links; member
     expect((await call(subject, 'GET', '/api/share-links')).status).toBe(subject === 'member' || subject === 'combined' ? 403 : 404)
   }
   expect(await db.shareLink.count()).toBe(0)
-  for (const subject of ['editor', 'admin']) {
-    const response = await create(subject)
+  for (const [subject, version] of [['editor', 'FULL'], ['admin', 'PRAISE']]) {
+    const response = await create(subject, { version })
     expect(response.status).toBe(201)
     expect(response.headers.get('Cache-Control')).toBe('no-store')
   }
@@ -246,9 +246,9 @@ test('churches are isolated: a link only ever shows its own church', async () =>
 test('a missing, malformed, expired or revoked token answers the same 404, private and not indexable', async () => {
   await service('2026-11-13')
   const live = await json(await create('editor'))
-  const revoked = await json(await create('editor'))
+  const revoked = await json(await create('editor', { version: 'PRAISE' }))
   await call('editor', 'POST', `/api/share-links/${revoked.id}/revoke`)
-  const expired = await json(await create('editor'))
+  const expired = await json(await create('editor', { version: 'PREACHING' }))
   await db.shareLink.update({ where: { id: expired.id }, data: { activeUntil: at('2026-11-11') } })
   const guesses = [`/api/public/links/${'a'.repeat(12)}`, '/api/public/links/short', `/api/public/links/${'a'.repeat(13)}`, `/api/public/links/${tokenOf(revoked.path)}`, `/api/public/links/${tokenOf(expired.path)}`]
   const answers = await Promise.all(guesses.map(path => call(undefined, 'GET', path)))
@@ -445,4 +445,35 @@ test('every version that shows the setlist marks the songs of a moment with inMo
     expect(view.services[0].setlist[3], version).not.toHaveProperty('inMoment')
     expect(JSON.stringify(view), version).not.toContain(moment!.id)
   }
+})
+
+test('the ministry version is a roster: name, topic, who directs and who preaches, never songs, tones, passages or notes', async () => {
+  const created = await fullService()
+  await db.service.update({ where: { id: created.id }, data: { title: 'Navidad' } })
+  const link = await json(await create('editor', { version: 'MINISTRY' }))
+  expect(link.blocks).toEqual({ keys: false, notes: false, people: true })
+  const view = await json(await open(link.path))
+  expect(view.services).toEqual([{ date: '2026-11-13', slot: 'SINGLE', name: 'Navidad', director: 'Director person-a', preaching: { topic: 'La fe', preacher: 'Luis Ficticio' } }])
+  for (const block of ['keys', 'notes']) expect((await create('editor', { version: 'MINISTRY', blocks: { [block]: true } })).status).toBe(400)
+  await db.church.update({ where: { id: 'church-a' }, data: { usesPreaching: false } })
+  expect((await json(await open(link.path))).services[0]).not.toHaveProperty('preaching')
+})
+
+test('asking again for the same link gives the one that is active, with its validity up to date; anything different is another link', async () => {
+  const created = await fullService()
+  const scope = { kind: 'service', serviceId: created.id }
+  const first = await json(await create('editor', { version: 'CONGREGATION', scope }))
+  const again = await create('editor', { version: 'CONGREGATION', scope })
+  expect(again.status).toBe(200)
+  expect(await json(again)).toEqual(first)
+  // The service moved: the same address goes on, with the new date and validity.
+  await db.service.update({ where: { id: created.id }, data: { date: at('2026-11-20') } })
+  expect(await json(await create('editor', { version: 'CONGREGATION', scope }))).toMatchObject({ id: first.id, path: first.path, scope: { date: '2026-11-20' }, activeUntil: '2026-12-20' })
+  expect((await json(await create('editor', { version: 'PREACHING', scope }))).id).not.toBe(first.id)
+  expect((await json(await create('editor', { version: 'CONGREGATION' }))).id).not.toBe(first.id)
+  // A revoked link is never handed out again.
+  await call('editor', 'POST', `/api/share-links/${first.id}/revoke`)
+  const fresh = await create('editor', { version: 'CONGREGATION', scope })
+  expect(fresh.status).toBe(201)
+  expect((await json(fresh)).id).not.toBe(first.id)
 })

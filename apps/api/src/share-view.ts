@@ -46,12 +46,15 @@ function inMoment(setlist: NonNullable<Row['setlist']>, index: number) {
  * off, nothing of it is shown even if it was stored.
  */
 export async function buildView(db: PrismaClient, link: Link) {
-  const praise = link.version !== 'PREACHING'
+  // The ministry version is a roster: who directs, who preaches and the topic of each date, without the setlist.
+  const ministry = link.version === 'MINISTRY'
+  const setlist = link.version !== 'PREACHING' && !ministry
+  const director = link.version !== 'PREACHING'
   const preaching = (link.version === 'PREACHING' || link.version === 'FULL') && link.church.usesPreaching
   const full = link.version === 'FULL'
   // The congregation view: the praise side only, and, when the church turns it on, just the preacher and the topic.
   const congregation = link.version === 'CONGREGATION'
-  const preacherAndTopic = congregation && link.church.usesPreaching && link.church.congregationShowsPreacher
+  const preacherAndTopic = link.church.usesPreaching && (ministry || (congregation && link.church.congregationShowsPreacher))
   const rows = await db.service.findMany({
     // Drafts stay private, except for the preachers: their topics are shared long before the setlist exists.
     where: { churchId: link.churchId, status: { notIn: link.version === 'PREACHING' ? ['CANCELLED'] : ['CANCELLED', 'DRAFT'] }, ...(link.serviceId ? { id: link.serviceId } : { date: { gte: link.fromDate, lte: link.toDate } }) },
@@ -59,8 +62,8 @@ export async function buildView(db: PrismaClient, link: Link) {
     select: {
       title: true, date: true, slot: true,
       ...(full ? { time: true } : {}),
-      ...(praise && link.showPeople ? { director: { select: { person: { select: { name: true } } } } } : {}),
-      ...(praise ? { setlist: { orderBy: { position: 'asc' }, select: { id: true, momentId: true, moment: true, ...(link.showKeys ? { key: true } : {}), arrangement: true, song: { select: { id: true, title: true, author: true, ...(link.showKeys ? { bpm: true, lyrics: { select: { key: true } } } : {}) } } } } } : {}),
+      ...(director && link.showPeople ? { director: { select: { person: { select: { name: true } } } } } : {}),
+      ...(setlist ? { setlist: { orderBy: { position: 'asc' }, select: { id: true, momentId: true, moment: true, ...(link.showKeys ? { key: true } : {}), arrangement: true, song: { select: { id: true, title: true, author: true, ...(link.showKeys ? { bpm: true, lyrics: { select: { key: true } } } : {}) } } } } } : {}),
       ...(preaching ? { preaching: { select: {
         topic: true, passages: true,
         ...(link.showNotes ? { notes: true } : {}),
@@ -92,7 +95,7 @@ export async function buildView(db: PrismaClient, link: Link) {
   })
   return {
     version: link.version, church: link.church.name, activeUntil: day(link.activeUntil),
-    blocks: { keys: praise && link.showKeys, notes: preaching && link.showNotes, people: link.showPeople },
+    blocks: { keys: setlist && link.showKeys, notes: preaching && link.showNotes, people: link.showPeople },
     services: rows.map(row => ({
       date: day(row.date), slot: row.slot,
       ...(specialName(row.title) ? { name: row.title } : {}),

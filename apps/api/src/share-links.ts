@@ -81,6 +81,22 @@ export function shareLinkRoutes(config: SessionConfig, db: PrismaClient | undefi
     // A link whose validity already ended would be born deactivated.
     if (activeUntil < todayInZone(now())) return c.json({ error: 'Scope in the past' }, 400)
 
+    // One link per audience and scope: asking again hands out the one that works, with its dates and validity up to date.
+    // shortcut: two people asking at the very same moment can still get one link each; add a unique key if that ever shows up.
+    const current = await db.shareLink.findFirst({
+      where: {
+        churchId: church.churchId, version, revokedAt: null, activeUntil: { gte: dateValue(todayInZone(now())) },
+        showKeys: blocks.keys, showNotes: blocks.notes, showPeople: blocks.people,
+        ...(serviceId ? { serviceId } : { serviceId: null, fromDate: dateValue(from), toDate: dateValue(to) }),
+      },
+      orderBy: { createdAt: 'desc' }, select: { id: true, activeUntil: true },
+    })
+    if (current) {
+      const until = activeUntil > day(current.activeUntil) ? activeUntil : day(current.activeUntil)
+      const row = await db.shareLink.update({ where: { id: current.id }, data: { fromDate: dateValue(from), toDate: dateValue(to), activeUntil: dateValue(until) }, select: linkSelect })
+      return c.json(present(row, secret, todayInZone(now())), 200)
+    }
+
     const nonce = newNonce()
     const created = await db.shareLink.create({
       data: {

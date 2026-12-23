@@ -85,13 +85,13 @@ export const TOPICS: Topic[] = [
     parts: [
       { title: 'Con tu equipo', steps: [
         { text: <>Toca <b>Más</b> <Glyph name="more" /> y luego <b><Glyph name="link" /> Compartir</b>.</> },
-        { text: <>Elige <b>Enlace para el ministerio</b>. Quien lo recibe no necesita cuenta.</> },
+        { text: <>Elige <b>Ministerio</b> para mandar el rol de quién dirige y predica, o <b>Predicaciones</b> para quienes predican. No necesitan cuenta.</> },
         { text: 'El enlace sigue activo hasta 30 días después del último servicio que incluye, y puedes revocarlo.' },
         { text: <>También puedes crear el <b>Setlist en imagen</b>, el <b>Setlist en PDF</b> o la <b>Lista mensual de dirección</b>.</> },
       ] },
       { title: 'Con la congregación', steps: [
-        { text: <>En <b>Compartir</b>, usa <b>Enlace para congregantes</b>.</> },
-        { text: 'Solo muestra las letras publicables, sin equipos ni directores.' },
+        { text: <>Abre el servicio, toca <b>Compartir</b> y luego <b>Compartir alabanza</b>.</> },
+        { text: 'Muestra los cantos con sus letras publicadas, sin equipos ni directores. Siempre es el mismo enlace para ese servicio.' },
       ] },
     ],
   },
