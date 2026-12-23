@@ -19,14 +19,14 @@ function ParticipationsLink() {
 
 const slotText = { SINGLE: '', MORNING: ' por la mañana', AFTERNOON: ' por la tarde' } as const
 type Entry = { time: string; title: string }
-type Form = { name: string; sundayDouble: boolean; usesPreaching: boolean; usesRotation: boolean; songRepeat: SongRepeat | null; newSongLeadWeeks: number; selected: number[]; entries: Record<string, Entry> }
+type Form = { name: string; sundayDouble: boolean; usesPreaching: boolean; songRepeat: SongRepeat | null; newSongLeadWeeks: number; selected: number[]; entries: Record<string, Entry> }
 
 const keyOf = (weekday: number, slot: Slot) => `${weekday}.${slot}`
 const slotsOf = (weekday: number, double: boolean): Slot[] => (weekday === 0 && double ? ['MORNING', 'AFTERNOON'] : ['SINGLE'])
 
 function toForm(church: ChurchSettings): Form {
   return {
-    name: church.name, sundayDouble: church.sundayDouble, usesPreaching: church.usesPreaching, usesRotation: church.usesRotation, songRepeat: church.songRepeat ?? null, newSongLeadWeeks: church.newSongLeadWeeks ?? 2,
+    name: church.name, sundayDouble: church.sundayDouble, usesPreaching: church.usesPreaching, songRepeat: church.songRepeat ?? null, newSongLeadWeeks: church.newSongLeadWeeks ?? 2,
     selected: [...new Set(church.days.map((day) => day.weekday))].sort(),
     entries: Object.fromEntries(church.days.map((day) => [keyOf(day.weekday, day.slot), { time: day.time, title: day.title }])),
   }
@@ -39,7 +39,7 @@ function toSettings(form: Form): ChurchSettings {
     return { weekday, slot, time: entry.time, title: entry.title.trim() }
   }))
   // Sin domingo no hay dos servicios: el interruptor vive en su tarjeta y el servidor rechazaría la combinación.
-  return { name: form.name.trim(), sundayDouble: form.sundayDouble && form.selected.includes(0), usesPreaching: form.usesPreaching, usesRotation: form.usesRotation, songRepeat: form.songRepeat, newSongLeadWeeks: form.newSongLeadWeeks, days }
+  return { name: form.name.trim(), sundayDouble: form.sundayDouble && form.selected.includes(0), usesPreaching: form.usesPreaching, songRepeat: form.songRepeat, newSongLeadWeeks: form.newSongLeadWeeks, days }
 }
 
 /** Los cultos configurados (días elegidos y, el domingo, mañana y tarde si hay dos), en orden de semana. */
@@ -51,7 +51,7 @@ const exampleServices = (form: Form): ExampleService[] => [...form.selected].sor
 const slotOrder: Record<Slot, number> = { SINGLE: 0, MORNING: 1, AFTERNOON: 2 }
 /** Forma comparable de lo guardado: mismo orden y mismos campos que `toSettings`. */
 const comparable = (settings: ChurchSettings): ChurchSettings => ({
-  name: settings.name, sundayDouble: settings.sundayDouble, usesPreaching: settings.usesPreaching, usesRotation: settings.usesRotation, songRepeat: settings.songRepeat ?? null, newSongLeadWeeks: settings.newSongLeadWeeks ?? 2,
+  name: settings.name, sundayDouble: settings.sundayDouble, usesPreaching: settings.usesPreaching, songRepeat: settings.songRepeat ?? null, newSongLeadWeeks: settings.newSongLeadWeeks ?? 2,
   days: settings.days.map(({ weekday, slot, time, title }) => ({ weekday, slot, time, title })).sort((a, b) => a.weekday - b.weekday || slotOrder[a.slot] - slotOrder[b.slot]),
 })
 

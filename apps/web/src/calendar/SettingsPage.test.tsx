@@ -46,7 +46,7 @@ test('saves a name, a new day and the preaching switch, then confirms and discar
   fireEvent.click(save())
   expect(await screen.findByText('Cambios guardados')).toBeTruthy()
   expect(sent(calls)).toEqual({
-    name: 'Nueva Betel', sundayDouble: false, usesPreaching: true, usesRotation: true, songRepeat: null, newSongLeadWeeks: 2,
+    name: 'Nueva Betel', sundayDouble: false, usesPreaching: true, songRepeat: null, newSongLeadWeeks: 2,
     days: [
       { weekday: 0, slot: 'SINGLE', time: '10:00', title: 'Servicio dominical' },
       { weekday: 2, slot: 'SINGLE', time: '19:00', title: 'Servicio de martes' },

@@ -21,8 +21,7 @@ const reset = async () => {
   await db.rolePlan.deleteMany()
   await db.roleRestriction.deleteMany({ where: { churchId: { in: churches } } })
   await db.musicalRole.deleteMany({ where: { churchId: { in: churches } } })
-  // The rotation is opt-in per church: these tests are about it, so they start with it on (one test turns it off).
-  await db.church.updateMany({ where: { id: { in: churches } }, data: { rolesSeeded: false, usesRotation: true } })
+  await db.church.updateMany({ where: { id: { in: churches } }, data: { rolesSeeded: false } })
   await db.churchPerson.updateMany({ data: { removedAt: null, roleIds: [], availableDays: [] } })
 }
 beforeAll(async () => {
@@ -31,7 +30,7 @@ beforeAll(async () => {
   await reset()
 })
 beforeEach(reset)
-afterAll(async () => { await reset(); await db.church.updateMany({ where: { id: { in: churches } }, data: { usesRotation: false } }); await db.person.deleteMany({ where: { id: { in: people } } }); await db.$disconnect() })
+afterAll(async () => { await reset(); await db.person.deleteMany({ where: { id: { in: people } } }); await db.$disconnect() })
 
 function call(subject: string | undefined, method: string, path: string, body?: unknown) {
   return api.request(path, {

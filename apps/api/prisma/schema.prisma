@@ -126,7 +126,7 @@ model Church {
   sundayDouble Boolean @default(false)
   // Opt-in per church: when off the API rejects every preaching read and write; stored data is kept.
   usesPreaching Boolean @default(false)
-  // Opt-in per church: when off no rotation is applied (new services, previews); each role keeps its saved rotation.
+  // shortcut: no longer read (each role says whether it takes turns), drop the column in the release after the one that stops selecting it.
   usesRotation Boolean @default(false)
   // Opt-in per church (both null = off): a song cannot be sung again until this many weeks or services have passed, before or after.
   songRepeatUnit SongRepeatUnit?

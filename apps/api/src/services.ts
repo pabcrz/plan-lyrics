@@ -87,7 +87,7 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
       select: { weekday: true, slot: true, time: true, title: true },
     })
     return {
-      id: church.churchId, name: church.name, sundayDouble: church.sundayDouble, usesPreaching: church.usesPreaching, usesRotation: church.usesRotation, songRepeat: church.songRepeat, congregationShowsPreacher: church.congregationShowsPreacher, newSongLeadWeeks: church.newSongLeadWeeks,
+      id: church.churchId, name: church.name, sundayDouble: church.sundayDouble, usesPreaching: church.usesPreaching, songRepeat: church.songRepeat, congregationShowsPreacher: church.congregationShowsPreacher, newSongLeadWeeks: church.newSongLeadWeeks,
       canEdit: church.canEdit, canConfigure: church.canConfigure, seesPreaching: church.seesPreaching, ...(church.support ? { support: true } : {}), timeZone, days,
     }
   }
