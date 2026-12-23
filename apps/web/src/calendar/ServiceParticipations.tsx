@@ -31,6 +31,13 @@ function pendingExplanation(row: Assignment) {
   return `${who} coincide aquí con otro rol que esta iglesia no permite combinar en el mismo servicio. Todavía no hay una regla para decidir cuál conserva, así que este rol queda sin persona: elige a alguien.`
 }
 
+// Sin `Map.groupBy`: los teléfonos con iOS anterior a 17.4 no lo tienen.
+function byRole(rows: Assignment[]) {
+  const groups = new Map<string, Assignment[]>()
+  for (const row of rows) groups.set(row.roleName, [...(groups.get(row.roleName) ?? []), row])
+  return [...groups]
+}
+
 /** Participaciones de un servicio: quien las edita puede reemplazar, intercambiar, agregar o quitar. */
 export function ServiceParticipations({ service, canEdit }: { service: Service; canEdit: boolean }) {
   const assignments = useAssignments(service.id)
@@ -50,7 +57,13 @@ export function ServiceParticipations({ service, canEdit }: { service: Service; 
         <>
           {assignments.data.assignments.length === 0 && <p className="m-0 text-[0.8125rem] text-text-3">Este servicio no tiene participaciones cargadas.</p>}
           <ul aria-labelledby="participations" className="m-0 list-none divide-y divide-line overflow-hidden rounded-lg bg-surface p-0 empty:hidden">
-            {assignments.data.assignments.map((row) => {
+            {/* En lectura, una línea por rol con todos los que lo tienen; para cambiar, una fila por persona. */}
+            {!canEdit ? byRole(assignments.data.assignments).map(([role, rows]) => (
+              <li key={role} className="px-3 py-2.5 [overflow-wrap:anywhere]">
+                <span className="text-text-2">{role}: </span>
+                <b className="font-semibold">{rows.map((row) => row.person?.name ?? 'Pendiente').join(', ')}</b>
+              </li>
+            )) : assignments.data.assignments.map((row) => {
               const body = (
                 <>
                   <span className="flex-1 text-left">
@@ -66,7 +79,7 @@ export function ServiceParticipations({ service, canEdit }: { service: Service; 
                     <button type="button" aria-label={`${row.roleName}: ${row.person?.name ?? 'pendiente'}. Cambiar`} onClick={() => { setDone(''); setChanging(row) }}
                       className="flex min-h-14 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-3 py-2">{body}</button>
                   ) : <div className="flex min-h-14 items-center gap-3 px-3 py-2">{body}</div>}
-                  {canEdit && row.pending && <p className="m-0 border-t border-line px-3 py-2 text-[0.8125rem] text-text-2">{pendingExplanation(row)}</p>}
+                  {row.pending && <p className="m-0 border-t border-line px-3 py-2 text-[0.8125rem] text-text-2">{pendingExplanation(row)}</p>}
                 </li>
               )
             })}

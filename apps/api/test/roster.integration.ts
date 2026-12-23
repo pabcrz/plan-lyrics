@@ -50,7 +50,7 @@ const answer = (result: { status: number; body: unknown }) => [result.status, re
 
 const listed = async () => (await call('combined', 'GET', '/api/services?month=2026-11')).body as any[] // eslint-disable-line @typescript-eslint/no-explicit-any
 
-test('from the moment a service is scheduled, its director and team are on the calendar; the setlist waits for publishing', async () => {
+test('from the moment a service is scheduled, it is on the calendar with its director; the setlist waits for publishing', async () => {
   const draft = await create('2026-11-13', { status: 'DRAFT', preacher: { personId: eva, topic: 'La fe' } })
   const published = await create('2026-11-20')
   await db.service.create({ data: { churchId: 'church-b', title: 'Ajeno', date: new Date('2026-11-15T00:00:00Z'), slot: 'MORNING', status: 'PUBLISHED' } })
@@ -58,7 +58,9 @@ test('from the moment a service is scheduled, its director and team are on the c
   await db.setlistEntry.create({ data: { serviceId: draft, position: 0, moment: 'Ofrenda' } })
   // Without the worship group only what they take part in is listed, and nothing of preaching that is not theirs.
   expect(await listed()).toMatchObject([{ id: draft, status: 'DRAFT', director: { name: 'Director person-a' }, songCount: 0, preaching: null,
-    access: { praise: true, preaching: false }, team: [{ role: 'Voces', people: [{ name: 'Ana', isYou: true }] }] }])
+    access: { praise: true, preaching: false } }])
+  // The team is read inside the service, not sent with the list.
+  expect((await listed())[0]).not.toHaveProperty('team')
   expect((await call('combined', 'GET', `/api/services/${published}/setlist`)).status).toBe(404)
   await flags(ana, { canPlay: true })
   expect((await listed()).map(item => item.id)).toEqual([draft, published])
