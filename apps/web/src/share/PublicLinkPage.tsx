@@ -145,13 +145,14 @@ export function PublicLinkPage() {
       }
     },
   })
-  const data = view.data?.view
+  const status = view.error instanceof PublicLinkError ? view.error.status : 0
+  // Revocado o vencido con la página abierta: lo que ya se veía deja de mostrarse.
+  const data = status === 404 ? undefined : view.data?.view
   const copy = view.data?.copy ?? false
   const [kept, setKept] = useState(() => readSaved(token) !== null)
   const [keepFailed, setKeepFailed] = useState(false)
   const page = useHymnPage()
   useDiscreet(data ? `${heading(data.version)} · ${data.church}` : 'Servicios compartidos')
-  const status = view.error instanceof PublicLinkError ? view.error.status : 0
 
   const only = data?.services.length === 1 && data.closedDates.length === 0
   const rows = data

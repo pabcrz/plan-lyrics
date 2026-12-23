@@ -7,7 +7,7 @@ import { followOriginal } from './follow-original.js'
 import { nameKey } from './people-rules.js'
 import { chordSuffixBody, lyricsBodySchema, sectionTypeBody, sectionTypeConflict, sectionTypePatch, orderOf, transposeLyrics, transposeQuery, type LyricsBody } from './lyrics-rules.js'
 import { notReplaced, visibleSongs } from './song-scope.js'
-import { activeChurch, type Active } from './services.js'
+import { activeChurch, type Active } from './active-guard.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]

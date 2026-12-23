@@ -4,10 +4,10 @@ import { generalSongs } from './song-scope.js'
 export type CopyReport = { created: number; skipped: number; sectionTypesCreated: number }
 
 /**
- * Copies the songs of one database into another: title, author, bpm, reference links, the «Publicable» and «Canto nuevo» marks, and the lyrics
+ * Copies the songs of one database into another: title, author, bpm, reference links, the «Publicable» mark, and the lyrics
  * with their sections, key and order. A song the target already has (same title and author) is never touched; only the
  * songs it lacks are created. Section types are matched by name key and created when the target lacks one.
- * Only General travels: a church's own songs and versions are private, and would arrive as General.
+ * «Canto nuevo» belongs to each church and is not copied. Only General travels: a church's own songs and versions are private, and would arrive as General.
  * Nothing but counts leaves this function, and without `apply` nothing is written.
  */
 export async function copySongs(source: PrismaClient, target: PrismaClient, apply: boolean): Promise<CopyReport> {

@@ -147,6 +147,16 @@ test('a link that does not exist, expired or was revoked all look the same', asy
   expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull()
 })
 
+test('a link revoked while the page is open stops showing what it had', async () => {
+  serve(200, view())
+  open()
+  expect(await screen.findByText('Ana Ramírez')).toBeTruthy()
+  serve(404, { error: 'Not found' })
+  window.dispatchEvent(new Event('visibilitychange'))
+  expect(await screen.findByText('Este enlace no está disponible')).toBeTruthy()
+  expect(screen.queryByText('Ana Ramírez')).toBeNull()
+})
+
 test('too many requests and a broken connection are said apart, with a retry', async () => {
   serve(429, { error: 'Too many requests' })
   open()

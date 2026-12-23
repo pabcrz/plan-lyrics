@@ -16,7 +16,7 @@ export const batchBody = z.strictObject({
     title: z.string().trim().min(1).max(120),
     time: z.string().regex(hhmm),
     directorId: id,
-    // Optional preacher of the date: a directory person, who may also be its director.
+    // Optional preacher of the date: a directory person, never the date's director.
     preacherId: id.optional(),
   })).min(1).max(40),
 })

@@ -46,7 +46,7 @@ test('saves a name, a new day and the preaching switch, then confirms and discar
   fireEvent.click(save())
   expect(await screen.findByText('Cambios guardados')).toBeTruthy()
   expect(sent(calls)).toEqual({
-    name: 'Nueva Betel', sundayDouble: false, usesPreaching: true, usesRotation: true, songRepeat: null, newSongLeadWeeks: 2,
+    name: 'Nueva Betel', sundayDouble: false, usesPreaching: true, songRepeat: null, newSongLeadWeeks: 2,
     days: [
       { weekday: 0, slot: 'SINGLE', time: '10:00', title: 'Servicio dominical' },
       { weekday: 2, slot: 'SINGLE', time: '19:00', title: 'Servicio de martes' },
@@ -55,6 +55,19 @@ test('saves a name, a new day and the preaching switch, then confirms and discar
   })
   expect(JSON.stringify(sent(calls))).not.toContain('church')
   await waitFor(() => expect(save().disabled).toBe(true))
+})
+
+test('removing Sunday while it has two services saves without the double Sunday, and adding it back keeps it', async () => {
+  const calls = stubApi({ church: { ...church, sundayDouble: true, days: [{ weekday: 0, slot: 'MORNING', time: '09:00', title: 'Mañana' }, { weekday: 0, slot: 'AFTERNOON', time: '17:00', title: 'Tarde' }, { weekday: 5, slot: 'SINGLE', time: '19:30', title: 'Viernes' }] } })
+  page()
+  await screen.findByLabelText('Nombre de la iglesia')
+  fireEvent.click(day('domingo'))
+  fireEvent.click(day('domingo'))
+  expect(save().disabled).toBe(true)
+  fireEvent.click(day('domingo'))
+  fireEvent.click(save())
+  expect(await screen.findByText('Cambios guardados')).toBeTruthy()
+  expect(sent(calls)).toMatchObject({ sundayDouble: false, days: [{ weekday: 5, slot: 'SINGLE' }] })
 })
 
 test('discarding returns to the saved values', async () => {

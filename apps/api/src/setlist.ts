@@ -10,7 +10,7 @@ import { keptOrder } from './lyrics-rules.js'
 import { canEditLibrary } from './songs.js'
 import { listedFor, ownAssignments, partsOf } from './service-rules.js'
 import { blockedSongs } from './song-rules.js'
-import type { Active } from './services.js'
+import type { Active } from './active-guard.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]

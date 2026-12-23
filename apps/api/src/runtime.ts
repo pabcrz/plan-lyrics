@@ -10,7 +10,7 @@ type Environment = Record<string, string | undefined>
 
 /**
  * Builds the app from environment variables. It is the only place that reads them, shared by the local Node server
- * (`index.ts`) and the Vercel Function (`api/index.mjs`). `warnings` never include values: they may carry secrets.
+ * (`index.ts`) and the Vercel Function (`vercel.ts`). `warnings` never include values: they may carry secrets.
  * IP headers are trusted only when `VERCEL=1`, which the platform sets itself.
  */
 export function createAppFromEnv(env: Environment) {

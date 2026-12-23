@@ -21,8 +21,7 @@ const reset = async () => {
   await db.rolePlan.deleteMany()
   await db.roleRestriction.deleteMany({ where: { churchId: { in: churches } } })
   await db.musicalRole.deleteMany({ where: { churchId: { in: churches } } })
-  // The rotation is opt-in per church: these tests are about it, so they start with it on (one test turns it off).
-  await db.church.updateMany({ where: { id: { in: churches } }, data: { rolesSeeded: false, usesRotation: true } })
+  await db.church.updateMany({ where: { id: { in: churches } }, data: { rolesSeeded: false } })
   await db.churchPerson.updateMany({ data: { removedAt: null, roleIds: [], availableDays: [] } })
 }
 beforeAll(async () => {
@@ -31,7 +30,7 @@ beforeAll(async () => {
   await reset()
 })
 beforeEach(reset)
-afterAll(async () => { await reset(); await db.church.updateMany({ where: { id: { in: churches } }, data: { usesRotation: false } }); await db.person.deleteMany({ where: { id: { in: people } } }); await db.$disconnect() })
+afterAll(async () => { await reset(); await db.person.deleteMany({ where: { id: { in: people } } }); await db.$disconnect() })
 
 function call(subject: string | undefined, method: string, path: string, body?: unknown) {
   return api.request(path, {
@@ -85,6 +84,20 @@ test('editor and admin read the roles and choose how the team goes; member and a
   const saved = await configure('Voces', [luis, ana], true)
   expect(saved.status).toBe(200)
   expect(await json(saved)).toMatchObject({ name: 'Voces', takeTurns: true, team: [{ id: ana }, { id: luis }] })
+})
+
+test('reading the participations takes the same queries however many roles the church has', async () => {
+  await roleId('Voces')
+  let queries = 0
+  const counted = db.$extends({ query: { $allOperations({ args, query }) { queries++; return query(args) } } }) as unknown as typeof db
+  const read = async () => {
+    queries = 0
+    const response = await createApp(fixture.config, counted, () => clock).request('/api/role-participations', { headers: { Authorization: `Bearer ${fixture.token('fixture-editor')}` } })
+    return { roles: (await json<unknown[]>(response)).length, queries }
+  }
+  const few = await read()
+  await db.musicalRole.createMany({ data: ['Bajo', 'Coro', 'Sonido'].map(name => ({ churchId: 'church-a', name, nameKey: name.toLowerCase() })) })
+  expect(await read()).toEqual({ roles: few.roles + 3, queries: few.queries })
 })
 
 test('the church comes from the session: a church field, another church\'s role and an unknown role are refused', async () => {

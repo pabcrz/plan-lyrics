@@ -15,7 +15,7 @@ const original = [
 ]
 const reset = async () => {
   await db.service.deleteMany()
-  await db.church.update({ where: { id: 'church-a' }, data: { name: 'Fixture Church A', sundayDouble: false, usesPreaching: false, usesRotation: false, congregationShowsPreacher: false, newSongLeadWeeks: 2 } })
+  await db.church.update({ where: { id: 'church-a' }, data: { name: 'Fixture Church A', sundayDouble: false, usesPreaching: false, congregationShowsPreacher: false, newSongLeadWeeks: 2 } })
   await db.serviceDay.deleteMany({ where: { churchId: 'church-a' } })
   await db.serviceDay.createMany({ data: original.map(day => ({ ...day, churchId: 'church-a' })) })
 }
@@ -126,14 +126,9 @@ test('the notice for new songs defaults to 2 weeks, is saved from 0 to 26 and st
   expect((await save('editor', { ...valid, newSongLeadWeeks: 4 })).status).toBe(403)
 })
 
-test('the rotation switch is off by default, is saved when sent and stays when left out', async () => {
-  expect(await (await call('admin', 'GET', '/api/active-church')).json()).toMatchObject({ usesRotation: false })
-  const on = await call('admin', 'PUT', '/api/active-church', { ...valid, usesRotation: true })
-  expect(on.status).toBe(200)
-  expect(await on.json()).toMatchObject({ usesRotation: true })
-  const left = await call('admin', 'PUT', '/api/active-church', valid)
-  expect(await left.json()).toMatchObject({ usesRotation: true })
-  const off = await call('admin', 'PUT', '/api/active-church', { ...valid, usesRotation: false })
-  expect(await off.json()).toMatchObject({ usesRotation: false })
-  expect((await call('admin', 'PUT', '/api/active-church', { ...valid, usesRotation: 'sí' })).status).toBe(400)
+test('a tab still open on the previous version, which sends the old rotation switch, can save', async () => {
+  const saved = await call('admin', 'PUT', '/api/active-church', { ...valid, usesRotation: true })
+  expect(saved.status).toBe(200)
+  expect(await saved.json()).not.toHaveProperty('usesRotation')
+  expect(await db.church.findUnique({ where: { id: 'church-a' }, select: { usesRotation: true } })).toEqual({ usesRotation: false })
 })

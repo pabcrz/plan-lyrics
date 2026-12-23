@@ -22,7 +22,7 @@ Flujo: React → Hono → Prisma → PostgreSQL. Clerk verifica la identidad; nu
 | Datos | Prisma + PostgreSQL | Esquema y migraciones versionadas; sin lógica central dependiente del proveedor de alojamiento. |
 | Autenticación | Clerk | Registro, sesión y recuperación; no determina roles musicales ni permisos del producto. |
 | Pruebas de lógica y API | Vitest; peticiones HTTP de prueba a la aplicación Hono | Verificar reglas, respuestas, persistencia y rechazos sin necesidad de desplegar para cada prueba. |
-| Pruebas de interfaz | Testing Library y Playwright | Componentes y recorridos reales conectados, según la unidad en curso. |
+| Pruebas de interfaz | Testing Library | Componentes y recorridos reales conectados, según la unidad en curso. |
 | Repositorio | GitHub y pnpm workspaces | Un repositorio con web y API; sin Nx ni Turborepo inicialmente. |
 
 Elegir versiones estables compatibles al preparar el proyecto, fijar una versión soportada de Node y versionar el lockfile. Este documento no afirma versiones instaladas ni compatibilidad comprobada de toda la combinación.

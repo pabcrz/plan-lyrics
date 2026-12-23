@@ -27,8 +27,8 @@ const read = (): Snapshot | null => {
 /** Sin esto la aplicación no abre sin conexión: nunca se recorta. */
 const ESSENTIAL: ReadonlyArray<unknown> = ['church', 'my-churches', 'agenda', 'section-types']
 /** Ya vive en otro almacenamiento del dispositivo (Cache Storage): copiarlo aquí reventaría el límite. */
-// La propuesta del director lleva un enlace que escribe: no se guarda en el dispositivo.
-const NOT_PERSISTED: ReadonlyArray<unknown> = [LIBRARY_QUERY[0], 'proposal']
+// La propuesta del director lleva un enlace que escribe y un enlace público se puede revocar: no se guardan sin que la persona lo pida.
+const NOT_PERSISTED: ReadonlyArray<unknown> = [LIBRARY_QUERY[0], 'proposal', 'public-link']
 let restored = false
 let owner: string | null = null
 
@@ -38,6 +38,12 @@ export const hasOfflineData = () => restored
 /** Devuelve la caché guardada a la consulta, antes de pintar nada. */
 export function restoreCache(client: QueryClient) {
   const snapshot = read()
+  // Versiones anteriores sí guardaban los enlaces públicos: se borran del dispositivo.
+  const kept = snapshot?.queries.filter((query) => !NOT_PERSISTED.includes(query.key[0]))
+  if (snapshot && kept && kept.length < snapshot.queries.length) {
+    snapshot.queries = kept
+    try { localStorage.setItem(KEY, JSON.stringify(snapshot)) } catch { /* ídem */ }
+  }
   if (!snapshot || snapshot.church !== (getActiveChurch() ?? null)) return
   owner = snapshot.owner
   for (const query of snapshot.queries) client.setQueryData(query.key, query.data, { updatedAt: query.at })

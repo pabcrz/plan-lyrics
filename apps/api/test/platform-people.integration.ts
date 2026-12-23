@@ -142,3 +142,24 @@ test('a person with an account is not deleted, and only the owner can delete', a
   }
   expect(await db.person.count({ where: { id: other.id } })).toBe(1)
 })
+
+/** Quita a la persona mientras otra operación tiene la iglesia y crea un servicio suyo: quitar espera y ve ese servicio. */
+const removeDuringCreation = async (path: string, subject: string, personId: string) => {
+  let removal: Promise<Response> | undefined
+  const { id } = await db.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Church" WHERE id = 'church-a' FOR UPDATE`
+    removal = Promise.resolve(call(subject, 'DELETE', path))
+    await new Promise(done => setTimeout(done, 300))
+    return tx.service.create({ data: { churchId: 'church-a', title: 'Prueba simultánea', date: new Date('2026-12-04T00:00:00Z'), directorId: personId }, select: { id: true } })
+  })
+  return { status: (await removal!).status, director: (await db.service.findUniqueOrThrow({ where: { id }, select: { directorId: true } })).directorId }
+}
+
+test('unlinking or deleting a person while a service of theirs is being created leaves it without a director', async () => {
+  const linked = await create('Prueba Simultánea')
+  await call('owner', 'PUT', `/api/platform/people/${linked.id}/churches/church-a`, { ...flags, canDirect: true })
+  expect(await removeDuringCreation(`/api/platform/people/${linked.id}/churches/church-a`, 'owner', linked.id)).toEqual({ status: 204, director: null })
+  await db.service.deleteMany({ where: { title: 'Prueba simultánea' } })
+  await call('owner', 'PUT', `/api/platform/people/${linked.id}/churches/church-a`, { ...flags, canDirect: true })
+  expect(await removeDuringCreation(`/api/platform/people/${linked.id}`, 'owner', linked.id)).toEqual({ status: 204, director: null })
+})
