@@ -38,7 +38,8 @@ function toSettings(form: Form): ChurchSettings {
     const entry = form.entries[keyOf(weekday, slot)] ?? { time: '19:00', title: '' }
     return { weekday, slot, time: entry.time, title: entry.title.trim() }
   }))
-  return { name: form.name.trim(), sundayDouble: form.sundayDouble, usesPreaching: form.usesPreaching, usesRotation: form.usesRotation, songRepeat: form.songRepeat, newSongLeadWeeks: form.newSongLeadWeeks, days }
+  // Sin domingo no hay dos servicios: el interruptor vive en su tarjeta y el servidor rechazaría la combinación.
+  return { name: form.name.trim(), sundayDouble: form.sundayDouble && form.selected.includes(0), usesPreaching: form.usesPreaching, usesRotation: form.usesRotation, songRepeat: form.songRepeat, newSongLeadWeeks: form.newSongLeadWeeks, days }
 }
 
 /** Los cultos configurados (días elegidos y, el domingo, mañana y tarde si hay dos), en orden de semana. */
