@@ -12,11 +12,11 @@ export const previewDay = (date: string, slot = 'SINGLE') =>
   `${longDay.format(new Date(`${date}T00:00:00Z`)).replace(',', '')}${slot === 'MORNING' ? ' (mañana)' : slot === 'AFTERNOON' ? ' (tarde)' : ''}`
 
 type Shown = {
-  date: string; slot: string; director?: string
+  date: string; slot: string; name?: string; director?: string
   setlist?: Array<{ kind: string; title?: string }>
   preaching?: { topic?: string; passages?: string[]; preacher?: string } | null
 }
-const KINDS: Record<string, string> = { PRAISE: 'Alabanza', PREACHING: 'Predicación', FULL: 'Servicio', CONGREGATION: 'Cantos' }
+const KINDS: Record<string, string> = { PRAISE: 'Alabanza', PREACHING: 'Predicación', FULL: 'Servicio', CONGREGATION: 'Alabanza', MINISTRY: 'Ministerio', CUSTOM: 'Servicio' }
 const monthName = new Intl.DateTimeFormat('es-MX', { month: 'long', timeZone: 'UTC' })
 const shortDay = new Intl.DateTimeFormat('es-MX', { weekday: 'short', timeZone: 'UTC' })
 const at = (date: string) => new Date(`${date}T00:00:00Z`)
@@ -41,10 +41,13 @@ function oneService(service: Shown) {
   ]
 }
 /** One date of a roster: «dom 13: Gálatas 1, Arely». */
-function rosterLine(service: Shown) {
+function rosterLine(service: Shown, both: boolean) {
   const songs = songsOf(service).length
-  const who = service.preaching?.preacher ?? (service.director && `dirige ${service.director}`)
-  const detail = [sermon(service), who].filter(Boolean).join(', ') || (songs ? `${songs} ${songs === 1 ? 'canto' : 'cantos'}` : 'por confirmar')
+  // A roster of the ministry names both; the other links, whoever the date is about.
+  const who = both
+    ? [service.director && `dirige ${service.director}`, service.preaching?.preacher && `predica ${service.preaching.preacher}`].filter(Boolean).join(', ')
+    : service.preaching?.preacher ?? (service.director && `dirige ${service.director}`)
+  const detail = [service.name, sermon(service), who].filter(Boolean).join(', ') || (songs ? `${songs} ${songs === 1 ? 'canto' : 'cantos'}` : 'por confirmar')
   return `${shortDay.format(at(service.date))} ${at(service.date).getUTCDate()}: ${detail}`
 }
 
@@ -53,10 +56,10 @@ export function linkPreview({ version, church, services }: { version: string; ch
   const kind = KINDS[version] ?? 'Servicio'
   const [first, last] = [services[0], services.at(-1)]
   if (!first || !last) return { title: kind, description: church }
-  if (services.length === 1) return { title: `${kind} · ${previewDay(first.date, first.slot)}`, description: [...oneService(first), church].filter(Boolean).join(' · ') }
+  if (services.length === 1) return { title: kind === 'Alabanza' && /^alabanza/i.test(first.name ?? '') ? first.name! : `${kind} · ${first.name || previewDay(first.date, first.slot)}`, description: [first.name && previewDay(first.date, first.slot), ...oneService(first), church].filter(Boolean).join(' · ') }
   const [from, to] = [first, last].map(service => monthName.format(at(service.date)))
   const rest = services.length > DATES ? [`y ${services.length - DATES} más`] : []
-  return { title: `${kind} · ${from === to ? from : `${from} a ${to}`}`, description: [...services.slice(0, DATES).map(rosterLine), ...rest, church].join(' · ') }
+  return { title: `${kind} · ${from === to ? from : `${from} a ${to}`}`, description: [...services.slice(0, DATES).map(service => rosterLine(service, version === 'MINISTRY')), ...rest, church].join(' · ') }
 }
 
 export function previewPage(c: Context, title: string, description: string, status: 200 | 404 = 200) {

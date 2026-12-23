@@ -20,6 +20,7 @@ import { ServiceParticipations } from '../calendar/ServiceParticipations'
 import { AddSheet, EditSheet } from './SetlistSheets'
 import { FloatingMetronome } from './MetronomePanel'
 import { EditServiceSheet } from './EditServiceSheet'
+import { ShareAlabanza } from '../share/LinkSheets'
 import { ProposalSheet } from '../proposal/ProposalSheet'
 import { PendingProposal } from '../proposal/PendingProposal'
 import { moveItem, useDragReorder, type Rect } from './reorder'
@@ -169,10 +170,14 @@ function Screen({ church }: { church: Church }) {
             {praise && <ServiceMetronome entries={setlist.entries} />}
             <Sheet open={sharing} onClose={() => setSharing(false)} title="Compartir">
               {sharing && (
-                <div className="grid justify-items-start gap-1">
-                  {setlist.service.status !== 'DRAFT' && setlist.service.date >= todayIn() && <Link to={`/compartir/enlace?servicio=${encodeURIComponent(serviceId)}`} className={shareLink}><Icon name="share" width={16} height={16} />Compartir enlace</Link>}
+                <div className="grid gap-3">
+                  {setlist.service.status === 'DRAFT'
+                    ? <p className="m-0 text-text-2">El enlace de alabanza estará disponible cuando publiques el servicio.</p>
+                    : setlist.service.date >= todayIn() && <ShareAlabanza serviceId={serviceId} onDone={() => setSharing(false)} />}
+                  <div className="grid justify-items-start gap-1 border-t border-line pt-2">
                   <Link to={`/compartir/documento/imagen?servicio=${encodeURIComponent(serviceId)}`} className={shareLink}><Icon name="image" width={16} height={16} />Exportar imagen</Link>
                   {offlineCopy}
+                  </div>
                 </div>
               )}
             </Sheet>

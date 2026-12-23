@@ -1,7 +1,8 @@
 import { addDays, formatDay, monthTitle } from '../calendar/dates'
 
-export type Version = 'PRAISE' | 'PREACHING' | 'FULL' | 'CONGREGATION'
-export type Blocks = { keys: boolean; notes: boolean; people: boolean }
+export type Version = 'PRAISE' | 'PREACHING' | 'FULL' | 'CONGREGATION' | 'MINISTRY' | 'CUSTOM'
+/** `lyrics` y `preaching` solo existen en el enlace personalizado; en los demás los decide la versión. */
+export type Blocks = { keys: boolean; notes: boolean; people: boolean; lyrics?: boolean; preaching?: boolean }
 export type LinkStatus = 'ACTIVE' | 'EXPIRED' | 'REVOKED'
 export type Scope = { kind: 'service'; serviceId: string; date: string } | { kind: 'range'; from: string; to: string }
 /** Enlace del ministerio tal como lo ve quien los gestiona; `path` solo existe mientras el enlace funciona. */
@@ -14,12 +15,15 @@ export type NewLink = { version: Version; scope: { kind: 'service'; serviceId: s
 /** Cuántos días dura un enlace después de su último servicio; la API es quien decide, esto solo lo anticipa. */
 export const LINK_DAYS = 30
 
-export const versionLabel: Record<Version, string> = { PRAISE: 'Alabanza', PREACHING: 'Predicación', FULL: 'Servicio completo', CONGREGATION: 'Congregantes' }
-export const versionHelp: Record<Version, string> = {
-  PRAISE: 'Fechas, quién dirige y setlists con las letras publicadas.',
-  PREACHING: 'Fechas, predicador, tema, citas y notas.',
-  FULL: 'Ambas, con horario, orden de los cantos y sus letras publicadas.',
-  CONGREGATION: 'El setlist de la alabanza con las letras publicadas, sin directores ni equipos.',
+/** `PRAISE` y `FULL` no se ofrecen en Compartir: los crea el aviso a participantes sin cuenta (`ServiceNotice`). */
+export const versionLabel: Record<Version, string> = {
+  CONGREGATION: 'Alabanza', PREACHING: 'Predicaciones', MINISTRY: 'Ministerio', CUSTOM: 'Personalizado', PRAISE: 'Alabanza con dirección', FULL: 'Servicio completo',
+}
+
+/** Lo que enseña un enlace personalizado; sirve para distinguir uno de otro. */
+export function customContents(blocks: Blocks): string {
+  const parts = ['los cantos', blocks.lyrics && 'letra', blocks.keys && 'tonos', blocks.keys && 'BPM', blocks.preaching && 'predicación', blocks.notes && 'notas', blocks.people && 'nombres'].filter(Boolean)
+  return new Intl.ListFormat('es-MX').format(parts as string[])
 }
 
 /** «3 dic 2026». */

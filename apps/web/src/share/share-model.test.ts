@@ -8,7 +8,7 @@ const link = (over: Partial<ShareLink> = {}): ShareLink => ({
 
 describe('labels', () => {
   test('versions use the product names', () => {
-    expect([versionLabel.PRAISE, versionLabel.PREACHING, versionLabel.FULL, versionLabel.CONGREGATION]).toEqual(['Alabanza', 'Predicación', 'Servicio completo', 'Congregantes'])
+    expect([versionLabel.CONGREGATION, versionLabel.PREACHING, versionLabel.MINISTRY, versionLabel.CUSTOM]).toEqual(['Alabanza', 'Predicaciones', 'Ministerio', 'Personalizado'])
   })
 
   test('a whole month is named by the month; any other range by its two dates; one service by its date', () => {

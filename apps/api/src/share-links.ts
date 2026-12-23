@@ -10,10 +10,10 @@ const day = (date: Date) => date.toISOString().slice(0, 10)
 const dateValue = (value: string) => new Date(`${value}T00:00:00Z`)
 
 const linkSelect = {
-  id: true, nonce: true, version: true, fromDate: true, toDate: true, serviceId: true, showKeys: true, showNotes: true, showPeople: true,
+  id: true, nonce: true, version: true, fromDate: true, toDate: true, serviceId: true, showKeys: true, showNotes: true, showPeople: true, showLyrics: true, showPreaching: true,
   activeUntil: true, revokedAt: true, reactivatedAt: true, createdAt: true,
 } as const
-type Row = { id: string; nonce: string; version: string; fromDate: Date; toDate: Date; serviceId: string | null; showKeys: boolean; showNotes: boolean; showPeople: boolean; activeUntil: Date; revokedAt: Date | null; reactivatedAt: Date | null; createdAt: Date }
+type Row = { id: string; nonce: string; version: string; fromDate: Date; toDate: Date; serviceId: string | null; showKeys: boolean; showNotes: boolean; showPeople: boolean; showLyrics: boolean; showPreaching: boolean; activeUntil: Date; revokedAt: Date | null; reactivatedAt: Date | null; createdAt: Date }
 
 /**
  * A link as the people who manage them see it. The path (with the token) is only given while the link works:
@@ -25,7 +25,7 @@ function present(row: Row, secret: string | undefined, today: string) {
   return {
     id: row.id, version: row.version,
     scope: row.serviceId ? { kind: 'service', serviceId: row.serviceId, date: day(row.fromDate) } : { kind: 'range', from: day(row.fromDate), to: day(row.toDate) },
-    blocks: { keys: row.showKeys, notes: row.showNotes, people: row.showPeople },
+    blocks: { keys: row.showKeys, notes: row.showNotes, people: row.showPeople, ...(row.version === 'CUSTOM' ? { lyrics: row.showLyrics, preaching: row.showPreaching } : {}) },
     status, activeUntil: state.activeUntil, reactivated: state.reactivated, canReactivate: reactivation(state, today) === 'ok',
     createdAt: row.createdAt.toISOString(),
     path: status === 'ACTIVE' && secretIsUsable(secret) ? `/m/${tokenFor(secret, row.nonce)}` : null,
@@ -59,7 +59,7 @@ export function shareLinkRoutes(config: SessionConfig, db: PrismaClient | undefi
     const blocks = effectiveBlocks(version, body.data.blocks)
     if (!blocks) return c.json({ error: 'Invalid request' }, 400)
     // Preaching can be switched off by the church: nothing of it can be asked for while it is.
-    if (!church.usesPreaching && (version === 'PREACHING' || blocks.notes)) return c.json({ error: 'Preaching disabled' }, 409)
+    if (!church.usesPreaching && (version === 'PREACHING' || blocks.notes || blocks.preaching)) return c.json({ error: 'Preaching disabled' }, 409)
 
     // The scope is read in the caller's church only; a service of another church does not exist for them.
     let from: string, to: string, last: string | undefined, serviceId: string | null = null
@@ -81,11 +81,28 @@ export function shareLinkRoutes(config: SessionConfig, db: PrismaClient | undefi
     // A link whose validity already ended would be born deactivated.
     if (activeUntil < todayInZone(now())) return c.json({ error: 'Scope in the past' }, 400)
 
+    const shown = { showKeys: blocks.keys, showNotes: blocks.notes, showPeople: blocks.people, showLyrics: blocks.lyrics ?? false, showPreaching: blocks.preaching ?? false }
+    // One link per audience and scope: asking again hands out the one that works, with its dates and validity up to date.
+    // shortcut: two people asking at the very same moment can still get one link each; add a unique key if that ever shows up.
+    const current = await db.shareLink.findFirst({
+      where: {
+        churchId: church.churchId, version, revokedAt: null, activeUntil: { gte: dateValue(todayInZone(now())) },
+        ...shown,
+        ...(serviceId ? { serviceId } : { serviceId: null, fromDate: dateValue(from), toDate: dateValue(to) }),
+      },
+      orderBy: { createdAt: 'desc' }, select: { id: true, activeUntil: true },
+    })
+    if (current) {
+      const until = activeUntil > day(current.activeUntil) ? activeUntil : day(current.activeUntil)
+      const row = await db.shareLink.update({ where: { id: current.id }, data: { fromDate: dateValue(from), toDate: dateValue(to), activeUntil: dateValue(until) }, select: linkSelect })
+      return c.json(present(row, secret, todayInZone(now())), 200)
+    }
+
     const nonce = newNonce()
     const created = await db.shareLink.create({
       data: {
         churchId: church.churchId, nonce, tokenHash: hashToken(tokenFor(secret, nonce)), version, fromDate: dateValue(from), toDate: dateValue(to), serviceId,
-        showKeys: blocks.keys, showNotes: blocks.notes, showPeople: blocks.people, activeUntil: dateValue(activeUntil),
+        ...shown, activeUntil: dateValue(activeUntil),
       },
       select: linkSelect,
     })

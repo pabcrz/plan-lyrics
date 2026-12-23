@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Button, Icon, Notice, Sheet } from '../ui'
 import { ApiError } from '../calendar/api'
 import { useShareLinkActions } from './share-api'
-import { absoluteUrl, expiryNote, scopeLabel, versionLabel, type ShareLink } from './share-model'
+import { absoluteUrl, customContents, expiryNote, scopeLabel, versionLabel, type ShareLink } from './share-model'
 
 const canShare = () => typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 
@@ -46,6 +46,18 @@ const failureText = (error: unknown) => {
   return 'No se pudo aplicar el cambio. Inténtalo de nuevo.'
 }
 
+/** Por qué no se pudo crear un enlace. */
+export function createFailure(error: unknown) {
+  const code = error instanceof ApiError ? error.code : ''
+  if (error instanceof ApiError && error.status === 403) return 'No tienes permiso para crear enlaces.'
+  if (code === 'No services in scope') return 'No hay servicios en esas fechas. Elige otro rango.'
+  if (code === 'Scope in the past') return 'Esas fechas ya pasaron: el enlace nacería vencido. Elige fechas próximas.'
+  if (code === 'Preaching disabled') return 'Tu iglesia no usa la predicación. Actívala en Ajustes para compartirla.'
+  if (code === 'Sharing unavailable') return 'El servidor no tiene configurados los enlaces todavía. Avisa a quien administra la plataforma.'
+  if (error instanceof ApiError && error.status === 404) return 'Ese servicio ya no existe. Elige otro.'
+  return 'No se pudo crear el enlace. Revisa los datos e inténtalo de nuevo.'
+}
+
 /** Un enlace existente: copiarlo o compartirlo, revocarlo (con confirmación) o reactivarlo. */
 export function LinkSheet({ link, onClose, onDone }: { link: ShareLink | null; onClose: () => void; onDone: (message: string) => void }) {
   return (
@@ -78,7 +90,7 @@ function LinkBody({ link, onClose, onDone }: { link: ShareLink; onClose: () => v
     <div className="grid gap-3">
       <p className="m-0 text-text-2">
         {active
-          ? `${expiryNote(link)}. ${link.version === 'CONGREGATION' ? 'Quien lo tenga ve el setlist.' : `Quien lo tenga ve nombres${link.blocks.notes ? ' y notas' : ''}.`}`
+          ? `${expiryNote(link)}. ${link.version === 'CONGREGATION' ? 'Quien lo tenga ve los cantos y sus letras.' : link.version === 'CUSTOM' ? `Quien lo tenga ve ${customContents(link.blocks)}.` : `Quien lo tenga ve nombres${link.blocks.notes ? ' y notas' : ''}.`}`
           : `${expiryNote(link)}. ${link.canReactivate ? 'Puedes reactivarlo por otros 30 días, solo para consulta.' : 'Ya se reactivó una vez: crea un enlace nuevo si hace falta.'}`}
       </p>
       {active && url && <Address url={url} />}
@@ -108,13 +120,14 @@ function LinkBody({ link, onClose, onDone }: { link: ShareLink; onClose: () => v
 /** Tras crear un enlace: es el momento natural de copiarlo o compartirlo. */
 export function CreatedSheet({ link, onDone }: { link: ShareLink | null; onDone: () => void }) {
   return (
-    <Sheet open={link !== null} onClose={onDone} title="Enlace creado">
+    <Sheet open={link !== null} onClose={onDone} title="Enlace listo">
       {link && <CreatedBody link={link} onDone={onDone} />}
     </Sheet>
   )
 }
 
-function CreatedBody({ link, onDone }: { link: ShareLink; onDone: () => void }) {
+/** La dirección de un enlace listo para enviar. */
+export function CreatedBody({ link, onDone }: { link: ShareLink; onDone: () => void }) {
   const url = link.path ? linkUrl(link.path) : ''
   const [copied, setCopied] = useState(false)
   const deliver = useDeliver(url, () => setCopied(true))
@@ -127,6 +140,29 @@ function CreatedBody({ link, onDone }: { link: ShareLink; onDone: () => void }) 
       <Button block onClick={() => void deliver.copy()} disabled={!url}><Icon name="copy" />Copiar enlace</Button>
       {canShare() && <Button variant="secondary" block onClick={() => void deliver.share()} disabled={!url}><Icon name="share" />Compartir</Button>}
       <Button variant="quiet" block onClick={onDone}>Listo</Button>
+    </div>
+  )
+}
+
+/** Dentro del «Compartir» de un servicio: su enlace de alabanza. Si ya hay uno activo, la API devuelve ese mismo. */
+export function ShareAlabanza({ serviceId, onDone }: { serviceId: string; onDone: () => void }) {
+  const { create } = useShareLinkActions()
+  const [link, setLink] = useState<ShareLink | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState('')
+  async function prepare() {
+    setBusy(true)
+    setFailure('')
+    try {
+      setLink(await create({ version: 'CONGREGATION', scope: { kind: 'service', serviceId }, blocks: { keys: false, notes: false, people: false } }))
+    } catch (error) { setFailure(createFailure(error)) } finally { setBusy(false) }
+  }
+  if (link) return <CreatedBody link={link} onDone={onDone} />
+  return (
+    <div className="grid gap-2">
+      <Button block loading={busy} onClick={() => void prepare()}><Icon name="share" />Compartir alabanza</Button>
+      <p className="m-0 text-[0.8125rem] text-text-2">Los cantos con su letra, para la congregación. Se abre sin cuenta.</p>
+      {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
     </div>
   )
 }

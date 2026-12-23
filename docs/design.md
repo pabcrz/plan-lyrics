@@ -178,7 +178,7 @@ Se llega desde «Preparar setlist» en el detalle del servicio. Una sola vista c
 
 ### Enlace público como himnario
 
-- **Encabezado:** si el enlace es de un solo servicio, el título es su fecha, con la versión y la iglesia encima. Con varias fechas, el título es la versión y arriba hay un acceso a cada fecha. Guardar una copia y la vigencia del enlace van al final.
+- **Encabezado:** si el enlace es de un solo servicio, el título es su nombre especial o su fecha; en el de alabanza, precedido de «Alabanza». Con varias fechas, el título es el tipo de enlace y arriba hay un acceso a cada fecha. Guardar una copia y la vigencia del enlace van al final.
 - **Índice:** cada servicio lista sus cantos con número, título, autor y momento; el título manda. La línea entera es el botón y lleva una flecha. Un canto sin letra publicada se lista sin flecha y no se abre.
 - **Lista de cantos y cancionero:** usan el mismo índice y las mismas páginas. El número de cada canto es su lugar en la lista completa y buscar no lo cambia. «Guardar como PDF» del cancionero imprime todas las letras seguidas.
 - **Un canto por página:** siempre empieza arriba. Se pasa con «Anterior» y «Siguiente» (en los enlaces del ministerio, el nombre del canto), botones compactos con flecha, o deslizando el dedo; «Índice» o el botón «atrás» del teléfono regresan a la lista.

@@ -13,7 +13,7 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-1
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 const home = () => mount(<Routes><Route path="/compartir" element={<SharePage />} /><Route path="/compartir/enlace" element={<NewLinkPage />} /><Route path="/" element={<p>Calendario</p>} /></Routes>, '/compartir')
-const create = () => mount(<Routes><Route path="/compartir" element={<SharePage />} /><Route path="/compartir/enlace" element={<NewLinkPage />} /></Routes>, '/compartir/enlace')
+const create = (para = 'ministerio') => mount(<Routes><Route path="/compartir" element={<SharePage />} /><Route path="/compartir/enlace" element={<NewLinkPage />} /></Routes>, `/compartir/enlace?para=${para}`)
 const services = [
   calendarService({ id: 's1', date: '2026-11-20', title: 'Servicio de viernes' }),
   calendarService({ id: 's2', date: '2026-11-27', title: 'Servicio de viernes' }),
@@ -32,8 +32,8 @@ test('lists the links with their state, and says when there are none', async () 
   const rows = await screen.findAllByRole('listitem')
   expect(rows.map((row) => row.textContent)).toEqual([
     'Servicio completo · Diciembre 2026Activo hasta 26 ene 2027Activo',
-    'Alabanza · vie 20 novRevocado a manoDesactivado',
-    'Predicación · Octubre 2026Venció el 1 dic 2026Desactivado',
+    'Alabanza con dirección · vie 20 novRevocado a manoDesactivado',
+    'Predicaciones · Octubre 2026Venció el 1 dic 2026Desactivado',
   ])
   cleanup()
   stubShare({ links: [] })
@@ -52,7 +52,7 @@ test('whoever cannot edit sees a notice and the API is never asked for links', a
   const { calls } = stubShare({ church: { canEdit: false, canConfigure: false } })
   home()
   expect(await screen.findByText('Solo para quien edita')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: /Enlace para el ministerio/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Ministerio/ })).toBeNull()
   expect(calls).toEqual([])
 })
 
@@ -99,7 +99,7 @@ test('revoking asks first, then the link shows as deactivated and offers reactiv
 test('a deactivated link is reactivated for 30 days; one already reactivated is not offered again', async () => {
   const { calls } = stubShare({ links: [link({ status: 'EXPIRED', path: null, canReactivate: true, activeUntil: '2026-11-12' }), link({ id: 'l2', version: 'PRAISE', status: 'REVOKED', path: null, reactivated: true, canReactivate: false })] })
   home()
-  fireEvent.click(await screen.findByRole('button', { name: /^Alabanza ·/ }))
+  fireEvent.click(await screen.findByRole('button', { name: /^Alabanza con dirección ·/ }))
   expect(within(await screen.findByRole('dialog')).queryByRole('button', { name: /Reactivar/ })).toBeNull()
   expect(screen.getByText(/Ya se reactivó una vez/)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
@@ -129,38 +129,48 @@ test('a new link for a range shows how many services it covers and until when, a
   pickDate('Hasta', '2026-11-30')
   // The cancelled service of the 29th does not count: the last one is the 27th.
   expect(await screen.findByText('2 servicios · activo hasta 27 dic 2026')).toBeTruthy()
-  expect(screen.getByRole('radio', { name: /Servicio completo/ }).getAttribute('aria-checked')).toBe('true')
   fireEvent.click(screen.getByRole('button', { name: 'Crear enlace' }))
-  expect(await screen.findByText('Enlace creado')).toBeTruthy()
-  expect(requests(calls, 'POST')[0]?.body).toEqual({ version: 'FULL', scope: { kind: 'range', from: '2026-11-01', to: '2026-11-30' }, blocks: { keys: false, notes: true, people: true } })
+  expect(await screen.findByText('Enlace listo')).toBeTruthy()
+  expect(requests(calls, 'POST')[0]?.body).toEqual({ version: 'MINISTRY', scope: { kind: 'range', from: '2026-11-01', to: '2026-11-30' }, blocks: { keys: false, notes: false, people: true } })
   expect(within(screen.getByRole('dialog')).getByText(new RegExp(`^${window.location.origin}/m/`))).toBeTruthy()
 })
 
-test('versions decide the blocks: tones never for preaching, notes never for praise, and nothing off-version is sent', async () => {
+test('a range starts on the first of the month, so asking again on another day is the same link', async () => {
   const { calls } = stubShare({ services, church: { usesPreaching: true } })
   create()
-  await screen.findByText(/servicios? · activo hasta/)
-  fireEvent.click(screen.getByRole('switch', { name: 'Tonos y BPM' }))
-  fireEvent.click(screen.getByRole('radio', { name: /Predicación/ }))
-  expect(screen.queryByRole('switch', { name: 'Tonos y BPM' })).toBeNull()
-  expect(screen.getByRole('switch', { name: 'Notas de predicación' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('radio', { name: /Alabanza/ }))
-  expect(screen.queryByRole('switch', { name: 'Notas de predicación' })).toBeNull()
-  expect(screen.getByRole('switch', { name: 'Tonos y BPM' }).getAttribute('aria-checked')).toBe('true')
-  fireEvent.click(screen.getByRole('radio', { name: /Predicación/ }))
-  fireEvent.click(screen.getByRole('switch', { name: 'Quién dirige y predica' }))
+  await screen.findByText(/activo hasta/)
   fireEvent.click(screen.getByRole('button', { name: 'Crear enlace' }))
-  await screen.findByText('Enlace creado')
-  expect(requests(calls, 'POST')[0]?.body).toMatchObject({ version: 'PREACHING', blocks: { keys: false, notes: true, people: false } })
+  await screen.findByText('Enlace listo')
+  const { scope } = requests(calls, 'POST')[0]!.body as { scope: { from: string; to: string } }
+  expect(scope.from).toMatch(/-01$/)
+  expect(scope.to.slice(0, 7)).toBe(scope.from.slice(0, 7))
 })
 
-test('tones start off, and the preaching version and notes disappear when the church does not use preaching', async () => {
-  stubShare({ services })
-  create()
-  await screen.findByText(/servicios? · activo hasta/)
-  expect(screen.queryByRole('radio', { name: /^Predicación/ })).toBeNull()
-  expect(screen.queryByRole('switch', { name: 'Notas de predicación' })).toBeNull()
-  expect(screen.getByRole('switch', { name: 'Tonos y BPM' }).getAttribute('aria-checked')).toBe('false')
+test('each link for someone has nothing to configure', async () => {
+  for (const [name, title, version, blocks] of [
+    [/^Alabanza/, 'Enlace de alabanza', 'CONGREGATION', { keys: false, notes: false, people: false }],
+    [/^Predicaciones/, 'Enlace de predicaciones', 'PREACHING', { keys: false, notes: true, people: true }],
+    [/^Ministerio/, 'Enlace del ministerio', 'MINISTRY', { keys: false, notes: false, people: true }],
+  ] as const) {
+    const { calls } = stubShare({ services, links: [], church: { usesPreaching: true } })
+    home()
+    fireEvent.click(await screen.findByRole('button', { name }))
+    expect(await screen.findByRole('heading', { name: title })).toBeTruthy()
+    expect(screen.queryByRole('radio')).toBeNull()
+    expect(screen.queryByRole('switch')).toBeNull()
+    await screen.findByText(/servicios? · activo hasta/)
+    fireEvent.click(screen.getByRole('button', { name: 'Crear enlace' }))
+    await screen.findByText('Enlace listo')
+    expect(requests(calls, 'POST')[0]?.body).toMatchObject({ version, blocks })
+    cleanup()
+  }
+})
+
+test('without preaching there is no link of sermons to create', async () => {
+  stubShare({ links: [] })
+  home()
+  expect(await screen.findByRole('button', { name: /^Ministerio/ })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /^Predicaciones/ })).toBeNull()
 })
 
 test('one service is chosen from the upcoming ones, never a cancelled one', async () => {
@@ -173,7 +183,7 @@ test('one service is chosen from the upcoming ones, never a cancelled one', asyn
   fireEvent.change(select, { target: { value: 's2' } })
   expect(await screen.findByText('1 servicio · activo hasta 27 dic 2026')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Crear enlace' }))
-  await screen.findByText('Enlace creado')
+  await screen.findByText('Enlace listo')
   expect(requests(calls, 'POST')[0]?.body).toMatchObject({ scope: { kind: 'service', serviceId: 's2' } })
 })
 
@@ -209,7 +219,7 @@ test('a server refusal is explained and nothing is shown as created', async () =
   pickDate('Hasta', '2026-12-31')
   fireEvent.click(await screen.findByRole('button', { name: 'Crear enlace' }))
   expect((await screen.findByRole('alert')).textContent).toContain('Esas fechas ya pasaron')
-  expect(screen.queryByText('Enlace creado')).toBeNull()
+  expect(screen.queryByText('Enlace listo')).toBeNull()
 })
 
 test('the created sheet closes back to the list of links', async () => {
@@ -291,52 +301,58 @@ test('a refused switch change is explained and the switch keeps what the server 
 test('without preaching the congregation view says it only shows the setlist, and there is no switch', async () => {
   stubShare({ links: [] })
   home()
-  expect(await screen.findByText(/solo muestra el setlist/)).toBeTruthy()
+  expect(await screen.findByText(/solo muestra los cantos/)).toBeTruthy()
   expect(screen.queryByRole('switch', { name: 'Mostrar predicador y tema' })).toBeNull()
 })
 
-test('a link for the congregation has a fixed version and no blocks, and sends exactly that', async () => {
+test('the praise link starts as one service and says whether the congregation sees who preaches', async () => {
   const { calls } = stubShare({ services, church: { usesPreaching: true, congregationShowsPreacher: true } })
-  mount(<Routes><Route path="/compartir/enlace" element={<NewLinkPage />} /></Routes>, '/compartir/enlace?para=congregantes')
-  expect(await screen.findByRole('heading', { name: 'Enlace para congregantes' })).toBeTruthy()
-  expect(screen.queryByRole('radio')).toBeNull()
-  expect(screen.queryByRole('switch')).toBeNull()
+  create('alabanza')
+  expect(await screen.findByLabelText('Servicio')).toBeTruthy()
   expect(screen.getByText(/También el predicador y el tema de cada servicio/)).toBeTruthy()
-  await screen.findByText(/servicios? · activo hasta/)
-  expect(screen.getByText(/Cualquiera que tenga el enlace puede verlo/)).toBeTruthy()
+  await screen.findByText(/1 servicio · activo hasta/)
   fireEvent.click(screen.getByRole('button', { name: 'Crear enlace' }))
-  await screen.findByText('Enlace creado')
-  expect(requests(calls, 'POST')[0]?.body).toMatchObject({ version: 'CONGREGATION', blocks: { keys: false, notes: false, people: false } })
+  await screen.findByText('Enlace listo')
+  expect(requests(calls, 'POST')[0]?.body).toMatchObject({ version: 'CONGREGATION', scope: { kind: 'service', serviceId: 's1' } })
 })
 
 test('the list names a congregation link and its sheet says what whoever has it sees', async () => {
   stubShare({ links: [link({ version: 'CONGREGATION', blocks: { keys: false, notes: false, people: false } })] })
   home()
-  fireEvent.click(await screen.findByRole('button', { name: /^Congregantes ·/ }))
-  expect((await screen.findByRole('dialog')).textContent).toContain('Quien lo tenga ve el setlist.')
-})
-
-test('opened from a service, the link starts as that service and Listo goes back to it', async () => {
-  const { calls } = stubShare({ services })
-  mount(<Routes><Route path="/compartir/enlace" element={<NewLinkPage />} /><Route path="/servicios/:serviceId" element={<p>Pantalla del servicio</p>} /><Route path="/compartir" element={<p>Compartir</p>} /></Routes>, '/compartir/enlace?servicio=s2')
-  const select = await screen.findByLabelText('Servicio') as HTMLSelectElement
-  await waitFor(() => expect(select.value).toBe('s2'))
-  expect(await screen.findByText('1 servicio · activo hasta 27 dic 2026')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Crear enlace' }))
-  await screen.findByText('Enlace creado')
-  expect(requests(calls, 'POST')[0]?.body).toMatchObject({ scope: { kind: 'service', serviceId: 's2' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
-  expect(await screen.findByText('Pantalla del servicio')).toBeTruthy()
+  fireEvent.click(await screen.findByRole('button', { name: /^Alabanza ·/ }))
+  expect((await screen.findByRole('dialog')).textContent).toContain('Quien lo tenga ve los cantos y sus letras.')
 })
 
 test('drafts are not offered or counted for a link, because the API leaves them out (only the preaching link keeps them)', async () => {
   stubShare({ services: [calendarService({ id: 'a', date: '2026-11-20' }), calendarService({ id: 'd', date: '2026-11-27', status: 'DRAFT' })], church: { usesPreaching: true } })
   create()
-  // Rango por omisión, con la versión de la iglesia (servicio completo): el borrador no cuenta.
+  // El rol del ministerio deja fuera el borrador.
   expect(await screen.findByText('1 servicio · activo hasta 20 dic 2026')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Un servicio' }))
-  const select = await screen.findByLabelText('Servicio') as HTMLSelectElement
-  await waitFor(() => expect([...select.options].map((option) => option.value)).toEqual(['a']))
-  fireEvent.click(screen.getByRole('radio', { name: /^Predicación/ }))
-  await waitFor(() => expect([...(screen.getByLabelText('Servicio') as HTMLSelectElement).options].map((option) => option.value)).toEqual(['a', 'd']))
+  cleanup()
+  create('predicaciones')
+  expect(await screen.findByText(/^2 servicios · activo hasta/)).toBeTruthy()
+})
+
+test('the custom link is the last one, starts with everything off and sends only what was turned on', async () => {
+  const { calls } = stubShare({ services, links: [], church: { usesPreaching: true } })
+  home()
+  const rows = within((await screen.findByRole('heading', { name: 'Enlaces' })).closest('section')!).getAllByRole('button')
+  expect(rows.at(-1)!.textContent).toMatch(/^Personalizado/)
+  fireEvent.click(rows.at(-1)!)
+  await screen.findByText(/1 servicio · activo hasta/)
+  expect(screen.getAllByRole('switch').map((item) => item.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false', 'false'])
+  fireEvent.click(screen.getByRole('switch', { name: 'Tonos y BPM' }))
+  // Las notas dependen de la predicación: al apagarla no se quedan encendidas a escondidas.
+  fireEvent.click(screen.getByRole('switch', { name: 'Predicación' }))
+  fireEvent.click(screen.getByRole('switch', { name: 'Notas de predicación' }))
+  fireEvent.click(screen.getByRole('switch', { name: 'Predicación' }))
+  expect(screen.queryByRole('switch', { name: 'Notas de predicación' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Crear enlace' }))
+  await screen.findByText('Enlace listo')
+  expect(requests(calls, 'POST')[0]?.body).toMatchObject({ version: 'CUSTOM', blocks: { lyrics: false, keys: true, preaching: false, notes: false, people: false } })
+  fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
+  const row = await screen.findByRole('button', { name: /^Personalizado ·/ })
+  expect(row.textContent).toContain('los cantos, tonos y BPM')
+  fireEvent.click(row)
+  expect((await screen.findByRole('dialog')).textContent).toContain('Quien lo tenga ve los cantos, tonos y BPM.')
 })
