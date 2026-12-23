@@ -136,12 +136,12 @@ test('a proposal sent by the director tells editors and administrators, never me
   const made = await (await call('editor', 'POST', '/api/proposal-links', { serviceId: service.id })).json()
   const token = (made.path as string).split('/').pop()
   sent.length = 0
-  expect((await call(undefined, 'PUT', `/api/public/proposals/${token}`, { songIds: [song.id] })).status).toBe(200)
+  expect((await call(undefined, 'PUT', `/api/public/proposals/${token}`, { version: 0, songs: [{ songId: song.id }] })).status).toBe(200)
   expect(sent.map(row => row.endpoint).sort()).toEqual([endpoint('proposal-admin'), endpoint('proposal-editor')])
-  expect(sent[0]).toMatchObject({ body: 'Viernes 4: llegó una propuesta de cantos para revisar', url: `/servicios/${service.id}?iglesia=church-a` })
+  expect(sent[0]).toMatchObject({ body: 'Viernes 4: llegó la lista de quien dirige. Ya está en el borrador', url: `/servicios/${service.id}?iglesia=church-a` })
   // A refused send tells nobody.
   sent.length = 0
-  expect((await call(undefined, 'PUT', `/api/public/proposals/${token}`, { songIds: ['unknown'] })).status).toBe(409)
+  expect((await call(undefined, 'PUT', `/api/public/proposals/${token}`, { version: 1, songs: [{ songId: 'unknown' }] })).status).toBe(409)
   expect(sent).toEqual([])
 })
 

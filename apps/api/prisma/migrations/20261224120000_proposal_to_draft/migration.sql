@@ -1,0 +1,27 @@
+-- AlterTable
+ALTER TABLE "Song" ADD COLUMN     "pending" BOOLEAN NOT NULL DEFAULT false;
+
+-- AlterTable
+ALTER TABLE "ProposalLink" ADD COLUMN     "seenAt" TIMESTAMP(3);
+
+-- An accepted proposal was already reviewed: it must not announce itself again.
+UPDATE "ProposalLink" SET "seenAt" = "acceptedAt" WHERE "acceptedAt" IS NOT NULL;
+
+-- Proposals no longer wait to be accepted: the last one sent for each coming draft joins its setlist, at the end and in
+-- order, as accepting it did. Published services are left as they are: nothing goes public without an editor.
+CREATE TEMP TABLE "_waiting" ON COMMIT DROP AS
+SELECT DISTINCT ON (p."serviceId") p."serviceId", p."songIds"
+FROM "ProposalLink" p JOIN "Service" s ON s."id" = p."serviceId"
+WHERE p."proposedAt" IS NOT NULL AND p."acceptedAt" IS NULL AND s."status" = 'DRAFT' AND s."date" >= CURRENT_DATE - 1
+ORDER BY p."serviceId", p."proposedAt" DESC;
+
+INSERT INTO "SetlistEntry" ("id", "serviceId", "position", "songId", "updatedAt")
+SELECT gen_random_uuid()::text, w."serviceId",
+  (SELECT COALESCE(MAX(e."position") + 1, 0) FROM "SetlistEntry" e WHERE e."serviceId" = w."serviceId") + ROW_NUMBER() OVER (PARTITION BY w."serviceId" ORDER BY sent."place") - 1,
+  g."id", CURRENT_TIMESTAMP
+FROM "_waiting" w
+CROSS JOIN LATERAL unnest(w."songIds") WITH ORDINALITY AS sent("songId", "place")
+JOIN "Song" g ON g."id" = sent."songId"
+WHERE NOT EXISTS (SELECT 1 FROM "SetlistEntry" e WHERE e."serviceId" = w."serviceId" AND e."songId" = g."id");
+
+UPDATE "Service" SET "setlistVersion" = "setlistVersion" + 1 WHERE "id" IN (SELECT "serviceId" FROM "_waiting");

@@ -29,7 +29,7 @@ export const versionSections = <T extends { ref: string; baseRef: string | null 
   sections.map(section => source.baseSongId ? section : { ...section, baseRef: section.ref })
 
 /**
- * The version of a church that replaces a General song, created on first use. Its setlists, link proposals and
+ * The version of a church that replaces a General song, created on first use. Its setlists and
  * repertoire move to it, and its members' own keys and notes are copied (a person can belong to two churches).
  */
 export async function churchVersion(tx: Tx, sourceId: string, churchId: string) {
@@ -54,7 +54,6 @@ export async function churchVersion(tx: Tx, sourceId: string, churchId: string) 
     select: { id: true },
   })
   await tx.setlistEntry.updateMany({ where: { songId: sourceId, service: { churchId } }, data: { songId: id } })
-  await tx.$executeRaw`UPDATE "ProposalLink" SET "songIds" = array_replace("songIds", ${sourceId}, ${id}) WHERE "churchId" = ${churchId}`
   await tx.churchSong.updateMany({ where: { churchId, songId: sourceId }, data: { songId: id } })
   await tx.churchSong.createMany({ data: [{ churchId, songId: id }], skipDuplicates: true })
   const preferences = await tx.songPreference.findMany({ where: { songId: sourceId, user: { memberships: { some: { churchId } } } }, select: { userId: true, key: true, note: true } })

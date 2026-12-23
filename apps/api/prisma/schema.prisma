@@ -283,9 +283,11 @@ model ProposalLink {
   // Last day (inclusive, America/Mexico_City) the link answers: the day of the service.
   activeUntil DateTime @db.Date
   revokedAt DateTime?
-  // The one live proposal: song ids in order. Each send replaces it until an editor accepts.
+  // Unused: a send edits the draft setlist itself. Dropped, with acceptedAt, once no deployed code reads them.
   songIds String[] @default([])
+  // The last time the director sent a list, and the last time an editor said they had seen it.
   proposedAt DateTime?
+  seenAt DateTime?
   submissions Int @default(0)
   acceptedAt DateTime?
   church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
@@ -378,6 +380,8 @@ model Song {
   links String[] @default([])
   // Whether the public list of songs for the congregation shows this song. On by default: the whole library is shown until an editor hides a song.
   visibleToCongregation Boolean @default(true)
+  // «Por registrar»: a director typed the title because it was not in the library. Cleared when an editor saves its details.
+  pending Boolean @default(false)
   entries SetlistEntry[]
   lyrics SongLyrics?
   preferences SongPreference[]

@@ -39,10 +39,10 @@ export async function libraryAccess(db: PrismaClient, subject: string) {
  * means the request cannot be done (for example a target key of another mode).
  */
 async function readLyrics(db: Pick<PrismaClient, 'song'>, songId: string, scope: Prisma.SongWhereInput, canEdit: boolean, transposition: { semitones?: number; toKey?: string } | null = null) {
-  const song = await db.song.findFirst({ where: { id: songId, ...scope }, select: { title: true, author: true, bpm: true, links: true, visibleToCongregation: true, lyrics: { select: lyricsSelect } } })
+  const song = await db.song.findFirst({ where: { id: songId, ...scope }, select: { title: true, author: true, bpm: true, links: true, visibleToCongregation: true, pending: true, lyrics: { select: lyricsSelect } } })
   if (!song) return null
   const sections = (song.lyrics?.sections ?? []).map(clientSection)
-  const stored = { title: song.title, author: song.author, bpm: song.bpm, links: song.links, visibleToCongregation: song.visibleToCongregation, version: song.lyrics?.version ?? 0, published: song.lyrics?.published ?? false, key: song.lyrics?.key ?? null, canEdit, sections, order: orderOf(song.lyrics?.arrangement, sections) }
+  const stored = { title: song.title, author: song.author, bpm: song.bpm, links: song.links, visibleToCongregation: song.visibleToCongregation, ...(song.pending ? { pending: true } : {}), version: song.lyrics?.version ?? 0, published: song.lyrics?.published ?? false, key: song.lyrics?.key ?? null, canEdit, sections, order: orderOf(song.lyrics?.arrangement, sections) }
   if (!transposition) return stored
   const moved = transposeLyrics(stored.key, stored.sections, transposition)
   return moved ? { ...stored, key: moved.key, semitones: moved.semitones, sections: moved.sections } : 'impossible' as const
