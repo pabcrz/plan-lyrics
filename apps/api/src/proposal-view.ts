@@ -1,3 +1,4 @@
+import { lockChurch } from './participation-generation.js'
 import { notReplaced, visibleSongs } from './song-scope.js'
 import { rememberSongs } from './church-songs.js'
 import { nameKey } from './people-rules.js'
@@ -144,6 +145,8 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
       }
       if (blocked.length > 0) return c.json({ error: 'Song rules', blocked }, 409)
       const saved = await db.$transaction(async tx => {
+        // The church first, as every change to its services does; it also lets one send at a time create songs.
+        await lockChurch(tx, row.churchId)
         const locked = await lockService(tx, row.churchId, row.serviceId)
         if (!locked) return 'missing' as const
         const live = await tx.service.findUniqueOrThrow({ where: { id: row.serviceId }, select: { status: true } })
@@ -151,8 +154,7 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
         if (locked.setlistVersion !== body.data.version) return 'stale' as const
         const written = wanted.flatMap(item => 'songId' in item ? [] : [nameKey(item.title)])
         if (written.length > 0) {
-          // One send at a time creates songs in a church. If another just created this title, the page reads and sends again.
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`written-songs:${row.churchId}`}))`
+          // If another send just created this title, the page reads and sends again.
           if (await tx.song.count({ where: { churchId: row.churchId, titleKey: { in: written } } }) > 0) return 'stale' as const
         }
         const claimed = await tx.proposalLink.updateMany({ where: { id: row.id, revokedAt: null, submissions: { lt: MAX_SENDS } }, data: { proposedAt: now(), submissions: { increment: 1 } } })

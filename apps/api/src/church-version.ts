@@ -1,3 +1,4 @@
+import { lockChurch } from './participation-generation.js'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import type { Tx } from './lyrics.js'
 
@@ -33,8 +34,8 @@ export const versionSections = <T extends { ref: string; baseRef: string | null 
  * repertoire move to it, and its members' own keys and notes are copied (a person can belong to two churches).
  */
 export async function churchVersion(tx: Tx, sourceId: string, churchId: string) {
-  // Services before songs, the order in which a setlist is written: the other way around two transactions could wait for each other.
-  await tx.$queryRaw`SELECT id FROM "Service" WHERE "churchId" = ${churchId} AND id IN (SELECT "serviceId" FROM "SetlistEntry" WHERE "songId" = ${sourceId}) ORDER BY id FOR UPDATE`
+  // The church first, as every change to its services does: the setlists below are written under the same lock.
+  await lockChurch(tx, churchId)
   // The row lock makes two editors of the church end with one version.
   await tx.$queryRaw`SELECT id FROM "Song" WHERE id = ${sourceId} FOR UPDATE`
   const found = await tx.song.findFirst({ where: { churchId, replacesSongId: sourceId }, select: { id: true } })
