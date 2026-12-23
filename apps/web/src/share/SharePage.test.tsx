@@ -146,6 +146,20 @@ test('a range starts on the first of the month, so asking again on another day i
   expect(scope.to.slice(0, 7)).toBe(scope.from.slice(0, 7))
 })
 
+test('a range whose services already passed says so, and still can be shared to consult it', async () => {
+  vi.setSystemTime(new Date('2026-11-28T18:00:00Z'))
+  stubShare({ services, church: { usesPreaching: true } })
+  create()
+  expect(await screen.findByText('Todos estos servicios ya pasaron')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Crear enlace' })).toHaveProperty('disabled', false)
+  cleanup()
+  // The day of the last service still counts as ahead.
+  vi.setSystemTime(new Date('2026-11-27T18:00:00Z'))
+  create()
+  await screen.findByText(/activo hasta/)
+  expect(screen.queryByText('Todos estos servicios ya pasaron')).toBeNull()
+})
+
 test('each link for someone has nothing to configure', async () => {
   for (const [name, title, version, blocks] of [
     [/^Alabanza/, 'Enlace de alabanza', 'CONGREGATION', { keys: false, notes: false, people: false }],

@@ -226,7 +226,7 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
     try {
       const link = await activeLink(db, c.req.param('token'))
       if (!link) return unavailablePreview(c)
-      const { title, description } = linkPreview(await buildView(db, link))
+      const { title, description } = linkPreview(await buildView(db, link), todayInZone(now()))
       return previewPage(c, title, description)
     } catch (error) {
       console.error(JSON.stringify({ event: 'link_preview_failed', code: safeErrorCode(error) }))
