@@ -32,7 +32,6 @@ Reglas:
 | `apps/api/src/vercel.ts` | Entrada de la API en Vercel: adapta `app.fetch` de Hono. `pnpm dev` y `pnpm start` siguen sirviendo la misma app como servidor Node. |
 | `apps/api/src/runtime.ts` | Lee las variables de entorno y construye la app. |
 | `apps/api/env.example`, `apps/web/env.example` | Nombres de variables, sin valores. Los archivos `.env` y `.env.*` están ignorados por Git. |
-| `apps/api/vercel.json`, `apps/web/vercel.json` | De un esquema anterior de dos proyectos. El despliegue actual no los usa (se comprobó en producción: las cabeceras que solo existen en `apps/web/vercel.json` no se aplican). No los edites esperando efecto en el despliegue. |
 
 ### Comportamiento relevante
 

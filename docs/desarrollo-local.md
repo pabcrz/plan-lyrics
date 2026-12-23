@@ -31,7 +31,7 @@ pnpm build
 pnpm check
 ```
 
-La API compilada puede ejecutarse con `pnpm --filter @plan-lyrics/api start`. Vitest prueba la respuesta de salud y la pantalla mínima de conexión; Playwright está instalado para próximos recorridos de navegador, pero no se descargan navegadores globalmente durante esta preparación.
+La API compilada puede ejecutarse con `pnpm --filter @plan-lyrics/api start`. Vitest prueba la respuesta de salud y la pantalla mínima de conexión.
 
 ## Alcance de las herramientas
 

@@ -18,7 +18,6 @@
     "test:integration": "vitest run --config vitest.integration.ts",
     "build": "pnpm db:generate && tsc --noEmit false && esbuild src/vercel.ts --bundle --platform=node --format=esm --target=node24 --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/app.js --log-level=warning && node -e \"require('fs').writeFileSync('dist/package.json','{\\\"type\\\":\\\"module\\\"}')\"",
     "start": "node dist/index.js",
-    "smoke:vercel": "node test/vercel-smoke.mjs",
     "typecheck": "pnpm db:generate && tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run"
