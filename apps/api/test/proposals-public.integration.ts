@@ -51,7 +51,7 @@ async function scene() {
   const target = await service('2026-11-22')
   const earlier = await service('2026-11-15')
   // `outside` is in General but not in this church's repertoire: it is offered too, marked as such.
-  const [free, used, fresh, hidden, outside] = [await song('Canto libre'), await song('Canto usado'), await song('Canto estrenado', { churches: { create: { churchId: 'church-a', isNew: true } } }), await song('Canto oculto', { visibleToCongregation: false }), await song('Canto ajeno', { churches: undefined })]
+  const [free, used, fresh, hidden, outside] = [await song('Canto libre'), await song('Canto usado'), await song('Canto estrenado', { churches: { create: { churchId: 'church-a', isNew: true } } }), await song('Canto oculto', { churches: { create: { churchId: 'church-a', hidden: true } } }), await song('Canto ajeno', { churches: undefined })]
   await db.setlistEntry.create({ data: { serviceId: earlier.id, position: 0, songId: used.id } })
   // «New» is a mark of the church, not of the song.
   return { target, free, used, fresh, hidden, outside, ...(await link(target.id)) }
@@ -181,6 +181,16 @@ test('writing the title of a hidden song the church owns but took out of its rep
   const own = await db.song.create({ data: { churchId: 'church-a', title: 'Canto guardado', author: '', titleKey: 'canto guardado', authorKey: '', visibleToCongregation: false } })
   const refused = await send(token, { version: 0, songs: items('Canto guardado') })
   expect([refused.status, await json(refused)]).toEqual([409, { error: 'Song rules', blocked: [{ songId: own.id, title: 'Canto guardado', reason: 'UNKNOWN' }] }])
+})
+
+test('what General leaves out of its public list is offered only to the church that shows it', async () => {
+  const { token } = await scene()
+  await song('General sin mostrar', { visibleToCongregation: false, churches: undefined })
+  const shown = await song('General que la iglesia muestra', { visibleToCongregation: false })
+  const offered = (await json(await get(token))).songs.map((item: { id: string; title: string }) => [item.id, item.title])
+  expect(offered).toContainEqual([shown.id, 'General que la iglesia muestra'])
+  expect(offered.map((item: string[]) => item[1])).not.toContain('General sin mostrar')
+  expect(offered.map((item: string[]) => item[1])).not.toContain('Canto oculto')
 })
 
 test('a written song keeps answering to the repetition rule after an editor registers it', async () => {

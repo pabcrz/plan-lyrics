@@ -4,9 +4,10 @@ import { Button, Icon, Notice, Switch, Toast, type IconName } from '../ui'
 import { ChurchGate, PageHeader, TopBar } from '../calendar/ChurchGate'
 import { ApiError, useSaveChurch } from '../calendar/api'
 import type { Church } from '../calendar/model'
+import { ChurchSongs } from './ChurchSongsPage'
 import { LinkSheet } from './LinkSheets'
 import { useShareLinks } from './share-api'
-import { customContents, expiryNote, scopeLabel, versionLabel, type ShareLink } from './share-model'
+import { LINK_DAYS, customContents, expiryNote, scopeLabel, versionLabel, type ShareLink } from './share-model'
 
 export function SharePage() {
   return <ChurchGate>{(church) => (church.canEdit ? <Home church={church} /> : <ReadOnly church={church} />)}</ChurchGate>
@@ -37,6 +38,10 @@ function LinkRow({ link, onOpen }: { link: ShareLink; onOpen: () => void }) {
       </button>
     </li>
   )
+}
+
+function LinkList({ links, onOpen }: { links: ShareLink[]; onOpen: (id: string) => void }) {
+  return <ul className="m-0 grid list-none divide-y divide-line overflow-hidden rounded-lg bg-surface p-0">{links.map((link) => <LinkRow key={link.id} link={link} onOpen={() => onOpen(link.id)} />)}</ul>
 }
 
 function CreateRow({ icon, title, hint, to }: { icon: IconName; title: string; hint: string; to: string }) {
@@ -87,6 +92,8 @@ function Home({ church }: { church: Church }) {
   const [openId, setOpenId] = useState<string | null>(null)
   const [toast, setToast] = useState('')
   // La hoja lee el enlace de la lista viva: tras revocar o reactivar muestra siempre lo que dice el servidor.
+  const active = links.data?.filter((link) => link.status === 'ACTIVE') ?? []
+  const older = links.data?.filter((link) => link.status !== 'ACTIVE') ?? []
   const open = links.data?.find((link) => link.id === openId) ?? null
   return (
     <div className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
@@ -103,6 +110,7 @@ function Home({ church }: { church: Church }) {
             <CreateRow icon="settings" title="Personalizado" hint="Para una excepción: eliges qué incluir." to="/compartir/enlace?para=personalizado" />
           </div>
         </section>
+        <ChurchSongs church={church} onDone={setToast} />
         <section aria-labelledby="crear" className="grid gap-2">
           <h2 id="crear" className="m-0 font-display text-xl font-extrabold">Imágenes y PDF</h2>
           <div className="grid divide-y divide-line overflow-hidden rounded-lg bg-surface">
@@ -113,7 +121,7 @@ function Home({ church }: { church: Church }) {
           </div>
         </section>
         <section aria-labelledby="enlaces" className="grid gap-2">
-          <h2 id="enlaces" className="m-0 font-display text-xl font-extrabold">Enlaces activos y anteriores</h2>
+          <h2 id="enlaces" className="m-0 font-display text-xl font-extrabold">Enlaces activos</h2>
           {links.isPending && <p role="status" className="m-0 text-text-2">Cargando enlaces…</p>}
           {links.isError && (
             <>
@@ -122,8 +130,18 @@ function Home({ church }: { church: Church }) {
             </>
           )}
           {links.data?.length === 0 && <p className="m-0 text-text-2">Aún no hay enlaces. Los que crees aparecerán aquí.</p>}
-          {links.data && links.data.length > 0 && <ul className="m-0 grid list-none divide-y divide-line overflow-hidden rounded-lg bg-surface p-0">{links.data.map((link) => <LinkRow key={link.id} link={link} onOpen={() => setOpenId(link.id)} />)}</ul>}
-          <p className="m-0 text-[0.8125rem] text-text-3">Cada enlace está activo hasta 30 días después del último servicio que incluye. Puedes revocarlo cuando quieras.</p>
+          {active.length > 0 ? <LinkList links={active} onOpen={setOpenId} /> : older.length > 0 && <p className="m-0 text-text-2">No hay enlaces activos.</p>}
+          <p className="m-0 text-[0.8125rem] text-text-3">El de un servicio vence {LINK_DAYS.service} días después; el de varias fechas, {LINK_DAYS.range} días después de la última. Puedes revocarlos cuando quieras.</p>
+          {older.length > 0 && (
+            <details className="group">
+              <summary className="flex min-h-touch cursor-pointer list-none items-center gap-3 font-semibold [&::-webkit-details-marker]:hidden">
+                <span className="flex-1">Anteriores ({older.length})</span>
+                <Icon name="down" className="flex-none text-text-3 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+              </summary>
+              <LinkList links={older} onOpen={setOpenId} />
+              <p className="mt-2 mb-0 text-[0.8125rem] text-text-3">Los que vencieron o revocaste en los últimos 30 días.</p>
+            </details>
+          )}
         </section>
         <Congregation church={church} onDone={setToast} />
       </main>

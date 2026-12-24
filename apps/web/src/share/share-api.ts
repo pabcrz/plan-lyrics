@@ -76,3 +76,24 @@ export function usePreachingDocument(from: string, to: string, enabled: boolean)
     enabled: enabled && /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to) && from <= to, retry: false,
   })
 }
+
+/** El enlace público con los cantos de la iglesia: su dirección (`null` = apagado) y qué ve la congregación de «Mi iglesia». */
+export type SongPage = { address: string | null; songs: Array<{ id: string; title: string; author: string; visible: boolean }> }
+/** Bajo `songs`: lo que cambia en la biblioteca también lo deja viejo. */
+export const SONG_PAGE = ['songs', 'page']
+export function useSongPage() {
+  const api = useApiFetch()
+  return useQuery({ queryKey: SONG_PAGE, queryFn: () => api<SongPage>('/api/song-page'), retry: false, refetchOnMount: 'always' })
+}
+export function useSaveSongPage() {
+  const api = useApiFetch()
+  const client = useQueryClient()
+  return useCallback(async (address: string | null) => {
+    await api('/api/song-page', { method: 'PUT', body: { address } })
+    client.setQueryData<SongPage>(SONG_PAGE, (now) => now && { ...now, address })
+  }, [api, client])
+}
+export function useShowSong() {
+  const api = useApiFetch()
+  return useCallback((songId: string, visible: boolean) => api(`/api/songs/${encodeURIComponent(songId)}/church`, { method: 'PUT', body: { visible } }), [api])
+}

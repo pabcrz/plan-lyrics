@@ -30,6 +30,7 @@ La iglesia activa **siempre es una membresía de la sesión**: con una sola, esa
 | `PATCH /api/services/:id/setlist/entries/:entryId` | Administrador o editor | Canción: `{key?, link?, momentId?}` (`link` acepta YouTube, YouTube Music y Spotify, incluidos sus enlaces cortos `youtu.be` y `spotify.link`; `null` o `""` quitan tonalidad y enlace; `momentId: null` saca la canción de su momento; el `link` del servicio reemplaza a los de la canción); momento: `{moment}`. Responde el setlist completo. |
 | `DELETE /api/services/:id/setlist/entries/:entryId` | Administrador o editor | Quita la entrada y responde el setlist completo. Quitar un momento deja sus canciones sueltas en el mismo lugar. |
 | `PUT /api/services/:id/setlist/order` | Administrador o editor | `{version, entryIds}` con todas las entradas en el orden nuevo; responde el setlist completo. |
+| `GET /api/youtube-list?ids=a,b` | Cualquier miembro | `{list}`: la lista temporal que YouTube arma con esos videos (de 1 a 50 identificadores), para abrirla en YouTube Music, que no sabe crearla. El servidor solo envía los identificadores a YouTube. `400` si alguno no es válido y `502` si YouTube no responde con una lista. |
 
 ## Reglas aplicadas en servidor
 
@@ -113,7 +114,7 @@ Quien administra o edita servicios ve todo. Un integrante solo ve los servicios 
 
 ## Vista de lectura del servicio
 
-Quien administra o edita ve cada servicio **en lectura**: estado, título, fecha y hora, quién dirige y predica, el tema, el setlist y los enlaces de referencia de cada canción como enlaces que se abren. Se ocultan las herramientas de edición (asas y «Reordenar», «Agregar canto o momento», «Asignar director», «Editar servicio», «Propuesta del director», el aviso al equipo, las participaciones y la predicación). El aviso «Llegó la lista de quien dirige» sigue visible porque requiere una acción.
+Quien administra o edita ve cada servicio **en lectura**: estado, título, fecha y hora, quién dirige y predica, el tema, y el setlist en filas compactas. «Escuchar», junto a «Modo en vivo», abre todos los cantos en orden en YouTube o YouTube Music: toma el primer enlace de YouTube de cada canto (el del servicio reemplaza a los de la canción), dice cuántos quedan fuera por no tenerlo y no aparece si ninguno lo tiene. El enlace de cada canto está en su propia pantalla, junto a la letra. Se ocultan las herramientas de edición (asas y «Reordenar», «Agregar canto o momento», «Asignar director», «Editar servicio», «Propuesta del director», el aviso al equipo, las participaciones y la predicación). El aviso «Llegó la lista de quien dirige» sigue visible porque requiere una acción.
 
 - El botón **Editar** abre las herramientas; **Terminar** vuelve a la lectura. Cada visita arranca en lectura: el modo no se recuerda ni pasa de un servicio a otro.
 - En lectura, tocar un canto abre **su pantalla** (letra, tono del servicio y orden propio, con el servicio como regreso). Los momentos y el modo de edición siguen abriendo la hoja del servicio.

@@ -129,7 +129,7 @@ test('PUT marks a song as new for this church only and creates the link when mis
   await rememberSongs(db, 'church-b', [song.id])
   const response = await call('editor', 'PUT', `/api/songs/${song.id}/church`, { isNew: true })
   expect(response.status).toBe(200)
-  expect(await response.json()).toEqual({ inChurch: true, isNew: true })
+  expect(await response.json()).toEqual({ inChurch: true, isNew: true, visible: true })
   expect(await links('church-a')).toEqual([{ songId: song.id, isNew: true }])
   expect(await links('church-b')).toEqual([{ songId: song.id, isNew: false }])
   expect((await call('editor', 'PUT', `/api/songs/${song.id}/church`, { isNew: false })).status).toBe(200)
@@ -146,11 +146,11 @@ test('PUT by a member is a 403 and PUT on an unknown song is a 404', async () =>
 
 test('GET tells every member whether the song is in the church, whether it is new and whether they may mark it', async () => {
   const song = await newSong('Canción de ejemplo')
-  expect(await (await call('member', 'GET', `/api/songs/${song.id}/church`)).json()).toEqual({ inChurch: false, isNew: false, canEdit: false })
+  expect(await (await call('member', 'GET', `/api/songs/${song.id}/church`)).json()).toEqual({ inChurch: false, isNew: false, visible: true, canEdit: false })
   await db.churchSong.create({ data: { churchId: 'church-a', songId: song.id, isNew: true } })
-  expect(await (await call('member', 'GET', `/api/songs/${song.id}/church`)).json()).toEqual({ inChurch: true, isNew: true, canEdit: false })
-  expect(await (await call('editor', 'GET', `/api/songs/${song.id}/church`)).json()).toEqual({ inChurch: true, isNew: true, canEdit: true })
-  expect(await (await call('b-editor', 'GET', `/api/songs/${song.id}/church`)).json()).toEqual({ inChurch: false, isNew: false, canEdit: true })
+  expect(await (await call('member', 'GET', `/api/songs/${song.id}/church`)).json()).toEqual({ inChurch: true, isNew: true, visible: true, canEdit: false })
+  expect(await (await call('editor', 'GET', `/api/songs/${song.id}/church`)).json()).toEqual({ inChurch: true, isNew: true, visible: true, canEdit: true })
+  expect(await (await call('b-editor', 'GET', `/api/songs/${song.id}/church`)).json()).toEqual({ inChurch: false, isNew: false, visible: true, canEdit: true })
   expect((await call('member', 'GET', '/api/songs/no-existe/church')).status).toBe(404)
 })
 

@@ -8,6 +8,7 @@ import { useLyrics, useTransposedLyrics } from '../lyrics/lyrics-api'
 import { ServiceOrder } from './ServiceOrder'
 import { entryLabel, entryLinks, referenceOrigin, useSongs, type Entry, type EntryPatch, type Song } from './setlist-api'
 import { SongRowBody, rowLabel } from '../songs/SongRow'
+import { useDestination } from '../songs/Destination'
 import { BPM_ERROR, BpmField, readBpm, type NewSong } from '../songs/SongForm'
 
 const MOMENTS = ['Ofrenda']
@@ -113,6 +114,7 @@ function SongTab({ serviceId, entries, canCreateSongs, createSong, onAdd }: {
 
 /** Alta rápida en la biblioteca: título y autor (juntos son la identidad de la canción). */
 function NewSongForm({ initialTitle, onCancel, onSave }: { initialTitle: string; onCancel: () => void; onSave: (song: NewSong) => Promise<string> }) {
+  const destination = useDestination()
   const [title, setTitle] = useState(initialTitle)
   const [author, setAuthor] = useState('')
   const [bpm, setBpm] = useState('')
@@ -127,15 +129,16 @@ function NewSongForm({ initialTitle, onCancel, onSave }: { initialTitle: string;
     if (next.title || next.bpm) return
     setSending(true)
     setFailure('')
-    const result = await onSave({ title: title.trim(), author: author.trim(), ...(tempo == null ? {} : { bpm: tempo }) })
+    const result = await onSave({ title: title.trim(), author: author.trim(), ...(tempo == null ? {} : { bpm: tempo }), ...destination.body })
     if (result) { setFailure(result); setSending(false) }
   }
   return (
     <form onSubmit={(event) => void submit(event)} noValidate className="grid gap-3">
-      <p className="m-0 text-sm text-text-2">Se agrega a la biblioteca compartida y al setlist. El título y el autor juntos identifican la canción; si no tienes el autor, déjalo vacío.</p>
+      <p className="m-0 text-sm text-text-2">Se agrega a la biblioteca y al setlist. El título y el autor juntos identifican la canción; si no tienes el autor, déjalo vacío.</p>
       <TextField label="Título" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} autoComplete="off" error={errors.title} />
       <TextField label="Autor (opcional)" value={author} onChange={(event) => setAuthor(event.target.value)} maxLength={120} autoComplete="off" />
       <BpmField value={bpm} error={errors.bpm} onChange={setBpm} />
+      {destination.field}
       {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
       <Button type="submit" block loading={sending}>Guardar y agregar</Button>
       <Button variant="quiet" block onClick={onCancel}>Volver a la búsqueda</Button>

@@ -135,6 +135,8 @@ model Church {
   newSongLeadWeeks Int @default(2)
   // Opt-in per church: the congregation view then shows each service's preacher and topic (never notes or passages).
   congregationShowsPreacher Boolean @default(false)
+  // The address of its public song page (`/cantos/<songPage>`); null = the page is off.
+  songPage String? @unique
   // Set once the default musical roles and restriction were created; deleting every role never re-seeds them.
   rolesSeeded Boolean @default(false)
   people ChurchPerson[]
@@ -314,7 +316,7 @@ model ShareLink {
   // Only the custom version asks for these two; in the others the version itself decides.
   showLyrics Boolean @default(false)
   showPreaching Boolean @default(false)
-  // Last day (inclusive, America/Mexico_City) the link answers: 30 days after the last service it covers.
+  // Last day (inclusive, America/Mexico_City) the link answers: a week after its one service, or 15 days after the last one of a range.
   activeUntil DateTime @db.Date
   revokedAt DateTime?
   // A deactivated link can be reactivated once; the strictest reading of an open product decision.
@@ -378,7 +380,7 @@ model Song {
   bpm Int?
   // Reference links (YouTube, YouTube Music, Spotify), in the order they were added.
   links String[] @default([])
-  // Whether the public list of songs for the congregation shows this song. On by default: the whole library is shown until an editor hides a song.
+  // Whether the general public list (`/cantos`) shows this song; each church hides its own in `ChurchSong.hidden`. On by default.
   visibleToCongregation Boolean @default(true)
   // «Por registrar»: a director typed the title because it was not in the library. Cleared when an editor saves its details.
   pending Boolean @default(false)
@@ -444,6 +446,8 @@ model ChurchSong {
   churchId String
   songId String
   isNew Boolean @default(false)
+  // Left out of what this church shows its congregation: its public song page and the links to propose songs.
+  hidden Boolean @default(false)
   church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
   song Song @relation(fields: [songId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { Hono, type Context } from 'hono'
 import { Prisma, type PrismaClient } from './generated/prisma/client.ts'
-import { canEditSong, churchVersion, editorRights } from './church-version.js'
+import { canEditSong, churchVersion, editorRights, toGeneral } from './church-version.js'
 import { safeErrorCode } from './errors.js'
 import { followOriginal } from './follow-original.js'
 import { nameKey } from './people-rules.js'
@@ -159,14 +159,19 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
     const query = transposeQuery({ semitones: c.req.query('semitones'), toKey: c.req.query('toKey') })
     if (!query.ok) return c.json({ error: 'Invalid request' }, 400)
     const songId = c.req.param('songId')!
-    const song = await db.song.findFirst({ where: { id: songId, ...access.scope }, select: { churchId: true } })
+    const song = await db.song.findFirst({ where: { id: songId, ...access.scope }, select: { churchId: true, replacesSongId: true, base: { select: { churchId: true } } } })
     const rights = await editorRights(db, c.get('clerkSubject'))
     const canEdit = Boolean(song) && canEditSong(song!, rights, access.church)
     const lyrics = await readLyrics(db, songId, access.scope, canEdit, query.request)
     if (lyrics === 'impossible') return c.json({ error: 'Invalid request' }, 400)
     if (!lyrics) return c.json({ error: 'Not found' }, 404)
+    // `ofChurch` marks a song only this church has; the platform owner also hears whether it can enter General.
+    if (canEdit && song!.churchId !== null) {
+      const state = rights.owner ? toGeneral(song!) : null
+      return c.json({ ...lyrics, ofChurch: true, ...(state ? { toGeneral: state } : {}) })
+    }
     // What a church editor needs on a General song: saving will copy it, or the church already has its version.
-    if (!canEdit || rights.general || song!.churchId !== null) return c.json(lyrics)
+    if (!canEdit || rights.general) return c.json(lyrics)
     const version = await db.song.findFirst({ where: { churchId: access.church!.churchId, replacesSongId: songId }, select: { id: true } })
     return c.json({ ...lyrics, ...(version ? { replacedBy: version.id } : { makesCopy: true }) })
   }))

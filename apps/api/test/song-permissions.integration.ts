@@ -123,7 +123,7 @@ test('saving without changes, or only the visibility, keeps the song in General'
   expect((await call('editor', 'PATCH', `/api/songs/${id}`, { ...meta, visibleToCongregation: false })).status).toBe(200)
   expect(await versions()).toEqual([])
   expect(await db.song.count()).toBe(1)
-  expect(await db.song.findUniqueOrThrow({ where: { id }, select: { visibleToCongregation: true, lyrics: { select: { published: true } } } })).toEqual({ visibleToCongregation: false, lyrics: { published: false } })
+  expect(await db.song.findUniqueOrThrow({ where: { id }, select: { visibleToCongregation: true, lyrics: { select: { published: true } } } })).toEqual({ visibleToCongregation: true, lyrics: { published: false } })
 })
 
 test('a stale save over General creates no version', async () => {

@@ -1,5 +1,5 @@
 import { lockChurch } from './participation-generation.js'
-import { notReplaced, visibleSongs } from './song-scope.js'
+import { notReplaced, proposableSongs, visibleSongs } from './song-scope.js'
 import { rememberSongs } from './church-songs.js'
 import { nameKey } from './people-rules.js'
 import { bump, currentEntries, lockService, renumber } from './setlist.js'
@@ -51,7 +51,7 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
 
   /** Each song the church may use, of its repertoire or of General, with what the rules say for this service, today. Hidden songs never get here. */
   const judge = async (db: PrismaClient, { row, today }: Open) => {
-    const songs = await db.song.findMany({ where: { AND: [visibleSongs(row.churchId), notReplaced(false, row.churchId)], visibleToCongregation: true }, select: { id: true, title: true, titleKey: true, author: true, pending: true, churches: { where: { churchId: row.churchId }, select: { isNew: true } } } })
+    const songs = await db.song.findMany({ where: proposableSongs(row.churchId), select: { id: true, title: true, titleKey: true, author: true, pending: true, churches: { where: { churchId: row.churchId }, select: { isNew: true } } } })
     const rule = row.church.songRepeatUnit && row.church.songRepeatAmount ? { unit: row.church.songRepeatUnit, amount: row.church.songRepeatAmount } : null
     const repeats = await blockedDetail(db, { churchId: row.churchId, songRepeat: rule }, row.serviceId, songs.map(song => song.id))
     const serviceDate = day(row.service.date)
@@ -124,9 +124,9 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
       // A written title that the library already has is that song and answers to its rules: the one in the setlist, then one
       // that can be used (the church's first), then a refused one. One the church hides counts too, and stays unknown.
       const titleKeys = body.data.songs.flatMap(item => 'title' in item ? [nameKey(item.title)] : [])
-      const hidden = titleKeys.length === 0 ? [] : await db.song.findMany({ where: { AND: [visibleSongs(row.churchId), notReplaced(false, row.churchId)], titleKey: { in: titleKeys }, visibleToCongregation: false, OR: [{ churchId: row.churchId }, { churches: { some: { churchId: row.churchId } } }] }, select: { id: true, titleKey: true } })
+      const own = titleKeys.length === 0 ? [] : await db.song.findMany({ where: { AND: [visibleSongs(row.churchId), notReplaced(false, row.churchId)], titleKey: { in: titleKeys }, OR: [{ churchId: row.churchId }, { churches: { some: { churchId: row.churchId } } }] }, select: { id: true, titleKey: true } })
       const typed = new Map([
-        ...hidden,
+        ...own,
         ...judged.filter(song => song.reason),
         ...judged.filter(song => !song.reason).sort((a, b) => Number(a.inChurch) - Number(b.inChurch)),
         ...row.service.setlist.map(({ song }) => ({ id: song!.id, titleKey: nameKey(song!.title) })),

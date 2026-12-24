@@ -28,7 +28,7 @@ const read = (): Snapshot | null => {
 const ESSENTIAL: ReadonlyArray<unknown> = ['church', 'my-churches', 'agenda', 'section-types']
 /** Ya vive en otro almacenamiento del dispositivo (Cache Storage): copiarlo aquí reventaría el límite. */
 // La propuesta del director lleva un enlace que escribe y un enlace público se puede revocar: no se guardan sin que la persona lo pida.
-const NOT_PERSISTED: ReadonlyArray<unknown> = [LIBRARY_QUERY[0], 'proposal', 'public-link']
+const NOT_PERSISTED: ReadonlyArray<unknown> = [LIBRARY_QUERY[0], 'proposal', 'public-link', 'church-songs', 'youtube-list']
 let restored = false
 let owner: string | null = null
 

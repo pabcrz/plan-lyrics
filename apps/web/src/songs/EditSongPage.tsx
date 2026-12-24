@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { Button, Icon, Notice, Sheet, Switch, TextField, showToast } from '../ui'
-import { ApiError } from '../calendar/api'
+import { ApiError, useChurch } from '../calendar/api'
 import { useGoBack } from '../calendar/go-back'
 import { waitingText } from '../calendar/since-opened'
 import { useLeaveGuard } from '../calendar/leave-guard'
@@ -16,6 +16,7 @@ import { CopyNotice, ToVersion } from '../lyrics/SongVersion'
 import { useLyrics } from '../lyrics/lyrics-api'
 import type { Lyrics } from '../lyrics/lyrics-model'
 import { useViewPrefs } from '../lyrics/view-prefs'
+import { PromoteSong } from './PromoteSong'
 import { BPM_ERROR, LINKS_ERROR, LinksField, readBpm, readLinks, songFailureText } from './SongForm'
 import { useDesktop, type PanelContext } from './SongsPage'
 import { lyricsPath, useChurchSong, useDeleteSong, useLibraryAccess, useUpdateSong, type ChurchSongMark } from './songs-api'
@@ -40,7 +41,7 @@ function Panel({ songId }: { songId: string }) {
   if (lyrics.data?.replacedBy) return <ToVersion id={lyrics.data.replacedBy} screen="editar" />
   if (access.data?.canCreate && lyrics.data?.canEdit) {
     const { title = '', author = '', bpm, links, visibleToCongregation } = lyrics.data
-    return <Unified song={{ id: songId, title, author, bpm, links, visibleToCongregation, isNew: mark.data?.isNew ?? false }} canMark={mark.data?.canEdit ?? false} lyrics={lyrics.data} loadedAt={lyrics.dataUpdatedAt} />
+    return <Unified song={{ id: songId, title, author, bpm, links, visibleToCongregation }} mark={mark.data} lyrics={lyrics.data} loadedAt={lyrics.dataUpdatedAt} />
   }
   return <SongScreen songId={songId} />
 }
@@ -92,13 +93,14 @@ function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: L
   const panel = useOutletContext<PanelContext | undefined>()
   const [prefs] = useViewPrefs()
   // Lo guardado empieza con lo que trae la letra y se actualiza al guardar; lo escrito es el estado de esta pantalla.
-  const [saved, setSaved] = useState({ title: lyrics.title ?? '', author: lyrics.author ?? '', bpm: lyrics.bpm == null ? '' : String(lyrics.bpm), key: lyrics.key, links: lyrics.links ?? [], visible: lyrics.visibleToCongregation ?? true, isNew: mark?.isNew ?? false })
+  const [saved, setSaved] = useState({ title: lyrics.title ?? '', author: lyrics.author ?? '', bpm: lyrics.bpm == null ? '' : String(lyrics.bpm), key: lyrics.key, links: lyrics.links ?? [], listed: lyrics.visibleToCongregation ?? true, visible: mark?.visible ?? true, isNew: mark?.isNew ?? false })
   const [pending, setPending] = useState(lyrics.pending ?? false)
   const [title, setTitle] = useState(saved.title)
   const [author, setAuthor] = useState(saved.author)
   const [bpm, setBpm] = useState(saved.bpm)
   const [key, setKey] = useState(saved.key)
   const [links, setLinks] = useState(saved.links)
+  const [listed, setListed] = useState(saved.listed)
   const [visible, setVisible] = useState(saved.visible)
   const [isNew, setIsNew] = useState(saved.isNew)
   const [errors, setErrors] = useState<{ title?: string; bpm?: string; links?: string }>({})
@@ -107,17 +109,19 @@ function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: L
   const [sending, setSending] = useState(false)
   const [duplicating, setDuplicating] = useState(false)
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
-  const dirty = title.trim() !== saved.title || author.trim() !== saved.author || bpm.trim() !== saved.bpm || key !== saved.key || visible !== saved.visible || isNew !== saved.isNew || JSON.stringify(links) !== JSON.stringify(saved.links)
+  const dirty = title.trim() !== saved.title || author.trim() !== saved.author || bpm.trim() !== saved.bpm || key !== saved.key || listed !== saved.listed || visible !== saved.visible || isNew !== saved.isNew || JSON.stringify(links) !== JSON.stringify(saved.links)
   const ask = useCallback((go: () => void) => setLeaving(() => go), [])
   // Dentro de la biblioteca, ella pregunta antes de salir por la navegación principal o cerrar la pestaña.
   useLeaveGuard(dirty && !panel ? ask : null)
   const setDirty = panel?.setDirty
   useEffect(() => { setDirty?.(dirty) }, [setDirty, dirty])
   useEffect(() => () => setDirty?.(false), [setDirty])
+  // Lo que la iglesia oculta entra oculto a General.
+  const promoted = () => { setListed(saved.visible); setSaved((now) => ({ ...now, listed: now.visible })) }
   const hasLyrics = lyrics.sections.length > 0
 
   function discard() {
-    setTitle(saved.title); setAuthor(saved.author); setBpm(saved.bpm); setKey(saved.key); setLinks(saved.links); setVisible(saved.visible); setIsNew(saved.isNew); setErrors({}); setFailure('')
+    setTitle(saved.title); setAuthor(saved.author); setBpm(saved.bpm); setKey(saved.key); setLinks(saved.links); setListed(saved.listed); setVisible(saved.visible); setIsNew(saved.isNew); setErrors({}); setFailure('')
   }
 
   async function save(transpose?: boolean) {
@@ -132,8 +136,8 @@ function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: L
     setFailure('')
     setSame(null)
     try {
-      const result = await update(songId, { title: title.trim(), author: author.trim(), bpm: tempo, ...(visible === saved.visible ? {} : { visibleToCongregation: visible }), ...(isNew === saved.isNew ? {} : { isNew }), ...(key === saved.key || transpose ? {} : { key }), ...(JSON.stringify(found) === JSON.stringify(saved.links) ? {} : { links: found }) })
-      const now = { title: title.trim(), author: author.trim(), bpm: tempo == null ? '' : String(tempo), key: transpose ? saved.key : key, links: found, visible, isNew }
+      const result = await update(songId, { title: title.trim(), author: author.trim(), bpm: tempo, ...(listed === saved.listed ? {} : { visibleToCongregation: listed }), ...(visible === saved.visible ? {} : { visible }), ...(isNew === saved.isNew ? {} : { isNew }), ...(key === saved.key || transpose ? {} : { key }), ...(JSON.stringify(found) === JSON.stringify(saved.links) ? {} : { links: found }) })
+      const now = { title: title.trim(), author: author.trim(), bpm: tempo == null ? '' : String(tempo), key: transpose ? saved.key : key, links: found, listed, visible, isNew }
       setPending(false); setSaved(now); setTitle(now.title); setAuthor(now.author); setBpm(now.bpm); setLinks(now.links); setSame(result.sameAs ?? null)
       // Los acordes van aparte: si fallan, lo demás ya quedó y el tono sigue pendiente de guardar.
       if (transpose) {
@@ -163,7 +167,7 @@ function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: L
             help={errors.bpm ? undefined : 'Pulsos por minuto: el tempo de la canción.'} onChange={(event) => setBpm(event.target.value)} />
           <KeyPicker value={key} onChange={setKey} />
           <LinksField key={saved.links.join()} saved={saved.links} value={links} error={errors.links} onChange={setLinks} />
-          <Switch checked={visible} onCheckedChange={setVisible} label="Visible para la congregación" description="Aparece en la lista pública de cantos que se comparte con la iglesia." />
+          <Visibility lyrics={lyrics} mark={mark} listed={listed} onListed={setListed} visible={visible} onVisible={setVisible} />
           {mark?.canEdit && <Switch checked={isNew} onCheckedChange={setIsNew} label="Canto nuevo" description="Se puede proponer en un setlist solo con la anticipación que fijan los Ajustes. Quita la marca cuando deje de ser nuevo." />}
           {lyrics.makesCopy && <CopyNotice />}
           {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
@@ -178,6 +182,7 @@ function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: L
         </section>
 
         <div className="mt-6 grid gap-2 px-4">
+          <PromoteSong songId={songId} title={saved.title} lyrics={lyrics} visible={saved.visible} onDone={promoted} />
           {hasLyrics && <Button variant="quiet" block onClick={() => setDuplicating(true)}>Duplicar como arreglo nuevo</Button>}
           {!lyrics.makesCopy && <DeleteSong song={{ id: songId, title: saved.title }} />}
         </div>
@@ -198,7 +203,7 @@ function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: L
       </div>
 
       {duplicating && (
-        <DuplicateSheet songId={songId} title={saved.title} onClose={() => setDuplicating(false)}
+        <DuplicateSheet songId={songId} title={saved.title} ofChurch={lyrics.ofChurch} onClose={() => setDuplicating(false)}
           onCreated={(song) => { setDuplicating(false); void navigate(lyricsPath(song.id), { replace: true, state: { title: song.title, back: '/canciones' } }) }} />
       )}
       <TransposeSheet open={asking} from={saved.key} to={key} onClose={() => setAsking(false)} onChoose={(transpose) => void save(transpose)} />
@@ -213,24 +218,27 @@ function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: L
   )
 }
 
-function Unified({ song, lyrics, loadedAt, canMark }: { song: Song; lyrics: Lyrics; loadedAt: number; canMark: boolean }) {
+function Unified({ song, lyrics, loadedAt, mark }: { song: Song; lyrics: Lyrics; loadedAt: number; mark?: ChurchSongMark }) {
   const navigate = useNavigate()
   const update = useUpdateSong()
   const panel = useOutletContext<PanelContext | undefined>()
-  const initial = { title: song.title, author: song.author, bpm: song.bpm == null ? '' : String(song.bpm), links: song.links ?? [], visible: song.visibleToCongregation ?? true, isNew: song.isNew ?? false }
+  const initial = { title: song.title, author: song.author, bpm: song.bpm == null ? '' : String(song.bpm), links: song.links ?? [], listed: song.visibleToCongregation ?? true, visible: mark?.visible ?? true, isNew: mark?.isNew ?? false }
   const [saved, setSaved] = useState(initial)
   const [pending, setPending] = useState(lyrics.pending ?? false)
   const [title, setTitle] = useState(initial.title)
   const [author, setAuthor] = useState(initial.author)
   const [bpm, setBpm] = useState(initial.bpm)
   const [links, setLinks] = useState(initial.links)
+  const [listed, setListed] = useState(initial.listed)
   const [visible, setVisible] = useState(initial.visible)
   const [isNew, setIsNew] = useState(initial.isNew)
   const [errors, setErrors] = useState<{ title?: string; bpm?: string; links?: string }>({})
-  const next = { title: title.trim(), author: author.trim(), bpm: bpm.trim(), links, visible, isNew }
+  // Lo que la iglesia oculta entra oculto a General.
+  const promoted = () => { setListed(saved.visible); setSaved((now) => ({ ...now, listed: now.visible })) }
+  const next = { title: title.trim(), author: author.trim(), bpm: bpm.trim(), links, listed, visible, isNew }
   return (
     <LyricsEditor key={loadedAt} songId={song.id} lyrics={lyrics} title="Letra y acordes" song={{
-      dirty: next.title !== saved.title || next.author !== saved.author || next.bpm !== saved.bpm || next.visible !== saved.visible || next.isNew !== saved.isNew || JSON.stringify(links) !== JSON.stringify(saved.links),
+      dirty: next.title !== saved.title || next.author !== saved.author || next.bpm !== saved.bpm || next.listed !== saved.listed || next.visible !== saved.visible || next.isNew !== saved.isNew || JSON.stringify(links) !== JSON.stringify(saved.links),
       validate: () => {
         const found = { title: next.title ? undefined : 'Escribe el título.', bpm: readBpm(next.bpm) === undefined ? BPM_ERROR : undefined, links: readLinks(links) ? undefined : LINKS_ERROR }
         setErrors(found)
@@ -238,7 +246,7 @@ function Unified({ song, lyrics, loadedAt, canMark }: { song: Song; lyrics: Lyri
       },
       save: async () => {
         try {
-          const result = await update(song.id, { title: next.title, author: next.author, bpm: readBpm(next.bpm) ?? null, ...(JSON.stringify(links) === JSON.stringify(saved.links) ? {} : { links: readLinks(links) }), ...(next.visible === saved.visible ? {} : { visibleToCongregation: next.visible }), ...(next.isNew === saved.isNew ? {} : { isNew: next.isNew }) })
+          const result = await update(song.id, { title: next.title, author: next.author, bpm: readBpm(next.bpm) ?? null, ...(JSON.stringify(links) === JSON.stringify(saved.links) ? {} : { links: readLinks(links) }), ...(next.listed === saved.listed ? {} : { visibleToCongregation: next.listed }), ...(next.visible === saved.visible ? {} : { visible: next.visible }), ...(next.isNew === saved.isNew ? {} : { isNew: next.isNew }) })
           setSaved(next); setPending(false)
           // Al guardar el panel se cierra, así que el aviso va en un toast y no en la pantalla.
           if (result.sameAs) showToast(`Guardado. Ya hay otra canción con ese título y autor: ${result.sameAs.title}${result.sameAs.author ? ` · ${result.sameAs.author}` : ''}.`)
@@ -259,12 +267,23 @@ function Unified({ song, lyrics, loadedAt, canMark }: { song: Song; lyrics: Lyri
             <TextField label="BPM (opcional)" value={bpm} inputMode="numeric" maxLength={3} autoComplete="off" placeholder="72" error={errors.bpm} onChange={(event) => setBpm(event.target.value)} />
           </div>
           <LinksField key={saved.links.join()} saved={saved.links} value={links} error={errors.links} onChange={setLinks} />
-          <Switch checked={visible} onCheckedChange={setVisible} label="Visible para la congregación" description="Aparece en la lista pública de cantos que se comparte con la iglesia." />
-          {canMark && <Switch checked={isNew} onCheckedChange={setIsNew} label="Canto nuevo" description="Se puede proponer en un setlist solo con la anticipación que fijan los Ajustes. Quita la marca cuando deje de ser nuevo." />}
+          <Visibility lyrics={lyrics} mark={mark} listed={listed} onListed={setListed} visible={visible} onVisible={setVisible} />
+          {mark?.canEdit && <Switch checked={isNew} onCheckedChange={setIsNew} label="Canto nuevo" description="Se puede proponer en un setlist solo con la anticipación que fijan los Ajustes. Quita la marca cuando deje de ser nuevo." />}
         </div>
       ),
-      footer: lyrics.makesCopy ? null : <DeleteSong song={song} />,
+      footer: lyrics.makesCopy ? null : <div className="grid gap-2"><PromoteSong songId={song.id} title={saved.title} lyrics={lyrics} visible={saved.visible} onDone={promoted} /><DeleteSong song={song} /></div>,
     }} />
+  )
+}
+
+/** Dónde se ve el canto: la lista general la decide quien edita General; la de la iglesia, cada iglesia para sus cantos. */
+function Visibility({ lyrics, mark, listed, onListed, visible, onVisible }: { lyrics: Lyrics; mark?: ChurchSongMark; listed: boolean; onListed: (on: boolean) => void; visible: boolean; onVisible: (on: boolean) => void }) {
+  const church = useChurch()
+  return (
+    <>
+      {mark?.canEdit && mark.inChurch && <Switch checked={visible} onCheckedChange={onVisible} label={`Visible para la congregación de ${church.data?.name ?? 'tu iglesia'}`} description="Aparece en el enlace público de cantos de tu iglesia y en las propuestas de setlist." />}
+      {!lyrics.ofChurch && !lyrics.makesCopy && <Switch checked={listed} onCheckedChange={onListed} label="Visible en la lista general" description="Aparece en la lista pública de cantos para todas las iglesias." />}
+    </>
   )
 }
 

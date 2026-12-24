@@ -41,6 +41,13 @@
       }
     },
     {
+      "source": "/cantos/:address",
+      "has": [{ "type": "header", "key": "user-agent", "value": ".*(WhatsApp|facebookexternalhit|Twitterbot|TelegramBot|Slackbot|Discordbot|LinkedInBot).*" }],
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
       "source": "/cancionero",
       "has": [{ "type": "header", "key": "user-agent", "value": ".*(WhatsApp|facebookexternalhit|Twitterbot|TelegramBot|Slackbot|Discordbot|LinkedInBot).*" }],
       "destination": {
@@ -97,6 +104,19 @@
     },
     {
       "source": "/cantos",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
+      "source": "/cantos/:address",
       "headers": [
         {
           "key": "X-Robots-Tag",

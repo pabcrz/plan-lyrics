@@ -8,7 +8,7 @@ Hoy hay una sola biblioteca y quien administra o edita servicios en cualquier ig
 
 ## Cómo funciona
 
-- **General:** la biblioteca común. El superadministrador la edita directo, sin copia ni aprobación, trabaje en la iglesia que trabaje: no hay una «iglesia principal». Sus altas y ediciones valen para todas las iglesias.
+- **General:** la biblioteca común. El superadministrador la edita directo, sin copia ni aprobación, trabaje en la iglesia que trabaje: no hay una «iglesia principal». Sus altas y ediciones valen para todas las iglesias, salvo el canto nuevo o el arreglo que cree con «Solo esta iglesia» (decisión del 2026-12-23), que después puede pasar a General.
 - **Mi iglesia:** el repertorio de cada iglesia. Se llena solo al poner un canto en un setlist, o a mano con «Agregar a Mi iglesia».
 - Un canto agregado desde General es una **referencia**: las mejoras de General llegan solas.
 - Quien administra o edita servicios en una iglesia **no edita General**: edita solo lo suyo. Al editar un canto de General se crea su **versión** de esa iglesia y esa iglesia deja de recibir las mejoras de ese canto.
@@ -95,7 +95,7 @@ Cambio respecto a hoy: administradores y editores de servicios dejan de editar G
 
 **Tonos** (ya implementado en `playingKeys`): manda la biblioteca y luego el servicio; el tono personal solo es cómo lo toca cada quien y el capo lo lleva al tono en que suena. Con versiones, el tono base de la versión de una iglesia es el suyo.
 
-**Datos por iglesia:** «Nuevo» está en el vínculo iglesia–canto. «Visible para la congregación» lo estará en la entrega de la lista pública; mientras tanto sigue en el canto y es global.
+**Datos por iglesia:** «Nuevo» está en el vínculo iglesia–canto. «Visible para la congregación» también, desde la entrega de la lista pública; el canto conserva su propia marca, que solo decide la lista general.
 
 **Propuestas:**
 
@@ -108,11 +108,15 @@ Cambio respecto a hoy: administradores y editores de servicios dejan de editar G
 
 En código se llaman «propuestas de canto» (`SongProposal`); «propuesta» a secas ya nombra los enlaces para sugerir cantos a un servicio.
 
+**Destino de un canto nuevo (hecho, 2026-12-23):** quien edita General y también la iglesia activa elige al crear un canto (en Canciones o desde un setlist) o un arreglo: «General», marcado por defecto, o «Solo esta iglesia». A los demás no se les pregunta. El arreglo de un canto de la iglesia siempre se queda en ella.
+
+**Pasar a General (hecho, 2026-12-23):** el superadministrador pasa directo, sin propuesta, un canto que solo tiene la iglesia en la que trabaja. Es el mismo canto: conserva letra, setlists y tonos personales, y sigue en Mi iglesia. No tiene regreso. Se rechaza si General ya tiene uno con el mismo título y autor. Un arreglo entra después que su original. La versión nacida al editar un canto de General no pasa por aquí: hay que decidir si reemplaza al original o se suma, y eso es de la entrega 3.
+
 **Buscador:** la pantalla Canciones abre en «Mi iglesia», con filtro para «General». Al agregar a un setlist se busca en ambas, con «Mi iglesia» primero. Un canto de General que la iglesia ya versionó no se muestra dos veces. «Quitar de Mi iglesia» solo aplica a referencias y no toca setlists.
 
-**Selección múltiple:** en la pantalla Canciones se pueden marcar varios cantos, también después de buscar o filtrar, y aplicar de una vez «Agregar a Mi iglesia». En la entrega de la lista pública se suman «Visible para la congregación» y «Ocultar para la congregación». La usan quienes pueden editar los cantos de su iglesia.
+**Selección múltiple:** en la pantalla Canciones se pueden marcar varios cantos, también después de buscar o filtrar, y aplicar de una vez «Agregar a Mi iglesia». Mostrar u ocultar a la congregación se hace en «Elegir cantos», dentro de Compartir. La usan quienes pueden editar los cantos de su iglesia.
 
-**Lista pública para la congregación:** debe mostrar solo los cantos de Mi iglesia marcados como visibles. Hoy `/cantos` es una sola lista para toda la plataforma, así que esto exige una dirección pública propia por iglesia; va en una entrega aparte y hasta entonces `/cantos` queda como hoy.
+**Lista pública para la congregación (hecho, 2026-12-23):** cada iglesia tiene `/cantos/<dirección>` con todos los cantos de Mi iglesia menos los que oculte. Nace apagada: quien administra la iglesia elige la dirección, porque al activarla se hacen públicos el nombre de la iglesia y sus cantos propios. `/cantos` y `/cancionero` siguen siendo generales, para todos.
 
 **Lo que no cambia:** la descarga sin conexión y los enlaces para proponer cantos siguen mostrando todo lo que la iglesia puede ver: General y lo suyo.
 
@@ -152,7 +156,7 @@ El editor marca las secciones con `ownText` y `reviewChords`. La marca de revisi
    4. **Pantallas (hecha):** seguir la versión que crea o alcanza un guardado, permisos por canto en la interfaz, y «Texto propio» y «Revisa los acordes» en el editor, con «Ya los revisé». El selector de iglesia del superadministrador ya existía (modo soporte). No hay una pantalla que liste las versiones de un canto: se ven como cantos en la lista.
    5. **Ligar las duplicadas existentes**, revisándolas con la persona usuaria.
 3. **Propuestas:** envío, revisión y aprobación (reemplazo, versión adicional, rechazo).
-4. **Lista pública por iglesia:** dirección pública de cada iglesia, «visible» por iglesia y las acciones de visibilidad en la selección múltiple.
+4. **Lista pública por iglesia (hecha, 2026-12-23):** dirección pública de cada iglesia y «visible» por iglesia, con la pantalla «Elegir cantos».
 
 Cada entrega se publica sola. El orden de la 4 es libre.
 

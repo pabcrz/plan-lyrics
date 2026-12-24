@@ -102,3 +102,14 @@ test('a lyrics that cannot be loaded says so and the index is one tap away', asy
   fireEvent.click(screen.getByRole('button', { name: 'Índice' }))
   expect(await screen.findByRole('heading', { name: /Himno inventado/ })).toBeTruthy()
 })
+
+test('the general list keeps its saved copy whatever the failure is', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(songs))))
+  open()
+  await screen.findByRole('heading', { name: /Bendito ficticio/ })
+  cleanup()
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })))
+  open()
+  expect(await screen.findByText('Copia guardada en este dispositivo')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: /Bendito ficticio/ })).toBeTruthy()
+})

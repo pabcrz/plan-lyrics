@@ -13,7 +13,7 @@ export type ShareLink = {
 export type NewLink = { version: Version; scope: { kind: 'service'; serviceId: string } | { kind: 'range'; from: string; to: string }; blocks: Blocks }
 
 /** Cuántos días dura un enlace después de su último servicio; la API es quien decide, esto solo lo anticipa. */
-export const LINK_DAYS = 30
+export const LINK_DAYS = { service: 7, range: 15 } as const
 
 /** `PRAISE` y `FULL` no se ofrecen en Compartir: los crea el aviso a participantes sin cuenta (`ServiceNotice`). */
 export const versionLabel: Record<Version, string> = {
@@ -57,13 +57,13 @@ type Dated = { id: string; date: string; status: string }
  * Lo que abarcaría un enlace nuevo, para avisarlo antes de crearlo: cuántos servicios (sin los cancelados) y hasta
  * cuándo estaría activo. Es una estimación; la API vuelve a calcularlo.
  */
-export function estimate(services: ReadonlyArray<Dated>, scope: NewLink['scope'], drafts = true): { count: number; activeUntil: string } | null {
+export function estimate(services: ReadonlyArray<Dated>, scope: NewLink['scope'], drafts = true): { count: number; last: string; activeUntil: string } | null {
   const inScope = services.filter((service) => service.status !== 'CANCELLED' && (drafts || service.status !== 'DRAFT') && (scope.kind === 'service'
     ? service.id === scope.serviceId
     : service.date >= scope.from && service.date <= scope.to))
   if (inScope.length === 0) return null
   const last = inScope.reduce((latest, service) => (service.date > latest ? service.date : latest), '')
-  return { count: inScope.length, activeUntil: addDays(last, LINK_DAYS) }
+  return { count: inScope.length, last, activeUntil: addDays(last, LINK_DAYS[scope.kind]) }
 }
 
 /** Meses (`YYYY-MM`) que toca un rango, con un tope para no pedir años enteros. */
