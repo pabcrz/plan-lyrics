@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { Button, Field, Notice, Segmented, Switch, inputClass } from '../ui'
 import { ChurchGate, PageHeader, TopBar } from '../calendar/ChurchGate'
 import { useServices } from '../calendar/api'
-import { addDays, formatDaySlot, monthOf, shiftMonth, todayIn } from '../calendar/dates'
+import { formatDaySlot, monthOf, shiftMonth, todayIn } from '../calendar/dates'
 import { compareSlots, type Church } from '../calendar/model'
 import { CreatedSheet, createFailure } from './LinkSheets'
 import { useShareLinkActions } from './share-api'
@@ -56,8 +56,9 @@ function Form({ church }: { church: Church }) {
   const reversed = kind === 'range' && from > to
   const summary = reversed || (kind === 'service' && !chosen) ? null : estimate(services, scope, drafts)
 
-  // La vigencia se cuenta desde el último servicio: si es menor que la de uno de hoy, ya pasaron todos.
-  const allPast = summary !== null && summary.activeUntil < addDays(today, LINK_DAYS)
+  const allPast = summary !== null && summary.last < today
+  // La API rechaza un enlace que nacería vencido.
+  const tooOld = summary !== null && summary.activeUntil < today
 
   async function submit() {
     setSending(true)
@@ -74,7 +75,7 @@ function Form({ church }: { church: Church }) {
     <div className="mx-auto flex min-h-dvh max-w-[480px] sm:max-w-[720px] flex-col">
       <TopBar name={church.name} settings={church.canConfigure} />
       <PageHeader title={title} back="/compartir" backLabel="Volver a compartir" />
-      <form onSubmit={(event) => { event.preventDefault(); if (summary) void submit() }} noValidate className="grid flex-1 content-start gap-5 p-4">
+      <form onSubmit={(event) => { event.preventDefault(); if (summary && !tooOld) void submit() }} noValidate className="grid flex-1 content-start gap-5 p-4">
         <Notice title="Qué muestra">
           {shows}
           {version === 'CONGREGATION' && church.usesPreaching && (church.congregationShowsPreacher ? ' También el predicador y el tema de cada servicio.' : ' No muestra predicador ni tema: se activa desde Compartir.')}
@@ -114,18 +115,19 @@ function Form({ church }: { church: Church }) {
         <div aria-live="polite" className="grid gap-3">
           {loading && !reversed && <p role="status" className="m-0 text-text-2">Buscando servicios…</p>}
           {!loading && error && <Notice tone="warn" icon="alert" role="alert" title="No se pudieron cargar los servicios">Revisa tu conexión e inténtalo de nuevo.</Notice>}
-          {!loading && !error && summary && (
+          {!loading && !error && summary && !tooOld && (
             <Notice title={`${summary.count} ${summary.count === 1 ? 'servicio' : 'servicios'} · activo hasta ${formatFull(summary.activeUntil)}`}>
-              30 días después del último servicio que incluye. Cualquiera que tenga el enlace puede verlo, sin cuenta{version === 'CONGREGATION' ? '' : ': compártelo solo con quien corresponde'}.
+              {kind === 'service' ? `${LINK_DAYS.service} días después del servicio.` : `${LINK_DAYS.range} días después del último servicio que incluye.`} Cualquiera que tenga el enlace puede verlo, sin cuenta{version === 'CONGREGATION' ? '' : ': compártelo solo con quien corresponde'}.
             </Notice>
           )}
-          {!loading && !error && allPast && <Notice tone="warn" icon="alert" title="Todos estos servicios ya pasaron">Puedes compartirlos como consulta, o elegir otras fechas.</Notice>}
+          {!loading && !error && allPast && !tooOld && <Notice tone="warn" icon="alert" title="Todos estos servicios ya pasaron">Puedes compartirlos como consulta, o elegir otras fechas.</Notice>}
+          {!loading && !error && tooOld && <Notice tone="warn" icon="alert" title={`Estos servicios pasaron hace más de ${LINK_DAYS[kind]} días`}>Su enlace ya estaría vencido. Elige otras fechas.</Notice>}
           {!loading && !error && !summary && !reversed && <Notice tone="warn" icon="alert" title="No hay servicios en estas fechas">Elige otro rango.</Notice>}
           {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
         </div>
 
         <div className="sticky bottom-0 -mx-4 mt-auto border-t border-line bg-bg px-4 py-3">
-          <Button type="submit" block loading={sending} disabled={!summary || loading}>Crear enlace</Button>
+          <Button type="submit" block loading={sending} disabled={!summary || tooOld || loading}>Crear enlace</Button>
         </div>
       </form>
       <CreatedSheet link={created} onDone={() => void navigate('/compartir')} />

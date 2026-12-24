@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { guarded } from './active-guard.js'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { todayInZone } from './service-rules.js'
-import { effectiveBlocks, linkStatus, newLinkBody, reactivation, reactivationEnd, validUntil } from './share-rules.js'
+import { HISTORY_DAYS, addDays, effectiveBlocks, linkStatus, newLinkBody, reactivation, reactivationEnd, validUntil } from './share-rules.js'
 import { hashToken, newNonce, secretIsUsable, tokenFor } from './share-token.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
@@ -46,7 +46,11 @@ export function shareLinkRoutes(config: SessionConfig, db: PrismaClient | undefi
   routes.get('/api/share-links', guarded(db, 'share_links_list_failed', async (c, db, church) => {
     if (!church.canEdit) return c.json({ error: 'Forbidden' }, 403)
     const today = todayInZone(now())
-    const rows = await db.shareLink.findMany({ where: { churchId: church.churchId }, orderBy: { createdAt: 'desc' }, take: 100, select: linkSelect })
+    const since = dateValue(addDays(today, -HISTORY_DAYS))
+    const rows = await db.shareLink.findMany({
+      where: { churchId: church.churchId, OR: [{ revokedAt: null, activeUntil: { gte: since } }, { revokedAt: { gte: since } }] },
+      orderBy: { createdAt: 'desc' }, select: linkSelect,
+    })
     return c.json(rows.map(row => present(row, secret, today)))
   }))
 
@@ -77,7 +81,7 @@ export function shareLinkRoutes(config: SessionConfig, db: PrismaClient | undefi
       last = latest ? day(latest.date) : undefined
     }
     if (!last) return c.json({ error: 'No services in scope' }, 409)
-    const activeUntil = validUntil(last)
+    const activeUntil = validUntil(last, scope.kind)
     // A link whose validity already ended would be born deactivated.
     if (activeUntil < todayInZone(now())) return c.json({ error: 'Scope in the past' }, 400)
 

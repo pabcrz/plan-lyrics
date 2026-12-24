@@ -27,10 +27,10 @@ Las tres de gestión exigen sesión y que quien llama administre o edite servici
 
 | Ruta | Resultado |
 | --- | --- |
-| `GET /api/share-links` | Los últimos 100 enlaces de la iglesia, del más reciente al más antiguo. |
+| `GET /api/share-links` | Todos los enlaces activos de la iglesia y los que vencieron o se revocaron en los últimos 30 días, del más reciente al más antiguo. Los anteriores dejan de listarse, pero no se borran. |
 | `POST /api/share-links` | `201` con el enlace, o `200` con el que ya estaba activo para la misma versión, alcance y bloques. Cuerpo estricto: `{version, scope, blocks?}`; `scope` es `{kind:"service", serviceId}` o `{kind:"range", from, to}` (`YYYY-MM-DD`); `blocks` es `{keys?, notes?, people?, lyrics?, preaching?}`. |
 | `POST /api/share-links/:id/revoke` | Revoca ahora mismo. `409 {"error":"Link inactive"}` si ya estaba desactivado. |
-| `POST /api/share-links/:id/reactivate` | Vuelve a activarlo por 30 días desde hoy. `409 {"error":"Link active"}` si sigue activo y `409 {"error":"Reactivation used"}` si ya se reactivó una vez. |
+| `POST /api/share-links/:id/reactivate` | Vuelve a activarlo por 15 días desde hoy. `409 {"error":"Link active"}` si sigue activo y `409 {"error":"Reactivation used"}` si ya se reactivó una vez. |
 | `GET /api/public/links/:token` | **Pública.** La vista del enlace (ver abajo). |
 
 Un enlace se presenta como `{id, version, scope, blocks:{keys,notes,people}, status:"ACTIVE"|"EXPIRED"|"REVOKED", activeUntil, reactivated, canReactivate, createdAt, path}`. `path` (`/m/<token>`) solo existe mientras el enlace funciona; la interfaz arma la dirección completa con su propio origen.
@@ -39,8 +39,8 @@ Errores al crear: `400 Invalid request` (cuerpo con campos de más, rango invert
 
 ### Vigencia
 
-- Activo desde que se crea hasta **30 días después de la fecha del último servicio que incluye** (esa fecha, inclusive, en `America/Mexico_City`). Se calcula al crear y se guarda: un servicio agregado después al rango no la prolonga, salvo que se vuelva a pedir el mismo enlace. Los servicios cancelados no cuentan.
-- Se puede revocar en cualquier momento (solo si está activo). Un enlace desactivado, vencido o revocado, se **reactiva por 30 días desde el día de la reactivación**, con la misma dirección, de solo lectura.
+- Activo desde que se crea hasta **7 días después** de la fecha del servicio, si es de uno solo, o **15 días después** de la del último que incluye, si es de un rango (esa fecha, inclusive, en `America/Mexico_City`). Si un servicio cambia de fecha, su enlace lo sigue y dura al menos 7 días después de la nueva. Los enlaces creados con la regla anterior (30 días) conservan su fecha. Se calcula al crear y se guarda: un servicio agregado después al rango no la prolonga, salvo que se vuelva a pedir el mismo enlace. Los servicios cancelados no cuentan.
+- Se puede revocar en cualquier momento (solo si está activo). Un enlace desactivado, vencido o revocado, se **reactiva por 15 días desde el día de la reactivación**, con la misma dirección, de solo lectura.
 - Cambiar de estado es una sola sentencia condicional: dos personas a la vez no pueden ganar ambas.
 
 ### Bloques
@@ -66,7 +66,7 @@ La versión `CONGREGATION` de un enlace (se crea con `POST /api/share-links` com
 - **Muestra** por fecha: la fecha, su franja, el nombre especial del servicio si lo tiene, y el setlist con título y autor de cada canción (y los momentos) y, de las canciones con letra publicada, sus secciones (`lyrics`). **Nunca** muestra directores, equipos ni listas de personas, horario, tonalidades, BPM, enlaces de referencia, citas ni notas. Añade la letra de una canción **solo si está publicada** (ver [letras](letras.md)); las versiones del ministerio con setlist (alabanza y servicio completo) también la llevan.
 - **Sin bloques:** no admite ninguno (`400` si se pide alguno en `true`); la base lo repite con una restricción `CHECK`. Lo único opcional lo decide la iglesia, no el enlace.
 - **Interruptor de la iglesia** `Church.congregationShowsPreacher` (apagado por defecto): encendido, y solo con la predicación en uso, cada servicio añade `preaching: {preacher?, topic?}` (o `null` si no tiene) y nada más. Se lee al responder, así que apagarlo lo quita de inmediato de los enlaces ya compartidos. Lo expone `GET /api/active-church` como `congregationShowsPreacher` y lo edita `PUT /api/active-church` (campo **opcional**: si se omite, el valor guardado no cambia, así que la pantalla de ajustes no lo altera). Como todo ajuste de la iglesia, solo lo cambia quien la administra.
-- **Reglas del enlace:** las mismas que las del ministerio (vigencia de 30 días tras el último servicio, revocación, una reactivación). Producto dice que la vista de congregantes «sigue sus propias reglas» pero no las define.
+- **Reglas del enlace:** las mismas que las del ministerio (vigencia, revocación, una reactivación). Producto dice que la vista de congregantes «sigue sus propias reglas» pero no las define.
 
 ## Datos de los documentos
 
@@ -102,14 +102,14 @@ Producto no define lo siguiente; se aplicó el criterio más restrictivo y queda
 - **Contenido vivo:** el enlace muestra lo que hay en ese momento en su rango; solo su vigencia queda fija.
 - **Alcance máximo** de un rango: 366 días.
 - **Sin edición de la biblioteca** por quien comparte: la vista pública solo lee.
-- **Sin ajuste de «cuántos días»:** los 30 días no se configuran por enlace.
+- **Sin ajuste de «cuántos días»:** los plazos (7 y 15 días) no se configuran por enlace.
 
 ## Interfaz web
 
 - **Entrada:** el botón de compartir del encabezado del calendario (solo para quien administra o edita servicios). Un integrante que abre `/compartir` ve un aviso y la API nunca recibe la petición.
-- `/compartir`: los cuatro enlaces («Predicaciones» solo si la iglesia usa la predicación), las imágenes y PDF, y la lista de enlaces con su estado (`Activo hasta …`, `Venció el …`, `Revocado a mano`). Tocar uno abre una hoja: activo, con la dirección completa, «Copiar enlace», «Compartir» (solo si el navegador ofrece el menú de compartir) y «Revocar enlace» con confirmación; desactivado, «Reactivar por 30 días» o, si ya se reactivó, el aviso de que debe crearse uno nuevo.
+- `/compartir`: los cuatro enlaces («Predicaciones» solo si la iglesia usa la predicación), las imágenes y PDF, y la lista de enlaces activos, con los vencidos y revocados de los últimos 30 días plegados en «Anteriores», cada uno con su estado (`Activo hasta …`, `Venció el …`, `Revocado a mano`). Tocar uno abre una hoja: activo, con la dirección completa, «Copiar enlace», «Compartir» (solo si el navegador ofrece el menú de compartir) y «Revocar enlace» con confirmación; desactivado, «Reactivar por 15 días» o, si ya se reactivó, el aviso de que debe crearse uno nuevo.
 - **Desde el servicio:** quien administra o edita ve **Compartir**, que abre **Compartir alabanza**, **Exportar imagen** y la copia sin conexión (no en servicios cancelados ni de otra iglesia). «Compartir alabanza» prepara el enlace de ese servicio ahí mismo, listo para copiar o enviar. No se ofrece en fechas pasadas; en un borrador se explica que hace falta publicarlo.
-- `/compartir/enlace?para=alabanza|predicaciones|ministerio|personalizado`: se elige el alcance (un servicio próximo o un rango de fechas; alabanza y personalizado empiezan en un servicio, los otros en el mes en curso completo, para que pedirlo otro día devuelva el mismo enlace). Solo el personalizado tiene opciones. Avisa cuántos servicios incluye, hasta cuándo estaría activo y si todos ya pasaron; es solo una ayuda, la API lo calcula de nuevo. Al crear se abre la hoja «Enlace listo».
+- `/compartir/enlace?para=alabanza|predicaciones|ministerio|personalizado`: se elige el alcance (un servicio próximo o un rango de fechas; alabanza y personalizado empiezan en un servicio, los otros en el mes en curso completo, para que pedirlo otro día devuelva el mismo enlace). Solo el personalizado tiene opciones. Avisa cuántos servicios incluye, hasta cuándo estaría activo y si todos ya pasaron (si el enlace nacería vencido, no deja crearlo); es solo una ayuda, la API lo calcula de nuevo. Al crear se abre la hoja «Enlace listo».
 - `/m/:token` (**pública**, sin Clerk ni sesión): la vista de solo lectura. Muestra por fecha el horario (completo), quién dirige, el setlist numerado con autor (y tonalidad si el enlace la lleva), y la predicación con predicador, tema, citas y notas con su formato mínimo, siempre como texto. Las fechas «No hay culto» salen con la leyenda. Un enlace inexistente, vencido o revocado se ve igual («Este enlace no está disponible»); `429` y los fallos de conexión se distinguen y ofrecen reintentar. La propia página pide no ser indexada (`<meta name="robots">`) ni citar su origen (`referrer`) mientras está abierta, además de las cabeceras de la API.
 - La dirección completa se arma con el origen de la página; la API solo entrega la ruta `/m/<token>`.
 
