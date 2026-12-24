@@ -4,9 +4,6 @@ ALTER TABLE "Song" ADD COLUMN     "pending" BOOLEAN NOT NULL DEFAULT false;
 -- AlterTable
 ALTER TABLE "ProposalLink" ADD COLUMN     "seenAt" TIMESTAMP(3);
 
--- An accepted proposal was already reviewed: it must not announce itself again.
-UPDATE "ProposalLink" SET "seenAt" = "acceptedAt" WHERE "acceptedAt" IS NOT NULL;
-
 -- Proposals no longer wait to be accepted: the last one sent for each coming draft joins its setlist, at the end and in
 -- order, as accepting it did. Published services are left as they are: nothing goes public without an editor.
 CREATE TEMP TABLE "_waiting" ON COMMIT DROP AS
@@ -16,6 +13,9 @@ FROM "ProposalLink" p JOIN "Service" s ON s."id" = p."serviceId"
 WHERE p."proposedAt" IS NOT NULL AND s."status" = 'DRAFT' AND s."date" >= CURRENT_DATE - 1
 ORDER BY p."serviceId", p."proposedAt" DESC
 ) latest WHERE "acceptedAt" IS NULL;
+
+-- Only what joins a draft here is announced: an accepted proposal, or an older one it left behind, must not say it just arrived.
+UPDATE "ProposalLink" SET "seenAt" = "proposedAt" WHERE "proposedAt" IS NOT NULL AND "serviceId" NOT IN (SELECT "serviceId" FROM "_waiting");
 
 INSERT INTO "SetlistEntry" ("id", "serviceId", "position", "songId", "updatedAt")
 SELECT gen_random_uuid()::text, w."serviceId",

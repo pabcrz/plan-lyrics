@@ -1,9 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Icon, Notice, PendingChip, TextField, fold } from '../ui'
-import { todayIn } from '../calendar/dates'
-import { formatLongDay } from '../calendar/dates'
+import { formatLongDay, todayIn } from '../calendar/dates'
 import { useDiscreet } from '../share/SongbookPage'
 import { fetchProposal, ProposalError, sendProposal, shortDate, type ListSong, type ProposalSong, type ProposalView } from './proposal-api'
 import { keysOf, readUnsent, sameKeys, saveUnsent, songKey, withCurrent } from './unsent'
@@ -18,10 +17,17 @@ export function ProposalPage() {
   const { token = '' } = useParams()
   useDiscreet('Propuesta de setlist')
   const view = useQuery({ queryKey: ['proposal', token], queryFn: ({ signal }) => fetchProposal(token, signal), retry: false })
+  // Solo un 404 dice que el enlace no sirve; otra falla es pasajera y no quita la lista que ya se ve.
+  const gone = view.error instanceof ProposalError && view.error.status === 404
   return (
     <main className="mx-auto min-h-dvh max-w-[480px] px-4 pt-6 pb-10 sm:max-w-[720px]">
       {view.isPending && <p role="status" className="text-text-2">Cargando…</p>}
-      {view.isError ? <Notice tone="warn" icon="alert" title="Este enlace no está disponible">Pide a quien te lo envió que te comparta uno nuevo.</Notice> : view.data && <Board token={token} view={view.data} />}
+      {gone ? <Notice tone="warn" icon="alert" title="Este enlace no está disponible">Pide a quien te lo envió que te comparta uno nuevo.</Notice> : view.data ? <Board token={token} view={view.data} /> : view.isError && (
+        <Notice tone="warn" icon="alert" role="alert" title="No se pudo abrir la lista">
+          Revisa tu conexión e inténtalo de nuevo.
+          <div className="mt-2"><Button variant="secondary" loading={view.isFetching} onClick={() => void view.refetch()}>Reintentar</Button></div>
+        </Notice>
+      )}
     </main>
   )
 }
@@ -35,6 +41,9 @@ function Board({ token, view }: { token: string; view: ProposalView }) {
   const mine = closed ? null : unsent
   const picked = mine ? withCurrent(mine, view.list) : view.list
   const unchanged = sameKeys(keysOf(picked), keysOf(view.list))
+  // Lo que ya coincide con la lista no está sin enviar: guardarlo devolvería después un canto que el equipo quitó.
+  if (mine && unchanged) setUnsent(null)
+  useEffect(() => saveUnsent(token, unsent), [token, unsent])
   const moved = Boolean(mine && !unchanged && !sameKeys(mine.base, keysOf(view.list)))
   const [query, setQuery] = useState('')
   const [sending, setSending] = useState(false)
@@ -46,11 +55,7 @@ function Board({ token, view }: { token: string; view: ProposalView }) {
     .sort((a, b) => Number(b.inChurch) - Number(a.inChurch))
   const known = [...view.songs, ...picked].some((song) => fold(song.title.trim()) === fold(term))
 
-  function keep(list: ListSong[] | null) {
-    const next = list && { base: keysOf(view.list), picked: list }
-    setUnsent(next)
-    saveUnsent(token, next)
-  }
+  const keep = (list: ListSong[] | null) => setUnsent(list && { base: keysOf(view.list), picked: list })
   const move = (index: number, by: number) => {
     const next = [...picked]
     ;[next[index], next[index + by]] = [next[index + by]!, next[index]!]

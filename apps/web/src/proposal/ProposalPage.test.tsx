@@ -227,3 +227,28 @@ test('when the link stops working after the page was open, the board goes away w
   expect(await screen.findByText('Este enlace no está disponible')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Enviar lista' })).toBeNull()
 })
+
+test('a failure that is not the link offers to try again, and never takes away the list already open', async () => {
+  serve([503, base, 503])
+  open()
+  expect(await screen.findByText('No se pudo abrir la lista')).toBeTruthy()
+  expect(screen.queryByText('Este enlace no está disponible')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+  await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
+  fireEvent(window, new Event('visibilitychange'))
+  await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3))
+  await new Promise((done) => setTimeout(done, 20))
+  expect(screen.getByRole('button', { name: 'Agregar Bendito ficticio' })).toBeTruthy()
+})
+
+test('a song that arrived although the answer was lost does not come back when the team removes it', async () => {
+  localStorage.setItem('plan-lyrics.propuesta.abcdefghijkl', JSON.stringify({ base: ['s1'], picked: [item('s1'), item('s3')] }))
+  serve([{ ...base, state: 'SENT', list: [item('s1'), item('s3')] }])
+  open()
+  await screen.findByText('Tu lista ya está en el borrador')
+  cleanup()
+  serve([{ ...base, state: 'SENT', version: 4, list: [item('s1')] }])
+  open()
+  await screen.findByText('Tu lista ya está en el borrador')
+  expect(picked()).toEqual(['Bendito ficticio'])
+})
