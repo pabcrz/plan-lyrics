@@ -14,6 +14,14 @@ export async function editorRights(db: Pick<PrismaClient, 'user'>, subject: stri
 export const canEditSong = (song: { churchId: string | null }, rights: { general: boolean; owner: boolean }, church?: { canEdit: boolean }) =>
   song.churchId === null ? rights.general || Boolean(church?.canEdit) : rights.owner || Boolean(church?.canEdit)
 
+/**
+ * May the platform owner move this song to General? `ready`, or `original` when it is an arrangement whose original must go
+ * first. Null for a song already there and for the version a church made by editing a General song: taking that one in means
+ * deciding whether it replaces the original for everyone.
+ */
+export const toGeneral = (song: { churchId: string | null; replacesSongId: string | null; base: { churchId: string | null } | null }) =>
+  song.churchId === null || song.replacesSongId !== null ? null : song.base?.churchId ? 'original' as const : 'ready' as const
+
 /** The ids a church means today: a General song it replaced stands for its version. Whoever edits General means what they say. */
 export async function idsForChurch(db: Pick<PrismaClient, 'user' | 'song'>, subject: string, churchId: string | undefined, ids: string[]) {
   if (!churchId || (await editorRights(db, subject)).general) return ids

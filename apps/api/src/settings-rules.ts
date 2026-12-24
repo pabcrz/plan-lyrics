@@ -7,14 +7,14 @@ const settingsBody = z.strictObject({
   name: z.string().trim().min(1).max(120),
   sundayDouble: z.boolean(),
   usesPreaching: z.boolean(),
-  // Optional: left out, the saved value stays. When off, no rotation is applied to new services or previews.
-  usesRotation: z.boolean().optional(),
   // Optional: left out, the saved value stays; `null` turns the rule off. The gap before a song may be sung again.
   songRepeat: z.strictObject({ unit: z.enum(['WEEKS', 'SERVICES']), amount: z.number().int().min(1).max(26) }).nullable().optional(),
   // Optional: left out, the saved value stays. When on, the congregation view shows each service's preacher and topic.
   congregationShowsPreacher: z.boolean().optional(),
   // Optional: left out, the saved value stays. Weeks of notice a song marked as new needs before its service; 0 turns the rule off.
   newSongLeadWeeks: z.number().int().min(0).max(26).optional(),
+  // shortcut: accepted and ignored for tabs still open on the previous version; remove it with the column.
+  usesRotation: z.unknown().transform(() => undefined).optional(),
   days: z.array(z.strictObject({
     weekday: z.number().int().min(0).max(6),
     slot: z.enum(['SINGLE', 'MORNING', 'AFTERNOON']),

@@ -8,7 +8,7 @@ const link = (over: Partial<ShareLink> = {}): ShareLink => ({
 
 describe('labels', () => {
   test('versions use the product names', () => {
-    expect([versionLabel.PRAISE, versionLabel.PREACHING, versionLabel.FULL, versionLabel.CONGREGATION]).toEqual(['Alabanza', 'Predicación', 'Servicio completo', 'Congregantes'])
+    expect([versionLabel.CONGREGATION, versionLabel.PREACHING, versionLabel.MINISTRY, versionLabel.CUSTOM]).toEqual(['Alabanza', 'Predicaciones', 'Ministerio', 'Personalizado'])
   })
 
   test('a whole month is named by the month; any other range by its two dates; one service by its date', () => {
@@ -32,11 +32,11 @@ describe('new link estimate', () => {
   ]
 
   test('counts the services of the range, never the cancelled ones, and gives the validity from the last', () => {
-    expect(estimate(services, { kind: 'range', from: '2026-12-01', to: '2026-12-31' })).toEqual({ count: 2, activeUntil: '2027-01-26' })
+    expect(estimate(services, { kind: 'range', from: '2026-12-01', to: '2026-12-31' })).toEqual({ count: 2, last: '2026-12-27', activeUntil: '2027-01-11' })
   })
 
   test('a single service is its own scope', () => {
-    expect(estimate(services, { kind: 'service', serviceId: 'a' })).toEqual({ count: 1, activeUntil: '2027-01-03' })
+    expect(estimate(services, { kind: 'service', serviceId: 'a' })).toEqual({ count: 1, last: '2026-12-04', activeUntil: '2026-12-11' })
     expect(estimate(services, { kind: 'service', serviceId: 'c' })).toBeNull()
   })
 

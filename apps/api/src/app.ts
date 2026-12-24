@@ -19,10 +19,11 @@ import { shareLinkRoutes } from './share-links.js'
 import { proposalLinkRoutes } from './proposal-links.js'
 import { publicProposalRoutes } from './proposal-view.js'
 import { publicShareRoutes } from './share-view.js'
+import { listenRoutes } from './listen.js'
 import { lyricsRoutes } from './lyrics.js'
 import { songPreferenceRoutes } from './song-preferences.js'
 import { songRoutes } from './songs.js'
-import { accountManagerBody, createUser, newUserBody, setAccountManager, userCapability } from './users.js'
+import { accountManagerBody, setAccountManager, userCapability } from './users.js'
 
 /**
  * `shareSecret` derives the tokens of ministry links (`SHARE_LINK_SECRET`); `publicLimiter` throttles the public view;
@@ -87,20 +88,6 @@ export function createApp(config: SessionConfig = {}, database?: PrismaClient, n
       return c.json({ error: 'Access unavailable' }, 503)
     }
   })
-  app.post('/api/users', requireSession(config), async (c) => {
-    if (!database) return c.json({ error: 'Access unavailable' }, 503)
-    try {
-      const capability = await userCapability(database, c.get('clerkSubject'))
-      if (!capability?.owner && !capability?.accountManager) return c.json({ error: 'Not found' }, 404)
-      const body = newUserBody.safeParse(await c.req.json().catch(() => undefined))
-      if (!body.success) return c.json({ error: 'Invalid request' }, 400)
-      return c.json(await createUser(database, body.data.clerkSubject), 201)
-    } catch (error) {
-      if (safeErrorCode(error) === 'P2002') return c.json({ error: 'Conflict' }, 409)
-      console.error(JSON.stringify({ event: 'user_creation_failed', code: safeErrorCode(error) }))
-      return c.json({ error: 'Access unavailable' }, 503)
-    }
-  })
   app.put('/api/users/:userId/account-manager', requireSession(config), async (c) => {
     if (!database) return c.json({ error: 'Access unavailable' }, 503)
     try {
@@ -126,6 +113,7 @@ export function createApp(config: SessionConfig = {}, database?: PrismaClient, n
   app.route('/', lyricsRoutes(config, database))
   app.route('/', songPreferenceRoutes(config, database))
   app.route('/', setlistRoutes(config, database))
+  app.route('/', listenRoutes(config, database))
   app.route('/', pushRoutes(config, database, now, options.push))
   app.route('/', shareLinkRoutes(config, database, now, options.shareSecret))
   app.route('/', proposalLinkRoutes(config, database, now, options.shareSecret))

@@ -28,8 +28,13 @@ export const TOPICS: Topic[] = [
         { text: 'Toca un canto de la lista.' },
         { text: <>Toca <b><Glyph name="music" /> Ver letra</b>.</> },
       ] },
+      { title: 'Escuchar los cantos', steps: [
+        { text: <>En el servicio, toca <b>Escuchar</b>, junto a <b>Modo en vivo</b>.</> },
+        { text: <>Elige <b>YouTube</b> o <b>YouTube Music</b>: se abren todos los cantos, en el orden del servicio.</> },
+        { text: 'Para escuchar uno solo, toca el canto: su enlace está junto a la letra.' },
+      ] },
       { title: 'Usar el modo en vivo', steps: [
-        { text: <>En el servicio, toca <b>Modo en vivo</b>, arriba de la lista de cantos.</>, shot: { src: liveButton, alt: 'Botón «Modo en vivo» arriba de la lista de cantos' } },
+        { text: <>En el servicio, toca <b>Modo en vivo</b>, arriba de la lista de cantos.</>, shot: { src: liveButton, alt: 'Botones «Modo en vivo» y «Escuchar» arriba de la lista de cantos' } },
         { text: <>Cambia de canto con las flechas <Glyph name="right" />. Con <b>Ajustes</b> cambias cómo se ve la letra.</>, shot: { src: liveControls, alt: 'Controles del modo en vivo: flechas, nombre del canto y botón «Ajustes»' } },
       ] },
       { title: 'Recibir avisos', steps: [
@@ -85,13 +90,14 @@ export const TOPICS: Topic[] = [
     parts: [
       { title: 'Con tu equipo', steps: [
         { text: <>Toca <b>Más</b> <Glyph name="more" /> y luego <b><Glyph name="link" /> Compartir</b>.</> },
-        { text: <>Elige <b>Enlace para el ministerio</b>. Quien lo recibe no necesita cuenta.</> },
-        { text: 'El enlace sigue activo hasta 30 días después del último servicio que incluye, y puedes revocarlo.' },
+        { text: <>Elige <b>Ministerio</b> para mandar el rol de quién dirige y predica, o <b>Predicaciones</b> para quienes predican. No necesitan cuenta.</> },
+        { text: 'El enlace de un servicio sigue activo una semana más; el de varias fechas, 15 días después de la última. Puedes revocarlo cuando quieras.' },
         { text: <>También puedes crear el <b>Setlist en imagen</b>, el <b>Setlist en PDF</b> o la <b>Lista mensual de dirección</b>.</> },
       ] },
       { title: 'Con la congregación', steps: [
-        { text: <>En <b>Compartir</b>, usa <b>Enlace para congregantes</b>.</> },
-        { text: 'Solo muestra las letras publicables, sin equipos ni directores.' },
+        { text: <>Abre el servicio, toca <b>Compartir</b> y luego <b>Compartir alabanza</b>.</> },
+        { text: 'Muestra los cantos con sus letras publicadas, sin equipos ni directores. Siempre es el mismo enlace para ese servicio.' },
+        { text: <>Para compartir todos los cantos de tu iglesia, usa <b>Copiar enlace</b> en <b>Compartir</b>; en <b>Elegir cantos</b> ocultas los que no quieras mostrar.</> },
       ] },
     ],
   },

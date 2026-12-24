@@ -4,7 +4,7 @@ import { lockChurch, type Tx } from './participation-generation.js'
 import { canSeeNotes, documentRange, isEmptyPreaching, preachingBody, swapPreachingBody } from './preaching-rules.js'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { isoDate, monthQuery, todayInZone, visibleTo, ownAssignments, partsOf, listedFor } from './service-rules.js'
-import type { Active } from './services.js'
+import type { Active } from './active-guard.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 type Http = Context<SessionEnvironment>

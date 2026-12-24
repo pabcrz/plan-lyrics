@@ -32,7 +32,6 @@ Reglas:
 | `apps/api/src/vercel.ts` | Entrada de la API en Vercel: adapta `app.fetch` de Hono. `pnpm dev` y `pnpm start` siguen sirviendo la misma app como servidor Node. |
 | `apps/api/src/runtime.ts` | Lee las variables de entorno y construye la app. |
 | `apps/api/env.example`, `apps/web/env.example` | Nombres de variables, sin valores. Los archivos `.env` y `.env.*` están ignorados por Git. |
-| `apps/api/vercel.json`, `apps/web/vercel.json` | De un esquema anterior de dos proyectos. El despliegue actual no los usa (se comprobó en producción: las cabeceras que solo existen en `apps/web/vercel.json` no se aplican). No los edites esperando efecto en el despliegue. |
 
 ### Comportamiento relevante
 
@@ -218,7 +217,7 @@ Crea solo los cantos que General no tiene en el destino (mismo título y autor);
 ## Riesgos y pendientes
 
 - **Invitación real de Clerk.** El envío de invitaciones desde **Cuentas** a personas reales se debe comprobar de punta a punta en cada entorno antes de abrir la beta a más gente.
-- **Cabeceras de privacidad de `/p/:token`, `/cantos` y `/cancionero`.** Ya están en el `vercel.json` de la raíz y se comprobaron en el dominio de pruebas. Producción las recibe con el siguiente release de `develop` a `main`; después de publicarlo, comprueba con `curl -sI WEB/p/x` (y las otras dos rutas) que aparecen `x-robots-tag` y `referrer-policy`, y elimina este punto.
+- **Cabeceras de privacidad de `/p/:token`, `/cantos` y `/cancionero`.** Ya están en el `vercel.json` de la raíz y se comprobaron en el dominio de pruebas. Producción las recibe con el siguiente release de `develop` a `main`; después de publicarlo, comprueba con `curl -sI WEB/p/x` (y las otras dos rutas, más `/cantos/:address`, que se agregó después y aún no se comprueba en ningún dominio) que aparecen `x-robots-tag` y `referrer-policy`, y elimina este punto.
 - **Neon.** El plan gratuito suspende el cómputo por inactividad y limita almacenamiento y horas de cómputo. Revisa las cuotas antes de crecer. Una migración destructiva se aplica sin copia previa: haz un [respaldo](#8-respaldos) antes.
 - **Límite de tasa parcial.** Es por instancia; varias instancias o rotación de IPv6 lo diluyen. Un límite global exigiría un almacén compartido (decisión aparte).
 - **Clerk.** Una `CLERK_JWT_KEY` rotada en Clerk debe actualizarse en Vercel y requiere redesplegar.

@@ -1,11 +1,10 @@
 import { Hono, type Context } from 'hono'
 import type { PrismaClient } from './generated/prisma/client.ts'
-import { safeErrorCode } from './errors.js'
+import { guarded as guardedBy, type Active } from './active-guard.js'
 import { lockChurch, planOf, roleSelect, slotOrder, teamLinks, type Tx } from './participation-generation.js'
 import { assignmentBody, canGo, newAssignmentBody, participationBody, personFits, previewTurns, swapBody } from './participation-rules.js'
 import { ensureSeeded } from './roles.js'
 import { isoDate, todayInZone, visibleTo, weekdayOf, listedFor } from './service-rules.js'
-import { activeChurch, type Active } from './services.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 type Http = Context<SessionEnvironment>
@@ -30,20 +29,25 @@ export function upcomingDates(days: readonly { weekday: number; slot: string }[]
   return out.slice(0, count)
 }
 
-async function presentRole(db: Tx | PrismaClient, church: Active, roleId: string, today: string) {
-  const role = await db.musicalRole.findFirst({ where: { id: roleId, churchId: church.churchId }, select: roleSelect })
-  if (!role) return null
-  const [links, days] = await Promise.all([teamLinks(db, church.churchId), db.serviceDay.findMany({ where: { churchId: church.churchId }, select: { weekday: true, slot: true } })])
-  const plan = planOf(role, links)
-  const members = plan.sequences[0].memberIds
-  const names = await nameMap(db, church.churchId, members)
-  const team = members.map(id => person(names, id)!)
+/** The church's roles (or just one) with their team and next turns. What the roles share is read once. */
+async function presentRoles(db: Tx | PrismaClient, church: Active, today: string, roleId?: string) {
+  const [roles, links, days] = await Promise.all([
+    db.musicalRole.findMany({ where: { churchId: church.churchId, id: roleId }, select: roleSelect }),
+    teamLinks(db, church.churchId),
+    db.serviceDay.findMany({ where: { churchId: church.churchId }, select: { weekday: true, slot: true } }),
+  ])
+  const plans = roles.map(role => ({ role, plan: planOf(role, links) }))
+  const names = await nameMap(db, church.churchId, plans.flatMap(({ plan }) => plan.sequences[0].memberIds))
   const dates = upcomingDates(days, today)
-  const turns = previewTurns(plan, dates.map(entry => entry.date), new Set(members))
-  return {
-    roleId, name: role.name, takeTurns: plan.rotationOn, onePerService: role.onePerService, team,
-    preview: dates.map((entry, index) => ({ ...entry, people: plan.rotationOn ? team.filter(who => who.id === turns[index].personId) : team.filter(who => canGo(plan, who.id, entry.date)) })),
-  }
+  return plans.map(({ role, plan }) => {
+    const members = plan.sequences[0].memberIds
+    const team = members.map(id => person(names, id)!)
+    const turns = previewTurns(plan, dates.map(entry => entry.date), new Set(members))
+    return {
+      roleId: role.id, name: role.name, takeTurns: plan.rotationOn, onePerService: role.onePerService, team,
+      preview: dates.map((entry, index) => ({ ...entry, people: plan.rotationOn ? team.filter(who => who.id === turns[index].personId) : team.filter(who => canGo(plan, who.id, entry.date)) })),
+    }
+  })
 }
 
 const presentAssignment = (row: { id: string; roleId: string | null; roleName: string; source: string; pending: string | null; personId: string | null; proposedPersonId: string | null }, names: Map<string, string>) => ({
@@ -58,27 +62,14 @@ export function participationRoutes(config: SessionConfig, db?: PrismaClient, no
     routes.use(path, requireSession(config))
     routes.use(path, async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
   }
-  const guarded = (event: string, handler: (c: Http, db: PrismaClient, church: Active) => Promise<Response>) => async (c: Http) => {
-    if (!db) return c.json({ error: 'Access unavailable' }, 503)
-    try {
-      const church = await activeChurch(db, c.get('clerkSubject'), c.req.header('X-Church-Id'))
-      if (church === 'none') return c.json({ error: 'Not found' }, 404)
-      if (church === 'ambiguous') return c.json({ error: 'Active church required' }, 409)
-      return await handler(c, db, church)
-    } catch (error) {
-      console.error(JSON.stringify({ event, code: safeErrorCode(error) }))
-      return c.json({ error: 'Access unavailable' }, 503)
-    }
-  }
+  const guarded = (event: string, handler: Parameters<typeof guardedBy>[2]) => guardedBy(db, event, handler)
   const today = () => todayInZone(now())
 
   routes.get('/api/role-participations', guarded('participations_list_failed', async (c, db, church) => {
     // It says who plays on the coming dates, so a member does not read it.
     if (!church.canEdit) return c.json({ error: 'Forbidden' }, 403)
     await ensureSeeded(db, church.churchId)
-    const roles = await db.musicalRole.findMany({ where: { churchId: church.churchId }, select: { id: true } })
-    const presented = await Promise.all(roles.map(role => presentRole(db, church, role.id, today())))
-    return c.json(presented.flatMap(role => role ? [role] : []).sort((a, b) => a.name.localeCompare(b.name, 'es')))
+    return c.json((await presentRoles(db, church, today())).sort((a, b) => a.name.localeCompare(b.name, 'es')))
   }))
 
   // Whether the role's team goes complete or takes turns; the team itself is set on the people.
@@ -93,7 +84,7 @@ export function participationRoutes(config: SessionConfig, db?: PrismaClient, no
       const { takeTurns, onePerService } = body.data
       if (onePerService !== undefined) await tx.musicalRole.update({ where: { id: roleId }, data: { onePerService } })
       await tx.rolePlan.upsert({ where: { roleId }, update: { takeTurns }, create: { roleId, churchId: church.churchId, habitualIds: [], takeTurns } })
-      return presentRole(tx, church, roleId, today())
+      return (await presentRoles(tx, church, today(), roleId))[0]
     })
     return result ? c.json(result) : c.json({ error: 'Not found' }, 404)
   }))

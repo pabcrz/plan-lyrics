@@ -38,7 +38,7 @@ Con `CLERK_JWT_KEY` la verificación es local, sin llamadas a Clerk. Si falta co
 
 Esto **no concede permisos sobre una iglesia** ni sustituye membresías/capacidades en servidor. Los permisos sobre iglesias los decide `GET /api/churches/:churchId` con PostgreSQL (ver [persistencia local](persistencia-local.md)); esta ruta de sesión no protege por anticipado rutas de negocio inexistentes. No se aceptan cookies como alternativa al Bearer en esta ruta.
 
-La [política de alta de usuarios](producto.md#alta-de-usuarios) reserva creación e invitaciones al superadministrador y a los gestores de cuentas que este designe, sin registro público. Las rutas `POST /api/users` y `PUT /api/users/:userId/account-manager` gestionan registros internos y capacidades (ver [persistencia local](persistencia-local.md#alta-interna-y-gestores-de-cuentas)); **no envían invitaciones de Clerk** ni crean cuentas en el proveedor. El envío de invitaciones lo hace `POST /api/accounts` por el puerto `IdentityProvider` (ver [accesos](accesos.md)), con `CLERK_SECRET_KEY` solo en el servidor; esa implementación no se ha probado contra Clerk real. El cierre del registro público sigue siendo un paso manual en el dashboard de Clerk, todavía no verificado, no una operación de estas rutas:
+La [política de alta de usuarios](producto.md#alta-de-usuarios) reserva creación e invitaciones al superadministrador y a los gestores de cuentas que este designe, sin registro público. La ruta `PUT /api/users/:userId/account-manager` gestiona capacidades (ver [persistencia local](persistencia-local.md#alta-interna-y-gestores-de-cuentas)); **no envía invitaciones de Clerk** ni crea cuentas en el proveedor. El envío de invitaciones lo hace `POST /api/accounts` por el puerto `IdentityProvider` (ver [accesos](accesos.md)), con `CLERK_SECRET_KEY` solo en el servidor; esa implementación no se ha probado contra Clerk real. El cierre del registro público sigue siendo un paso manual en el dashboard de Clerk, todavía no verificado, no una operación de esta ruta:
 
 1. En el Clerk Dashboard, en **User & authentication → Access mode**, elegí **Invite-only** y guardá (valor de API `restricted`). Hacelo en cada instancia, desarrollo y producción.
 2. Comprobá en una ventana privada que el inicio de sesión ya no ofrece registrarse y que el registro sin invitación muestra que hace falta una invitación.
@@ -48,15 +48,15 @@ Aunque el registro siga abierto, una cuenta nueva solo queda autenticada: sin `U
 ## Prueba desde Orca
 
 1. Sin sesión, `GET /api/session` debe rechazar con 401; health sigue respondiendo 200.
-2. Iniciá sesión en la web y pulsá **Comprobar sesión en API**. React obtiene el token de Clerk al pulsar, lo envía en `Authorization` y muestra el resultado; no lo guarda manualmente en localStorage ni lo imprime. La petición omite cookies y no usa caché.
-3. La API debe mostrar “Sesión verificada por la API. Permisos de iglesia aún pendientes.”. Si falta configuración, muestra un error explícito, no una identidad simulada.
-4. Al cerrar sesión desaparece el control autenticado. La petición sin Bearer vuelve a dar 401; esto no afirma que un token emitido antes del cierre se haya revocado instantáneamente.
+2. Inicia sesión en la web: el calendario carga con el token de Clerk en `Authorization`. La petición omite cookies y no usa caché.
+3. Si falta configuración, la aplicación muestra un error explícito, no una identidad simulada.
+4. Al cerrar sesión vuelve la portada. La petición sin Bearer vuelve a dar 401; esto no afirma que un token emitido antes del cierre se haya revocado instantáneamente.
 
 Las pruebas de API generan claves RSA y tokens ficticios en memoria y ejecutan el SDK real para aceptación, rechazo y vigencia. Las pruebas web usan un doble de `getToken` y respuestas HTTP: prueban el cableado, no el proveedor. El recorrido real se comprobó después con la configuración local y la sesión humana, sin extraer el token al chat.
 
 ## Evidencia local verificada
 
-- El botón React obtuvo el token desde Clerk y mostró “Sesión verificada por la API. Permisos de iglesia aún pendientes.”; la respuesta observada en el navegador fue **200**.
+- Un botón de diagnóstico, ya retirado, obtuvo el token desde Clerk y mostró “Sesión verificada por la API. Permisos de iglesia aún pendientes.”; la respuesta observada en el navegador fue **200**.
 - En ese mismo navegador autenticado, una petición con cookies omitidas y sin Bearer recibió **401**, `{"error":"Unauthorized"}` y `Cache-Control: no-store`. La sesión del navegador por sí sola no autoriza la API.
 - Health continuó pública con **200** y `{"status":"ok","service":"plan-lyrics-api"}`. Sin desbordamiento horizontal a 390 px.
 - Tipos, **28 pruebas** y ambos builds aprobados antes de esta comprobación; verificación independiente aislada aprobada. Firma ajena, vencimiento, issuer/origen incorrectos y configuración ausente se comprobaron con fixtures, no manipulando credenciales reales.

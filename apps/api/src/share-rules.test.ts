@@ -5,9 +5,9 @@ const range = { kind: 'range', from: '2026-12-01', to: '2026-12-31' } as const
 const body = (over: Record<string, unknown> = {}) => ({ version: 'FULL', scope: range, ...over })
 
 describe('vigencia', () => {
-  test('a link lasts until 30 days after the last included service, counted on calendar dates', () => {
-    expect(validUntil('2026-12-27')).toBe('2027-01-26')
-    expect(validUntil('2026-11-30')).toBe('2026-12-30')
+  test('a link of one service lasts a week after it; one of several dates, 15 days after the last', () => {
+    expect(validUntil('2026-12-23', 'service')).toBe('2026-12-30')
+    expect(validUntil('2026-12-27', 'range')).toBe('2027-01-11')
     expect(addDays('2028-02-28', 1)).toBe('2028-02-29')
   })
 
@@ -37,8 +37,8 @@ describe('reactivación', () => {
     expect(reactivation({ revoked: true, activeUntil: '2027-03-01', reactivated: true }, '2027-02-01')).toBe('used')
   })
 
-  test('a reactivation lasts 30 days from today', () => {
-    expect(reactivationEnd('2027-02-01')).toBe('2027-03-03')
+  test('a reactivation lasts 15 days from today', () => {
+    expect(reactivationEnd('2027-02-01')).toBe('2027-02-16')
   })
 })
 
@@ -87,6 +87,15 @@ describe('blocks', () => {
     expect(effectiveBlocks('CONGREGATION', undefined)).toEqual({ keys: false, notes: false, people: false })
     expect(effectiveBlocks('CONGREGATION', { keys: false, notes: false, people: false })).toEqual({ keys: false, notes: false, people: false })
     for (const asked of [{ keys: true }, { notes: true }, { people: true }]) expect(effectiveBlocks('CONGREGATION', asked)).toBeNull()
+  })
+
+  test('the custom version starts with everything off, gives only what is asked, and has no notes without preaching', () => {
+    const off = { keys: false, notes: false, people: false, lyrics: false, preaching: false }
+    expect(effectiveBlocks('CUSTOM', undefined)).toEqual(off)
+    expect(effectiveBlocks('CUSTOM', { lyrics: true, keys: true })).toEqual({ ...off, lyrics: true, keys: true })
+    expect(effectiveBlocks('CUSTOM', { notes: true })).toBeNull()
+    for (const version of ['PRAISE', 'PREACHING', 'FULL', 'CONGREGATION', 'MINISTRY'] as const)
+      for (const asked of [{ lyrics: true }, { preaching: true }]) expect(effectiveBlocks(version, asked)).toBeNull()
   })
 
   test('a block the version cannot show is rejected, never ignored', () => {

@@ -15,6 +15,7 @@ import { NewPersonPage } from '../people/NewPersonPage'
 import { PeoplePage } from '../people/PeoplePage'
 import { DocumentPage } from '../share/DocumentPage'
 import { NewLinkPage } from '../share/NewLinkPage'
+import { ChurchSongsPage } from '../share/ChurchSongsPage'
 import { SharePage } from '../share/SharePage'
 import { ServicePage } from '../setlist/ServicePage'
 import { LivePage } from '../setlist/LivePage'
@@ -61,6 +62,7 @@ export function ProductRoutes() {
       <Route path="/personas/:personId" element={<PersonPage />} />
       <Route path="/todas-las-personas" element={<AllPeoplePage />} />
       <Route path="/compartir" element={<SharePage />} />
+      <Route path="/compartir/cantos" element={<ChurchSongsPage />} />
       <Route path="/compartir/enlace" element={<NewLinkPage />} />
       <Route path="/compartir/documento/:kind" element={<DocumentPage />} />
       <Route path="/guia/:topicId?" element={<GuidePage />} />

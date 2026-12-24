@@ -1,4 +1,4 @@
-import { generalSongs, visibleSongs } from './song-scope.js'
+import { congregationSongs, generalSongs, visibleSongs } from './song-scope.js'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { Hono, type Context, type MiddlewareHandler, type Next } from 'hono'
 import { safeErrorCode } from './errors.js'
@@ -10,12 +10,13 @@ import { createLimiter, type Limiter } from './rate-limit.js'
 import { todayInZone } from './service-rules.js'
 import { linkStatus, type ShareVersion } from './share-rules.js'
 import { hashToken, isTokenShape } from './share-token.js'
+import { songPageAddress } from './setlist-rules.js'
 
 const day = (date: Date) => date.toISOString().slice(0, 10)
 
 type Link = {
   churchId: string; version: ShareVersion; fromDate: Date; toDate: Date; serviceId: string | null
-  showKeys: boolean; showNotes: boolean; showPeople: boolean; activeUntil: Date
+  showKeys: boolean; showNotes: boolean; showPeople: boolean; showLyrics: boolean; showPreaching: boolean; activeUntil: Date
   church: { name: string; usesPreaching: boolean; congregationShowsPreacher: boolean }
 }
 type Row = {
@@ -46,12 +47,17 @@ function inMoment(setlist: NonNullable<Row['setlist']>, index: number) {
  * off, nothing of it is shown even if it was stored.
  */
 export async function buildView(db: PrismaClient, link: Link) {
-  const praise = link.version !== 'PREACHING'
-  const preaching = (link.version === 'PREACHING' || link.version === 'FULL') && link.church.usesPreaching
+  // The ministry version is a roster: who directs, who preaches and the topic of each date, without the setlist.
+  const ministry = link.version === 'MINISTRY'
+  const setlist = link.version !== 'PREACHING' && !ministry
+  const director = link.version !== 'PREACHING'
+  // The custom version: the songs, plus only what was turned on.
+  const custom = link.version === 'CUSTOM'
+  const preaching = (link.version === 'PREACHING' || link.version === 'FULL' || (custom && link.showPreaching)) && link.church.usesPreaching
   const full = link.version === 'FULL'
   // The congregation view: the praise side only, and, when the church turns it on, just the preacher and the topic.
   const congregation = link.version === 'CONGREGATION'
-  const preacherAndTopic = congregation && link.church.usesPreaching && link.church.congregationShowsPreacher
+  const preacherAndTopic = link.church.usesPreaching && (ministry || (congregation && link.church.congregationShowsPreacher))
   const rows = await db.service.findMany({
     // Drafts stay private, except for the preachers: their topics are shared long before the setlist exists.
     where: { churchId: link.churchId, status: { notIn: link.version === 'PREACHING' ? ['CANCELLED'] : ['CANCELLED', 'DRAFT'] }, ...(link.serviceId ? { id: link.serviceId } : { date: { gte: link.fromDate, lte: link.toDate } }) },
@@ -59,8 +65,8 @@ export async function buildView(db: PrismaClient, link: Link) {
     select: {
       title: true, date: true, slot: true,
       ...(full ? { time: true } : {}),
-      ...(praise && link.showPeople ? { director: { select: { person: { select: { name: true } } } } } : {}),
-      ...(praise ? { setlist: { orderBy: { position: 'asc' }, select: { id: true, momentId: true, moment: true, ...(link.showKeys ? { key: true } : {}), arrangement: true, song: { select: { id: true, title: true, author: true, ...(link.showKeys ? { bpm: true, lyrics: { select: { key: true } } } : {}) } } } } } : {}),
+      ...(director && link.showPeople ? { director: { select: { person: { select: { name: true } } } } } : {}),
+      ...(setlist ? { setlist: { orderBy: { position: 'asc' }, select: { id: true, momentId: true, moment: true, ...(link.showKeys ? { key: true } : {}), arrangement: true, song: { select: { id: true, title: true, author: true, ...(link.showKeys ? { bpm: true, lyrics: { select: { key: true } } } : {}) } } } } } : {}),
       ...(preaching ? { preaching: { select: {
         topic: true, passages: true,
         ...(link.showNotes ? { notes: true } : {}),
@@ -69,10 +75,10 @@ export async function buildView(db: PrismaClient, link: Link) {
       ...(preacherAndTopic ? { preaching: { select: { topic: true, preacher: { select: { person: { select: { name: true } } } } } } } : {}),
     },
   }) as unknown as Row[]
-  // Every version with a setlist carries the lyrics, and only the published ones: they are read in their own query
+  // Every version with a setlist carries the lyrics (the custom one, if asked), and only the published ones: they are read in their own query
   // filtered by `published`, so an unpublished text never reaches this function. The song id is used to match
   // them and never leaves it.
-  const songIds = [...new Set(rows.flatMap(row => (row.setlist ?? []).flatMap(entry => entry.song?.id ? [entry.song.id] : [])))]
+  const songIds = custom && !link.showLyrics ? [] : [...new Set(rows.flatMap(row => (row.setlist ?? []).flatMap(entry => entry.song?.id ? [entry.song.id] : [])))]
   const lyricsBySong = new Map<string, Parameters<typeof publicLyrics>[0]>()
   if (songIds.length > 0) {
     const published = await db.songLyrics.findMany({
@@ -92,7 +98,7 @@ export async function buildView(db: PrismaClient, link: Link) {
   })
   return {
     version: link.version, church: link.church.name, activeUntil: day(link.activeUntil),
-    blocks: { keys: praise && link.showKeys, notes: preaching && link.showNotes, people: link.showPeople },
+    blocks: { keys: setlist && link.showKeys, notes: preaching && link.showNotes, people: link.showPeople },
     services: rows.map(row => ({
       date: day(row.date), slot: row.slot,
       ...(specialName(row.title) ? { name: row.title } : {}),
@@ -159,30 +165,48 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
       return c.json({ error: 'Access unavailable' }, 503)
     }
   })
-  // The public list of songs for the congregation: every song an editor leaves visible, with or without lyrics, by title.
-  // Title, author, base key and tempo (only the ones that exist), plus an opaque `id` and `hasLyrics` (a published lyrics) so the
-  // page can ask for one lyrics when it is opened. Never lyrics themselves, chords or anything of a church.
+  // The public lists of songs for the congregation: the general one, with every General song left visible, and the one of a
+  // church, with its repertoire without what it hid. By title, with or without lyrics: title, author, base key and tempo
+  // (only the ones that exist), plus an opaque `id` and `hasLyrics` (a published lyrics) so the page can ask for one lyrics
+  // when it is opened. Never lyrics themselves, chords or anything of a church but the name of the one that has the page.
+  const general: Prisma.SongWhereInput = { visibleToCongregation: true, ...generalSongs }
+  const songList = async (db: PrismaClient, where: Prisma.SongWhereInput) => {
+    const rows = await db.song.findMany({ where, select: { id: true, title: true, author: true, bpm: true, lyrics: { select: { key: true, published: true, _count: { select: { sections: true } } } } } })
+    return rows.map(({ id, title, author, bpm, lyrics }) => ({
+      id, title, ...(author ? { author } : {}), ...(lyrics?.key ? { key: lyrics.key } : {}), ...(bpm == null ? {} : { bpm }),
+      ...(lyrics?.published && lyrics._count.sections > 0 ? { hasLyrics: true } : {}),
+    })).sort((a, b) => a.title.localeCompare(b.title, 'es'))
+  }
+  /** The church whose page has this address; none while the page is off. */
+  const pageOf = async (db: PrismaClient, address: string) =>
+    songPageAddress.safeParse(address).success ? db.church.findUnique({ where: { songPage: address }, select: { id: true, name: true } }) : null
   routes.get('/api/public/songs', limit, async c => {
     if (!db) return c.json({ error: 'Access unavailable' }, 503)
     try {
-      const rows = await db.song.findMany({ where: { visibleToCongregation: true, ...generalSongs }, select: { id: true, title: true, author: true, bpm: true, lyrics: { select: { key: true, published: true, _count: { select: { sections: true } } } } } })
-      const songs = rows.map(({ id, title, author, bpm, lyrics }) => ({
-        id, title, ...(author ? { author } : {}), ...(lyrics?.key ? { key: lyrics.key } : {}), ...(bpm == null ? {} : { bpm }),
-        ...(lyrics?.published && lyrics._count.sections > 0 ? { hasLyrics: true } : {}),
-      }))
-      return c.json(songs.sort((a, b) => a.title.localeCompare(b.title, 'es')))
+      return c.json(await songList(db, general))
     } catch (error) {
       console.error(JSON.stringify({ event: 'public_songs_failed', code: safeErrorCode(error) }))
       return c.json({ error: 'Access unavailable' }, 503)
     }
   })
-  // The lyrics of one visible song, only when an editor published them: the sections as text, never chords. Anything else
-  // (unknown id, hidden song, unpublished or empty lyrics) answers the same 404.
-  routes.get('/api/public/songs/:songId/lyrics', limit, async c => {
+  routes.get('/api/public/churches/:address/songs', limit, async c => {
     if (!db) return c.json({ error: 'Access unavailable' }, 503)
     try {
-      const row = await db.songLyrics.findFirst({
-        where: { songId: c.req.param('songId'), published: true, sections: { some: {} }, song: { visibleToCongregation: true, ...generalSongs } },
+      const church = await pageOf(db, c.req.param('address'))
+      return church ? c.json({ church: church.name, songs: await songList(db, congregationSongs(church.id)) }) : c.json({ error: 'Not found' }, 404)
+    } catch (error) {
+      console.error(JSON.stringify({ event: 'public_church_songs_failed', code: safeErrorCode(error) }))
+      return c.json({ error: 'Access unavailable' }, 503)
+    }
+  })
+  // The lyrics of one song of a list, only when an editor published them: the sections as text, never chords. Anything else
+  // (unknown id or address, hidden song, unpublished or empty lyrics) answers the same 404.
+  const songLyrics = async (c: Context, songId: string, scope: (db: PrismaClient) => Promise<Prisma.SongWhereInput | null>) => {
+    if (!db) return c.json({ error: 'Access unavailable' }, 503)
+    try {
+      const song = await scope(db)
+      const row = song && await db.songLyrics.findFirst({
+        where: { songId, published: true, sections: { some: {} }, song },
         select: { published: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: { ref: true, type: { select: { name: true } }, label: true, text: true, repeat: true, position: true } } },
       })
       const sections = row ? publicLyrics(row) : null
@@ -191,25 +215,43 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
       console.error(JSON.stringify({ event: 'public_song_lyrics_failed', code: safeErrorCode(error) }))
       return c.json({ error: 'Access unavailable' }, 503)
     }
-  })
-  // The two public pages say how many songs they hold today and the newest ones; if that cannot be read, what they are.
-  const catalogue = (path: string, title: string, plain: string, what: string, where: Prisma.SongWhereInput) => routes.get(path, limit, async c => {
+  }
+  routes.get('/api/public/songs/:songId/lyrics', limit, c => songLyrics(c, c.req.param('songId'), async () => general))
+  routes.get('/api/public/churches/:address/songs/:songId/lyrics', limit, c => songLyrics(c, c.req.param('songId'), async db => {
+    const church = await pageOf(db, c.req.param('address'))
+    return church && congregationSongs(church.id)
+  }))
+  // The public pages say how many songs they hold today and the newest ones; if that cannot be read, what they are.
+  const catalogue = async (c: Context, db: PrismaClient, title: string, plain: string, what: string, where: Prisma.SongWhereInput) => {
+    const [count, newest] = await Promise.all([db.song.count({ where }), db.song.findMany({ where, orderBy: { createdAt: 'desc' }, take: 3, select: { title: true } })])
+    return previewPage(c, title, count ? `${count} ${count === 1 ? 'canto' : 'cantos'}, ${what}. Lo más nuevo: ${newest.map(song => song.title).join(', ')}.` : plain)
+  }
+  const generalPage = (path: string, title: string, plain: string, what: string, where: Prisma.SongWhereInput) => routes.get(path, limit, async c => {
     if (!db) return previewPage(c, title, plain)
     try {
-      const [count, newest] = await Promise.all([db.song.count({ where }), db.song.findMany({ where, orderBy: { createdAt: 'desc' }, take: 3, select: { title: true } })])
-      return previewPage(c, title, count ? `${count} ${count === 1 ? 'canto' : 'cantos'}, ${what}. Lo más nuevo: ${newest.map(song => song.title).join(', ')}.` : plain)
+      return await catalogue(c, db, title, plain, what, where)
     } catch (error) {
       console.error(JSON.stringify({ event: 'catalogue_preview_failed', code: safeErrorCode(error) }))
       return previewPage(c, title, plain)
     }
   })
-  catalogue('/cantos', 'Lista de cantos', 'Los cantos que cantamos, con su tono y letra.', 'con su tono y letra', { visibleToCongregation: true, ...generalSongs })
-  catalogue('/cancionero', 'Cancionero', 'Las letras de los cantos.', 'con letra', { ...generalSongs, lyrics: { is: { published: true, sections: { some: {} } } } })
+  generalPage('/cantos', 'Lista de cantos', 'Los cantos que cantamos, con su tono y letra.', 'con su tono y letra', general)
+  routes.get('/cantos/:address', limit, privateHeaders, async c => {
+    if (!db) return unavailablePreview(c)
+    try {
+      const church = await pageOf(db, c.req.param('address'))
+      return church ? await catalogue(c, db, `Cantos · ${church.name}`, 'Los cantos que cantamos, con su tono y letra.', 'con su tono y letra', congregationSongs(church.id)) : unavailablePreview(c)
+    } catch (error) {
+      console.error(JSON.stringify({ event: 'catalogue_preview_failed', code: safeErrorCode(error) }))
+      return unavailablePreview(c)
+    }
+  })
+  generalPage('/cancionero', 'Cancionero', 'Las letras de los cantos.', 'con letra', { ...generalSongs, lyrics: { is: { published: true, sections: { some: {} } } } })
   /** The link behind a token, only while it works. */
   const activeLink = async (db: PrismaClient, token: string) => {
     if (!isTokenShape(token)) return null
     const link = await db.shareLink.findUnique({ where: { tokenHash: hashToken(token) }, select: {
-      churchId: true, version: true, fromDate: true, toDate: true, serviceId: true, showKeys: true, showNotes: true, showPeople: true,
+      churchId: true, version: true, fromDate: true, toDate: true, serviceId: true, showKeys: true, showNotes: true, showPeople: true, showLyrics: true, showPreaching: true,
       activeUntil: true, revokedAt: true, church: { select: { name: true, usesPreaching: true, congregationShowsPreacher: true } },
     } })
     return link && linkStatus({ revoked: link.revokedAt !== null, activeUntil: day(link.activeUntil) }, todayInZone(now())) === 'ACTIVE' ? link : null
@@ -221,7 +263,7 @@ export function publicShareRoutes(db: PrismaClient | undefined, now: () => Date,
     try {
       const link = await activeLink(db, c.req.param('token'))
       if (!link) return unavailablePreview(c)
-      const { title, description } = linkPreview(await buildView(db, link))
+      const { title, description } = linkPreview(await buildView(db, link), todayInZone(now()))
       return previewPage(c, title, description)
     } catch (error) {
       console.error(JSON.stringify({ event: 'link_preview_failed', code: safeErrorCode(error) }))

@@ -13,8 +13,9 @@ import { fetchPublicLink, PublicLinkError, type PublicService, type PublicSong, 
 import { clearSaved, readSaved, writeSaved } from './public-saved'
 import { formatFull, versionLabel } from './share-model'
 
-/** Lo que se lee en el encabezado: la congregación ve «Setlist», no el nombre interno de la versión. */
-const heading = (version: PublicView['version']) => (version === 'CONGREGATION' ? 'Setlist' : versionLabel[version])
+const isPraise = (version: PublicView['version']) => version === 'CONGREGATION' || version === 'PRAISE'
+/** Lo que se lee en el encabezado: para quien recibe el enlace, todo lo que trae cantos es «Alabanza». */
+const heading = (version: PublicView['version']) => (isPraise(version) ? 'Alabanza' : version === 'CUSTOM' ? 'Servicio' : versionLabel[version])
 const slotText = { SINGLE: '', MORNING: 'Mañana', AFTERNOON: 'Tarde' } as const
 
 /** Esta página no se indexa ni cita su origen: se pide a los buscadores y al navegador desde la propia página. */
@@ -37,7 +38,13 @@ const serviceId = (service: PublicService) => `${service.date}.${service.slot}`
 const songEntries = (service: PublicService): HymnEntry[] =>
   (service.setlist ?? []).filter((entry) => entry.kind === 'SONG').map((song, index) => ({ id: `${serviceId(service)}.${index + 1}`, number: index + 1, song }))
 
-function ServiceCard({ service, congregation, onOpen }: { service: PublicService; congregation: boolean; onOpen: (id: string) => void }) {
+/** Una línea del rol: lo que falta se dice, para que se note el hueco. */
+const Duty = ({ label, who }: { label: string; who?: string }) => (
+  <p className="m-0 text-[0.9375rem]"><span className="text-text-2">{label}: </span>{who ? <b>{who}</b> : <span className="text-text-2">por confirmar</span>}</p>
+)
+
+/** Un servicio se titula con su nombre especial («Navidad») o, si no tiene, con su fecha. `only`: es el único del enlace y titula la página. */
+function ServiceCard({ service, version, only, onOpen }: { service: PublicService; version: PublicView['version']; only: boolean; onOpen: (id: string) => void }) {
   const showSetlist = service.setlist !== undefined
   // Los cantos se numeran de corrido en todo el setlist; los momentos no llevan número.
   const entries = new Map(songEntries(service).map((entry) => [entry.song, entry]))
@@ -46,24 +53,38 @@ function ServiceCard({ service, congregation, onOpen }: { service: PublicService
     return <HymnRow key={key} song={song} number={number} onOpen={song.lyrics?.length ? () => onOpen(id) : undefined} />
   }
   const preaching = service.preaching
+  const roster = version === 'MINISTRY'
+  const Day = only ? 'h1' : 'h2'
+  const day = formatLongDay(service.date)
+  const { name } = service
+  const when = [service.time ? format12h(from24h(service.time)) : null, slotText[service.slot] || null].filter(Boolean).join(' · ')
   return (
-    <li id={serviceId(service)} className="grid scroll-mt-3 gap-3 pt-3">
+    <li id={serviceId(service)} className={only ? 'grid gap-4' : 'grid scroll-mt-3 gap-3 pt-3'}>
       <div>
-        <h3 className="m-0 font-hymn text-2xl leading-tight font-bold first-letter:uppercase">{formatLongDay(service.date)}</h3>
-        {service.name && <p className="m-0 font-semibold [overflow-wrap:anywhere]">{service.name}</p>}
-        <p className="m-0 text-[0.8125rem] text-text-2">
-          {[service.time ? format12h(from24h(service.time)) : null, slotText[service.slot] || null].filter(Boolean).join(' · ')}
-        </p>
+        <Day className={`m-0 font-hymn leading-tight font-bold text-balance [overflow-wrap:anywhere] first-letter:uppercase ${only ? 'text-[2rem]' : 'text-2xl'}`}>
+          {!only || !isPraise(version) ? name || day
+            : name ? (/^alabanza/i.test(name) ? name : `Alabanza ${name}`)
+              : <>Alabanza <span className="block text-2xl first-letter:uppercase">{day}</span></>}
+        </Day>
+        {name && <p className="m-0 mt-1 text-[0.9375rem] text-text-2 first-letter:uppercase">{day}</p>}
+        {when && <p className="m-0 mt-1 text-[0.9375rem] text-text-2">{when}</p>}
       </div>
-      {service.director && <p className="m-0 text-[0.9375rem]"><span className="text-text-2">Dirige: </span><b>{service.director}</b></p>}
+      {roster && (
+        <div className="grid gap-1">
+          {preaching?.topic && <p className="m-0 font-semibold">{preaching.topic}</p>}
+          <Duty label="Dirige" who={service.director} />
+          {preaching !== undefined && <Duty label="Predica" who={preaching?.preacher} />}
+        </div>
+      )}
+      {!roster && service.director && <Duty label="Dirige" who={service.director} />}
       {showSetlist && (service.setlist!.length === 0
-        ? <p className="m-0 text-[0.9375rem] text-text-2">El setlist aún no está listo.</p>
+        ? <p className="m-0 text-[0.9375rem] text-text-2">Los cantos aún no están listos.</p>
         : (
-          <ol aria-label="Setlist" className="m-0 grid list-none p-0">
+          <ol aria-label="Cantos" className="m-0 grid list-none p-0">
             {groupBlocks(service.setlist!, (entry) => entry.kind === 'MOMENT', (entry) => entry.kind === 'SONG' && entry.inMoment === true).map(({ head, songs }, index) => (head.kind === 'SONG'
               ? row(head, index)
               : (
-                <li key={index} className="grid">
+                <li key={index} className="grid border-b border-line last:border-b-0">
                   {/* Un momento sin número; si lleva cantos, los encierra en su bloque. */}
                   <span className="pt-4 pb-1 font-hymn text-[0.9375rem] text-accent italic">{songs.length ? `${head.name} · ${songCount(songs.length)}` : head.name}</span>
                   {songs.length > 0 && (
@@ -75,20 +96,20 @@ function ServiceCard({ service, congregation, onOpen }: { service: PublicService
               )))}
           </ol>
         ))}
-      {preaching !== undefined && (
+      {!roster && preaching !== undefined && (
         <section aria-label="Predicación" className="grid gap-1.5 border-t border-line pt-3">
           {preaching === null || (!preaching.topic && !preaching.preacher && !preaching.passages?.length && !preaching.notes)
-            ? <p className="m-0 text-[0.9375rem] text-text-2">{congregation ? 'Predicador por confirmar.' : 'Sin predicación asignada.'}</p>
+            ? <p className="m-0 text-[0.9375rem] text-text-2">{version === 'CONGREGATION' ? 'Predicador por confirmar.' : 'Sin predicación asignada.'}</p>
             : (
               <>
-                {preaching.preacher && <p className="m-0 text-[0.9375rem]"><span className="text-text-2">Predica: </span><b>{preaching.preacher}</b></p>}
+                {preaching.preacher && <Duty label="Predica" who={preaching.preacher} />}
                 {preaching.topic && <p className="m-0 font-semibold">{preaching.topic}</p>}
                 {!!preaching.passages?.length && (
                   <ul aria-label="Citas" className="m-0 flex list-none flex-wrap gap-1.5 p-0">
                     {preaching.passages.map((passage) => <li key={passage} className="rounded-full bg-surface-2 px-2.5 py-0.5 text-[0.8125rem]">{passage}</li>)}
                   </ul>
                 )}
-                {preaching.notes && <div><h4 className="m-0 mb-1 text-[0.8125rem] font-semibold text-text-2">Puntos a considerar</h4><Notes notes={preaching.notes} /></div>}
+                {preaching.notes && <div><h3 className="m-0 mb-1 text-[0.8125rem] font-semibold text-text-2">Puntos a considerar</h3><Notes notes={preaching.notes} /></div>}
               </>
             )}
         </section>
@@ -124,16 +145,18 @@ export function PublicLinkPage() {
       }
     },
   })
-  const data = view.data?.view
+  const status = view.error instanceof PublicLinkError ? view.error.status : 0
+  // Revocado o vencido con la página abierta: lo que ya se veía deja de mostrarse.
+  const data = status === 404 ? undefined : view.data?.view
   const copy = view.data?.copy ?? false
   const [kept, setKept] = useState(() => readSaved(token) !== null)
   const [keepFailed, setKeepFailed] = useState(false)
   const page = useHymnPage()
   useDiscreet(data ? `${heading(data.version)} · ${data.church}` : 'Servicios compartidos')
-  const status = view.error instanceof PublicLinkError ? view.error.status : 0
 
+  const only = data?.services.length === 1 && data.closedDates.length === 0
   const rows = data
-    ? [...data.services.map((service) => ({ date: service.date, slot: service.slot, node: <ServiceCard key={serviceId(service)} service={service} congregation={data.version === 'CONGREGATION'} onOpen={page.open} /> })),
+    ? [...data.services.map((service) => ({ date: service.date, slot: service.slot, node: <ServiceCard key={serviceId(service)} service={service} version={data.version} only={only} onOpen={page.open} /> })),
       ...data.closedDates.map((item) => ({ date: item.date, slot: 'SINGLE' as const, node: <Closed key={`closed-${item.date}`} date={item.date} reason={item.reason} /> }))]
       .sort((a, b) => a.date.localeCompare(b.date) || compareSlots(a.slot, b.slot))
     : []
@@ -161,17 +184,12 @@ export function PublicLinkPage() {
         </div>
       ))}
       {data && (
-        <div className="grid gap-4">
+        <div className={only ? 'grid gap-1' : 'grid gap-4'}>
           <header>
-            <p className="m-0 text-sm font-semibold text-text-2">{data.church}</p>
-            <h1 className="m-0 font-hymn text-[2rem] leading-tight font-bold">{heading(data.version)}</h1>
-            <p className="m-0 mt-1 text-[0.8125rem] text-text-3">Solo lectura · disponible hasta el {formatFull(data.activeUntil)}</p>
+            <p className="m-0 text-sm font-semibold text-text-2">{only && !isPraise(data.version) ? `${heading(data.version)} · ${data.church}` : data.church}</p>
+            {!only && <h1 className="m-0 font-hymn text-[2rem] leading-tight font-bold">{heading(data.version)}</h1>}
           </header>
           {copy && <Notice icon="info" title="Copia guardada en este dispositivo">No se pudo consultar el enlace; esto es lo último que guardaste.</Notice>}
-          {!copy && (kept
-            ? <Button variant="quiet" onClick={() => { clearSaved(token); setKept(false) }}><Icon name="check" />Guardado en este dispositivo · Quitar</Button>
-            : <Button variant="quiet" onClick={() => { const ok = writeSaved(token, data); setKept(ok); setKeepFailed(!ok) }}>Guardar para leer sin conexión</Button>)}
-          {keepFailed && <Notice tone="warn" icon="alert" role="alert">No se pudo guardar: el dispositivo no tiene espacio o bloqueó el almacenamiento.</Notice>}
           {dates.length > 1 && (
             <nav aria-label="Fechas" className="flex gap-2 overflow-x-auto">
               {dates.map((service) => (
@@ -185,6 +203,14 @@ export function PublicLinkPage() {
           {rows.length === 0
             ? <Notice title="Sin servicios por ahora">Cuando haya fechas, aparecerán aquí.</Notice>
             : <ul className="m-0 grid list-none gap-3 p-0">{rows.map((row) => row.node)}</ul>}
+          {/* Lo que no es del servicio va al final: guardar una copia y hasta cuándo sirve el enlace. */}
+          <footer className="mt-4 grid justify-items-start gap-2 border-t border-line pt-4">
+            {!copy && (kept
+              ? <Button variant="secondary" onClick={() => { clearSaved(token); setKept(false) }}><Icon name="check" />Guardado en este dispositivo · Quitar</Button>
+              : <Button variant="secondary" onClick={() => { const ok = writeSaved(token, data); setKept(ok); setKeepFailed(!ok) }}><Icon name="download" />Guardar para leer sin conexión</Button>)}
+            {keepFailed && <Notice tone="warn" icon="alert" role="alert">No se pudo guardar: el dispositivo no tiene espacio o bloqueó el almacenamiento.</Notice>}
+            <p className="m-0 text-[0.8125rem] text-text-2">Solo lectura · disponible hasta el {formatFull(data.activeUntil)}</p>
+          </footer>
         </div>
       )}
     </main>

@@ -40,6 +40,24 @@ test('a cache saved before section types (version 1, sections with kind) is drop
   expect(second.getQueryData(['section-types'])).toEqual([{ id: 'verso', name: 'Verso' }])
 })
 
+test('a public link is not kept on the device unless the person saves it, and what an earlier version kept is dropped', () => {
+  const first = new QueryClient()
+  save(first)
+  first.setQueryData(['church'], { id: 'c1' })
+  first.setQueryData(['public-link', 'enlace'], { view: { church: 'Betel' }, copy: false })
+  first.setQueryData(['church-songs', 'betel', 'lyrics', 's1'], [])
+  vi.advanceTimersByTime(2000)
+  expect(localStorage.getItem('plan-lyrics.cache')).not.toContain('public-link')
+  expect(localStorage.getItem('plan-lyrics.cache')).not.toContain('church-songs')
+
+  localStorage.setItem('plan-lyrics.cache', JSON.stringify({ v: 2, owner: null, church: null, queries: [{ key: ['church'], data: { id: 'c1' } }, { key: ['public-link', 'enlace'], data: { view: {} } }] }))
+  const second = new QueryClient()
+  restoreCache(second)
+  expect(second.getQueryData(['church'])).toEqual({ id: 'c1' })
+  expect(second.getQueryData(['public-link', 'enlace'])).toBeUndefined()
+  expect(localStorage.getItem('plan-lyrics.cache')).not.toContain('public-link')
+})
+
 test('data of another church is not restored', () => {
   setActiveChurch('c1')
   const first = new QueryClient()

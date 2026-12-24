@@ -14,7 +14,7 @@ const songs = [
   { id: 's3', title: 'Sin datos ficticio' },
 ]
 const open = () => render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><SongListPage /></MemoryRouter></QueryClientProvider>)
-const names = () => screen.queryAllByRole('heading', { level: 2 }).map((heading) => songs.find((song) => heading.textContent?.startsWith(song.title))?.title)
+const names = () => screen.queryAllByRole('heading', { level: 2 }).map((heading) => songs.find((song) => heading.textContent?.replace(/^\d+/, '').startsWith(song.title))?.title)
 
 test('lists every song without a session, even one with no author, key or tempo', async () => {
   const fetcher = vi.fn(async (url: string, init?: RequestInit) => { void url; void init; return new Response(JSON.stringify(songs)) })
@@ -101,4 +101,15 @@ test('a lyrics that cannot be loaded says so and the index is one tap away', asy
   expect(await screen.findByText('No se pudo cargar la letra')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Índice' }))
   expect(await screen.findByRole('heading', { name: /Himno inventado/ })).toBeTruthy()
+})
+
+test('the general list keeps its saved copy whatever the failure is', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(songs))))
+  open()
+  await screen.findByRole('heading', { name: /Bendito ficticio/ })
+  cleanup()
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })))
+  open()
+  expect(await screen.findByText('Copia guardada en este dispositivo')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: /Bendito ficticio/ })).toBeTruthy()
 })

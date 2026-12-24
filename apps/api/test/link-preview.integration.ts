@@ -21,7 +21,7 @@ const reset = async () => {
 beforeEach(async () => { await reset() })
 afterAll(async () => { await reset(); await db.$disconnect() })
 
-const service = (date: string) => db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', status: 'PUBLISHED', date: new Date(`${date}T00:00:00Z`), time: '10:00' } })
+const service = (date: string, title = `Domingo ${Number(date.slice(8))}`) => db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title, status: 'PUBLISHED', date: new Date(`${date}T00:00:00Z`), time: '10:00' } })
 async function link(endpoint: string, body: unknown) {
   const response = await api.request(endpoint, { method: 'POST', headers: { Authorization: `Bearer ${fixture.token('fixture-editor')}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   return ((await response.json()) as { path: string }).path
@@ -94,11 +94,37 @@ test('a preaching link previews the topics of the month, or of its one service',
   expect(single.description).toBe(`Gálatas 1 · Predica ${await directorName()} · Fixture Church A`)
 })
 
+test('a special service is previewed by its name, and the ministry roster names who directs and who preaches', async () => {
+  await db.church.update({ where: { id: 'church-a' }, data: { usesPreaching: true } })
+  const special = await service('2026-11-22', 'Aniversario')
+  await service('2026-11-29')
+  await db.servicePreaching.create({ data: { serviceId: special.id, churchId: 'church-a', topic: 'La fe', preacherId: 'person-a' } })
+  const praise = await preview(await link('/api/share-links', { version: 'CONGREGATION', scope: { kind: 'service', serviceId: special.id } }))
+  expect(praise.title).toBe('Alabanza · Aniversario')
+  expect(praise.description).toBe('domingo 22 de noviembre · Fixture Church A')
+  // A name that already says «Alabanza» is not said twice, as in the page.
+  await db.service.update({ where: { id: special.id }, data: { title: 'Alabanza de fin de año' } })
+  expect((await preview(await link('/api/share-links', { version: 'CONGREGATION', scope: { kind: 'service', serviceId: special.id } }))).title).toBe('Alabanza de fin de año')
+  await db.service.update({ where: { id: special.id }, data: { title: 'Aniversario' } })
+  const roster = await preview(await link('/api/share-links', { version: 'MINISTRY', scope: november }))
+  expect(roster.title).toBe('Ministerio · noviembre')
+  expect(roster.description).toBe(`dom 22: Aniversario, La fe, dirige ${await directorName()}, predica ${await directorName()} · dom 29: dirige ${await directorName()} · Fixture Church A`)
+})
+
 test('a long range names the months and only its first dates', async () => {
   for (const date of ['2026-11-15', '2026-11-22', '2026-11-29', '2026-12-06', '2026-12-13', '2026-12-20']) await service(date)
   const shown = await preview(await link('/api/share-links', { version: 'PRAISE', scope: { kind: 'range', from: '2026-11-01', to: '2026-12-31' }, blocks: { people: false } }))
   expect(shown.title).toBe('Alabanza · noviembre a diciembre')
   expect(shown.description).toBe('dom 15: por confirmar · dom 22: por confirmar · dom 29: por confirmar · dom 6: por confirmar · y 2 más · Fixture Church A')
+})
+
+test('a range already under way names the dates ahead, today included; one that is over keeps its dates', async () => {
+  for (const date of ['2026-10-25', '2026-11-01', '2026-11-03', '2026-11-08', '2026-11-10', '2026-11-12', '2026-11-15']) await service(date)
+  const shown = await preview(await link('/api/share-links', { version: 'PRAISE', scope: november, blocks: { people: false } }))
+  expect(shown.title).toBe('Alabanza · noviembre')
+  expect(shown.description).toBe('jue 12: por confirmar · dom 15: por confirmar · Fixture Church A')
+  const over = await preview(await link('/api/share-links', { version: 'PRAISE', scope: { kind: 'range', from: '2026-10-25', to: '2026-11-08' }, blocks: { people: false } }))
+  expect(over.description).toBe('dom 25: por confirmar · dom 1: por confirmar · mar 3: por confirmar · dom 8: por confirmar · Fixture Church A')
 })
 
 test('the song list and the songbook preview how many songs they hold and the newest ones', async () => {

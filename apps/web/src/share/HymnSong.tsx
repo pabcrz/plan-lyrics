@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
-import { TextSize } from '../ui'
+import { Icon, TextSize } from '../ui'
 import { useSwipe } from '../ui/use-swipe'
 import type { PublicSection, PublicSong } from './share-api'
 
@@ -39,24 +39,24 @@ export function HymnSong({ entry, previous, next, onGo, onIndex, pending, plainT
   entry: HymnEntry; previous?: HymnEntry; next?: HymnEntry; onGo: (id: string) => void; onIndex: () => void
   /** Lo que se muestra mientras la letra no está. */
   pending?: ReactNode
-  /** Los botones de pasar dicen solo «Anterior» y «Siguiente», sin el nombre del canto. */
+  /** Los botones de pasar dicen «Anterior» y «Siguiente» en vez del nombre del canto. */
   plainTurns?: boolean
 }) {
   const { song, number } = entry
   useEffect(() => { document.documentElement.scrollTop = 0 }, [entry.id])
   const swipe = useSwipe(next && (() => onGo(next.id)), previous && (() => onGo(previous.id)))
   let verses = 0
-  const turn = 'min-h-14 min-w-0 cursor-pointer rounded-lg border-0 px-4 py-2'
+  const turn = 'flex min-h-touch min-w-0 max-w-[calc(50%-0.25rem)] cursor-pointer items-center gap-1.5 rounded-full border-0 font-sans text-base font-bold'
   return (
     <main className="flex min-h-dvh flex-col bg-surface" {...swipe}>
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-surface px-3 py-1.5">
-        <button type="button" onClick={onIndex} className="min-h-touch cursor-pointer border-0 bg-transparent px-3 font-bold text-accent">Índice</button>
+        <button type="button" onClick={onIndex} className="flex min-h-touch cursor-pointer items-center gap-1 border-0 bg-transparent pr-3 pl-1 font-bold text-accent"><Icon name="right" className="-scale-x-100" />Índice</button>
         <TextSize className="w-32" />
       </div>
       <article className="mx-auto grid w-full max-w-[480px] flex-1 content-start gap-6 px-6 py-6 sm:max-w-[720px]">
         <header className="mb-1 text-center">
-          <p className="m-0 font-hymn text-[3.5rem] leading-none font-bold text-accent lining-nums">{number}</p>
-          <h1 className="m-0 mt-2 font-hymn text-[1.625rem] leading-tight font-bold text-balance [overflow-wrap:anywhere]">{song.title}</h1>
+          <p className="m-0 font-hymn text-[2rem] leading-none font-bold text-accent lining-nums">{number}</p>
+          <h1 className="m-0 mt-1 font-hymn text-[1.75rem] leading-tight font-bold text-balance [overflow-wrap:anywhere]">{song.title}</h1>
           <p className="m-0 flex flex-wrap justify-center gap-x-3 text-sm text-text-2">
             {song.author && <span>{song.author}</span>}
             {song.key && <span>Tono {song.key}</span>}
@@ -72,15 +72,15 @@ export function HymnSong({ entry, previous, next, onGo, onIndex, pending, plainT
       </article>
       {(previous || next) && (
         <nav aria-label="Pasar de canto" className="sticky bottom-0 border-t border-line bg-surface px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
-          <div className="mx-auto grid max-w-[456px] sm:max-w-[696px] grid-cols-2 gap-2">
+          <div className="mx-auto flex max-w-[456px] justify-between gap-2 sm:max-w-[696px]">
             {previous && (
-              <button type="button" aria-label={`Anterior: ${previous.song.title}`} onClick={() => onGo(previous.id)} className={`${turn} bg-surface-2 text-left text-text`}>
-                <span className="block text-xs text-text-2">Anterior</span>{!plainTurns && <span className="block truncate font-bold">{previous.song.title}</span>}
+              <button type="button" aria-label={`Anterior: ${previous.song.title}`} onClick={() => onGo(previous.id)} className={`${turn} bg-surface-2 pr-5 pl-3 text-text`}>
+                <Icon name="right" className="flex-none -scale-x-100" /><span className="truncate">{plainTurns ? 'Anterior' : previous.song.title}</span>
               </button>
             )}
             {next && (
-              <button type="button" aria-label={`Siguiente: ${next.song.title}`} onClick={() => onGo(next.id)} className={`${turn} col-start-2 bg-accent text-right text-on-accent`}>
-                <span className="block text-xs">Siguiente</span>{!plainTurns && <span className="block truncate font-bold">{next.song.title}</span>}
+              <button type="button" aria-label={`Siguiente: ${next.song.title}`} onClick={() => onGo(next.id)} className={`${turn} ml-auto bg-accent pr-3 pl-5 text-on-accent`}>
+                <span className="truncate">{plainTurns ? 'Siguiente' : next.song.title}</span><Icon name="right" className="flex-none" />
               </button>
             )}
           </div>

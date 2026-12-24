@@ -40,8 +40,8 @@ export type LyricsOptions = {
   preferences?: Array<{ songId: string; key: string | null; note: string | null }>
 
   canEdit?: boolean
-  /** Lo que la API dice de un canto de General a quien edita en su iglesia: se copiará al guardar o ya tiene versión. */
-  versionOf?: { makesCopy?: boolean; replacedBy?: string }
+  /** Lo que la API dice de un canto de General a quien edita en su iglesia: se copiará al guardar o ya tiene versión. O de uno que solo tiene la iglesia. */
+  versionOf?: Pick<Lyrics, 'makesCopy' | 'replacedBy' | 'ofChurch' | 'toGeneral'>
   /** El guardado crea la versión de la iglesia y contesta con su id. */
   movesTo?: string
   /** Tonalidad guardada de la letra. */

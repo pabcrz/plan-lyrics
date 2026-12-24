@@ -3,8 +3,8 @@ import { createHash, createHmac, randomBytes } from 'node:crypto'
 /**
  * Link tokens. The database stores a random `nonce` and the SHA-256 hash of the token, never the token. The token
  * is the HMAC of the nonce under a server secret (`SHARE_LINK_SECRET`), so people who manage links can copy an
- * existing link again, while a copy of the database alone reveals no usable link. Rotating the secret
- * invalidates every link.
+ * existing link again, while a copy of the database alone reveals no usable link. Links are looked up by that hash:
+ * rotating the secret does NOT invalidate them (copying one again would then give an address that does not open); to turn a link off, revoke it.
  */
 
 const SECRET_MIN = 32

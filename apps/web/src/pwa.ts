@@ -5,6 +5,18 @@ const listeners = new Set<() => void>()
 const notify = () => listeners.forEach((listener) => listener())
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
 
+/** Esta página ya cargó la versión que espera (la red la trajo antes): no hay nada que actualizar. */
+async function alreadyCurrent() {
+  const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src
+  const newest = (await caches.keys()).filter((name) => name.startsWith('pl-app-')).at(-1)
+  return !!entry && !!newest && !!(await (await caches.open(newest)).match(entry, { ignoreVary: true }))
+}
+const announce = async (worker: ServiceWorker) => {
+  if (await alreadyCurrent().catch(() => false)) return
+  waiting = worker
+  notify()
+}
+
 /** Registra el service worker (solo en producción) y avisa cuando hay una versión nueva esperando. */
 export function registerServiceWorker() {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return
@@ -12,11 +24,13 @@ export function registerServiceWorker() {
     void navigator.serviceWorker.register('/sw.js').then((registration) => {
       const watch = (worker: ServiceWorker | null) => worker?.addEventListener('statechange', () => {
         // Con un controlador activo, «installed» significa que es una actualización (no la primera visita).
-        if (worker.state === 'installed' && navigator.serviceWorker.controller) { waiting = worker; notify() }
+        if (worker.state === 'installed' && navigator.serviceWorker.controller) void announce(worker)
       })
-      if (registration.waiting && navigator.serviceWorker.controller) { waiting = registration.waiting; notify() }
+      if (registration.waiting && navigator.serviceWorker.controller) void announce(registration.waiting)
       watch(registration.installing)
       registration.addEventListener('updatefound', () => watch(registration.installing))
+      // Una aplicación abierta varios días no navega: se busca la versión nueva al volver a ella.
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void registration.update().catch(() => {}) })
     })
     let reloading = false
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloading) { reloading = true; window.location.reload() } })

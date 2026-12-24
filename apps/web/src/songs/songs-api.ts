@@ -2,12 +2,15 @@ import { useCallback } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
 import { useSinceOpened } from '../calendar/since-opened'
+import { key as lyricsKey } from '../lyrics/lyrics-api'
+import type { Lyrics } from '../lyrics/lyrics-model'
 import type { Song } from '../setlist/setlist-api'
+import type { NewSong } from './SongForm'
 
-/** Quién puede crear canciones en la biblioteca compartida; el servidor vuelve a comprobarlo al crear. */
+/** Quién puede crear canciones y quién elige si van a General o a su iglesia; el servidor vuelve a comprobarlo al crear. */
 export function useLibraryAccess() {
   const api = useApiFetch()
-  return useQuery({ queryKey: ['songs', 'access'], queryFn: () => api<{ canCreate: boolean }>('/api/songs/access'), retry: false })
+  return useQuery({ queryKey: ['songs', 'access'], queryFn: () => api<{ canCreate: boolean; canChoose?: boolean }>('/api/songs/access'), retry: false })
 }
 
 /**
@@ -24,7 +27,7 @@ export function refreshSongs(client: QueryClient) {
 export function useCreateSong() {
   const api = useApiFetch()
   const client = useQueryClient()
-  return useCallback(async (song: { title: string; author: string; bpm?: number; links?: string[] }) => {
+  return useCallback(async (song: NewSong) => {
     const created = await api<Song>('/api/songs', { method: 'POST', body: song })
     await refreshSongs(client)
     return created
@@ -33,8 +36,8 @@ export function useCreateSong() {
 
 export const lyricsPath = (songId: string) => `/canciones/${encodeURIComponent(songId)}/letra`
 
-/** Lo que esta iglesia dice de un canto: si está en Mi iglesia, si lo marcó como nuevo y si quien mira puede marcarlo. */
-export type ChurchSongMark = { inChurch: boolean; isNew: boolean; canEdit: boolean }
+/** Lo que esta iglesia dice de un canto: si está en Mi iglesia, si lo marcó como nuevo, si lo ve su congregación y si quien mira puede marcarlo. */
+export type ChurchSongMark = { inChurch: boolean; isNew: boolean; visible?: boolean; canEdit: boolean }
 export function useChurchSong(songId: string) {
   const api = useApiFetch()
   return useSinceOpened(useQuery({ queryKey: ['songs', 'church', songId], queryFn: () => api<ChurchSongMark>(`/api/songs/${encodeURIComponent(songId)}/church`), retry: false, refetchOnMount: 'always' }))
@@ -54,14 +57,28 @@ export function useAddToChurch() {
 export function useUpdateSong() {
   const api = useApiFetch()
   const client = useQueryClient()
-  // `key` es la tonalidad base de la letra: sin ella no cambia; con null se quita. `isNew` es de la iglesia, no del canto:
-  // va aparte y solo cuando cambia.
-  return useCallback(async (songId: string, { isNew, ...song }: { title: string; author: string; bpm?: number | null; links?: string[]; key?: string | null; visibleToCongregation?: boolean; isNew?: boolean }) => {
+  // `key` es la tonalidad base de la letra: sin ella no cambia; con null se quita. `isNew` y `visible` son de la iglesia, no
+  // del canto: van aparte y solo cuando cambian.
+  return useCallback(async (songId: string, { isNew, visible, ...song }: { title: string; author: string; bpm?: number | null; links?: string[]; key?: string | null; visibleToCongregation?: boolean; isNew?: boolean; visible?: boolean }) => {
+    // Primero las marcas: si guardar el canto crea la versión de la iglesia, se van con ella, y un fallo a medias se puede reintentar.
+    if (isNew !== undefined || visible !== undefined) await api(`/api/songs/${encodeURIComponent(songId)}/church`, { method: 'PUT', body: { isNew, visible } })
     const saved = await api<Song>(`/api/songs/${encodeURIComponent(songId)}`, { method: 'PATCH', body: song })
-    if (isNew !== undefined) await api(`/api/songs/${encodeURIComponent(saved.id)}/church`, { method: 'PUT', body: { isNew } })
     // La letra trae los datos de la canción: queda vieja pero no se vuelve a pedir ya, para no reiniciar un editor abierto.
     await Promise.all([refreshSongs(client), client.invalidateQueries({ queryKey: ['lyrics', songId], refetchType: 'none' })])
     return saved
+  }, [api, client])
+}
+
+/** Pasa a General un canto de la iglesia. */
+export function usePromoteSong() {
+  const api = useApiFetch()
+  const client = useQueryClient()
+  return useCallback(async (songId: string) => {
+    await api<{ id: string }>(`/api/songs/${encodeURIComponent(songId)}/general`, { method: 'POST' })
+    // La letra abierta conserva su fecha: con una nueva, el editor empezaría de cero y perdería lo que se está escribiendo.
+    const cached = lyricsKey(songId)
+    client.setQueryData<Lyrics>(cached, (lyrics) => lyrics && { ...lyrics, ofChurch: undefined, toGeneral: undefined }, { updatedAt: client.getQueryState(cached)?.dataUpdatedAt })
+    await Promise.all([refreshSongs(client), client.invalidateQueries({ queryKey: cached, refetchType: 'none' })])
   }, [api, client])
 }
 

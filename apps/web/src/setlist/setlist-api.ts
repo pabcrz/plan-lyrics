@@ -68,6 +68,15 @@ export function referenceOrigin(value: string): 'YouTube' | 'YouTube Music' | 'S
   }
 }
 
+/** El video de un enlace de YouTube o YouTube Music; `null` si es una lista, un canal u otro sitio. */
+export function youtubeId(value: string) {
+  if (!referenceOrigin(value)?.startsWith('YouTube')) return null
+  const url = new URL(value)
+  const [first, second] = url.pathname.split('/').filter(Boolean)
+  const id = url.searchParams.get('v') ?? (url.hostname.endsWith('youtu.be') ? first : ['shorts', 'live', 'embed'].includes(first ?? '') ? second : null)
+  return id && /^[\w-]{11}$/.test(id) ? id : null
+}
+
 /** Los enlaces que se ofrecen en un canto del setlist: el del servicio reemplaza a los de la canción. */
 export const entryLinks = (entry: Entry) => (entry.link ? [entry.link] : entry.song?.links ?? []).flatMap((url) => {
   const origin = referenceOrigin(url)
@@ -121,7 +130,7 @@ export function useSetlistActions(serviceId: string) {
   const edit = useCallback((entryId: string, patch: EntryPatch) =>
     api<Setlist>(`${base}/entries/${encodeURIComponent(entryId)}`, { method: 'PATCH', body: patch }).then(accept), [api, base, accept])
   const remove = useCallback((entryId: string) => api<Setlist>(`${base}/entries/${encodeURIComponent(entryId)}`, { method: 'DELETE' }).then(accept), [api, base, accept])
-  const createSong = useCallback(async (song: { title: string; author?: string; bpm?: number }) => {
+  const createSong = useCallback(async (song: { title: string; author?: string; bpm?: number; forChurch?: boolean }) => {
     const created = await api<Song>('/api/songs', { method: 'POST', body: song })
     await refreshSongs(client)
     return created

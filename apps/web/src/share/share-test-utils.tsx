@@ -27,6 +27,7 @@ export function stubShare(options: Options = {}) {
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const other = options.extra?.(url, init)
     if (other) return reply(other.status ?? 200, other.body)
+    if (url === '/api/song-page') return reply(200, { address: null, songs: [] })
     if (!url.startsWith('/api/share-links')) return calendar(url, init)
     const method = init?.method ?? 'GET'
     calls.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : undefined })
