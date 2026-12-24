@@ -30,6 +30,8 @@ export const newSongBody = z.strictObject({
   visibleToCongregation: z.boolean().optional(),
   links: songLinks.optional(),
 })
+/** A song being created: `forChurch` keeps it in the active church. Only who edits General has a choice; the songs of the others always stay. */
+export const createSongBody = newSongBody.extend({ forChurch: z.boolean().optional() })
 /** Editing a song may also set (or, with null, clear) the base key of its lyrics; leaving `key` out keeps it. */
 export const songPatchBody = newSongBody.extend({ key: z.string().refine(value => parseKey(value) !== null).nullable().optional() })
 /** Adding songs to the repertoire of the active church; the church itself never comes in the body. */

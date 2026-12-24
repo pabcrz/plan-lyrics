@@ -3,6 +3,7 @@ import { PageHeader } from '../calendar/ChurchGate'
 import { ApiError } from '../calendar/api'
 import { referenceOrigin } from '../setlist/setlist-api'
 import { Button, Icon, Notice, TextField } from '../ui'
+import { useDestination } from './Destination'
 import { useLibraryAccess } from './songs-api'
 
 /** Texto de un fallo al guardar título y autor. */
@@ -24,7 +25,7 @@ export function readBpm(text: string): number | null | undefined {
 export const BPM_ERROR = 'Escribe un número entero de 20 a 300, o déjalo vacío.'
 
 /** Una canción nueva: el BPM solo va si se escribió. */
-export type NewSong = { title: string; author: string; bpm?: number; links?: string[] }
+export type NewSong = { title: string; author: string; bpm?: number; links?: string[]; forChurch?: boolean }
 
 /** Campo del tempo, opcional; vacío es «sin BPM». */
 export function BpmField({ value, error, onChange }: { value: string; error?: string; onChange: (value: string) => void }) {
@@ -83,6 +84,7 @@ export function SongForm({ heading, intro, initial, submit, onSave, children }: 
   onSave: (song: NewSong) => Promise<void>; children?: ReactNode
 }) {
   const access = useLibraryAccess()
+  const destination = useDestination()
   const [title, setTitle] = useState(initial.title)
   const [author, setAuthor] = useState(initial.author)
   const [error, setError] = useState('')
@@ -116,7 +118,7 @@ export function SongForm({ heading, intro, initial, submit, onSave, children }: 
     setSending(true)
     setFailure('')
     try {
-      await onSave({ title: title.trim(), author: author.trim(), ...(tempo === null ? {} : { bpm: tempo }), ...(found.length ? { links: found } : {}) })
+      await onSave({ title: title.trim(), author: author.trim(), ...(tempo === null ? {} : { bpm: tempo }), ...(found.length ? { links: found } : {}), ...destination.body })
     } catch (caught) {
       setFailure(songFailureText(caught))
       setSending(false)
@@ -133,6 +135,7 @@ export function SongForm({ heading, intro, initial, submit, onSave, children }: 
         <TextField label="Autor (opcional)" value={author} maxLength={120} autoComplete="off" onChange={(event) => setAuthor(event.target.value)} />
         <BpmField value={bpm} error={bpmError} onChange={setBpm} />
         <LinksField value={links} error={linksError} onChange={setLinks} />
+        {destination.field}
         {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
         <Button type="submit" variant="primary" block loading={sending}>{submit}</Button>
         {children}

@@ -56,7 +56,7 @@ test('the owner, library editors and church administrators and editors create so
   const song = { title: 'Canción de ejemplo', author: 'Autora Uno' }
   for (const subject of ['member']) expect((await call(subject, 'POST', '/api/songs', song)).status).toBe(403)
   expect(await db.song.count()).toBe(0)
-  for (const [subject, canCreate] of [['member', false], ['editor', true], ['admin', true], ['combined', true]] as const) expect(await (await call(subject, 'GET', '/api/songs/access')).json()).toEqual({ canCreate })
+  for (const [subject, canCreate, canChoose] of [['member', false, false], ['editor', true, false], ['admin', true, false], ['combined', true, false]] as const) expect(await (await call(subject, 'GET', '/api/songs/access')).json()).toEqual({ canCreate, canChoose })
   const created = await call('combined', 'POST', '/api/songs', { title: '  Canción  de ejemplo ', author: 'Autora Uno' })
   expect(created.status).toBe(201)
   expect(await created.json()).toEqual({ id: expect.any(String), title: 'Canción de ejemplo', author: 'Autora Uno', bpm: null })

@@ -2,12 +2,15 @@ import { useCallback } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
 import { useSinceOpened } from '../calendar/since-opened'
+import { key as lyricsKey } from '../lyrics/lyrics-api'
+import type { Lyrics } from '../lyrics/lyrics-model'
 import type { Song } from '../setlist/setlist-api'
+import type { NewSong } from './SongForm'
 
-/** Quién puede crear canciones en la biblioteca compartida; el servidor vuelve a comprobarlo al crear. */
+/** Quién puede crear canciones y quién elige si van a General o a su iglesia; el servidor vuelve a comprobarlo al crear. */
 export function useLibraryAccess() {
   const api = useApiFetch()
-  return useQuery({ queryKey: ['songs', 'access'], queryFn: () => api<{ canCreate: boolean }>('/api/songs/access'), retry: false })
+  return useQuery({ queryKey: ['songs', 'access'], queryFn: () => api<{ canCreate: boolean; canChoose?: boolean }>('/api/songs/access'), retry: false })
 }
 
 /**
@@ -24,7 +27,7 @@ export function refreshSongs(client: QueryClient) {
 export function useCreateSong() {
   const api = useApiFetch()
   const client = useQueryClient()
-  return useCallback(async (song: { title: string; author: string; bpm?: number; links?: string[] }) => {
+  return useCallback(async (song: NewSong) => {
     const created = await api<Song>('/api/songs', { method: 'POST', body: song })
     await refreshSongs(client)
     return created
@@ -62,6 +65,19 @@ export function useUpdateSong() {
     // La letra trae los datos de la canción: queda vieja pero no se vuelve a pedir ya, para no reiniciar un editor abierto.
     await Promise.all([refreshSongs(client), client.invalidateQueries({ queryKey: ['lyrics', songId], refetchType: 'none' })])
     return saved
+  }, [api, client])
+}
+
+/** Pasa a General un canto de la iglesia. */
+export function usePromoteSong() {
+  const api = useApiFetch()
+  const client = useQueryClient()
+  return useCallback(async (songId: string) => {
+    await api<{ id: string }>(`/api/songs/${encodeURIComponent(songId)}/general`, { method: 'POST' })
+    // La letra abierta conserva su fecha: con una nueva, el editor empezaría de cero y perdería lo que se está escribiendo.
+    const cached = lyricsKey(songId)
+    client.setQueryData<Lyrics>(cached, (lyrics) => lyrics && { ...lyrics, ofChurch: undefined, toGeneral: undefined }, { updatedAt: client.getQueryState(cached)?.dataUpdatedAt })
+    await Promise.all([refreshSongs(client), client.invalidateQueries({ queryKey: cached, refetchType: 'none' })])
   }, [api, client])
 }
 

@@ -456,7 +456,7 @@ test('duplicating as a new arrangement copies sections and order into an unpubli
   expect(created.status).toBe(201)
   const copy = await json<{ id: string }>(created)
   const [original, copied] = [await read('editor', song.id), await read('editor', copy.id)]
-  expect(copied).toEqual({ ...original, makesCopy: undefined, title: 'Canción ficticia uno (acústica)', version: 1, published: false })
+  expect(copied).toEqual({ ...original, makesCopy: undefined, ofChurch: true, title: 'Canción ficticia uno (acústica)', version: 1, published: false })
   await put('editor', copy.id, { version: 1, sections: [verse('Texto cambiado inventado')] })
   expect(await read('editor', song.id)).toEqual(original)
 })

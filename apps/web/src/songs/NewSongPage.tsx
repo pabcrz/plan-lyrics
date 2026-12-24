@@ -9,7 +9,7 @@ export function NewSongPage() {
   const title = (useLocation().state as { title?: string } | null)?.title ?? ''
   return (
     <SongForm heading="Canción nueva" initial={{ title, author: '' }} submit="Guardar y escribir la letra"
-      intro="Se agrega a la biblioteca compartida. El título y el autor juntos identifican la canción; después puedes escribir su letra y acordes."
+      intro="Se agrega a la biblioteca. El título y el autor juntos identifican la canción; después puedes escribir su letra y acordes."
       onSave={async (song) => { const created = await create(song); void navigate(lyricsPath(created.id), { replace: true }) }} />
   )
 }

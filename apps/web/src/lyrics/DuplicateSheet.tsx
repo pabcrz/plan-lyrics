@@ -2,13 +2,17 @@ import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button, Notice, Sheet, TextField } from '../ui'
 import { ApiError, useApiFetch } from '../calendar/api'
+import { useDestination } from '../songs/Destination'
 
 /** «Duplicar como arreglo nuevo»: una versión ligada a la canción, con sus propios acordes, orden y tono. */
-export function DuplicateSheet({ songId, title: source, onClose, onCreated }: {
-  songId: string; title: string; onClose: () => void; onCreated: (song: { id: string; title: string }) => void
+export function DuplicateSheet({ songId, title: source, ofChurch = false, onClose, onCreated }: {
+  songId: string; title: string
+  /** El canto es solo de la iglesia: su arreglo también, y no hay nada que elegir. */
+  ofChurch?: boolean; onClose: () => void; onCreated: (song: { id: string; title: string }) => void
 }) {
   const api = useApiFetch()
   const client = useQueryClient()
+  const destination = useDestination()
   const [title, setTitle] = useState(`${source} (arreglo)`.slice(0, 120))
   const [author, setAuthor] = useState('')
   const [failure, setFailure] = useState('')
@@ -19,7 +23,7 @@ export function DuplicateSheet({ songId, title: source, onClose, onCreated }: {
     setSending(true)
     setFailure('')
     try {
-      const created = await api<{ id: string; title: string }>(`/api/songs/${encodeURIComponent(songId)}/duplicate`, { method: 'POST', body: { title: title.trim(), author: author.trim() } })
+      const created = await api<{ id: string; title: string }>(`/api/songs/${encodeURIComponent(songId)}/duplicate`, { method: 'POST', body: { title: title.trim(), author: author.trim(), ...(ofChurch ? {} : destination.body) } })
       void client.invalidateQueries({ queryKey: ['songs'] })
       onCreated(created)
     } catch (caught) {
@@ -36,6 +40,7 @@ export function DuplicateSheet({ songId, title: source, onClose, onCreated }: {
         <p className="m-0 text-sm text-text-2">Crea una versión de este canto: parte de la misma letra, acordes y orden. Los cambias sin tocar el original y las correcciones de su letra le siguen llegando.</p>
         <TextField label="Título" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={120} autoComplete="off" />
         <TextField label="Autor (opcional)" value={author} onChange={(event) => setAuthor(event.target.value)} maxLength={120} autoComplete="off" />
+        {!ofChurch && destination.field}
         {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
         <Button type="submit" block loading={sending}>Crear arreglo</Button>
         <Button variant="quiet" block onClick={onClose}>Cancelar</Button>
