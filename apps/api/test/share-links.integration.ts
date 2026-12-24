@@ -492,6 +492,23 @@ test('moving a service takes its link along: it works on the new date and a week
   expect(await listed(link.id)).toMatchObject({ scope: { date: '2026-11-20' }, activeUntil: '2026-12-04' })
 })
 
+test('the list keeps every active link, and the ones that ended only for 30 days', async () => {
+  const row = (id: string, activeUntil: string, over: Record<string, unknown> = {}) => ({
+    id, churchId: 'church-a', nonce: `n-${id}`, tokenHash: `h-${id}`, version: 'PRAISE' as const, fromDate: at('2026-09-01'), toDate: at('2026-09-01'), activeUntil: at(activeUntil), ...over,
+  })
+  // Today is 2026-11-12: 30 days ago is 2026-10-13.
+  await db.shareLink.createMany({ data: [
+    ...Array.from({ length: 101 }, (_, index) => row(`active-${index}`, '2026-11-20')),
+    row('expired-recent', '2026-10-13'), row('expired-old', '2026-10-12'),
+    row('revoked-recent', '2026-11-20', { revokedAt: new Date('2026-10-14T18:00:00Z') }), row('revoked-old', '2026-11-20', { revokedAt: new Date('2026-10-12T18:00:00Z') }),
+  ] })
+  const ids = (await json(await call('editor', 'GET', '/api/share-links'))).map((item: { id: string }) => item.id)
+  expect(ids).toHaveLength(103)
+  expect(ids.filter((id: string) => !id.startsWith('active-')).sort()).toEqual(['expired-recent', 'revoked-recent'])
+  // Out of sight, not deleted.
+  expect(await db.shareLink.count()).toBe(105)
+})
+
 test('the custom link shows the bare list of songs until something is turned on, and then only that', async () => {
   const created = await fullService()
   const first = await db.setlistEntry.findFirstOrThrow({ where: { serviceId: created.id, position: 0 }, select: { songId: true } })

@@ -6,6 +6,8 @@ import { isoDate } from './service-rules.js'
 /** Days a link lasts after its last service: one service is reread until the next one; several dates, a little longer. */
 export const LINK_DAYS = { service: 7, range: 15 } as const
 export const REACTIVATION_DAYS = 15
+/** Days a link stays in the list after it expired or was revoked; it is hidden then, never deleted. */
+export const HISTORY_DAYS = 30
 export const RANGE_DAYS_MAX = 366
 export const versions = ['PRAISE', 'PREACHING', 'FULL', 'CONGREGATION', 'MINISTRY', 'CUSTOM'] as const
 export type ShareVersion = (typeof versions)[number]

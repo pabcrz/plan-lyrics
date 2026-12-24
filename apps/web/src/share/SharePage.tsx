@@ -137,6 +137,7 @@ function Home({ church }: { church: Church }) {
                 <Icon name="down" className="flex-none text-text-3 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
               </summary>
               <LinkList links={older} onOpen={setOpenId} />
+              <p className="mt-2 mb-0 text-[0.8125rem] text-text-3">Los que vencieron o revocaste en los últimos 30 días.</p>
             </details>
           )}
         </section>
