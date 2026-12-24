@@ -28,8 +28,13 @@ export const TOPICS: Topic[] = [
         { text: 'Toca un canto de la lista.' },
         { text: <>Toca <b><Glyph name="music" /> Ver letra</b>.</> },
       ] },
+      { title: 'Escuchar los cantos', steps: [
+        { text: <>En el servicio, toca <b>Escuchar</b>, junto a <b>Modo en vivo</b>.</> },
+        { text: <>Elige <b>YouTube</b> o <b>YouTube Music</b>: se abren todos los cantos, en el orden del servicio.</> },
+        { text: 'Para escuchar uno solo, toca el canto: su enlace está junto a la letra.' },
+      ] },
       { title: 'Usar el modo en vivo', steps: [
-        { text: <>En el servicio, toca <b>Modo en vivo</b>, arriba de la lista de cantos.</>, shot: { src: liveButton, alt: 'Botón «Modo en vivo» arriba de la lista de cantos' } },
+        { text: <>En el servicio, toca <b>Modo en vivo</b>, arriba de la lista de cantos.</>, shot: { src: liveButton, alt: 'Botones «Modo en vivo» y «Escuchar» arriba de la lista de cantos' } },
         { text: <>Cambia de canto con las flechas <Glyph name="right" />. Con <b>Ajustes</b> cambias cómo se ve la letra.</>, shot: { src: liveControls, alt: 'Controles del modo en vivo: flechas, nombre del canto y botón «Ajustes»' } },
       ] },
       { title: 'Recibir avisos', steps: [
