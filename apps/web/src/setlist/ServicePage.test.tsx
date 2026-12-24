@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { church, mount } from '../calendar/test-utils'
@@ -327,6 +327,9 @@ test('in reading mode «Escuchar» opens the whole setlist, in order, on YouTube
   expect(within(sheet).getByText('2 de 3 cantos, en el orden del servicio. Los demás no tienen enlace de YouTube.')).toBeTruthy()
   expect(within(sheet).getByRole('link', { name: 'YouTube' }).getAttribute('href')).toBe('https://www.youtube.com/watch_videos?video_ids=aaaaaaaaaaa,bbbbbbbbbbb')
   expect((await within(sheet).findByRole('link', { name: 'YouTube Music' })).getAttribute('href')).toBe('https://music.youtube.com/watch?v=aaaaaaaaaaa&list=TLGGficticio1')
+  // Coming back from YouTube with the sheet open does not ask for another list.
+  await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); await new Promise((done) => setTimeout(done, 20)) })
+  focusManager.setFocused(undefined)
   expect(asked).toEqual(['/api/youtube-list?ids=aaaaaaaaaaa,bbbbbbbbbbb'])
 })
 

@@ -29,7 +29,7 @@ function Options({ ids, total }: { ids: string[]; total: number }) {
   const api = useApiFetch()
   const joined = ids.join(',')
   // La lista es temporal: se pide al abrir la hoja, para que el toque sea un enlace directo y el teléfono abra la aplicación.
-  const music = useQuery({ queryKey: ['youtube-list', joined], queryFn: () => api<{ list: string }>(`/api/youtube-list?ids=${joined}`), retry: false, staleTime: 0, gcTime: 0 })
+  const music = useQuery({ queryKey: ['youtube-list', joined], queryFn: () => api<{ list: string }>(`/api/youtube-list?ids=${joined}`), retry: false, refetchOnWindowFocus: false, staleTime: 0, gcTime: 0 })
   return (
     <div className="grid gap-3">
       <p className="m-0 text-text-2">

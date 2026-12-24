@@ -1,5 +1,7 @@
-import { expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { listenIds, youtubeList } from './listen.js'
+
+afterEach(() => { vi.restoreAllMocks() })
 
 const [a, b] = ['aaaaaaaaaaa', 'bbbbbbb-_B1']
 const answer = (location?: string) => vi.fn(async () => new Response(null, { status: 303, headers: location ? { Location: location } : {} }))
@@ -21,4 +23,14 @@ test('without a usable list there is none: no redirect, another site, a strange 
     expect(await youtubeList([a], answer(location))).toBeNull()
   }
   expect(await youtubeList([a], vi.fn(async () => { throw new Error('offline') }))).toBeNull()
+})
+
+test('a refusal of YouTube leaves a trace with the status and the site, never the whole address', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  await youtubeList([a], answer('https://www.google.com/sorry/index?continue=x&q=token'))
+  expect(JSON.parse(log.mock.calls[0][0])).toEqual({ event: 'youtube_list_unavailable', status: 303, host: 'www.google.com' })
+  await youtubeList([a], vi.fn(async () => { throw new DOMException('late', 'TimeoutError') }))
+  expect(JSON.parse(log.mock.calls[1][0])).toEqual({ event: 'youtube_list_unavailable', reason: 'TimeoutError' })
+  await youtubeList([a], answer(`https://www.youtube.com/watch?v=${a}&list=TLGGabc123456`))
+  expect(log).toHaveBeenCalledTimes(2)
 })

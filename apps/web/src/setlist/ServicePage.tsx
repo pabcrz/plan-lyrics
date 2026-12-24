@@ -312,7 +312,7 @@ function SetlistSection({ setlist, editable: canEdit, onPrepare }: { setlist: Se
       <li key={entry.id} ref={rowRef(entry.id)} style={position.style}
         className={cx('relative grid items-center gap-1 transition-transform duration-(--t-fast) ease-out',
           position.loose && canEdit ? `mb-5 ml-7 rounded-lg last:mb-0 ${line} before:top-9 before:-bottom-[50px] before:-left-[22px] after:top-[27px] after:-left-7 ${dot(true)}` : 'border-b border-line last:border-b-0',
-          sorting ? 'grid-cols-[1fr_44px] pr-1' : 'grid-cols-1', position.dragging ? 'z-10 bg-accent-soft shadow-2' : canEdit ? 'bg-surface hover:bg-surface-2' : 'hover:bg-accent-soft')}>
+          sorting ? 'grid-cols-[1fr_44px] pr-1' : 'grid-cols-1', position.dragging ? 'z-10 bg-accent-soft shadow-2' : canEdit ? 'bg-surface hover:bg-surface-2' : position.loose ? 'hover:bg-surface-2' : 'hover:bg-surface')}>
         <button type="button" onClick={() => (canEdit || !entry.song ? setSheet({ kind: 'edit', id: entry.id }) : openSong(entry))} aria-label={`${canEdit ? 'Editar' : 'Ver'} ${label}`}
           className={cx('grid min-h-[68px] w-full min-w-0 cursor-pointer grid-cols-[28px_1fr] items-center gap-3 rounded-lg border-0 bg-transparent py-2 pl-3 text-left', sorting ? 'pr-2' : 'pr-5')}>
           {/* El número va dentro: el botón es toda la fila, así que presionar y soltar caen en el mismo sitio. */}
