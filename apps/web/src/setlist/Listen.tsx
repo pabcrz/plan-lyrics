@@ -1,0 +1,44 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useApiFetch } from '../calendar/api'
+import { Icon, Sheet } from '../ui'
+import { entryLinks, youtubeId, type Entry } from './setlist-api'
+
+const option = 'flex min-h-14 items-center gap-3 rounded-lg bg-accent-soft px-4 font-semibold text-accent-soft-text no-underline'
+
+/** «Escuchar»: abre todo el setlist como una lista de YouTube o de YouTube Music. Sin ningún enlace de YouTube no aparece. */
+export function ListenButton({ entries }: { entries: Entry[] }) {
+  const [open, setOpen] = useState(false)
+  const songs = entries.filter((entry) => entry.kind === 'SONG')
+  // Un video por canto; YouTube admite 50 en una lista.
+  const ids = songs.flatMap((entry) => entryLinks(entry).map(({ url }) => youtubeId(url)).find((id) => id !== null) ?? []).slice(0, 50)
+  if (ids.length === 0) return null
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="flex min-h-14 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border-0 bg-accent-soft px-3 font-extrabold text-accent-soft-text">
+        <Icon name="play" width={18} height={18} />Escuchar
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Escuchar el setlist">
+        {open && <Options ids={ids} total={songs.length} />}
+      </Sheet>
+    </>
+  )
+}
+
+function Options({ ids, total }: { ids: string[]; total: number }) {
+  const api = useApiFetch()
+  const joined = ids.join(',')
+  // La lista es temporal: se pide al abrir la hoja, para que el toque sea un enlace directo y el teléfono abra la aplicación.
+  const music = useQuery({ queryKey: ['youtube-list', joined], queryFn: () => api<{ list: string }>(`/api/youtube-list?ids=${joined}`), retry: false, staleTime: 0, gcTime: 0 })
+  return (
+    <div className="grid gap-3">
+      <p className="m-0 text-text-2">
+        {ids.length < total ? `${ids.length} de ${total} cantos, en el orden del servicio. Los demás no tienen enlace de YouTube.` : total === 1 ? 'El canto del servicio.' : `Los ${total} cantos, en el orden del servicio.`}
+      </p>
+      <a href={`https://www.youtube.com/watch_videos?video_ids=${joined}`} target="_blank" rel="noopener noreferrer" className={option}><Icon name="play" width={18} height={18} />YouTube</a>
+      {music.data
+        ? <a href={`https://music.youtube.com/watch?v=${ids[0]}&list=${music.data.list}`} target="_blank" rel="noopener noreferrer" className={option}><Icon name="play" width={18} height={18} />YouTube Music</a>
+        : <p role="status" className="m-0 flex min-h-14 items-center text-text-2">{music.isError ? 'No se pudo preparar la lista en YouTube Music. Ábrela en YouTube.' : 'Preparando YouTube Music…'}</p>}
+    </div>
+  )
+}

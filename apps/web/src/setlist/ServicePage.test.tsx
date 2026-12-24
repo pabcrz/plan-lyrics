@@ -305,14 +305,45 @@ test('shows an empty setlist, a missing service and a load failure with retry', 
   expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy()
 })
 
-test('a song entry shows the links of the song, and the link of the service replaces them', async () => {
-  const withLinks = { ...lib[0], links: ['https://music.youtube.com/watch?v=ejemplo', 'https://open.spotify.com/track/ejemplo'] }
-  stubSetlist({ canEdit: false, entries: [song('e1', withLinks), song('e2', { ...withLinks, id: 'l9', title: 'Otro canto' }, { link: 'https://youtu.be/servicio' })] })
+const youtubeSong = (id: string, video: string, over: Partial<Entry> = {}) => song(id, { ...lib[0], id: `l-${id}`, title: `Canto ${id}`, links: ['https://open.spotify.com/track/ejemplo', `https://music.youtube.com/watch?v=${video}`] }, over)
+
+test('in reading mode «Escuchar» opens the whole setlist, in order, on YouTube and on YouTube Music', async () => {
+  // The link of the service replaces the ones of the song; a song only on Spotify is left out, and it says so.
+  stubSetlist({ canEdit: false, entries: [youtubeSong('e1', 'aaaaaaaaaaa'), moment('m1', 'Ofrenda'), youtubeSong('e2', 'ccccccccccc', { momentId: 'm1', link: 'https://youtu.be/bbbbbbbbbbb?t=3' }), song('e3', lib[2], { link: 'https://open.spotify.com/track/x' })] })
+  const server = globalThis.fetch
+  const asked: string[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (!url.startsWith('/api/youtube-list')) return server(url, init)
+    asked.push(url)
+    return new Response(JSON.stringify({ list: 'TLGGficticio1' }), { status: 200 })
+  }))
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
-  const [first, second] = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')
-  expect(within(first).getAllByRole('link', { name: /Abrir en/ }).map((link) => link.getAttribute('href'))).toEqual(withLinks.links)
-  expect(within(second).getAllByRole('link', { name: /Abrir en/ }).map((link) => link.getAttribute('href'))).toEqual(['https://youtu.be/servicio'])
+  // The rows carry no links: they are inside each song.
+  expect(within(screen.getByRole('list', { name: 'Setlist' })).queryAllByRole('link')).toEqual([])
+  expect(asked).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: 'Escuchar' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Escuchar el setlist' })
+  expect(within(sheet).getByText('2 de 3 cantos, en el orden del servicio. Los demás no tienen enlace de YouTube.')).toBeTruthy()
+  expect(within(sheet).getByRole('link', { name: 'YouTube' }).getAttribute('href')).toBe('https://www.youtube.com/watch_videos?video_ids=aaaaaaaaaaa,bbbbbbbbbbb')
+  expect((await within(sheet).findByRole('link', { name: 'YouTube Music' })).getAttribute('href')).toBe('https://music.youtube.com/watch?v=aaaaaaaaaaa&list=TLGGficticio1')
+  expect(asked).toEqual(['/api/youtube-list?ids=aaaaaaaaaaa,bbbbbbbbbbb'])
+})
+
+test('if YouTube Music fails the sheet says so and YouTube still opens; with no YouTube link there is no «Escuchar»', async () => {
+  stubSetlist({ canEdit: false, entries: [youtubeSong('e1', 'aaaaaaaaaaa')] })
+  const server = globalThis.fetch
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.startsWith('/api/youtube-list') ? new Response('{}', { status: 502 }) : server(url, init))))
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Escuchar' }))
+  expect(await screen.findByText('No se pudo preparar la lista en YouTube Music. Ábrela en YouTube.')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'YouTube' })).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'YouTube Music' })).toBeNull()
+  cleanup()
+  stubSetlist({ canEdit: false, entries: [song('e3', lib[2], { link: 'https://open.spotify.com/track/x' })] })
+  page()
+  await screen.findByRole('link', { name: 'Modo en vivo' })
+  expect(screen.queryByRole('button', { name: 'Escuchar' })).toBeNull()
 })
 
 test('a member only reads: no handle, no add button, and the song opens its own screen', async () => {
@@ -1142,17 +1173,14 @@ test('who cannot edit has no Editar button and sees the same screen as before', 
   expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio'])
 })
 
-test('in reading mode the reference links of a song open, and in edit mode they are only text', async () => {
+test('the origin of the reference link is a note for whoever edits; the reading rows stay short', async () => {
   stubSetlist()
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
-  const open = screen.getByRole('link', { name: 'Abrir en YouTube' })
-  expect(open.getAttribute('href')).toBe('https://www.youtube.com/watch?v=ejemplo')
-  expect(open.getAttribute('target')).toBe('_blank')
-  expect(open.getAttribute('rel')).toBe('noopener noreferrer')
+  expect(screen.queryByText('YouTube')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
-  expect(screen.queryByRole('link', { name: 'Abrir en YouTube' })).toBeNull()
   expect(screen.getByText('YouTube')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Escuchar' })).toBeNull()
 })
 
 test('whoever edits shares the praise of this service without leaving it, always with the same request', async () => {
