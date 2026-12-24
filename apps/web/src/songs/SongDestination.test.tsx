@@ -13,7 +13,7 @@ vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 // Solo datos ficticios.
-function server({ canChoose = true, desktop = false, promote, ...options }: LyricsOptions & { canChoose?: boolean; desktop?: boolean; promote?: { status: number; body: unknown } } = {}) {
+function server({ canChoose = true, desktop = false, hidden = false, promote, ...options }: LyricsOptions & { canChoose?: boolean; desktop?: boolean; hidden?: boolean; promote?: { status: number; body: unknown } } = {}) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: desktop, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }))
   stubLyrics({ song: { title: 'Canción de ejemplo', author: 'Autora Uno', bpm: null }, sections: chorded, ...options })
   const lyricsFetch = globalThis.fetch
@@ -26,7 +26,7 @@ function server({ canChoose = true, desktop = false, promote, ...options }: Lyri
     if (url === '/api/songs/s1/general') return reply(promote?.status ?? 200, promote?.body ?? { id: 's1' })
     if (url === '/api/songs' || url === '/api/songs/s1/duplicate') return reply(201, { id: 'n1', title: 'Canto propio' })
     if (url.startsWith('/api/songs?')) return reply(200, [])
-    if (url.endsWith('/church')) return reply(200, { inChurch: true, isNew: false, canEdit: true })
+    if (url.endsWith('/church')) return reply(200, { inChurch: true, isNew: false, visible: !hidden, canEdit: true })
     return lyricsFetch(url, init)
   }))
   return writes
@@ -127,4 +127,13 @@ test('an arrangement whose original is of the church says which goes first, and 
   app('/canciones/s1/editar')
   await screen.findByRole('button', { name: 'Eliminar canción' })
   expect(screen.queryByText(/es solo de Betel/)).not.toBeInTheDocument()
+})
+
+test('a song its church hides enters General hidden, and the general switch says so', async () => {
+  server({ hidden: true, versionOf: { ofChurch: true, toGeneral: 'ready' } })
+  app('/canciones/s1/editar')
+  fireEvent.click(await screen.findByRole('button', { name: 'Pasar a General' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pasar a General' }))
+  expect(await screen.findByRole('switch', { name: /Visible en la lista general/ })).not.toBeChecked()
+  expect(screen.queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument()
 })

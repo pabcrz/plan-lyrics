@@ -36,8 +36,11 @@ export const createSongBody = newSongBody.extend({ forChurch: z.boolean().option
 export const songPatchBody = newSongBody.extend({ key: z.string().refine(value => parseKey(value) !== null).nullable().optional() })
 /** Adding songs to the repertoire of the active church; the church itself never comes in the body. */
 export const churchSongsBody = z.strictObject({ songIds: z.array(z.string().min(1).max(64)).min(1).max(200) })
-/** The mark «new» of a song for the active church. */
-export const churchSongBody = z.strictObject({ isNew: z.boolean() })
+/** What the active church says of a song: «new», and whether its congregation sees it. What is left out does not change. */
+export const churchSongBody = z.strictObject({ isNew: z.boolean().optional(), visible: z.boolean().optional() }).refine(body => body.isNew !== undefined || body.visible !== undefined)
+/** The address of the public song page of a church: lowercase words joined by hyphens. */
+export const songPageAddress = z.string().min(3).max(60).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+export const songPageBody = z.strictObject({ address: songPageAddress.nullable() })
 export const songSearch = z.string().max(120)
 /** The library list: a search, the order (title or how much the church used it, either way), the service being planned and an offset (pages of 50). */
 export const songListQuery = z.object({

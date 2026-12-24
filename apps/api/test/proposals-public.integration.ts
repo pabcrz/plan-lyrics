@@ -49,7 +49,7 @@ async function scene() {
   const target = await service('2026-11-22')
   const earlier = await service('2026-11-15')
   // The church's repertoire is what the director sees; `outside` is in the shared library but not in this church's repertoire.
-  const [free, used, fresh, hidden, outside] = [await song('Canto libre'), await song('Canto usado'), await song('Canto estrenado', { churches: { create: { churchId: 'church-a', isNew: true } } }), await song('Canto oculto', { visibleToCongregation: false }), await song('Canto ajeno', { churches: undefined })]
+  const [free, used, fresh, hidden, outside] = [await song('Canto libre'), await song('Canto usado'), await song('Canto estrenado', { churches: { create: { churchId: 'church-a', isNew: true } } }), await song('Canto oculto', { churches: { create: { churchId: 'church-a', hidden: true } } }), await song('Canto ajeno', { churches: undefined })]
   await db.setlistEntry.create({ data: { serviceId: earlier.id, position: 0, songId: used.id } })
   // «New» is a mark of the church, not of the song.
   return { target, free, used, fresh, hidden, outside, ...(await link(target.id)) }

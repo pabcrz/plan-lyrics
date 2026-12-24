@@ -45,8 +45,10 @@ test('a public link is not kept on the device unless the person saves it, and wh
   save(first)
   first.setQueryData(['church'], { id: 'c1' })
   first.setQueryData(['public-link', 'enlace'], { view: { church: 'Betel' }, copy: false })
+  first.setQueryData(['church-songs', 'betel', 'lyrics', 's1'], [])
   vi.advanceTimersByTime(2000)
   expect(localStorage.getItem('plan-lyrics.cache')).not.toContain('public-link')
+  expect(localStorage.getItem('plan-lyrics.cache')).not.toContain('church-songs')
 
   localStorage.setItem('plan-lyrics.cache', JSON.stringify({ v: 2, owner: null, church: null, queries: [{ key: ['church'], data: { id: 'c1' } }, { key: ['public-link', 'enlace'], data: { view: {} } }] }))
   const second = new QueryClient()

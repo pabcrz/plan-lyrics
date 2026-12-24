@@ -162,12 +162,12 @@ La biblioteca de `Song` es **General**, común a todas las iglesias. Cada iglesi
 | `POST /api/songs` y `POST /api/songs/:songId/duplicate` (campo `forChurch`) | Quien edita General y la iglesia activa | `forChurch: true` deja el canto solo en la iglesia activa; sin él va a General. `403` si no edita la iglesia. Los cantos de quien no edita General se quedan siempre en su iglesia. |
 | `POST /api/songs/:songId/general` | Superadministrador | Pasa a General un canto de la iglesia activa: `200 {id}`, también si ya estaba. `409` con `Song exists` (General ya tiene ese título y autor), `Original in church` (es un arreglo y falta pasar su original) o `Song replaces another` (es la versión de un canto de General). La lectura de la letra trae `ofChurch` y, para el superadministrador, `toGeneral`. |
 | `POST /api/songs/church` `{songIds}` | Administrador o editor de servicios | De 1 a 200 ids; agrega los que falten. `{added}`; `400` si algún id no existe (no agrega ninguno); `403` a un integrante. |
-| `GET /api/songs/:songId/church` | Cualquier integrante | `{inChurch, isNew, canEdit}`; `404` si el canto no existe. |
-| `PUT /api/songs/:songId/church` `{isNew}` | Administrador o editor de servicios | Marca o quita «Canto nuevo» para esta iglesia (y agrega el canto si faltaba). `{inChurch: true, isNew}`. |
+| `GET /api/songs/:songId/church` | Cualquier integrante | `{inChurch, isNew, visible, canEdit}`; `404` si el canto no existe. |
+| `PUT /api/songs/:songId/church` `{isNew?, visible?}` | Administrador o editor de servicios | Marca o quita «Canto nuevo» y muestra u oculta el canto a la congregación de esta iglesia (y lo agrega si faltaba). Lo que no se envía no cambia. `{inChurch: true, isNew, visible}`. |
 
 - **Selección múltiple.** En «General», quien edita servicios toca «Seleccionar», marca cantos (los que ya están en Mi iglesia aparecen deshabilitados) o usa «Seleccionar todo» (los cargados) y pulsa «Agregar a Mi iglesia»: una sola petición.
 - **Cambio respecto a antes.** `isNew` ya no existe en `Song` ni en `PATCH /api/songs/:id` (responde `400`) ni en la lectura de la letra. La migración `20261215130000_drop_song_is_new` borra la columna después de copiarla a los vínculos; los cantos que ninguna iglesia usaba pierden la marca.
-- **No cambia todavía:** quién edita General, la lista pública `/cantos` (una sola para toda la plataforma) y «Visible para la congregación» (sigue en el canto).
+- **Visibilidad.** Cada iglesia decide sobre sus cantos (`ChurchSong.hidden`, «Visible para la congregación de <iglesia>»). La marca del canto (`Song.visibleToCongregation`, «Visible en la lista general») solo afecta a `/cantos` y solo la cambia quien edita General; si `PATCH /api/songs/:id` la recibe de una iglesia, cambia la marca de esa iglesia. Al pasar a General, un canto oculto en su iglesia entra oculto. Las páginas públicas están en [compartir.md](compartir.md).
 
 ## Aplicar un plan de cambios a la biblioteca
 
