@@ -239,7 +239,7 @@ function Unified({ song, lyrics, loadedAt, canMark }: { song: Song; lyrics: Lyri
       save: async () => {
         try {
           const result = await update(song.id, { title: next.title, author: next.author, bpm: readBpm(next.bpm) ?? null, ...(JSON.stringify(links) === JSON.stringify(saved.links) ? {} : { links: readLinks(links) }), ...(next.visible === saved.visible ? {} : { visibleToCongregation: next.visible }), ...(next.isNew === saved.isNew ? {} : { isNew: next.isNew }) })
-          setSaved(next)
+          setSaved(next); setPending(false)
           // Al guardar el panel se cierra, así que el aviso va en un toast y no en la pantalla.
           if (result.sameAs) showToast(`Guardado. Ya hay otra canción con ese título y autor: ${result.sameAs.title}${result.sameAs.author ? ` · ${result.sameAs.author}` : ''}.`)
           return { songId: result.id }

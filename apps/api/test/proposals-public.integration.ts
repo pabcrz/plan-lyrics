@@ -176,6 +176,13 @@ test('writing the title of a song the library already has is that song, with its
   expect([await titles(target.id), await db.song.count({ where: { pending: true } })]).toEqual([['Canto libre', 'Canto ajeno'], 0])
 })
 
+test('writing the title of a hidden song the church owns but took out of its repertoire says which one it is', async () => {
+  const { token } = await scene()
+  const own = await db.song.create({ data: { churchId: 'church-a', title: 'Canto guardado', author: '', titleKey: 'canto guardado', authorKey: '', visibleToCongregation: false } })
+  const refused = await send(token, { version: 0, songs: items('Canto guardado') })
+  expect([refused.status, await json(refused)]).toEqual([409, { error: 'Song rules', blocked: [{ songId: own.id, title: 'Canto guardado', reason: 'UNKNOWN' }] }])
+})
+
 test('a written song keeps answering to the repetition rule after an editor registers it', async () => {
   const { token } = await scene()
   await send(token, { version: 0, songs: items('Canto conocido') })

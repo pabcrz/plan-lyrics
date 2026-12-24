@@ -124,7 +124,7 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
       // A written title that the library already has is that song and answers to its rules: the one in the setlist, then one
       // that can be used (the church's first), then a refused one. One the church hides counts too, and stays unknown.
       const titleKeys = body.data.songs.flatMap(item => 'title' in item ? [nameKey(item.title)] : [])
-      const hidden = titleKeys.length === 0 ? [] : await db.song.findMany({ where: { AND: [visibleSongs(row.churchId), notReplaced(false, row.churchId)], titleKey: { in: titleKeys }, visibleToCongregation: false, churches: { some: { churchId: row.churchId } } }, select: { id: true, titleKey: true } })
+      const hidden = titleKeys.length === 0 ? [] : await db.song.findMany({ where: { AND: [visibleSongs(row.churchId), notReplaced(false, row.churchId)], titleKey: { in: titleKeys }, visibleToCongregation: false, OR: [{ churchId: row.churchId }, { churches: { some: { churchId: row.churchId } } }] }, select: { id: true, titleKey: true } })
       const typed = new Map([
         ...hidden,
         ...judged.filter(song => song.reason),
