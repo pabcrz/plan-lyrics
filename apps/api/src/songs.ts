@@ -71,7 +71,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
       }
       return usage
     }
-    const select = { ...songSelect, visibleToCongregation: true, churches: { where: { churchId: church.churchId }, select: { isNew: true } }, lyrics: { select: { key: true, _count: { select: { sections: true } }, sections: { where: { chordPro: { not: null } }, select: { id: true }, take: 1 } } } } as const
+    const select = { ...songSelect, visibleToCongregation: true, pending: true, churches: { where: { churchId: church.churchId }, select: { isNew: true } }, lyrics: { select: { key: true, _count: { select: { sections: true } }, sections: { where: { chordPro: { not: null } }, select: { id: true }, take: 1 } } } } as const
     let rows
     let usage: Map<string, { lastUsed: string | null; uses: number }>
     if (query.data.sort === 'uses') {
@@ -89,8 +89,8 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     // With the service being planned, the strict repetition rule of the church marks the songs that cannot go in it.
     // Only whoever plans sees it: the date of a conflict can come from a draft.
     const blocked = query.data.serviceId && church.canEdit ? await blockedSongs(db, church, query.data.serviceId, rows.map(row => row.id)) : new Map<string, string>()
-    return c.json(rows.map(({ lyrics, churches, ...song }) => ({
-      ...song, inChurch: churches.length > 0, isNew: churches[0]?.isNew ?? false, key: lyrics?.key ?? null, hasLyrics: (lyrics?._count.sections ?? 0) > 0, hasChords: (lyrics?.sections.length ?? 0) > 0,
+    return c.json(rows.map(({ lyrics, churches, pending, ...song }) => ({
+      ...song, ...(pending ? { pending } : {}), inChurch: churches.length > 0, isNew: churches[0]?.isNew ?? false, key: lyrics?.key ?? null, hasLyrics: (lyrics?._count.sections ?? 0) > 0, hasChords: (lyrics?.sections.length ?? 0) > 0,
       lastUsed: usage.get(song.id)?.lastUsed ?? null, uses: usage.get(song.id)?.uses ?? 0,
       ...(query.data.serviceId ? { blockedBy: blocked.get(song.id) ?? null } : {}),
     })))
@@ -211,7 +211,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
       const lyrics = key === undefined ? {} : { lyrics: { upsert: { create: { key }, update: { key, version: { increment: 1 } } } } }
       const shared = stored.churchId === null && rights.general
       if (!shared && visibleToCongregation !== undefined) await tx.churchSong.updateMany({ where: { churchId: church.churchId, songId: id }, data: { hidden: !visibleToCongregation } })
-      return tx.song.update({ where: { id }, data: { ...song, ...(shared ? { visibleToCongregation } : {}), ...keys, ...lyrics }, select: songSelect })
+      return tx.song.update({ where: { id }, data: { ...song, ...(shared ? { visibleToCongregation } : {}), ...keys, ...lyrics, pending: false }, select: songSelect })
     })
     if (updated === 'missing') return c.json({ error: 'Not found' }, 404)
     if (updated === 'forbidden') return c.json({ error: 'Forbidden' }, 403)
@@ -258,7 +258,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
       if (state !== 'ready') return { status: 409 as const, error: state === 'original' ? 'Original in church' : 'Song replaces another' }
       const existing = await sameSong(tx, { titleKey: song.titleKey, authorKey: song.authorKey }, generalSongs)
       if (existing) return { status: 409 as const, error: 'Song exists', existing }
-      await tx.song.update({ where: { id }, data: { churchId: null, visibleToCongregation: !song.churches[0]?.hidden }, select: { id: true } })
+      await tx.song.update({ where: { id }, data: { churchId: null, pending: false, visibleToCongregation: !song.churches[0]?.hidden }, select: { id: true } })
       await rememberSongs(tx, song.churchId, [id])
       return null
     })

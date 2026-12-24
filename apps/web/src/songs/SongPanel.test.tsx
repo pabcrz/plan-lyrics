@@ -423,6 +423,16 @@ test('on desktop, a published song still confirms after choosing what to do with
   expect(roots(api.puts()[0]!.body).sections[0]!.chordPro).toBe('[G]Línea inventada [D]de la introducción')
 })
 
+test.each([['desktop', true], ['phone', false]])('a song the director typed can be confirmed as it is on %s', async (_name, wide) => {
+  const { patches } = server({ song: { title: 'Canción de ejemplo', author: '', bpm: null, pending: true } })
+  desktop(wide)
+  app('/canciones/s1/editar')
+  expect(await screen.findByText('Canto por registrar')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar así' }))
+  await waitFor(() => expect(screen.queryByText('Canto por registrar')).toBeNull())
+  expect(patches).toEqual([{ title: 'Canción de ejemplo', author: '' }])
+})
+
 test('when the mark of the church cannot be saved, the song is not saved either, so trying again works', async () => {
   desktop(false)
   const api = server({ versionOf: { makesCopy: true } })

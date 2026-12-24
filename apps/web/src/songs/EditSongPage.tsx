@@ -67,6 +67,24 @@ function SongScreen({ songId }: { songId: string }) {
     )
 }
 
+/** Un canto que escribió quien dirige: quien edita completa sus datos y los guarda o, si el título basta, lo confirma así. */
+function PendingSong({ songId, title, author, onDone }: { songId: string; title: string; author: string; onDone: () => void }) {
+  const update = useUpdateSong()
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState('')
+  async function confirm() {
+    setBusy(true); setFailure('')
+    try { await update(songId, { title, author }); onDone() } catch (caught) { setFailure(songFailureText(caught)); setBusy(false) }
+  }
+  return (
+    <Notice icon="edit" title="Canto por registrar">
+      Lo escribió quien dirige porque no estaba en la biblioteca. Completa sus datos y guárdalos o, si así está bien, confírmalo.
+      {failure && <p role="alert" className="m-0 mt-2">{failure}</p>}
+      <div className="mt-2"><Button variant="secondary" loading={busy} onClick={() => void confirm()}>Confirmar así</Button></div>
+    </Notice>
+  )
+}
+
 function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: Lyrics; mark?: ChurchSongMark; back: () => void }) {
   const navigate = useNavigate()
   const update = useUpdateSong()
@@ -76,6 +94,7 @@ function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: L
   const [prefs] = useViewPrefs()
   // Lo guardado empieza con lo que trae la letra y se actualiza al guardar; lo escrito es el estado de esta pantalla.
   const [saved, setSaved] = useState({ title: lyrics.title ?? '', author: lyrics.author ?? '', bpm: lyrics.bpm == null ? '' : String(lyrics.bpm), key: lyrics.key, links: lyrics.links ?? [], listed: lyrics.visibleToCongregation ?? true, visible: mark?.visible ?? true, isNew: mark?.isNew ?? false })
+  const [pending, setPending] = useState(lyrics.pending ?? false)
   const [title, setTitle] = useState(saved.title)
   const [author, setAuthor] = useState(saved.author)
   const [bpm, setBpm] = useState(saved.bpm)
@@ -119,7 +138,7 @@ function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: L
     try {
       const result = await update(songId, { title: title.trim(), author: author.trim(), bpm: tempo, ...(listed === saved.listed ? {} : { visibleToCongregation: listed }), ...(visible === saved.visible ? {} : { visible }), ...(isNew === saved.isNew ? {} : { isNew }), ...(key === saved.key || transpose ? {} : { key }), ...(JSON.stringify(found) === JSON.stringify(saved.links) ? {} : { links: found }) })
       const now = { title: title.trim(), author: author.trim(), bpm: tempo == null ? '' : String(tempo), key: transpose ? saved.key : key, links: found, listed, visible, isNew }
-      setSaved(now); setTitle(now.title); setAuthor(now.author); setBpm(now.bpm); setLinks(now.links); setSame(result.sameAs ?? null)
+      setPending(false); setSaved(now); setTitle(now.title); setAuthor(now.author); setBpm(now.bpm); setLinks(now.links); setSame(result.sameAs ?? null)
       // Los acordes van aparte: si fallan, lo demás ya quedó y el tono sigue pendiente de guardar.
       if (transpose) {
         const moved = await transposeSong(key!, result.id).then(() => true, () => false)
@@ -141,6 +160,7 @@ function SongDetails({ songId, lyrics, mark, back }: { songId: string; lyrics: L
       <main className="flex-1 pb-4">
         <form noValidate onSubmit={(event) => { event.preventDefault(); void save() }} className="grid gap-4 p-4 lg:pt-6">
           <h2 className="m-0 hidden font-display text-2xl font-extrabold lg:block">Editar canción</h2>
+          {pending && <PendingSong songId={songId} title={saved.title} author={saved.author} onDone={() => setPending(false)} />}
           <TextField label="Título" value={title} maxLength={120} autoComplete="off" error={errors.title} onChange={(event) => setTitle(event.target.value)} />
           <TextField label="Autor (opcional)" value={author} maxLength={120} autoComplete="off" onChange={(event) => setAuthor(event.target.value)} />
           <TextField label="BPM (opcional)" value={bpm} inputMode="numeric" maxLength={3} autoComplete="off" placeholder="Por ejemplo, 72" error={errors.bpm}
@@ -204,6 +224,7 @@ function Unified({ song, lyrics, loadedAt, mark }: { song: Song; lyrics: Lyrics;
   const panel = useOutletContext<PanelContext | undefined>()
   const initial = { title: song.title, author: song.author, bpm: song.bpm == null ? '' : String(song.bpm), links: song.links ?? [], listed: song.visibleToCongregation ?? true, visible: mark?.visible ?? true, isNew: mark?.isNew ?? false }
   const [saved, setSaved] = useState(initial)
+  const [pending, setPending] = useState(lyrics.pending ?? false)
   const [title, setTitle] = useState(initial.title)
   const [author, setAuthor] = useState(initial.author)
   const [bpm, setBpm] = useState(initial.bpm)
@@ -226,7 +247,7 @@ function Unified({ song, lyrics, loadedAt, mark }: { song: Song; lyrics: Lyrics;
       save: async () => {
         try {
           const result = await update(song.id, { title: next.title, author: next.author, bpm: readBpm(next.bpm) ?? null, ...(JSON.stringify(links) === JSON.stringify(saved.links) ? {} : { links: readLinks(links) }), ...(next.listed === saved.listed ? {} : { visibleToCongregation: next.listed }), ...(next.visible === saved.visible ? {} : { visible: next.visible }), ...(next.isNew === saved.isNew ? {} : { isNew: next.isNew }) })
-          setSaved(next)
+          setSaved(next); setPending(false)
           // Al guardar el panel se cierra, así que el aviso va en un toast y no en la pantalla.
           if (result.sameAs) showToast(`Guardado. Ya hay otra canción con ese título y autor: ${result.sameAs.title}${result.sameAs.author ? ` · ${result.sameAs.author}` : ''}.`)
           return { songId: result.id }
@@ -239,6 +260,7 @@ function Unified({ song, lyrics, loadedAt, mark }: { song: Song; lyrics: Lyrics;
       fields: (
         <div className="grid gap-4 p-4 lg:pt-6">
           <h2 className="m-0 font-display text-xl font-extrabold">Editar canción</h2>
+          {pending && <PendingSong songId={song.id} title={saved.title} author={saved.author} onDone={() => setPending(false)} />}
           <TextField label="Título" value={title} maxLength={120} autoComplete="off" error={errors.title} onChange={(event) => setTitle(event.target.value)} />
           <div className="grid grid-cols-[1fr_8rem] items-start gap-3">
             <TextField label="Autor (opcional)" value={author} maxLength={120} autoComplete="off" onChange={(event) => setAuthor(event.target.value)} />

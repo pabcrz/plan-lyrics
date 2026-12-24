@@ -2,7 +2,6 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
 import { createApp } from '../src/app.js'
 import { connectDatabase } from '../src/database.ts'
 import { nameKey } from '../src/people-rules.js'
-import { hashToken, newNonce, tokenFor } from '../src/share-token.js'
 import { seedFixtures } from './fixtures.ts'
 import { sessionFixture } from './session-fixture.mjs'
 
@@ -54,8 +53,6 @@ test('editing a General song creates the version of that church and leaves Gener
   await db.churchSong.createMany({ data: [{ churchId: 'church-a', songId: id, isNew: true }, { churchId: 'church-b', songId: id }] })
   const service = (churchId: string) => db.service.create({ data: { churchId, title: 'Servicio ficticio', date: new Date('2026-11-15T00:00:00Z'), slot: 'SINGLE', time: '10:00', setlist: { create: { position: 0, songId: id } } }, select: { id: true } })
   const [serviceA, serviceB] = [await service('church-a'), await service('church-b')]
-  const nonce = newNonce()
-  await db.proposalLink.create({ data: { churchId: 'church-a', serviceId: serviceA.id, nonce, tokenHash: hashToken(tokenFor('fixture-share-secret-fixture-share-secret', nonce)), activeUntil: new Date('2026-11-15T00:00:00Z'), songIds: [id] } })
   await db.songPreference.createMany({ data: [{ userId: 'editor', songId: id, key: 'A', note: 'nota ficticia' }, { userId: 'member', songId: id, key: 'D' }, { userId: 'b-editor', songId: id, key: 'E' }] })
 
   const response = await saving('editor', id, { chordPro: '[Am]Camino bajo el [F]cielo' })
@@ -70,7 +67,8 @@ test('editing a General song creates the version of that church and leaves Gener
   expect((await json(await call('editor', 'GET', '/api/songs/library'))).map((song: { id: string }) => song.id)).toEqual([version!.id])
   const entry = async (serviceId: string) => (await db.setlistEntry.findFirstOrThrow({ where: { serviceId } })).songId
   expect([await entry(serviceA.id), await entry(serviceB.id)]).toEqual([version!.id, id])
-  expect((await db.proposalLink.findFirstOrThrow()).songIds).toEqual([version!.id])
+  // Whoever read the setlist before has to read it again.
+  expect((await db.service.findMany({ where: { id: { in: [serviceA.id, serviceB.id] } }, orderBy: { churchId: 'asc' } })).map(row => row.setlistVersion)).toEqual([1, 0])
   expect(await db.churchSong.findMany({ where: { churchId: 'church-a' }, select: { songId: true, isNew: true } })).toEqual([{ songId: version!.id, isNew: true }])
   const preferences = await db.songPreference.findMany({ where: { songId: version!.id }, orderBy: { userId: 'asc' }, select: { userId: true, key: true, note: true } })
   expect(preferences).toEqual([{ userId: 'editor', key: 'A', note: 'nota ficticia' }, { userId: 'member', key: 'D', note: null }])
@@ -90,13 +88,6 @@ test('after the version exists, the General id never overwrites it and the light
   expect((await call('editor', 'PUT', `/api/songs/${id}/church`, { isNew: true })).status).toBe(200)
   const service = await db.service.create({ data: { churchId: 'church-a', title: 'Servicio ficticio', date: new Date('2026-11-15T00:00:00Z'), slot: 'SINGLE', time: '10:00' } })
   expect((await call('editor', 'POST', `/api/services/${service.id}/setlist/entries`, { songId: id })).status).toBe(201)
-  // A link proposal reviewed before the version existed is accepted with the version.
-  const sentAt = new Date('2026-11-11T12:00:00Z')
-  const next = await db.service.create({ data: { churchId: 'church-a', title: 'Servicio ficticio 2', date: new Date('2026-11-22T00:00:00Z'), slot: 'SINGLE', time: '10:00' } })
-  const nonce = newNonce()
-  const link = await db.proposalLink.create({ data: { churchId: 'church-a', serviceId: next.id, nonce, tokenHash: hashToken(tokenFor('fixture-share-secret-fixture-share-secret', nonce)), activeUntil: new Date('2026-11-22T00:00:00Z'), songIds: [id], proposedAt: sentAt } })
-  expect((await call('editor', 'POST', `/api/proposal-links/${link.id}/accept`, { songIds: [id], sentAt: sentAt.toISOString() })).status).toBe(200)
-  expect((await db.setlistEntry.findFirstOrThrow({ where: { serviceId: next.id } })).songId).toBe(renamed.id)
 
   expect(await versions()).toHaveLength(1)
   expect(await db.song.findUniqueOrThrow({ where: { id }, select: { title: true, bpm: true } })).toEqual({ title: meta.title, bpm: null })

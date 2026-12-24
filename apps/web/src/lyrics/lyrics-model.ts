@@ -29,7 +29,7 @@ export type Section = { ref?: string; type: string; typeName: string; label: str
 export type OrderEntry = { section: number; times: number }
 /** El orden propio de un canto en un servicio: apunta a las secciones por su referencia estable. */
 export type RefEntry = { ref: string; times: number }
-export type Lyrics = { order?: OrderEntry[]; title?: string; author?: string; bpm?: number | null; links?: string[]; visibleToCongregation?: boolean; version: number; published: boolean; key: string | null; canEdit: boolean; sections: Section[]; semitones?: number
+export type Lyrics = { order?: OrderEntry[]; title?: string; author?: string; bpm?: number | null; links?: string[]; visibleToCongregation?: boolean; pending?: boolean; version: number; published: boolean; key: string | null; canEdit: boolean; sections: Section[]; semitones?: number
   /** Canto de General visto por quien edita en una iglesia: al guardar se copia, o su iglesia ya tiene la versión. */
   makesCopy?: boolean; replacedBy?: string
   /** Canto que solo tiene esta iglesia. `toGeneral`, solo para quien administra la plataforma: puede pasar a General, o antes debe pasar su original. */

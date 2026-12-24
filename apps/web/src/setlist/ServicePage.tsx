@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { cx } from '../ui/cx'
-import { Button, Icon, Notice, Sheet, StatusChip, Toast, format12h, from24h } from '../ui'
+import { Button, Icon, Notice, PendingChip, Sheet, StatusChip, Toast, format12h, from24h } from '../ui'
 import { AppShell } from '../calendar/AppShell'
 import { ChurchGate } from '../calendar/ChurchGate'
 import { ApiError, useApiFetch, useServices, useSwitchChurch, type AgendaService } from '../calendar/api'
@@ -116,8 +116,8 @@ function Screen({ church }: { church: Church }) {
   // Un servicio cancelado o de otra iglesia no se comparte desde aquí; un enlace de una fecha pasada o de un borrador lo rechaza la API (los borradores solo entran en el enlace de predicación).
   const shareable = Boolean(setlist?.canEdit && setlist.service.status !== 'CANCELLED' && !other)
   const canPropose = Boolean(setlist?.canEdit && setlist.service.status !== 'CANCELLED' && !other)
-  // Ya publicado y con cantos, la propuesta deja de ser un paso: se vuelve a habilitar desde «Editar servicio».
-  const listClosed = Boolean(setlist && setlist.service.status !== 'DRAFT' && setlist.entries.some((entry) => entry.kind === 'SONG'))
+  // Fuera de borrador el enlace del director ya no cambia nada: solo se encuentra, para revocarlo, desde «Editar servicio».
+  const draft = setlist?.service.status === 'DRAFT'
 
   // Quien puede compartir la encuentra dentro de «Compartir»; los demás, a la vista.
   const offlineCopy = <OfflineCopy serviceId={serviceId} church={other?.churchId} preaching={other ? Boolean(other.preaching) : church.usesPreaching} state={copy} setState={setCopy} />
@@ -143,7 +143,7 @@ function Screen({ church }: { church: Church }) {
                 {other && <p className="m-0 text-sm font-semibold text-accent">Servicio de {other.churchName}</p>}
                 <Heading setlist={setlist} service={service} usesPreaching={other ? Boolean(other.preaching) : church.usesPreaching} onAssign={editable ? () => setEditing(true) : undefined} />
               </div>
-              {setlist.canEdit && setlist.service.status !== 'CANCELLED' && !other && <PendingProposal serviceId={serviceId} onReview={() => setProposing(true)} />}
+              {canPropose && draft && <PendingProposal serviceId={serviceId} />}
               {editable && setlist.service.status !== 'CANCELLED' && !other && <ServiceNotice key={serviceId} serviceId={serviceId} churchId={church.id} draft={setlist.service.status === 'DRAFT'} />}
               {saved && <p role="status" className="m-0 text-[0.8125rem] font-medium text-pub-fg">Servicio actualizado</p>}
               <div className="flex flex-wrap items-center gap-x-1">
@@ -152,7 +152,7 @@ function Screen({ church }: { church: Church }) {
                   : <Button variant="secondary" onClick={() => setEdit(true)}><Icon name="edit" width={16} height={16} />Editar</Button>)}
                 {shareable && <Button variant="quiet" onClick={() => setSharing(true)}><Icon name="share" width={16} height={16} />Compartir</Button>}
                 {editable && <Button variant="quiet" onClick={() => setEditing(true)}><Icon name="edit" width={16} height={16} />Editar servicio</Button>}
-                {editable && canPropose && !listClosed && <Button variant="quiet" onClick={() => setProposing(true)}><Icon name="link" width={16} height={16} />Propuesta del director</Button>}
+                {editable && canPropose && draft && <Button variant="quiet" onClick={() => setProposing(true)}><Icon name="link" width={16} height={16} />Propuesta del director</Button>}
                 {!shareable && offlineCopy}
               </div>
             </header>
@@ -182,10 +182,10 @@ function Screen({ church }: { church: Church }) {
                 </div>
               )}
             </Sheet>
-            {proposing && <ProposalSheet serviceId={serviceId} onClose={() => setProposing(false)} />}
+            {proposing && <ProposalSheet serviceId={serviceId} draft={draft} onClose={() => setProposing(false)} />}
             {editing && (
               <EditServiceSheet church={church} service={setlist.service} directorId={service?.director?.id} onClose={() => setEditing(false)}
-                onPropose={canPropose && listClosed ? () => { setEditing(false); setProposing(true) } : undefined}
+                onPropose={canPropose && !draft ? () => { setEditing(false); setProposing(true) } : undefined}
                 onSaved={() => { setEditing(false); setSaved(true) }} onDeleted={() => void navigate('/', { replace: true })} />
             )}
           </>
@@ -323,6 +323,7 @@ function SetlistSection({ setlist, editable: canEdit, onPrepare }: { setlist: Se
               {entry.key ?? entry.song?.key ? <span className="-mb-4 grid h-9 w-11 flex-none place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{entry.key ?? entry.song?.key}</span> : <span className="flex-none text-[0.8125rem] text-text-3">Sin tonalidad</span>}
             </span>
             <small className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-text-2">
+              {setlist.canEdit && entry.song?.pending && <PendingChip />}
               {entry.song?.author && <span>{entry.song.author}</span>}
               {entry.song?.bpm != null && <span className="tabular-nums">{entry.song.bpm} BPM</span>}
               {entry.order && <span className="font-medium text-accent">Orden propio</span>}

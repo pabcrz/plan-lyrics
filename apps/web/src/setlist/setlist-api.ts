@@ -7,7 +7,7 @@ import type { RefEntry } from '../lyrics/lyrics-model'
 
 /** `hasLyrics` y `hasChords` solo vienen en la lista de la biblioteca. */
 /** `lastUsed` y `uses`: último servicio cumplido de esta iglesia con la canción (YYYY-MM-DD) y cuántas veces. `blockedBy`: con la regla de repetición, la fecha del uso que impide ponerla en el servicio que se arma. */
-export type Song = { id: string; title: string; author: string; bpm?: number | null; links?: string[]; visibleToCongregation?: boolean; isNew?: boolean; inChurch?: boolean; key?: string | null; hasLyrics?: boolean; hasChords?: boolean; lastUsed?: string | null; uses?: number; blockedBy?: string | null
+export type Song = { id: string; title: string; author: string; bpm?: number | null; links?: string[]; visibleToCongregation?: boolean; isNew?: boolean; inChurch?: boolean; /** Lo escribió quien dirige y falta completar sus datos. */ pending?: boolean; key?: string | null; hasLyrics?: boolean; hasChords?: boolean; lastUsed?: string | null; uses?: number; blockedBy?: string | null
   /** Al editar: otra canción con el mismo título y autor. Es un aviso; la identidad de la canción es su id. */
   sameAs?: { id: string; title: string; author: string } | null }
 /** `order` es el orden propio de la canción en este servicio; sin él vale el de la biblioteca. `momentId`: el momento al que pertenece el canto (solo cantos). */

@@ -130,7 +130,7 @@ export function EditServiceSheet({ church, service, directorId, onClose, onSaved
         {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
         <Button type="submit" block loading={sending} disabled={!dirty || !valid}>Guardar cambios</Button>
         <Button variant="quiet" block onClick={onClose}>Cancelar</Button>
-        {onPropose && <Button variant="quiet" block onClick={onPropose}>Habilitar propuesta del director</Button>}
+        {onPropose && <Button variant="quiet" block onClick={onPropose}>Enlace del director</Button>}
         {confirming ? (
           <Notice tone="warn" icon="alert" role="alert" title="¿Eliminar este servicio?">
             Se borran también su lista de canciones, sus participaciones y su predicación. No se puede deshacer.

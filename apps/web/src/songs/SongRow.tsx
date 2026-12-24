@@ -1,4 +1,4 @@
-import { Icon } from '../ui'
+import { Icon, PendingChip } from '../ui'
 import { agoText, formatDay } from '../calendar/dates'
 import { songLabel, type Song } from '../setlist/setlist-api'
 
@@ -32,8 +32,9 @@ export function SongRowBody({ song, count = false, blocked = false, showChurch =
           {song.lastUsed ? <><span aria-hidden="true">{usageShort(song, count)}</span><span className="sr-only">{usageText(song, count)}</span></> : 'Sin usar'}
         </span>
       </span>
-      {(song.isNew || (showChurch && song.inChurch)) && (
+      {(song.pending || song.isNew || (showChurch && song.inChurch)) && (
         <span className="col-span-2 flex flex-wrap gap-1.5 text-[0.75rem] leading-tight font-semibold">
+          {song.pending && <PendingChip />}
           {song.isNew && <span className="rounded-full bg-accent px-2 py-0.5 text-on-accent">Nuevo</span>}
           {showChurch && song.inChurch && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-accent-soft-text">En Mi iglesia</span>}
         </span>

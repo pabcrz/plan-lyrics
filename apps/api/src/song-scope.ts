@@ -13,6 +13,9 @@ export const notReplaced = (general: boolean, churchId?: string): Prisma.SongWhe
 /** What a church shows its congregation: its repertoire without what it hid, its version instead of the original, never a song of another church. */
 export const congregationSongs = (churchId: string): Prisma.SongWhereInput => ({ AND: [visibleSongs(churchId), notReplaced(false, churchId)], churches: { some: { churchId, hidden: false } } })
 
+/** What a director may propose: what the church shows, and the rest of the library that General shows. What the church hid never enters. */
+export const proposableSongs = (churchId: string): Prisma.SongWhereInput => ({ AND: [visibleSongs(churchId), notReplaced(false, churchId)], OR: [{ churches: { some: { churchId, hidden: false } } }, { churches: { none: { churchId } }, visibleToCongregation: true }] })
+
 /** The scope of a caller that has no `guarded` envelope: its active church, or General alone when there is none or it is ambiguous. */
 export async function scopeOf(db: PrismaClient, subject: string, requestedChurchId?: string) {
   const church = await activeChurch(db, subject, requestedChurchId)
