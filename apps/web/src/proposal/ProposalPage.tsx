@@ -38,13 +38,13 @@ function Board({ token, view }: { token: string; view: ProposalView }) {
   const today = todayIn()
   // Sin cambios propios se ve la lista del borrador tal como está; con cambios, esos cambios sobre la lista de hoy.
   const [unsent, setUnsent] = useState(() => readUnsent(token))
-  const mine = closed ? null : unsent
-  const picked = mine ? withCurrent(mine, view.list) : view.list
-  const unchanged = sameKeys(keysOf(picked), keysOf(view.list))
+  const joined = unsent ? withCurrent(unsent, view.list) : view.list
+  const unchanged = sameKeys(keysOf(joined), keysOf(view.list))
+  const picked = closed ? view.list : joined
   // Lo que ya coincide con la lista no está sin enviar: guardarlo devolvería después un canto que el equipo quitó.
-  if (mine && unchanged) setUnsent(null)
+  if (unsent && unchanged) setUnsent(null)
   useEffect(() => saveUnsent(token, unsent), [token, unsent])
-  const moved = Boolean(mine && !unchanged && !sameKeys(mine.base, keysOf(view.list)))
+  const moved = Boolean(!closed && unsent && !unchanged && !sameKeys(unsent.base, keysOf(view.list)))
   const [query, setQuery] = useState('')
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState('')
@@ -92,7 +92,11 @@ function Board({ token, view }: { token: string; view: ProposalView }) {
       } else if (caught instanceof ProposalError && (caught.status === 404 || caught.code === 'Proposal closed')) {
         await client.invalidateQueries({ queryKey: ['proposal', token] })
       } else setFailure(caught instanceof ProposalError && caught.code === 'Setlist full' ? 'El servicio no tiene espacio para tantos cantos.' : caught instanceof ProposalError && caught.code === 'Setlist changed' ? 'La lista cambió mientras la enviabas. Inténtalo de nuevo.' : caught instanceof ProposalError && caught.status === 429 ? (caught.code === 'Too many sends' ? 'Este enlace ya no admite más envíos. Avisa a quien te lo compartió.' : 'Demasiados intentos seguidos. Espera un minuto e inténtalo de nuevo.') : 'No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.')
-    } finally { setSending(false) }
+    } finally {
+      setSending(false)
+      // El resultado se avisa arriba y el botón queda debajo de la lista: en un celular no se vería.
+      window.scrollTo(0, 0)
+    }
   }
 
   return (
@@ -102,10 +106,11 @@ function Board({ token, view }: { token: string; view: ProposalView }) {
         <h1 className="m-0 font-display text-[2rem] leading-tight font-extrabold">Propuesta de setlist</h1>
         <p className="m-0 text-[0.9375rem] text-text-2 first-letter:uppercase">{`${formatLongDay(view.service.date)}${slotText[view.service.slot]} · ${view.service.title}`}</p>
       </header>
-      {closed && <div className="mb-4"><Notice icon="check" title="Este servicio ya se publicó">La lista queda solo para consulta. Si hay que cambiar algo, avisa a quien te compartió el enlace.</Notice></div>}
+      {closed && unchanged && <div className="mb-4"><Notice icon="check" title="Este servicio ya se publicó">La lista queda solo para consulta. Si hay que cambiar algo, avisa a quien te compartió el enlace.</Notice></div>}
+      {closed && !unchanged && <div className="mb-4"><Notice tone="warn" icon="alert" role="alert" title="Tus últimos cambios no se enviaron">Este servicio ya se publicó y su lista queda solo para consulta. Si hay que cambiar algo, avisa a quien te compartió el enlace.</Notice></div>}
       {view.state === 'SENT' && unchanged && <div className="mb-4"><Notice icon="check" role="status" title="Tu lista ya está en el borrador">Puedes cambiarla desde este mismo enlace hasta que se publique el servicio.</Notice></div>}
       {moved && <div className="mb-4"><Notice icon="alert" role="status" title="La lista del servicio cambió">Juntamos tus cambios con los del equipo. Revísala antes de enviarla.</Notice></div>}
-      {!moved && !unchanged && <div className="mb-4"><Notice icon="edit" role="status" title="Tienes cambios sin enviar">Se guardan en este dispositivo. El equipo los verá cuando los envíes.</Notice></div>}
+      {!closed && !moved && !unchanged && <div className="mb-4"><Notice icon="edit" role="status" title="Tienes cambios sin enviar">Se guardan en este dispositivo. El equipo los verá cuando los envíes.</Notice></div>}
       {failure && <div className="mb-4"><Notice tone="warn" icon="alert" role="alert">{failure}</Notice></div>}
 
       <fieldset disabled={sending} className="m-0 min-w-0 border-0 p-0">
