@@ -29,7 +29,8 @@ function Options({ ids, total }: { ids: string[]; total: number }) {
   const api = useApiFetch()
   const joined = ids.join(',')
   // La lista es temporal: se pide al abrir la hoja, para que el toque sea un enlace directo y el teléfono abra la aplicación.
-  const music = useQuery({ queryKey: ['youtube-list', joined], queryFn: () => api<{ list: string }>(`/api/youtube-list?ids=${joined}`), retry: false, refetchOnWindowFocus: false, staleTime: 0, gcTime: 0 })
+  // Abierta, no se vuelve a pedir; al cerrarla se olvida.
+  const music = useQuery({ queryKey: ['youtube-list', joined], queryFn: () => api<{ list: string }>(`/api/youtube-list?ids=${joined}`), retry: false, staleTime: Infinity, gcTime: 0 })
   return (
     <div className="grid gap-3">
       <p className="m-0 text-text-2">
@@ -38,7 +39,7 @@ function Options({ ids, total }: { ids: string[]; total: number }) {
       <a href={`https://www.youtube.com/watch_videos?video_ids=${joined}`} target="_blank" rel="noopener noreferrer" className={option}><Icon name="play" width={18} height={18} />YouTube</a>
       {music.data
         ? <a href={`https://music.youtube.com/watch?v=${ids[0]}&list=${music.data.list}`} target="_blank" rel="noopener noreferrer" className={option}><Icon name="play" width={18} height={18} />YouTube Music</a>
-        : <p role="status" className="m-0 flex min-h-14 items-center text-text-2">{music.isError ? 'No se pudo preparar la lista en YouTube Music. Ábrela en YouTube.' : 'Preparando YouTube Music…'}</p>}
+        : <p role="status" className="m-0 flex min-h-14 items-center text-text-2">{music.isError ? 'No se pudo preparar la lista en YouTube Music. Ábrela en YouTube.' : music.fetchStatus === 'paused' ? 'Sin conexión: YouTube Music necesita internet.' : 'Preparando YouTube Music…'}</p>}
     </div>
   )
 }
