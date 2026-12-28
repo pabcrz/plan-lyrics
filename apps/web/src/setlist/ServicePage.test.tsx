@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, focusManager, onlineManager } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -331,10 +331,27 @@ test('in reading mode «Escuchar» opens the whole setlist, in order, on YouTube
   expect(within(sheet).getByText('2 de 3 cantos, en el orden del servicio. Los demás no tienen enlace de YouTube.')).toBeTruthy()
   expect(within(sheet).getByRole('link', { name: 'YouTube' }).getAttribute('href')).toBe('https://www.youtube.com/watch_videos?video_ids=aaaaaaaaaaa,bbbbbbbbbbb')
   expect((await within(sheet).findByRole('link', { name: 'YouTube Music' })).getAttribute('href')).toBe('https://music.youtube.com/watch?v=aaaaaaaaaaa&list=TLGGficticio1')
-  // Coming back from YouTube with the sheet open does not ask for another list.
-  await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); await new Promise((done) => setTimeout(done, 20)) })
+  // Coming back from YouTube, or from a network change, with the sheet open does not ask for another list.
+  await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); onlineManager.setOnline(false); onlineManager.setOnline(true); await new Promise((done) => setTimeout(done, 20)) })
   focusManager.setFocused(undefined)
   expect(asked).toEqual(['/api/youtube-list?ids=aaaaaaaaaaa,bbbbbbbbbbb'])
+})
+
+test('without network the sheet says so instead of preparing forever, and the list arrives when the network returns', async () => {
+  stubSetlist({ canEdit: false, entries: [youtubeSong('e1', 'aaaaaaaaaaa')] })
+  const server = globalThis.fetch
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.startsWith('/api/youtube-list') ? new Response(JSON.stringify({ list: 'TLGGficticio1' }), { status: 200 }) : server(url, init))))
+  page()
+  const listen = await screen.findByRole('button', { name: 'Escuchar' })
+  try {
+    act(() => onlineManager.setOnline(false))
+    fireEvent.click(listen)
+    expect(await screen.findByText('Sin conexión: YouTube Music necesita internet.')).toBeTruthy()
+    expect(screen.queryByText('Preparando YouTube Music…')).toBeNull()
+  } finally {
+    act(() => onlineManager.setOnline(true))
+  }
+  expect(await screen.findByRole('link', { name: 'YouTube Music' })).toBeTruthy()
 })
 
 test('if YouTube Music fails the sheet says so and YouTube still opens; with no YouTube link there is no «Escuchar»', async () => {
