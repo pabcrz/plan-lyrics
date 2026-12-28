@@ -1,3 +1,4 @@
+import { unseen, type Sent } from './proposal-rules.js'
 import { Hono } from 'hono'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { activeChurch, guarded as guardedBy, type Active } from './active-guard.js'
@@ -22,6 +23,7 @@ const serviceSelect = {
   // Who preaches and the topic: shown on the cards of whoever has to see them (never the notes or the passages).
   preaching: { select: { topic: true, preacherId: true, preacher: { select: { person: { select: { id: true, name: true } } } } } },
   directorId: true,
+  proposalLinks: { where: { proposedAt: { not: null } }, select: { proposedAt: true, seenAt: true } },
 } as const
 type Row = {
   id: string; title: string; date: Date; slot: string; time: string | null; status: string; director: { person: { id: string; name: string } } | null; _count: { setlist: number }
@@ -40,14 +42,16 @@ const present = (row: Row, usesPreaching = false, parts?: Parts) => ({
   ...(parts ? { access: parts } : {}),
 })
 /** The list item of whoever is looking: a member also learns which sides of it are theirs. */
-const presentFor = (viewer: Viewer, row: Row & { directorId: string | null; assignments: unknown[]; preaching?: { preacherId: string | null } | null }) => {
+const presentFor = (viewer: Viewer, row: Row & { proposalLinks: Sent[]; directorId: string | null; assignments: unknown[]; preaching?: { preacherId: string | null } | null }) => {
   const parts = viewer.canEdit ? undefined : partsOf(viewer, row)
   // Who directs is part of the calendar for whoever lists the service; a member's setlist waits until it is published.
   const songs = parts && (!parts.praise || row.status === 'DRAFT') ? 0 : row._count.setlist
   const listed = present(row, viewer.usesPreaching, parts)
   // Whoever directs needs to know whom to hand over to: the preacher's name, never the topic or anything else.
   const handover = parts && !parts.preaching && viewer.usesPreaching && viewer.personId !== null && row.directorId === viewer.personId && row.preaching
-  return { ...listed, preaching: handover ? { topic: '', preacher: row.preaching!.preacher?.person ?? null } : listed.preaching, director: row.director?.person ?? null, songCount: songs, yours: turnOf(viewer, row) }
+  // The list a director sent and no editor has seen yet: only whoever edits is told.
+  const waiting = viewer.canEdit && row.status === 'DRAFT' && row.proposalLinks.some(unseen)
+  return { ...listed, ...(waiting ? { proposalWaiting: true } : {}), preaching: handover ? { topic: '', preacher: row.preaching!.preacher?.person ?? null } : listed.preaching, director: row.director?.person ?? null, songCount: songs, yours: turnOf(viewer, row) }
 }
 
 const personSelect = { id: true, name: true, phone: true, email: true, userId: true } as const

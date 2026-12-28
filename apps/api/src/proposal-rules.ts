@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { MAX_ENTRIES } from './setlist-rules.js'
+import { nameKey } from './people-rules.js'
+import { MAX_ENTRIES, text } from './setlist-rules.js'
 
 const DAY = 86_400_000
 const days = (date: string) => Date.parse(`${date}T00:00:00Z`) / DAY
@@ -15,12 +16,22 @@ export function tooSoon(weeks: number, isNew: boolean, today: string, serviceDat
   return days(serviceDate) < first ? isoDate(first) : null
 }
 
-const songIds = (min: number) => z.array(z.string().trim().min(1).max(64)).min(min).max(MAX_ENTRIES).refine(ids => new Set(ids).size === ids.length)
+const newTitle = z.strictObject({ title: text(120) })
+const known = z.strictObject({ songId: z.string().trim().min(1).max(64) })
+const itemKey = (item: { songId: string } | { title: string }) => 'songId' in item ? `id:${item.songId}` : `title:${nameKey(item.title)}`
 
-/** What the director sends: the songs in order, at least one. */
-export const sendBody = z.strictObject({ songIds: songIds(1) })
-/** What the editor confirms when accepting: the final list (it may be empty) and the moment of the proposal they reviewed. */
-export const acceptBody = z.strictObject({ songIds: songIds(0), sentAt: z.string().datetime() })
+/** What the director sends: the version of the setlist they edited and its songs in order, at least one; a `title` is a song the library does not have. */
+export const sendBody = z.strictObject({
+  version: z.number().int().min(0),
+  songs: z.array(z.union([known, newTitle])).min(1).max(MAX_ENTRIES).refine(items => new Set(items.map(itemKey)).size === items.length),
+})
+
+export type Sent = { proposedAt: Date | null; seenAt: Date | null }
+/** The director sent a list after the last time an editor looked. */
+export const unseen = ({ proposedAt, seenAt }: Sent) => proposedAt !== null && (seenAt === null || seenAt < proposedAt)
+
+/** Saying the list was seen: the send the editor was looking at, so one that arrived later is still announced. */
+export const seenBody = z.strictObject({ serviceId: z.string().trim().min(1).max(64), sentAt: z.iso.datetime() })
 
 /** Creating a link: only the service. The church is always the caller's active church. */
-export const newProposalLinkBody = z.strictObject({ serviceId: z.string().trim().min(1).max(64) })
+export const proposalServiceBody = z.strictObject({ serviceId: z.string().trim().min(1).max(64) })

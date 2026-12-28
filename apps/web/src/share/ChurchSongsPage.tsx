@@ -12,7 +12,8 @@ import { SONG_PAGE, useSaveSongPage, useShowSong, useSongPage, type SongPage } f
 const count = (total: number, one: string, many: string) => `${total} ${total === 1 ? one : many}`
 const summary = (songs: SongPage['songs']) => {
   const hidden = songs.filter((song) => !song.visible).length
-  return `${count(songs.length - hidden, 'canto visible', 'cantos visibles')} · ${count(hidden, 'oculto', 'ocultos')}`
+  const waiting = songs.filter((song) => song.visible && song.pending).length
+  return `${count(songs.length - hidden - waiting, 'canto visible', 'cantos visibles')} · ${waiting ? `${waiting} por registrar · ` : ''}${count(hidden, 'oculto', 'ocultos')}`
 }
 /** «Iglesia Ñandú» → «iglesia-nandu»: la forma que acepta el servidor. */
 const toAddress = (text: string) => fold(text).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -157,7 +158,7 @@ function Choose() {
       {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
       {shown.length === 0 && <p className="m-0 text-text-2">Nada coincide con esa búsqueda.</p>}
       <ul className="m-0 grid list-none divide-y divide-line overflow-hidden rounded-lg bg-surface p-0">
-        {shown.map((song) => <li key={song.id} className="px-4 py-2"><Switch checked={song.visible} onCheckedChange={(on) => void change(song.id, song.title, on)} label={song.title} description={song.author || undefined} /></li>)}
+        {shown.map((song) => <li key={song.id} className="px-4 py-2"><Switch checked={song.visible} onCheckedChange={(on) => void change(song.id, song.title, on)} label={song.title} description={song.pending ? 'Por registrar. Saldrá en el enlace cuando lo confirmes en «Editar canción».' : song.author || undefined} /></li>)}
       </ul>
     </>
   )

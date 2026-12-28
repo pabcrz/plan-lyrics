@@ -266,18 +266,22 @@ test('the entry «Propuesta del director» is for whoever edits, and opens its s
   expect(screen.queryByRole('button', { name: 'Propuesta del director' })).toBeNull()
 })
 
-test('a published service with songs only offers the director proposal inside «Editar servicio»', async () => {
+test('outside a draft the director link is only found inside «Editar servicio», without creating another', async () => {
   stubSetlist({ serviceStatus: 'PUBLISHED' })
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
   expect(screen.queryByRole('button', { name: 'Propuesta del director' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Editar servicio' }))
-  fireEvent.click(await screen.findByRole('button', { name: 'Habilitar propuesta del director' }))
-  expect(await screen.findByRole('dialog', { name: 'Propuesta del director' })).toBeTruthy()
-  cleanup()
-  stubSetlist({ serviceStatus: 'PUBLISHED', entries: [] })
+  fireEvent.click(await screen.findByRole('button', { name: 'Enlace del director' }))
+  expect((await screen.findByRole('dialog', { name: 'Propuesta del director' })).textContent).toContain('ya no está en borrador')
+  expect(screen.queryByRole('button', { name: 'Crear enlace' })).toBeNull()
+})
+
+test('a song the director typed is marked «Por registrar» for whoever edits', async () => {
+  const typed = { ...lib[0]!, author: '', pending: true }
+  stubSetlist({ entries: [song('e1', typed)] })
   page()
-  expect(await screen.findByRole('button', { name: 'Propuesta del director' })).toBeTruthy()
+  expect(await screen.findByText('Por registrar')).toBeTruthy()
 })
 
 test('the offered moments are only «Ofrenda», plus a free one', async () => {
@@ -1037,14 +1041,21 @@ test('a published service with changes offers to tell the team', async () => {
   expect(await screen.findByText('Avisamos a 1 persona')).toBeTruthy()
 })
 
-test('a proposal waiting for review is announced on the service, without opening anything', async () => {
+test('the list the director sent is announced on the draft until the editor says they saw it', async () => {
   stubSetlist()
   const server = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>
-  const link = { id: 'l1', serviceId: 's1', date: '2026-11-15', status: 'ACTIVE', path: '/p/x', proposal: { state: 'SENT', sentAt: '2026-11-12T18:00:00Z', songs: [{ id: 'a', title: 'Canto propuesto', author: '' }], missing: 0 } }
-  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.startsWith('/api/proposal-links?') ? new Response(JSON.stringify([link])) : server(url, init))))
+  let unseen = true
+  const posted: unknown[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === '/api/proposal-links/seen') { unseen = false; posted.push(JSON.parse(String(init!.body))); return new Response(null, { status: 204 }) }
+    if (url.startsWith('/api/proposal-links?')) return new Response(JSON.stringify([{ id: 'l1', serviceId: 's1', date: '2026-11-15', status: 'ACTIVE', path: '/p/x', sentAt: '2026-11-12T18:00:00Z', unseen }]))
+    return server(url, init)
+  }))
   page()
-  fireEvent.click(await screen.findByRole('button', { name: 'Revisar propuesta' }))
-  expect(await screen.findByRole('dialog', { name: 'Propuesta del director' })).toBeTruthy()
+  expect(await screen.findByText('Llegó la lista de quien dirige')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Entendido' }))
+  await waitFor(() => expect(screen.queryByText('Llegó la lista de quien dirige')).toBeNull())
+  expect(posted).toEqual([{ serviceId: 's1', sentAt: '2026-11-12T18:00:00Z' }])
 })
 
 test('a member who only preaches sees the team but no setlist', async () => {

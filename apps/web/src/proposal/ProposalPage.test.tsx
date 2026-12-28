@@ -7,20 +7,23 @@ import type { ProposalView } from './proposal-api'
 
 // La página del director es pública: no usa Clerk.
 vi.mock('@clerk/react', () => ({}))
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear() })
 
 const base: ProposalView = {
-  church: 'Betel', service: { title: 'Servicio dominical', date: '2026-11-22', slot: 'SINGLE' }, state: 'OPEN', sent: [],
+  church: 'Betel', service: { title: 'Servicio dominical', date: '2026-11-22', slot: 'SINGLE' }, state: 'OPEN', version: 3, list: [],
   songs: [
-    { id: 's1', title: 'Bendito ficticio', author: 'Autora Uno', status: 'AVAILABLE' },
-    { id: 's2', title: 'Canto estrenado', author: 'Autor Dos', status: 'TOO_SOON', availableFrom: '2026-12-22' },
-    { id: 's3', title: 'Himno inventado', author: '', status: 'AVAILABLE' },
-    { id: 's4', title: 'Canto usado', author: 'Autora Uno', status: 'BLOCKED', lastUsed: '2020-11-30', freeFrom: '2020-12-14' },
-    { id: 's5', title: 'Canto programado', author: '', status: 'BLOCKED', lastUsed: '2099-01-05' },
+    { id: 's1', title: 'Bendito ficticio', author: 'Autora Uno', inChurch: true, status: 'AVAILABLE' },
+    { id: 's2', title: 'Canto estrenado', author: 'Autor Dos', inChurch: true, status: 'TOO_SOON', availableFrom: '2026-12-22' },
+    { id: 's3', title: 'Himno inventado', author: '', inChurch: true, status: 'AVAILABLE' },
+    { id: 's4', title: 'Canto usado', author: 'Autora Uno', inChurch: true, status: 'BLOCKED', lastUsed: '2020-11-30', freeFrom: '2020-12-14' },
+    { id: 's5', title: 'Canto programado', author: '', inChurch: true, status: 'BLOCKED', lastUsed: '2099-01-05' },
+    { id: 'g1', title: 'Bendito general', author: '', inChurch: false, status: 'AVAILABLE' },
   ],
 }
+const item = (id: string) => { const { title, author } = base.songs.find((song) => song.id === id)!; return { id, title, author } }
+type Sent = { version: number; songs: Array<{ songId: string } | { title: string }> }
 type Call = { url: string; method: string; body?: unknown }
-function serve(views: Array<ProposalView | number>, send: (body: { songIds: string[] }) => Response = (body) => new Response(JSON.stringify({ ...base, state: 'SENT', sent: body.songIds }))) {
+function serve(views: Array<ProposalView | number>, send: (body: Sent) => Response = (body) => new Response(JSON.stringify({ ...base, state: 'SENT', version: body.version + 1, list: body.songs.map((song, index) => ('songId' in song ? item(song.songId) : { id: `n${index}`, title: song.title, author: '', pending: true })) }))) {
   const calls: Call[] = []
   let read = 0
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -37,7 +40,7 @@ const open = () => render(
     <MemoryRouter initialEntries={['/p/abcdefghijkl']}><Routes><Route path="/p/:token" element={<ProposalPage />} /></Routes></MemoryRouter>
   </QueryClientProvider>,
 )
-const picked = () => within(screen.getByRole('region', { name: 'Tu propuesta' })).queryAllByRole('listitem').map((item) => item.querySelector('b')?.textContent)
+const picked = () => within(screen.getByRole('region', { name: 'Tu lista' })).queryAllByRole('listitem').map((item) => item.querySelector('b')?.textContent)
 const add = (title: string) => fireEvent.click(screen.getByRole('button', { name: `Agregar ${title}` }))
 
 test('shows the service and the songs with the state each one has for that date', async () => {
@@ -67,7 +70,7 @@ test('adds, removes and reorders the songs, and sends them in that order', async
   const calls = serve([base])
   open()
   await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
-  expect((screen.getByRole('button', { name: 'Enviar propuesta' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: 'Enviar lista' }) as HTMLButtonElement).disabled).toBe(true)
   add('Bendito ficticio'); add('Himno inventado')
   expect(picked()).toEqual(['Bendito ficticio', 'Himno inventado'])
   fireEvent.click(screen.getByRole('button', { name: 'Subir Himno inventado' }))
@@ -77,31 +80,89 @@ test('adds, removes and reorders the songs, and sends them in that order', async
   fireEvent.click(screen.getByRole('button', { name: 'Quitar Bendito ficticio' }))
   add('Bendito ficticio')
   expect(picked()).toEqual(['Himno inventado', 'Bendito ficticio'])
-  fireEvent.click(screen.getByRole('button', { name: 'Enviar propuesta' }))
-  expect(await screen.findByText('Propuesta enviada')).toBeTruthy()
-  expect(calls.find((call) => call.method === 'PUT')).toMatchObject({ url: '/api/public/proposals/abcdefghijkl', body: { songIds: ['s3', 's1'] } })
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar lista' }))
+  expect(await screen.findByText('Tu lista ya está en el borrador')).toBeTruthy()
+  expect(calls.find((call) => call.method === 'PUT')).toMatchObject({ url: '/api/public/proposals/abcdefghijkl', body: { version: 3, songs: [{ songId: 's3' }, { songId: 's1' }] } })
 })
 
-test('a sent proposal starts as the selection and can be changed and sent again', async () => {
-  const calls = serve([{ ...base, state: 'SENT', sent: ['s1'] }])
+test('opening the link again shows the list of the draft, and its changes are sent over it', async () => {
+  const calls = serve([{ ...base, state: 'SENT', list: [item('s1')] }])
   open()
-  expect(await screen.findByText('Propuesta enviada')).toBeTruthy()
+  expect(await screen.findByText('Tu lista ya está en el borrador')).toBeTruthy()
   expect(picked()).toEqual(['Bendito ficticio'])
-  expect((screen.getByRole('button', { name: 'Enviar propuesta' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: 'Enviar cambios' }) as HTMLButtonElement).disabled).toBe(true)
   add('Himno inventado')
-  fireEvent.click(screen.getByRole('button', { name: 'Enviar propuesta' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar cambios' }))
   await waitFor(() => expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(1))
-  expect(calls.find((call) => call.method === 'PUT')!.body).toEqual({ songIds: ['s1', 's3'] })
+  expect(calls.find((call) => call.method === 'PUT')!.body).toEqual({ version: 3, songs: [{ songId: 's1' }, { songId: 's3' }] })
 })
 
-test('an accepted proposal is read-only', async () => {
-  serve([{ ...base, state: 'ACCEPTED', sent: ['s1', 's3'] }])
+test('what was chosen and not sent is still there when the page is opened again, joined with what the team changed', async () => {
+  serve([base])
   open()
-  expect(await screen.findByText('Tu propuesta ya fue aceptada')).toBeTruthy()
+  await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
+  add('Bendito ficticio')
+  expect(screen.getByText('Tienes cambios sin enviar')).toBeTruthy()
+  cleanup()
+  serve([base])
+  open()
+  await screen.findByText('Tienes cambios sin enviar')
+  expect(picked()).toEqual(['Bendito ficticio'])
+  cleanup()
+  serve([{ ...base, version: 4, list: [item('s3')] }])
+  open()
+  expect(await screen.findByText('La lista del servicio cambió')).toBeTruthy()
+  expect(picked()).toEqual(['Himno inventado', 'Bendito ficticio'])
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar lista' }))
+  await screen.findByText('Tu lista ya está en el borrador')
+  expect(localStorage.length).toBe(0)
+})
+
+test('a search also finds the songs of General, and a title that is nowhere can be written', async () => {
+  const calls = serve([base])
+  open()
+  await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
+  expect(screen.queryByRole('button', { name: 'Agregar Bendito general' })).toBeNull()
+  const search = screen.getByLabelText('Buscar por título o autor')
+  fireEvent.change(search, { target: { value: 'bendito' } })
+  expect(within(screen.getByRole('region', { name: 'Cantos' })).getAllByRole('button', { name: /^Agregar Bendito/ }).map((button) => button.getAttribute('aria-label'))).toEqual(['Agregar Bendito ficticio', 'Agregar Bendito general'])
+  fireEvent.change(search, { target: { value: 'canto USADO' } })
+  expect(screen.queryByRole('button', { name: /^Agregar «/ })).toBeNull()
+  fireEvent.change(search, { target: { value: ' Canto  conocido ' } })
+  fireEvent.click(screen.getByRole('button', { name: /^Agregar «/ }))
+  expect(picked()).toEqual(['Canto conocido'])
+  expect(screen.getByText('Por registrar')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar lista' }))
+  await screen.findByText('Tu lista ya está en el borrador')
+  expect(calls.find((call) => call.method === 'PUT')!.body).toEqual({ version: 3, songs: [{ title: 'Canto conocido' }] })
+})
+
+test('when the team only changed keys the send goes through; when it changed songs they are shown before sending', async () => {
+  const stale = () => new Response(JSON.stringify({ error: 'Setlist changed' }), { status: 409 })
+  let calls = serve([base, { ...base, version: 5 }], (body) => (body.version === 5 ? new Response(JSON.stringify({ ...base, state: 'SENT', version: 6, list: [item('s1')] })) : stale()))
+  open()
+  await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
+  add('Bendito ficticio')
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar lista' }))
+  await screen.findByText('Tu lista ya está en el borrador')
+  expect(calls.filter((call) => call.method === 'PUT').map((call) => (call.body as Sent).version)).toEqual([3, 5])
+  cleanup()
+  calls = serve([base, { ...base, version: 5, list: [item('s3')] }], stale)
+  open()
+  await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
+  add('Bendito ficticio')
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar lista' }))
+  await screen.findByText('La lista del servicio cambió')
+  expect(picked()).toEqual(['Himno inventado', 'Bendito ficticio'])
+  expect(calls.filter((call) => call.method === 'PUT')).toHaveLength(1)
+})
+
+test('once the service is published the list is read-only', async () => {
+  serve([{ ...base, state: 'CLOSED', list: [item('s1'), item('s3')], songs: [] }])
+  open()
+  expect(await screen.findByText('Este servicio ya se publicó')).toBeTruthy()
   expect(picked()).toEqual(['Bendito ficticio', 'Himno inventado'])
-  expect(screen.queryByRole('button', { name: 'Enviar propuesta' })).toBeNull()
-  expect(screen.queryByRole('button', { name: /^Agregar / })).toBeNull()
-  expect(screen.queryByRole('button', { name: /^Quitar / })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^(Enviar|Agregar|Quitar) / })).toBeNull()
 })
 
 test('a link that does not work says so the same way whatever the reason', async () => {
@@ -117,7 +178,7 @@ test('when the rules refuse a song the page reloads, drops it and says which one
   open()
   await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
   add('Bendito ficticio'); add('Himno inventado')
-  fireEvent.click(screen.getByRole('button', { name: 'Enviar propuesta' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar lista' }))
   const alert = await screen.findByRole('alert')
   expect(alert.textContent).toContain('Bendito ficticio')
   await waitFor(() => expect(picked()).toEqual(['Himno inventado']))
@@ -145,14 +206,15 @@ test('the two kinds of 429 are told apart', async () => {
   open()
   await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
   add('Bendito ficticio')
-  fireEvent.click(screen.getByRole('button', { name: 'Enviar propuesta' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar lista' }))
   expect((await screen.findByRole('alert')).textContent).toContain('ya no admite más envíos')
   cleanup()
+  localStorage.clear()
   serve([base], () => new Response(JSON.stringify({ error: 'Too many requests' }), { status: 429 }))
   open()
   await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
   add('Bendito ficticio')
-  fireEvent.click(screen.getByRole('button', { name: 'Enviar propuesta' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar lista' }))
   expect((await screen.findByRole('alert')).textContent).toContain('Espera un minuto')
 })
 
@@ -161,7 +223,32 @@ test('when the link stops working after the page was open, the board goes away w
   open()
   await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
   add('Bendito ficticio')
-  fireEvent.click(screen.getByRole('button', { name: 'Enviar propuesta' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar lista' }))
   expect(await screen.findByText('Este enlace no está disponible')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Enviar propuesta' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Enviar lista' })).toBeNull()
+})
+
+test('a failure that is not the link offers to try again, and never takes away the list already open', async () => {
+  serve([503, base, 503])
+  open()
+  expect(await screen.findByText('No se pudo abrir la lista')).toBeTruthy()
+  expect(screen.queryByText('Este enlace no está disponible')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+  await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
+  fireEvent(window, new Event('visibilitychange'))
+  await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3))
+  await new Promise((done) => setTimeout(done, 20))
+  expect(screen.getByRole('button', { name: 'Agregar Bendito ficticio' })).toBeTruthy()
+})
+
+test('a song that arrived although the answer was lost does not come back when the team removes it', async () => {
+  localStorage.setItem('plan-lyrics.propuesta.abcdefghijkl', JSON.stringify({ base: ['s1'], picked: [item('s1'), item('s3')] }))
+  serve([{ ...base, state: 'SENT', list: [item('s1'), item('s3')] }])
+  open()
+  await screen.findByText('Tu lista ya está en el borrador')
+  cleanup()
+  serve([{ ...base, state: 'SENT', version: 4, list: [item('s1')] }])
+  open()
+  await screen.findByText('Tu lista ya está en el borrador')
+  expect(picked()).toEqual(['Bendito ficticio'])
 })

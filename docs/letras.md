@@ -114,7 +114,7 @@ Pantallas: pruebas de componente (`apps/web/src/lyrics/*.test.tsx` y el enlace d
 
 Desde «Editar canción», quien edita la biblioteca crea una **versión**: parte de una copia de las secciones, acordes, tonalidad y orden, queda sin publicar y se liga al original raíz (ver el [diseño de versiones](superpowers/specs/2026-12-13-biblioteca-por-iglesia-design.md)). API: `POST /api/songs/:songId/duplicate` con `title` y `author`.
 
-- Editar un canto de General desde una iglesia crea su versión **sustituta**: los setlists y enlaces de propuesta de la iglesia pasan a ella, los tonos y notas de sus integrantes se copian y el canto de General deja de aparecer en sus listas. Una versión creada con «Duplicar» no sustituye a nada.
+- Editar un canto de General desde una iglesia crea su versión **sustituta**: los setlists de la iglesia pasan a ella, los tonos y notas de sus integrantes se copian y el canto de General deja de aparecer en sus listas. Una versión creada con «Duplicar» no sustituye a nada.
 - La versión de una iglesia es privada de esa iglesia. La que crea el superadministrador o un editor de biblioteca a partir de un canto de General queda en General.
 - Título y autor no pueden repetirse dentro del mismo alcance (General o la iglesia); una versión de iglesia sí puede conservar los de su original.
 - Al guardar la letra del original, las secciones que la versión aún comparte toman la corrección y sus acordes se mueven con las palabras. Si una palabra se sustituyó o un acorde ya no tiene dónde ir, la sección queda marcada `reviewChords`; nunca se quita en silencio.
@@ -153,7 +153,7 @@ Es un comando local para una carga inicial desde una carpeta de archivos `.cho`.
 
 La biblioteca de `Song` es **General**, común a todas las iglesias. Cada iglesia tiene además su repertorio, **Mi iglesia** (`ChurchSong`: iglesia, canto y la marca `isNew`). Un vínculo es una referencia, no una copia. Diseño y entregas: [biblioteca por iglesia](superpowers/specs/2026-12-13-biblioteca-por-iglesia-design.md).
 
-- **Llenado.** La migración vincula a cada iglesia con los cantos que ya aparecen en sus setlists. Después se agrega solo al poner un canto en un setlist, al aceptar una propuesta y al crear o duplicar un canto, y a mano con la selección múltiple.
+- **Llenado.** La migración vincula a cada iglesia con los cantos que ya aparecen en sus setlists. Después se agrega solo al poner un canto en un setlist, cuando quien dirige lo envía en su lista y al crear o duplicar un canto, y a mano con la selección múltiple.
 - **Lista.** `GET /api/songs?scope=church|missing|general|all` (sin `scope`, `all`): `church` solo trae los cantos de la iglesia activa; `missing`, los de la biblioteca que aún no están en ella; cada fila lleva `inChurch` e `isNew` (de la iglesia activa). La pantalla abre en «Mi iglesia»; «General» (`?lista=general`) muestra toda la biblioteca y marca «En Mi iglesia»; dentro de General, el filtro «Faltan en Mi iglesia» (`&faltan=1`, pide `scope=missing`) deja solo lo que la iglesia aún no tiene, de modo que lo que se agrega sale de esa lista.
 - **Rutas** (la iglesia sale de la sesión, nunca del cuerpo):
 

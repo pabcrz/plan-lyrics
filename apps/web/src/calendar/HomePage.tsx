@@ -224,8 +224,9 @@ function Meta({ when, songs, className }: { when: string; songs: string | null; 
 }
 
 /** Reemplaza el contenido de la tarjeta para un lector de pantalla. */
-const label = ({ headline, people, turn }: Summary, { date }: Service, church?: string) =>
-  [turn, headline, ...people.map(({ role, name }) => `${role}: ${name}`), formatLongDay(date), church].filter(Boolean).join(', ')
+const LIST_ARRIVED = 'Llegó la lista de cantos'
+const label = ({ headline, people, turn }: Summary, { date, proposalWaiting }: Service, church?: string) =>
+  [turn, proposalWaiting && LIST_ARRIVED, headline, ...people.map(({ role, name }) => `${role}: ${name}`), formatLongDay(date), church].filter(Boolean).join(', ')
 
 function TurnChip({ turn, className }: { turn: string; className?: string }) {
   return <span className={cx('w-fit rounded-full border border-accent bg-accent-soft px-2.5 py-0.5 text-[0.8125rem] font-semibold text-accent-soft-text', className)}>{turn}</span>
@@ -246,6 +247,7 @@ function NextService({ service, usesPreaching }: { service: Service; usesPreachi
         </span>
       )}
       {turn && <TurnChip turn={turn} />}
+      {service.proposalWaiting && <TurnChip turn={LIST_ARRIVED} />}
       <People people={people} />
       {service.status === 'DRAFT' && <StatusChip status="draft" className="w-fit" />}
       <Meta when={when} songs={songs} className="border-t border-line pt-3 pr-3" />
@@ -268,6 +270,7 @@ function ServiceRow({ service, usesPreaching, church }: { service: Service; uses
         {headline && <b className="leading-snug [overflow-wrap:anywhere]">{headline}</b>}
         {topic && <span className="text-sm text-text-2">{topic}</span>}
         {turn && <TurnChip turn={turn} className="my-0.5" />}
+        {service.proposalWaiting && <TurnChip turn={LIST_ARRIVED} className="my-0.5" />}
         <People people={people} />
         <Meta when={when} songs={songs} className="mt-1" />
         {service.status === 'CANCELLED' && <StatusChip status="cancelled" className="mt-1.5 w-fit" />}

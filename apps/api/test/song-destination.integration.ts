@@ -100,7 +100,10 @@ test('the owner moves a church song to General: the same song, with its lyrics, 
   const service = await db.service.create({ data: { churchId: 'church-a', title: 'Servicio ficticio', date: new Date('2026-11-15T00:00:00Z'), slot: 'SINGLE', setlist: { create: { position: 0, songId: id } } } })
   const before = await read('owner', id)
   expect(before.toGeneral).toBe('ready')
+  await db.song.update({ where: { id }, data: { pending: true } })
   expect((await promote('owner', id)).status).toBe(200)
+  // Taking it in is reviewing it: no church sees it as one still to be registered.
+  expect(await db.song.count({ where: { pending: true } })).toBe(0)
   const after = await read('owner', id)
   expect(after).not.toHaveProperty('toGeneral')
   expect(after).not.toHaveProperty('ofChurch')

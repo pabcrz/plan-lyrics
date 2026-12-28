@@ -15,10 +15,10 @@ import { requireSession, type SessionConfig, type SessionEnvironment } from './s
 
 export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
 
-const entrySelect = { id: true, moment: true, momentId: true, key: true, link: true, arrangement: true, song: { select: { id: true, title: true, author: true, bpm: true, links: true, lyrics: { select: { key: true } } } } } as const
+const entrySelect = { id: true, moment: true, momentId: true, key: true, link: true, arrangement: true, song: { select: { id: true, title: true, author: true, bpm: true, links: true, pending: true, lyrics: { select: { key: true } } } } } as const
 
 /** The library key travels with the song: a service without its own key shows that one. */
-const withBaseKey = <T extends { lyrics: { key: string | null } | null }>({ lyrics, ...song }: T) => ({ ...song, key: lyrics?.key ?? null })
+const withBaseKey = <T extends { pending: boolean; lyrics: { key: string | null } | null }>({ lyrics, pending, ...song }: T) => ({ ...song, ...(pending ? { pending } : {}), key: lyrics?.key ?? null })
 
 /** The setlist as the client sees it: the array order is the order, and the version guards reordering. */
 export async function readSetlist(db: Pick<PrismaClient, 'service'>, church: Active, serviceId: string, canCreateSongs: boolean) {
@@ -50,7 +50,7 @@ export async function lockService(tx: Tx, churchId: string, serviceId: string) {
  * Rewrites positions as 0..n-1 following `ids`. Two phases because positions are unique: first every row moves
  * out of range, then each takes its final value, so no statement ever collides with a row not yet moved.
  */
-async function renumber(tx: Tx, serviceId: string, ids: string[]) {
+export async function renumber(tx: Tx, serviceId: string, ids: string[]) {
   await tx.$executeRaw`UPDATE "SetlistEntry" SET "position" = "position" + ${POSITION_OFFSET} WHERE "serviceId" = ${serviceId}`
   const positions = ids.map((_, index) => index)
   await tx.$executeRaw`UPDATE "SetlistEntry" e SET "position" = v.pos FROM unnest(${ids}::text[], ${positions}::int[]) AS v(id, pos) WHERE e.id = v.id AND e."serviceId" = ${serviceId}`
