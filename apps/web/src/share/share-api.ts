@@ -78,7 +78,7 @@ export function usePreachingDocument(from: string, to: string, enabled: boolean)
 }
 
 /** El enlace público con los cantos de la iglesia: su dirección (`null` = apagado) y qué ve la congregación de «Mi iglesia». */
-export type SongPage = { address: string | null; songs: Array<{ id: string; title: string; author: string; visible: boolean }> }
+export type SongPage = { address: string | null; songs: Array<{ id: string; title: string; author: string; visible: boolean; pending?: boolean }> }
 /** Bajo `songs`: lo que cambia en la biblioteca también lo deja viejo. */
 export const SONG_PAGE = ['songs', 'page']
 export function useSongPage() {

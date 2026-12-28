@@ -140,9 +140,9 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     const mine = { churchId: church.churchId }
     const [{ songPage }, songs] = await Promise.all([
       db.church.findUniqueOrThrow({ where: { id: church.churchId }, select: { songPage: true } }),
-      db.song.findMany({ where: { AND: [visibleSongs(church.churchId), notReplaced(false, church.churchId)], churches: { some: mine } }, orderBy: [{ titleKey: 'asc' }, { authorKey: 'asc' }], select: { id: true, title: true, author: true, churches: { where: mine, select: { hidden: true } } } }),
+      db.song.findMany({ where: { AND: [visibleSongs(church.churchId), notReplaced(false, church.churchId)], churches: { some: mine } }, orderBy: [{ titleKey: 'asc' }, { authorKey: 'asc' }], select: { id: true, title: true, author: true, pending: true, churches: { where: mine, select: { hidden: true } } } }),
     ])
-    return c.json({ address: songPage, songs: songs.map(({ churches, ...song }) => ({ ...song, visible: !churches[0]!.hidden })) })
+    return c.json({ address: songPage, songs: songs.map(({ churches, pending, ...song }) => ({ ...song, ...(pending ? { pending } : {}), visible: !churches[0]!.hidden })) })
   }))
 
   // Turning the page on makes the name of the church and its own songs public, so it is for whoever administers it.

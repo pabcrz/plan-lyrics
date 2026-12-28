@@ -77,7 +77,11 @@ test('a song a director typed stays off the public page until an editor confirms
   expect(await titles('iglesia-a')).toEqual(['Canto elegido'])
   expect((await publicly(`iglesia-a/songs/${typed}/lyrics`)).status).toBe(404)
   expect(await preview()).not.toContain('Título escrito')
+  // Whoever chooses the songs is told which ones still wait.
+  const waiting = async () => (await json<{ songs: Array<{ id: string; pending?: boolean }> }>(await call('editor', 'GET', '/api/song-page'))).songs.filter(item => item.pending).map(item => item.id)
+  expect(await waiting()).toEqual([typed])
   expect((await call('editor', 'PATCH', `/api/songs/${typed}`, { title: 'Título escrito', author: '' })).status).toBe(200)
+  expect(await waiting()).toEqual([])
   expect(await titles('iglesia-a')).toEqual(['Canto elegido', 'Título escrito'])
   expect(await preview()).toContain('Título escrito')
 })

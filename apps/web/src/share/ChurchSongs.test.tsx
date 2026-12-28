@@ -8,6 +8,7 @@ import type { Church } from '../calendar/model'
 import { ChurchSongsPage } from './ChurchSongsPage'
 import { SharePage } from './SharePage'
 import { SongListPage } from './SongListPage'
+import type { SongPage } from './share-api'
 import { stubShare } from './share-test-utils'
 
 vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-ficticio' }), UserButton: () => <button>Cuenta</button> }))
@@ -15,8 +16,8 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear() })
 
 // Solo datos ficticios.
 const songs = [{ id: 's1', title: 'Bendito ficticio', author: 'Autora Uno', visible: true }, { id: 's2', title: 'Himno inventado', author: '', visible: false }]
-function server({ address = null as string | null, church, owner = false, fails = {} as Record<string, { status: number; body: unknown }> }: { address?: string | null; church?: Partial<Church>; owner?: boolean; fails?: Record<string, { status: number; body: unknown }> } = {}) {
-  const page = { address, songs: songs.map((song) => ({ ...song })) }
+function server({ address = null as string | null, more = [] as SongPage['songs'], church, owner = false, fails = {} as Record<string, { status: number; body: unknown }> }: { address?: string | null; more?: SongPage['songs']; church?: Partial<Church>; owner?: boolean; fails?: Record<string, { status: number; body: unknown }> } = {}) {
+  const page = { address, songs: [...songs, ...more].map((song) => ({ ...song })) }
   const writes: Array<{ url: string; body: Record<string, unknown> }> = []
   stubShare({ church, links: [], extra: (url, init) => {
     if (url === '/api/access') return { body: { owner } }
@@ -103,6 +104,14 @@ test('each song is shown or hidden with its switch, and a failure puts it back',
   fireEvent.click(await screen.findByRole('switch', { name: /Bendito ficticio/ }))
   expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo guardar')
   expect(screen.getByRole('switch', { name: /Bendito ficticio/ })).toBeChecked()
+})
+
+test('a song still to be registered says it is not on the page yet and is not counted as shown', async () => {
+  server({ address: 'betel', more: [{ id: 's3', title: 'Título escrito', author: '', visible: true, pending: true }] })
+  app('/compartir/cantos')
+  expect(await screen.findByRole('switch', { name: /Título escrito/ })).toBeChecked()
+  expect(screen.getByText(/^Por registrar\. Saldrá en el enlace/)).toBeInTheDocument()
+  expect(screen.getByText('1 canto visible · 1 por registrar · 1 oculto')).toBeInTheDocument()
 })
 
 test('a list asked before a change and answered after it does not undo the switch', async () => {
