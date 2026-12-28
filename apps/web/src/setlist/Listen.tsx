@@ -29,8 +29,8 @@ function Options({ ids, total }: { ids: string[]; total: number }) {
   const api = useApiFetch()
   const joined = ids.join(',')
   // La lista es temporal: se pide al abrir la hoja, para que el toque sea un enlace directo y el teléfono abra la aplicación.
-  // Abierta, no se vuelve a pedir; al cerrarla se olvida.
-  const music = useQuery({ queryKey: ['youtube-list', joined], queryFn: () => api<{ list: string }>(`/api/youtube-list?ids=${joined}`), retry: false, staleTime: Infinity, gcTime: 0 })
+  // Abierta, no se vuelve a pedir; al cerrarla se olvida. YouTube a veces rechaza un pedido y acepta el siguiente: se intenta dos veces.
+  const music = useQuery({ queryKey: ['youtube-list', joined], queryFn: () => api<{ list: string }>(`/api/youtube-list?ids=${joined}`), retry: 1, staleTime: Infinity, gcTime: 0 })
   return (
     <div className="grid gap-3">
       <p className="m-0 text-text-2">
