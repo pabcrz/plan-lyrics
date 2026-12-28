@@ -354,13 +354,52 @@ test('without network the sheet says so instead of preparing forever, and the li
   expect(await screen.findByRole('link', { name: 'YouTube Music' })).toBeTruthy()
 })
 
+test('YouTube refuses a request now and then: the sheet asks once more before giving up', async () => {
+  stubSetlist({ canEdit: false, entries: [youtubeSong('e1', 'aaaaaaaaaaa')] })
+  const server = globalThis.fetch
+  let asked = 0
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (!url.startsWith('/api/youtube-list')) return server(url, init)
+    return ++asked === 1 ? new Response('{}', { status: 502 }) : new Response(JSON.stringify({ list: 'TLGGficticio1' }), { status: 200 })
+  }))
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Escuchar' }))
+  expect(await screen.findByRole('link', { name: 'YouTube Music' }, { timeout: 3000 })).toBeTruthy()
+  expect(asked).toBe(2)
+})
+
+test('opening «Escuchar» again reuses the YouTube Music list for an hour, then asks for a new one', async () => {
+  stubSetlist({ canEdit: false, entries: [youtubeSong('e1', 'aaaaaaaaaaa')] })
+  const server = globalThis.fetch
+  let asked = 0
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.startsWith('/api/youtube-list') ? new Response(JSON.stringify({ list: `TLGGficticio${++asked}` }), { status: 200 }) : server(url, init))))
+  page()
+  const listen = await screen.findByRole('button', { name: 'Escuchar' })
+  const list = () => screen.getByRole('link', { name: 'YouTube Music' }).getAttribute('href')?.split('list=')[1]
+  const reopen = async () => {
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Escuchar el setlist' }), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'YouTube Music' })).toBeNull())
+    fireEvent.click(listen)
+  }
+  fireEvent.click(listen)
+  await screen.findByRole('link', { name: 'YouTube Music' })
+  await reopen()
+  expect(list()).toBe('TLGGficticio1')
+  expect(asked).toBe(1)
+
+  vi.setSystemTime(Date.now() + 61 * 60_000)
+  await reopen()
+  await waitFor(() => expect(list()).toBe('TLGGficticio2'))
+  expect(asked).toBe(2)
+})
+
 test('if YouTube Music fails the sheet says so and YouTube still opens; with no YouTube link there is no «Escuchar»', async () => {
   stubSetlist({ canEdit: false, entries: [youtubeSong('e1', 'aaaaaaaaaaa')] })
   const server = globalThis.fetch
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.startsWith('/api/youtube-list') ? new Response('{}', { status: 502 }) : server(url, init))))
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Escuchar' }))
-  expect(await screen.findByText('No se pudo preparar la lista en YouTube Music. Ábrela en YouTube.')).toBeTruthy()
+  expect(await screen.findByText('No se pudo preparar la lista en YouTube Music. Ábrela en YouTube.', {}, { timeout: 3000 })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'YouTube' })).toBeTruthy()
   expect(screen.queryByRole('link', { name: 'YouTube Music' })).toBeNull()
   cleanup()
