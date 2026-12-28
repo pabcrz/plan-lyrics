@@ -1,12 +1,13 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ProposalPage } from './ProposalPage'
 import type { ProposalView } from './proposal-api'
 
 // La página del director es pública: no usa Clerk.
 vi.mock('@clerk/react', () => ({}))
+beforeEach(() => { vi.stubGlobal('scrollTo', vi.fn()) })
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear() })
 
 const base: ProposalView = {
@@ -163,6 +164,41 @@ test('once the service is published the list is read-only', async () => {
   expect(await screen.findByText('Este servicio ya se publicó')).toBeTruthy()
   expect(picked()).toEqual(['Bendito ficticio', 'Himno inventado'])
   expect(screen.queryByRole('button', { name: /^(Enviar|Agregar|Quitar) / })).toBeNull()
+})
+
+test('changes that were not sent before the service was published are said to be lost, and only those', async () => {
+  serve([base, { ...base, state: 'CLOSED', list: [item('s3')], songs: [] }], () => new Response(JSON.stringify({ error: 'Proposal closed' }), { status: 409 }))
+  open()
+  await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
+  add('Bendito ficticio')
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar lista' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('Tus últimos cambios no se enviaron')
+  expect(picked()).toEqual(['Himno inventado'])
+  expect(screen.queryByText('Tienes cambios sin enviar')).toBeNull()
+  cleanup()
+  // Lo pendiente ya coincide con lo publicado: no se perdió nada.
+  localStorage.setItem('plan-lyrics.propuesta.abcdefghijkl', JSON.stringify({ base: [], picked: [item('s3')] }))
+  serve([{ ...base, state: 'CLOSED', list: [item('s3')], songs: [] }])
+  open()
+  await screen.findByText('Este servicio ya se publicó')
+  expect(screen.queryByText(/no se enviaron/)).toBeNull()
+})
+
+test('after sending, whatever the result, the page goes up to where the notice is', async () => {
+  const scrollTo = vi.fn()
+  vi.stubGlobal('scrollTo', scrollTo)
+  const answers = [new Response('{}', { status: 500 }), new Response(JSON.stringify({ ...base, state: 'SENT', version: 4, list: [item('s1')] }))]
+  serve([base], () => answers.shift()!)
+  open()
+  await screen.findByRole('button', { name: 'Agregar Bendito ficticio' })
+  add('Bendito ficticio')
+  expect(scrollTo).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar lista' }))
+  await screen.findByText(/No se pudo enviar/)
+  await waitFor(() => expect(scrollTo.mock.calls).toEqual([[0, 0]]))
+  fireEvent.click(screen.getByRole('button', { name: 'Enviar lista' }))
+  await screen.findByText('Tu lista ya está en el borrador')
+  await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(2))
 })
 
 test('a link that does not work says so the same way whatever the reason', async () => {
