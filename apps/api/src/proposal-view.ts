@@ -39,7 +39,7 @@ export function publicProposalRoutes(db: PrismaClient | undefined, now: () => Da
     const row = await db.proposalLink.findUnique({
       where: { tokenHash: hashToken(token) },
       select: {
-        id: true, churchId: true, serviceId: true, activeUntil: true, revokedAt: true, proposedAt: true, submissions: true,
+        id: true, churchId: true, serviceId: true, revokedAt: true, proposedAt: true, submissions: true,
         service: { select: { title: true, date: true, slot: true, status: true, setlistVersion: true, setlist: { where: { songId: { not: null } }, orderBy: { position: 'asc' }, select: { song: { select: { id: true, title: true, author: true, pending: true } } } }, director: { select: { person: { select: { name: true } } } } } },
         church: { select: { name: true, songRepeatUnit: true, songRepeatAmount: true, newSongLeadWeeks: true } },
       },

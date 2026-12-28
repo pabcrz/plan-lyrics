@@ -33,7 +33,7 @@ const publicly = (path: string) => api.request(`/api/public/churches/${path}`)
 const titles = async (address: string) => (await json<{ songs: Array<{ title: string }> }>(await publicly(`${address}/songs`))).songs.map(song => song.title)
 
 /** A song with published lyrics, in the repertoire of the churches given. */
-async function song(title: string, { owner = null as string | null, churches = [] as string[], published = true, ...rest }: { owner?: string | null; churches?: string[]; published?: boolean; visibleToCongregation?: boolean; replacesSongId?: string; baseSongId?: string } = {}) {
+async function song(title: string, { owner = null as string | null, churches = [] as string[], published = true, ...rest }: { owner?: string | null; churches?: string[]; published?: boolean; pending?: boolean; visibleToCongregation?: boolean; replacesSongId?: string; baseSongId?: string } = {}) {
   const verse = await db.sectionType.findFirstOrThrow({ where: { system: 'VERSE' } })
   return (await db.song.create({ data: {
     title, author: 'Autora Uno', titleKey: nameKey(title), authorKey: nameKey('Autora Uno'), churchId: owner, bpm: 72, links: ['https://youtu.be/ejemplo'], ...rest,
@@ -67,6 +67,19 @@ test('a church that edited a General song shows its version, not both', async ()
   await song('Canto base (versión)', { owner: 'church-a', churches: ['church-a'], replacesSongId: original, baseSongId: original })
   expect(await titles('iglesia-a')).toEqual(['Canto base (versión)'])
   expect(await titles('iglesia-b')).toEqual(['Canto base'])
+})
+
+test('a song a director typed stays off the public page until an editor confirms it', async () => {
+  await pages()
+  await song('Canto elegido', { churches: ['church-a'] })
+  const typed = await song('Título escrito', { owner: 'church-a', churches: ['church-a'], pending: true })
+  const preview = async () => (await api.request('/cantos/iglesia-a')).text()
+  expect(await titles('iglesia-a')).toEqual(['Canto elegido'])
+  expect((await publicly(`iglesia-a/songs/${typed}/lyrics`)).status).toBe(404)
+  expect(await preview()).not.toContain('Título escrito')
+  expect((await call('editor', 'PATCH', `/api/songs/${typed}`, { title: 'Título escrito', author: '' })).status).toBe(200)
+  expect(await titles('iglesia-a')).toEqual(['Canto elegido', 'Título escrito'])
+  expect(await preview()).toContain('Título escrito')
 })
 
 test('the lyrics open only through a page that shows the song, published and without chords', async () => {
