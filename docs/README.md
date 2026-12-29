@@ -5,6 +5,7 @@ Lectura recomendada: primero el producto; consulta las demás guías según tu t
 | Documento | Responsabilidad | Cuándo leerlo |
 |---|---|---|
 | [Producto](producto.md) | Única fuente de requisitos, prioridades y alcance. | Para entender o proponer comportamiento del producto. |
+| [Pendientes](pendientes.md) | Lista única de lo pedido o encontrado que aún no se hace. | Al empezar una tarea y al terminarla. |
 | [Propuesta técnica](propuesta-tecnica.md) | Orientación técnica subordinada al producto. | Al explorar arquitectura o decisiones técnicas. |
 | [Diseño](propuestas/diseno.md) | Propuesta separada de pantallas, componentes y sistema visual. | Antes de diseñar o implementar interfaces. |
 | [Diseño visual](design.md) | Fundamentos, componentes y pantallas HTML de referencia (propuesta v0). | Antes de implementar o ampliar interfaces. |
