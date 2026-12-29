@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { DEFAULT_ROLES, DIRECTOR_KEY, combinationAllowed, newRestrictionBody, newRoleBody, roleNameTaken, sameRestriction, sortedPair } from './role-rules.js'
+import { DEFAULT_ROLES, DIRECTOR_KEY, combinationAllowed, newRestrictionBody, newRoleBody, roleNameTaken, sortedPair } from './role-rules.js'
 
 const defaults = [{ first: DIRECTOR_KEY, second: 'drums' }]
 
@@ -25,8 +25,6 @@ test('names collide ignoring case and accents, and Dirigir is reserved', () => {
 test('a pair has no order: (a, b) and (b, a) are the same restriction', () => {
   expect(sortedPair('b', 'a')).toEqual({ first: 'a', second: 'b' })
   expect(sortedPair('a', 'b')).toEqual({ first: 'a', second: 'b' })
-  expect(sameRestriction({ first: 'x', second: 'y' }, { first: 'y', second: 'x' })).toBe(true)
-  expect(sameRestriction({ first: 'x', second: 'y' }, { first: 'x', second: 'z' })).toBe(false)
 })
 
 test('the restriction body takes exactly two role keys and no church', () => {

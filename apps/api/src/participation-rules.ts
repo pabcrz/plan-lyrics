@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { combinationAllowed, DIRECTOR_KEY, type Restriction } from './role-rules.js'
 import { weekdayOf } from './service-rules.js'
 
-/** Clave de la única secuencia de la modalidad «entre todos los servicios». */
+/** Clave con la que se guarda la única secuencia de cada rol. */
 export const SHARED_WEEKDAY = -1
 
 const personId = z.string().trim().min(1).max(64)
@@ -13,7 +13,7 @@ export const participationBody = z.strictObject({ takeTurns: z.boolean(), onePer
 export type Sequence = { weekday: number; memberIds: string[]; nextPersonId: string | null }
 export type RolePlan = {
   roleId: string; roleName: string; habitualIds: string[]
-  rotationOn: boolean; mode: 'BY_DAY' | 'SHARED'; startsOn: string | null; sequences: Sequence[]
+  rotationOn: boolean; sequences: Sequence[]
   /** Weekdays (0 = Sunday) each person can go; nobody listed, or an empty list, can go any day. */
   availability?: Readonly<Record<string, readonly number[]>>
 }
@@ -28,14 +28,13 @@ export const canGo = (plan: RolePlan, id: string, date: string) => {
 }
 
 /**
- * Who takes the next turn of the role on `date`, advancing that sequence's cursor. Nobody takes it before the
- * reference date or when the sequence has no active person. Removed people are skipped by never being a member here.
+ * Who takes the next turn of the role on `date`, advancing that sequence's cursor. Nobody takes it when
+ * the sequence has no active person. Removed people are skipped by never being a member here.
  * Whoever cannot go that weekday is passed over, and the cursor moves on from the person who took the turn.
  */
 export function takeTurn(plan: RolePlan, date: string, active: ReadonlySet<string>): string | null {
-  if (!plan.rotationOn || !plan.startsOn || date < plan.startsOn) return null
-  const key = plan.mode === 'SHARED' ? SHARED_WEEKDAY : weekdayOf(date)
-  const sequence = plan.sequences.find(candidate => candidate.weekday === key)
+  if (!plan.rotationOn) return null
+  const sequence = plan.sequences.find(candidate => candidate.weekday === SHARED_WEEKDAY)
   const members = sequence?.memberIds.filter(id => active.has(id)) ?? []
   if (!sequence || members.length === 0) return null
   const start = Math.max(0, members.indexOf(sequence.nextPersonId ?? ''))
@@ -91,7 +90,7 @@ export function previewTurns(plan: RolePlan, dates: readonly string[], active: R
  */
 export function teamPlan(roleId: string, roleName: string, team: string[], takeTurns: boolean, nextPersonId: string | null, availability: RolePlan['availability'] = {}): RolePlan {
   return {
-    roleId, roleName, habitualIds: takeTurns ? [] : team, rotationOn: takeTurns, mode: 'SHARED', startsOn: '0001-01-01',
+    roleId, roleName, habitualIds: takeTurns ? [] : team, rotationOn: takeTurns,
     sequences: [{ weekday: SHARED_WEEKDAY, memberIds: team, nextPersonId }], availability,
   }
 }

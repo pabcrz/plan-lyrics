@@ -130,5 +130,4 @@ test('a tab still open on the previous version, which sends the old rotation swi
   const saved = await call('admin', 'PUT', '/api/active-church', { ...valid, usesRotation: true })
   expect(saved.status).toBe(200)
   expect(await saved.json()).not.toHaveProperty('usesRotation')
-  expect(await db.church.findUnique({ where: { id: 'church-a' }, select: { usesRotation: true } })).toEqual({ usesRotation: false })
 })

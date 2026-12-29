@@ -22,15 +22,13 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 - En escritorio, «Nueva predicación» ocupa todo el ancho; en Canciones y Personas el botón va arriba a la derecha (2026-12-12).
 - En la pantalla del canto, con «Tono y vista» abierto, el tono base aparece tres veces (2026-12-12).
 - Quien toca en un tono distinto del que suena no ve «Guardar este tono» y la pantalla no explica por qué (2026-12-22).
+- El [plan de producto](producto.md) todavía describe turnos por día de la semana, el interruptor «Usa rotación de turnos» y una fecha de referencia. La aplicación usa el equipo de cada rol con una sola secuencia. Falta confirmar que el plan se actualice así (2026-12-29).
 
 ## Mantenimiento
 
-- **Dependencias con avisos de seguridad:** subir `pnpm` a 12.10.0 y `hono` a 4.13.26. Los demás avisos dependen de Prisma.
-- **Turnos:** quitar el modo «por día» y la fecha de inicio de `participation-rules.ts`; solo los usan las pruebas.
-- **Columnas viejas:** `Church.usesRotation` y `habitualIds`, `rotationOn`, `mode` y `startsOn` de `RolePlan`. Primero se quitan los usos, se publica y después se borran con una migración.
-- **Nombres sin uso:** `NewLinkBody`, `statusText`, `sameRestriction` y `beatMs`.
-- **`Field` pone la ayuda en un `<p>`** y la de «Notas internas» es una lista: React avisa en desarrollo.
-- **Consultas simultáneas dentro de una transacción:** `pg` 9 dejará de admitirlas; revisar antes de actualizar.
+- **Columnas viejas:** `Church.usesRotation` y `habitualIds`, `rotationOn`, `mode` y `startsOn` de `RolePlan`, con el enum `RotationMode`. El código ya no las usa; se borran con una migración cuando producción tenga esa versión.
+- **Dependencias con avisos de seguridad sin corrección directa:** los que quedan vienen de Prisma, `jsdom` y `typescript-eslint`; revisarlos cuando esos paquetes se actualicen.
+- **`pg` 9:** no actualizar hasta que Prisma deje de cargar relaciones en paralelo dentro de una transacción. El código propio ya hace esas consultas una por una.
 - **Límite de peticiones por minuto:** se cuenta en cada instancia de Vercel, no en total. Prioridad baja.
 
 ## Publicación

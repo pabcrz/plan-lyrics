@@ -191,7 +191,8 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
       if (!await tx.churchPerson.findFirst({ where: { ...activeLink(church.churchId), personId }, select: { personId: true } })) return 'missing' as const
       const { canDirect, canPreach, canPlay, availableDays, ...personal } = body.data
       if (personal.name !== undefined || personal.email !== undefined) {
-        const [everyone, current] = await Promise.all([tx.person.findMany({ select: { id: true, name: true, email: true } }), tx.person.findUniqueOrThrow({ where: { id: personId }, select: { id: true, name: true, email: true } })])
+        const everyone = await tx.person.findMany({ select: { id: true, name: true, email: true } })
+        const current = await tx.person.findUniqueOrThrow({ where: { id: personId }, select: { id: true, name: true, email: true } })
         const same = findSameAfterEdit(everyone, current, personal)
         if (same) return await clash(tx, church.churchId, same)
       }
@@ -363,10 +364,8 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
       if (directorId && directorId !== current.directorId) {
         if (current.preaching?.preacherId === directorId) return 'both' as const
         if (!await tx.churchPerson.findFirst({ where: { ...activeLink(church.churchId), personId: directorId, canDirect: true }, select: { personId: true } })) return 'invalid' as const
-        const [held, restrictions] = await Promise.all([
-          tx.assignment.findMany({ where: { serviceId: id, personId: directorId }, select: { roleId: true } }),
-          tx.roleRestriction.findMany({ where: { churchId: church.churchId }, select: { first: true, second: true } }),
-        ])
+        const held = await tx.assignment.findMany({ where: { serviceId: id, personId: directorId }, select: { roleId: true } })
+        const restrictions = await tx.roleRestriction.findMany({ where: { churchId: church.churchId }, select: { first: true, second: true } })
         if (!combinationAllowed(restrictions, [...held.flatMap(row => row.roleId ? [row.roleId] : []), DIRECTOR_KEY])) return 'combination' as const
       }
       const updated = await tx.service.update({
