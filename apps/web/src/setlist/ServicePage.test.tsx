@@ -393,20 +393,94 @@ test('opening «Escuchar» again reuses the YouTube Music list for an hour, then
   expect(asked).toBe(2)
 })
 
-test('if YouTube Music fails the sheet says so and YouTube still opens; with no YouTube link there is no «Escuchar»', async () => {
-  stubSetlist({ canEdit: false, entries: [youtubeSong('e1', 'aaaaaaaaaaa')] })
+test('if YouTube Music fails the sheet offers each song there, in order, and YouTube still opens; with no YouTube link there is no «Escuchar»', async () => {
+  stubSetlist({ canEdit: false, entries: [youtubeSong('e1', 'aaaaaaaaaaa'), song('e3', lib[2], { link: 'https://open.spotify.com/track/x' }), youtubeSong('e2', 'ccccccccccc', { link: 'https://youtu.be/bbbbbbbbbbb?t=3' }), youtubeSong('e1', 'aaaaaaaaaaa', { id: 'e4' })] })
   const server = globalThis.fetch
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.startsWith('/api/youtube-list') ? new Response('{}', { status: 502 }) : server(url, init))))
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Escuchar' }))
-  expect(await screen.findByText('No se pudo preparar la lista en YouTube Music. Ábrela en YouTube.', {}, { timeout: 3000 })).toBeTruthy()
+  expect(await screen.findByText('No se pudo preparar la lista en YouTube Music. Abre los cantos uno por uno.', {}, { timeout: 3000 })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'YouTube' })).toBeTruthy()
+  // The same videos as the list: without the song that is only on Spotify, and with the one that is sung twice.
+  const songs = within(screen.getByRole('list', { name: 'Cantos en YouTube Music' })).getAllByRole('link')
+  expect(songs.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+    ['1Canto e1', 'https://music.youtube.com/watch?v=aaaaaaaaaaa'],
+    ['2Canto e2', 'https://music.youtube.com/watch?v=bbbbbbbbbbb'],
+    ['3Canto e1', 'https://music.youtube.com/watch?v=aaaaaaaaaaa'],
+  ])
   expect(screen.queryByRole('link', { name: 'YouTube Music' })).toBeNull()
   cleanup()
   stubSetlist({ canEdit: false, entries: [song('e3', lib[2], { link: 'https://open.spotify.com/track/x' })] })
   page()
   await screen.findByRole('link', { name: 'Modo en vivo' })
   expect(screen.queryByRole('button', { name: 'Escuchar' })).toBeNull()
+})
+
+test('after the list fails, coming back from a song keeps the songs in place and does not ask again; a new network does', async () => {
+  stubSetlist({ canEdit: false, entries: [youtubeSong('e1', 'aaaaaaaaaaa')] })
+  const server = globalThis.fetch
+  let asked = 0
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (!url.startsWith('/api/youtube-list')) return server(url, init)
+    asked++
+    return new Response('{}', { status: 502 })
+  }))
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Escuchar' }))
+  await screen.findByRole('list', { name: 'Cantos en YouTube Music' }, { timeout: 3000 })
+  expect(asked).toBe(2)
+  try {
+    await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true) })
+    expect(screen.getByRole('list', { name: 'Cantos en YouTube Music' })).toBeTruthy()
+    expect(asked).toBe(2)
+    await act(async () => { onlineManager.setOnline(false); onlineManager.setOnline(true) })
+    await waitFor(() => expect(asked).toBe(3))
+    expect(screen.getByRole('list', { name: 'Cantos en YouTube Music' })).toBeTruthy()
+  } finally { focusManager.setFocused(undefined); onlineManager.setOnline(true) }
+})
+
+test('an expired YouTube Music list is renewed on coming back; if that fails, the songs take its place', async () => {
+  stubSetlist({ canEdit: false, entries: [youtubeSong('e1', 'aaaaaaaaaaa')] })
+  const server = globalThis.fetch
+  let asked = 0
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (!url.startsWith('/api/youtube-list')) return server(url, init)
+    return ++asked <= 2 ? new Response(JSON.stringify({ list: `TLGGficticio${asked}` }), { status: 200 }) : new Response('{}', { status: 502 })
+  }))
+  const comeBack = () => act(async () => { focusManager.setFocused(false); focusManager.setFocused(true) })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Escuchar' }))
+  await screen.findByRole('link', { name: 'YouTube Music' })
+  try {
+    vi.setSystemTime(Date.now() + 61 * 60_000)
+    await comeBack()
+    await waitFor(() => expect(screen.getByRole('link', { name: 'YouTube Music' }).getAttribute('href')).toContain('list=TLGGficticio2'))
+
+    vi.setSystemTime(Date.now() + 61 * 60_000)
+    await comeBack()
+    expect(await screen.findByRole('list', { name: 'Cantos en YouTube Music' }, { timeout: 3000 })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'YouTube Music' })).toBeNull()
+    expect(asked).toBe(4)
+    await comeBack()
+    expect(asked).toBe(4)
+  } finally { focusManager.setFocused(undefined) }
+})
+
+test('opened again without network after a failure, the sheet says there is no network', async () => {
+  stubSetlist({ canEdit: false, entries: [youtubeSong('e1', 'aaaaaaaaaaa')] })
+  const server = globalThis.fetch
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => (url.startsWith('/api/youtube-list') ? new Response('{}', { status: 502 }) : server(url, init))))
+  page()
+  const listen = await screen.findByRole('button', { name: 'Escuchar' })
+  fireEvent.click(listen)
+  await screen.findByRole('list', { name: 'Cantos en YouTube Music' }, { timeout: 3000 })
+  fireEvent.keyDown(screen.getByRole('dialog', { name: 'Escuchar el setlist' }), { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('list', { name: 'Cantos en YouTube Music' })).toBeNull())
+  try {
+    act(() => onlineManager.setOnline(false))
+    fireEvent.click(listen)
+    expect(await screen.findByText('Sin conexión: YouTube Music necesita internet.')).toBeTruthy()
+  } finally { act(() => onlineManager.setOnline(true)) }
 })
 
 test('a member only reads: no handle, no add button, and the song opens its own screen', async () => {
