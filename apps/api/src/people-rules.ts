@@ -35,7 +35,17 @@ const phone = z.string().trim().transform(value => value || null).pipe(z.string(
 // Vacío significa «sin correo».
 const email = z.string().trim().transform(value => value.toLowerCase() || null).pipe(z.email().max(254).nullable())
 
-export const personRolesBody = z.strictObject({ roleIds: z.array(z.string().trim().min(1).max(64)).max(60).refine(ids => new Set(ids).size === ids.length) })
+const roleIds = z.array(z.string().trim().min(1).max(64)).max(60).refine(ids => new Set(ids).size === ids.length)
+// `add` and `remove` keep what someone else changed meanwhile; `roleIds` replaces the whole list (installed apps of earlier versions send it).
+const roleChange = { roleIds: roleIds.optional(), add: roleIds.optional(), remove: roleIds.optional() }
+const something = (body: object) => Object.values(body).some(value => value !== undefined)
+export const personRolesBody = z.strictObject(roleChange).refine(something)
+type RoleChange = z.infer<typeof personRolesBody>
+
+/** Roles that must belong to the church: the ones being given, never the ones being taken away. */
+export const rolesGiven = ({ roleIds = [], add = [] }: RoleChange) => [...new Set([...roleIds, ...add])]
+export const rolesAfter = (current: readonly string[], { roleIds = [...current], add = [], remove = [] }: RoleChange) =>
+  [...new Set([...roleIds, ...add])].filter(id => !remove.includes(id))
 
 // La iglesia nunca forma parte del cuerpo: siempre es la iglesia activa de quien llama.
 // `canDirect` and `canPreach` say which jobs the pickers offer this person for; both are off unless asked for.
@@ -51,5 +61,5 @@ export const peopleRoleQuery = z.enum(['direct', 'preach', 'play'])
 export const platformPersonBody = z.strictObject({ name, phone: phone.optional(), email: email.optional() })
 export const platformPersonPatch = z.strictObject({ name: name.optional(), phone: phone.nullable().optional(), email: email.nullable().optional() }).refine(body => Object.values(body).some(value => value !== undefined))
 // Los roles musicales solo existen para quien está en el grupo de alabanza.
-export const platformLinkBody = z.strictObject({ canPlay: z.boolean(), canDirect: z.boolean(), canPreach: z.boolean(), roleIds: personRolesBody.shape.roleIds })
-  .refine(body => body.roleIds.length === 0 || body.canPlay)
+// Lo que no viene se queda como está.
+export const platformLinkBody = z.strictObject({ ...roles, ...roleChange }).refine(something)

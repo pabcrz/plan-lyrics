@@ -154,8 +154,8 @@ export function usePersonActions() {
     await refresh()
     return saved
   }, [api, refresh])
-  const setRoles = useCallback(async (id: string, roleIds: string[]) => {
-    const saved = await api<{ roleIds: string[] }>(`/api/people/${encodeURIComponent(id)}/roles`, { method: 'PUT', body: { roleIds } })
+  const setRoles = useCallback(async (id: string, change: { add?: string[]; remove?: string[] }) => {
+    const saved = await api<{ roleIds: string[] }>(`/api/people/${encodeURIComponent(id)}/roles`, { method: 'PUT', body: change })
     await Promise.all([refresh(), client.invalidateQueries({ queryKey: ['participations'] })])
     return saved
   }, [api, client, refresh])

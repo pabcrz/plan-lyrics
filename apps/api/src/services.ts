@@ -6,7 +6,7 @@ import { safeErrorCode } from './errors.js'
 import { batchPeriod, createBatch } from './batches.js'
 import { generateForServices, leaveAhead, lockChurch, servicesAhead } from './participation-generation.js'
 import { checkSettings } from './settings-rules.js'
-import { findSameAfterEdit, findSamePerson, lockPeople, newPersonBody, peopleRoleQuery, personPatch, personRolesBody } from './people-rules.js'
+import { findSameAfterEdit, findSamePerson, lockPeople, newPersonBody, peopleRoleQuery, personPatch, personRolesBody, rolesAfter, rolesGiven } from './people-rules.js'
 import { singleLine, TOPIC_MAX } from './preaching-rules.js'
 import { closedDateBody, dateCapacity, isoDate, monthQuery, newServiceBody, planEdit, planSlot, servicePatch, todayInZone, visibleTo, listedFor, ownAssignments, partsOf, turnOf, type Parts, type Viewer } from './service-rules.js'
 import { DIRECTOR_KEY, combinationAllowed } from './role-rules.js'
@@ -224,18 +224,23 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
     const personId = c.req.param('personId')
     const body = personRolesBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
+    const given = rolesGiven(body.data)
     const result = await db.$transaction(async tx => {
       await lockChurch(tx, church.churchId)
-      if (await tx.musicalRole.count({ where: { churchId: church.churchId, id: { in: body.data.roleIds } } }) !== body.data.roleIds.length) return 'invalid' as const
+      if (await tx.musicalRole.count({ where: { churchId: church.churchId, id: { in: given } } }) !== given.length) return 'invalid' as const
+      const where = { ...activeLink(church.churchId), personId }
+      const link = await tx.churchPerson.findFirst({ where, select: { canPlay: true, roleIds: true } })
+      if (!link) return 'missing' as const
       // Only the worship group holds musical roles; taking all of them away is always allowed.
-      if (body.data.roleIds.length > 0 && !await tx.churchPerson.findFirst({ where: { ...activeLink(church.churchId), personId }, select: { canPlay: true } }).then(row => row?.canPlay ?? true)) return 'not-in-group' as const
-      const changed = await tx.churchPerson.updateMany({ where: { ...activeLink(church.churchId), personId }, data: { roleIds: body.data.roleIds } })
-      return changed.count > 0 ? 'ok' as const : 'missing' as const
+      if (given.length > 0 && !link.canPlay) return 'not-in-group' as const
+      const roleIds = rolesAfter(link.roleIds, body.data)
+      await tx.churchPerson.updateMany({ where, data: { roleIds } })
+      return { roleIds }
     })
     if (result === 'missing') return c.json({ error: 'Not found' }, 404)
     if (result === 'invalid') return c.json({ error: 'Invalid request' }, 400)
     if (result === 'not-in-group') return c.json({ error: 'Not in worship group' }, 409)
-    return c.json({ roleIds: body.data.roleIds })
+    return c.json(result)
   }))
 
   // Removing ends the person's membership of this directory; the person and past services stay, and in services ahead their roles turn pending and they stop directing or preaching.

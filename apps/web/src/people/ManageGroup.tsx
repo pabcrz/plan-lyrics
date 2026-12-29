@@ -3,7 +3,7 @@ import { Notice, Sheet, Switch } from '../ui'
 import { ApiError, usePersonActions } from '../calendar/api'
 import { useRoles } from '../calendar/roles-api'
 import type { Church, Person } from '../calendar/model'
-import { RoleChips, toggled } from './RoleChips'
+import { RoleChips, roleChange, toggled } from './RoleChips'
 
 export type Group = 'play' | 'direct' | 'preach'
 
@@ -42,8 +42,10 @@ export function ManageGroup({ church, group, people, onClose }: { church: Church
   function toggleRole(person: Person, roleId: string) {
     const previous = rolesOf(person)
     const next = toggled(previous, roleId)
+    // Lo marcado se ve de inmediato; al terminar manda otra vez la lista del servidor, con lo que haya cambiado otra persona.
+    const settle = () => setChosen((current) => Object.fromEntries(Object.entries(current).filter(([id]) => id !== person.id)))
     setChosen((current) => ({ ...current, [person.id]: next }))
-    void run(person.id, () => setRoles(person.id, next), () => setChosen((current) => ({ ...current, [person.id]: previous })), () => 'No se pudieron guardar los roles. Inténtalo de nuevo.')
+    void run(person.id, () => setRoles(person.id, roleChange(previous, next)).then(settle), settle, () => 'No se pudieron guardar los roles. Inténtalo de nuevo.')
   }
 
   return (

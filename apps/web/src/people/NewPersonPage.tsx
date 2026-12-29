@@ -8,7 +8,7 @@ import { ApiError, usePersonActions } from '../calendar/api'
 import type { Church } from '../calendar/model'
 import { PersonRoles, type RoleFlags } from '../calendar/PersonRoles'
 import { useRoles } from '../calendar/roles-api'
-import { RoleChips, toggled } from './RoleChips'
+import { RoleChips, roleChange, toggled } from './RoleChips'
 import { PhoneField, phoneError, phoneStored } from './phone'
 
 export function NewPersonPage() {
@@ -59,7 +59,7 @@ function Form({ church }: { church: Church }) {
       const person = created ? { id: created } : await create({ name: name.trim(), ...(phone ? { phone: phoneStored(phone) as string } : {}), ...(email.trim() ? { email: email.trim() } : {}), ...jobs, ...(reuse ? { reuse: true } : {}) })
       if (roleIds.length > 0 && !created) {
         setCreated(person.id)
-        try { await setRoles(person.id, roleIds) } catch { setFailure('La persona ya quedó registrada, pero no se pudieron guardar sus roles. Asígnalos desde su ficha.'); setSending(false); return }
+        try { await setRoles(person.id, roleChange([], roleIds)) } catch { setFailure('La persona ya quedó registrada, pero no se pudieron guardar sus roles. Asígnalos desde su ficha.'); setSending(false); return }
       }
       if (inviting) {
         setCreated(person.id)

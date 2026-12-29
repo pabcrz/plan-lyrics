@@ -49,6 +49,13 @@ export const passagesText = (passages: ReadonlyArray<string>) => passages.join('
 export const textPassages = (text: string) => text.split(/\r?\n/).map((line) => line.trim().replace(/\s+/g, ' ')).filter(Boolean)
 
 export type PreachingForm = { preacherId: string | null; topic: string; passages: string; notes: string }
+
+/** Lo que cambió entre dos estados del formulario, ya con la forma que recibe la API. */
+export function changedFields(before: PreachingForm, after: PreachingForm) {
+  const body = (form: PreachingForm) => ({ preacherId: form.preacherId, topic: form.topic.trim().replace(/\s+/g, ' '), passages: textPassages(form.passages), notes: form.notes })
+  const old = body(before)
+  return Object.fromEntries(Object.entries(body(after)).filter(([field, value]) => JSON.stringify(value) !== JSON.stringify(old[field as keyof typeof old]))) as Partial<typeof old>
+}
 type Field = 'topic' | 'passages' | 'notes'
 
 /** Campos que exceden un límite, para mostrar el error junto a cada uno. */

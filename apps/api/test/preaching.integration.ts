@@ -342,3 +342,17 @@ test('the monthly plan lists every service with everything the viewer may read, 
   await db.church.update({ where: { id: 'church-b' }, data: { usesPreaching: true } })
   try { expect(await (await call('b-editor', 'GET', '/api/preaching?month=2026-11')).json()).toEqual([]) } finally { await db.church.update({ where: { id: 'church-b' }, data: { usesPreaching: false } }) }
 })
+
+test('saving one field keeps what someone else changed in the others', async () => {
+  const id = await create('2026-11-13')
+  await save('editor', id, section())
+  expect((await save('admin', id, { notes: 'Notas nuevas' })).status).toBe(200)
+  expect(await json(await save('editor', id, { topic: 'Otro tema' }))).toMatchObject({ preacher: { id: luis }, topic: 'Otro tema', passages: ['Hebreos 11:1', 'Romanos 10:17'], notes: 'Notas nuevas' })
+  // Emptying the last field removes the section; a single field creates it.
+  await save('editor', id, { preacherId: null, passages: [], notes: '' })
+  expect(await db.servicePreaching.count({ where: { serviceId: id } })).toBe(1)
+  await save('editor', id, { topic: '' })
+  expect(await db.servicePreaching.count({ where: { serviceId: id } })).toBe(0)
+  expect(await json(await save('editor', id, { topic: 'Solo tema' }))).toMatchObject({ preacher: null, topic: 'Solo tema', passages: [], notes: '' })
+  expect((await save('editor', id, {})).status).toBe(400)
+})

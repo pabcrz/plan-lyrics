@@ -30,11 +30,10 @@ describe('preaching body', () => {
     })
   })
 
-  test('the preacher may be missing, but the field is required', () => {
-    expect(preachingBody.parse(body({ preacherId: null })).preacherId).toBeNull()
-    const rest: Record<string, unknown> = body()
-    delete rest.preacherId
-    expect(preachingBody.safeParse(rest).success).toBe(false)
+  test('only the fields that come are changed; an empty body is rejected', () => {
+    expect(preachingBody.parse({ preacherId: null })).toEqual({ preacherId: null })
+    expect(preachingBody.parse({ topic: ' La  fe ' })).toEqual({ topic: 'La fe' })
+    expect(preachingBody.safeParse({}).success).toBe(false)
   })
 
   test('a church, or any other field, is rejected', () => {
@@ -53,9 +52,9 @@ describe('preaching body', () => {
   })
 
   test('only a section with something in it is stored', () => {
-    expect(isEmptyPreaching(preachingBody.parse(body({ preacherId: null, topic: ' ', passages: [' '], notes: '\n' })))).toBe(true)
+    expect(isEmptyPreaching({ preacherId: null, topic: '', passages: [], notes: '' })).toBe(true)
     for (const over of [{ preacherId: 'p1' }, { topic: 'x' }, { passages: ['x'] }, { notes: 'x' }]) {
-      expect(isEmptyPreaching(preachingBody.parse(body({ preacherId: null, topic: '', passages: [], notes: '', ...over })))).toBe(false)
+      expect(isEmptyPreaching({ preacherId: null, topic: '', passages: [], notes: '', ...over })).toBe(false)
     }
   })
 

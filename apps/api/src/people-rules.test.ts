@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { findSameAfterEdit, findSamePerson, newPersonBody, nameKey, personPatch, personRolesBody } from './people-rules.js'
+import { findSameAfterEdit, findSamePerson, newPersonBody, nameKey, personPatch, personRolesBody, rolesAfter } from './people-rules.js'
 
 describe('nameKey', () => {
   test('ignores case, accents and extra spaces', () => {
@@ -87,5 +87,11 @@ describe('person roles', () => {
     expect(personRolesBody.parse({ roleIds: [] }).roleIds).toEqual([])
     expect(personRolesBody.safeParse({ roleIds: ['a', 'a'] }).success).toBe(false)
     expect(personRolesBody.safeParse({ roleIds: ['a'], churchId: 'x' }).success).toBe(false)
+    expect(personRolesBody.safeParse({}).success).toBe(false)
+  })
+
+  test('a change adds and removes over what is stored now; the whole list replaces it', () => {
+    expect(rolesAfter(['a', 'b'], personRolesBody.parse({ add: ['c', 'a'], remove: ['b', 'gone'] }))).toEqual(['a', 'c'])
+    expect(rolesAfter(['a', 'b'], personRolesBody.parse({ roleIds: ['c'] }))).toEqual(['c'])
   })
 })

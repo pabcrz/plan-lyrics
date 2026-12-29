@@ -32,7 +32,7 @@ function stub(over: { owner?: boolean; fail?: Record<string, Reply> } = {}) {
     if (url.endsWith('/impact')) return reply(200, { services: 2, assignments: 1, hasAccount: url.includes('/p2/') })
     if (url === '/api/platform/people' && method === 'POST') return reply(201, { id: 'new', name: 'Prueba', phone: null, email: null, hasAccount: false, churches: [] })
     if (method === 'PATCH') return reply(200, { ...people[0], ...JSON.parse(String(init?.body)) })
-    if (method === 'PUT') return reply(200, { id: 'c2', ...JSON.parse(String(init?.body)) })
+    if (method === 'PUT') return reply(200, { id: 'c2', canPlay: false, canDirect: false, canPreach: false, roleIds: [], ...JSON.parse(String(init?.body)) })
     if (method === 'DELETE') return reply(204)
     return reply(404, { error: 'x' })
   }))
@@ -104,6 +104,16 @@ test('assigns to another church without groups, or with groups and roles of that
   fireEvent.click(within(betel).getByRole('switch', { name: 'Predica' }))
   fireEvent.click(within(betel).getByRole('button', { name: 'Asignar a Betel' }))
   await waitFor(() => expect(writes(more)).toEqual([{ method: 'PUT', url: '/api/platform/people/p2/churches/c1', body: { canPlay: true, canDirect: false, canPreach: true, roleIds: ['r-drums'] } }]))
+})
+
+test('editing a church sends only what changed', async () => {
+  const calls = stub()
+  app()
+  fireEvent.click(await screen.findByRole('button', { name: /^Carlos Ruiz/ }))
+  const betel = await screen.findByRole('region', { name: 'Iglesia Betel' })
+  fireEvent.click(within(betel).getByRole('button', { name: 'Batería' }))
+  fireEvent.click(within(betel).getByRole('button', { name: 'Guardar cambios' }))
+  await waitFor(() => expect(writes(calls)).toEqual([{ method: 'PUT', url: '/api/platform/people/p1/churches/c1', body: { add: ['r-drums'], remove: [] } }]))
 })
 
 test('only churches that use preaching offer it, and turning the worship group off drops the roles', async () => {

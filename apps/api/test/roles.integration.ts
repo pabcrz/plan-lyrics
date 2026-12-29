@@ -137,6 +137,19 @@ test('deleting a role takes it away from the people who had it, so they can get 
   expect((await give([...await held(), replacement])).status).toBe(200)
 })
 
+test('adding or removing a role keeps the ones someone else changed', async () => {
+  const [drums, guitar] = [await idOf('Batería'), await idOf('Guitarra')]
+  const where = { churchId_personId: { churchId: 'church-a', personId: 'person-a' } }
+  const change = (body: unknown) => call('admin', 'PUT', '/api/people/person-a/roles', body)
+  await db.churchPerson.update({ where, data: { canPlay: true, roleIds: [guitar] } })
+  expect(await (await change({ add: [drums] })).json()).toEqual({ roleIds: [guitar, drums] })
+  // Removing a role that was already deleted is not an error; adding one is.
+  expect(await (await change({ remove: [guitar, 'rol-borrado'] })).json()).toEqual({ roleIds: [drums] })
+  expect((await change({ add: ['rol-borrado'] })).status).toBe(400)
+  await db.churchPerson.update({ where, data: { canPlay: false, roleIds: [] } })
+  expect((await change({ add: [drums] })).status).toBe(409)
+})
+
 test('the cleanup migration drops the ids of roles that no longer exist and keeps the order of the rest', async () => {
   const [drums, guitar] = [await idOf('Batería'), await idOf('Guitarra')]
   const where = { churchId_personId: { churchId: 'church-a', personId: 'person-a' } }

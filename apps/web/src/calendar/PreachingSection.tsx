@@ -4,7 +4,7 @@ import { ApiError, usePeople } from './api'
 import { formatDaySlot, todayIn } from './dates'
 import type { Service } from './model'
 import { PersonList } from './PeopleSheet'
-import { formIssues, LIMITS, parseNotes, passagesText, textPassages, type NoteBlock, type PreachingForm } from './preaching'
+import { changedFields, formIssues, LIMITS, parseNotes, passagesText, type NoteBlock, type PreachingForm } from './preaching'
 import { usePreaching, usePreachingActions, usePreachingTurns, type Preaching } from './preaching-api'
 
 const failureText = (error: unknown) => {
@@ -110,7 +110,9 @@ function TextArea({ label, help, error, rows, ...rest }: { label: string; help?:
 export function EditBody({ service, data, onClose, onDone }: { service: Service; data: Preaching; onClose: () => void; onDone: (message: string) => void }) {
   const people = usePeople(true)
   const actions = usePreachingActions()
-  const [form, setForm] = useState<PreachingForm>({ preacherId: data.preacher?.id ?? null, topic: data.topic, passages: passagesText(data.passages), notes: data.notes ?? '' })
+  // Lo que había al abrir: `data` puede actualizarse mientras se escribe.
+  const [opened] = useState<PreachingForm>({ preacherId: data.preacher?.id ?? null, topic: data.topic, passages: passagesText(data.passages), notes: data.notes ?? '' })
+  const [form, setForm] = useState(opened)
   const [choosing, setChoosing] = useState(false)
   const [failure, setFailure] = useState('')
   const [sending, setSending] = useState(false)
@@ -121,10 +123,12 @@ export function EditBody({ service, data, onClose, onDone }: { service: Service;
   const change = (patch: Partial<PreachingForm>) => { setForm({ ...form, ...patch }); setFailure('') }
 
   async function submit() {
+    const body = changedFields(opened, form)
+    if (Object.keys(body).length === 0) return onClose()
     setSending(true)
     setFailure('')
     try {
-      await actions.save(service.id, { preacherId: form.preacherId, topic: form.topic.trim().replace(/\s+/g, ' '), passages: textPassages(form.passages), notes: form.notes })
+      await actions.save(service.id, body)
       onDone('Predicación guardada')
     } catch (caught) {
       setFailure(failureText(caught))
