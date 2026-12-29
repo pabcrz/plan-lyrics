@@ -224,3 +224,17 @@ test('whoever cannot edit the library gets no duplicate', async () => {
   await screen.findAllByRole('listitem')
   expect(screen.queryByRole('button', { name: 'Duplicar como arreglo nuevo' })).not.toBeInTheDocument()
 })
+
+test('the metronome takes the tempo of the song and does not play by itself', async () => {
+  stubLyrics({ song: { title: 'Canción de ejemplo', author: '', bpm: 72 } })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Metrónomo, 72 BPM' }))
+  expect(screen.getByRole('textbox', { name: 'BPM' })).toHaveValue('72')
+  expect(screen.getByRole('button', { name: 'Iniciar' })).toBeInTheDocument()
+})
+
+test('without a BPM the metronome starts at 80', async () => {
+  stubLyrics({ song: { title: 'Canción de ejemplo', author: '', bpm: null } })
+  page()
+  expect(await screen.findByRole('button', { name: 'Metrónomo, 80 BPM' })).toBeInTheDocument()
+})

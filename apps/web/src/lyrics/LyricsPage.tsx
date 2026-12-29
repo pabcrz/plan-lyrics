@@ -10,6 +10,7 @@ import { playingKeys, useShownLyrics } from './shown-lyrics'
 import { KeyControl, NoteControl } from './KeyControl'
 import { useSongPreferences } from './song-preferences'
 import { navState, type Lyrics } from './lyrics-model'
+import { FloatingMetronome } from '../setlist/MetronomePanel'
 import { referenceOrigin, useSaveEntryKey } from '../setlist/setlist-api'
 import { SongSections, ViewControls } from './SongSections'
 import { useViewPrefs, withOrder } from './view-prefs'
@@ -174,7 +175,7 @@ export function LyricsPage() {
       {/* Atrás regresa a donde se abrió la letra, sin apilar otra pantalla. */}
       <EditHeader title="Letra" onBack={() => goBack(back)}
         action={stored?.canEdit ? <Button variant="quiet" aria-label="Editar canción" onClick={() => void navigate(`/canciones/${encodeURIComponent(songId)}/editar`)}>Editar</Button> : undefined} />
-      <main className="flex-1 pb-4">
+      <main className="flex-1 pb-24">
         {query.isPending && <p role="status" className="m-0 p-4 text-text-2">Cargando la letra…</p>}
         {query.isError && !stored && <div className="grid gap-4 p-4"><LyricsLoadFailure error={query.error} onRetry={() => void query.refetch()} /></div>}
         {lyrics && stored && (
@@ -215,6 +216,8 @@ export function LyricsPage() {
           </>
         )}
       </main>
+      {/* Con otro BPM (se editó el canto) empieza de nuevo: el metrónomo solo toma el tempo al cambiar de canción. */}
+      {lyrics && <FloatingMetronome key={lyrics.bpm} song={{ id: songId, title: lyrics.title ?? title ?? '', bpm: lyrics.bpm }} className="bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] lg:bottom-6" />}
       <Sheet open={keeping !== null} onClose={() => setKeeping(null)} title={canService ? `¿Dónde guardar ${keeping}?` : '¿Cambiar el tono base?'}>
         <div className="grid gap-3">
           {canService && (
