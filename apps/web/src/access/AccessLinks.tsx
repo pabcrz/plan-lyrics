@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router'
 import { Button, Icon } from '../ui'
+import { useSongProposals } from '../platform/song-proposals-api'
 import { useAccess } from './access-api'
 
 /** Entrada a «Cuentas», solo para el superadministrador y los gestores de cuentas (la API lo vuelve a comprobar). */
@@ -22,4 +23,13 @@ export function AllPeopleLink() {
   const access = useAccess()
   if (!access.data?.owner) return null
   return <Button variant="secondary" block onClick={() => void navigate('/todas-las-personas')}>Todas las personas<Icon name="right" /></Button>
+}
+
+/** Entrada a «Propuestas de cantos», con cuántas esperan: solo el superadministrador (la API lo vuelve a comprobar). */
+export function SongProposalsLink() {
+  const navigate = useNavigate()
+  const access = useAccess()
+  const waiting = useSongProposals(access.data?.owner === true).data?.length
+  if (!access.data?.owner) return null
+  return <Button variant="secondary" block onClick={() => void navigate('/propuestas-de-cantos')}>{waiting ? `Propuestas de cantos (${waiting})` : 'Propuestas de cantos'}<Icon name="right" /></Button>
 }

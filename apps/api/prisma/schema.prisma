@@ -414,7 +414,8 @@ model Song {
 
 // What a church proposes to General: a new song (the song has no baseSongId) or a version of an existing one. The song is
 // private to the church until the platform owner resolves it: as a replacement of the original, as one more version, or rejected.
-// `baseLyricsVersion` is the version of the original's lyrics the proposal was made on; resolving one made on an older version is refused.
+// `baseLyricsVersion` is the version of the original's lyrics when it was sent: the reviewer is told when General moved on since.
+// The proposal of a version accepted as a replacement ends up on the original, because the version disappears.
 // User ids are not foreign keys (as person ids in RolePlan): a removed account must not erase the history.
 model SongProposal {
   id String @id @default(cuid())

@@ -34,6 +34,8 @@ export type Lyrics = { order?: OrderEntry[]; title?: string; author?: string; bp
   makesCopy?: boolean; replacedBy?: string
   /** Canto que solo tiene esta iglesia. `toGeneral`, solo para quien administra la plataforma: puede pasar a General, o antes debe pasar su original. */
   ofChurch?: boolean; toGeneral?: 'ready' | 'original'
+  /** Canto de esta iglesia que se puede proponer a General: listo, después de su original, ya enviado, o rechazado (se puede volver a enviar). */
+  propose?: 'ready' | 'original' | 'sent' | 'rejected'
   /** Solo en la respuesta de un guardado que creó o alcanzó la versión de la iglesia. */
   songId?: string }
 

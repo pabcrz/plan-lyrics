@@ -1,4 +1,5 @@
 import { AllPeoplePage } from '../platform/AllPeoplePage'
+import { SongProposalPage, SongProposalsPage } from '../platform/SongProposalsPage'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router'
 import { ChurchesPage } from './ChurchesPage'
 import { AccessPage } from '../access/AccessPage'
@@ -61,6 +62,8 @@ export function ProductRoutes() {
       <Route path="/personas/nueva" element={<NewPersonPage />} />
       <Route path="/personas/:personId" element={<PersonPage />} />
       <Route path="/todas-las-personas" element={<AllPeoplePage />} />
+      <Route path="/propuestas-de-cantos" element={<SongProposalsPage />} />
+      <Route path="/propuestas-de-cantos/:proposalId" element={<SongProposalPage />} />
       <Route path="/compartir" element={<SharePage />} />
       <Route path="/compartir/cantos" element={<ChurchSongsPage />} />
       <Route path="/compartir/enlace" element={<NewLinkPage />} />

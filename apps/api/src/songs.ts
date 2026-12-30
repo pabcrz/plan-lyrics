@@ -10,11 +10,12 @@ import { rememberSongs } from './church-songs.js'
 import { canEditSong, churchVersion, idsForChurch, editorRights, sectionCopy, toGeneral, versionSections } from './church-version.js'
 import { generalSongs, notReplaced, visibleSongs } from './song-scope.js'
 import { churchSongBody, churchSongsBody, createSongBody, songListQuery, songPageBody, songPatchBody } from './setlist-rules.js'
+import type { Tx } from './lyrics.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 const songSelect = { id: true, title: true, author: true, bpm: true } as const
 /** Otra canción con el mismo título y autor (la más antigua), o `null`. Es un aviso, no una identidad: la identidad es el id. */
-const sameSong = (db: Pick<PrismaClient, 'song'>, keys: { titleKey: string; authorKey: string }, scope: Prisma.SongWhereInput, exceptId?: string) =>
+export const sameSong = (db: Pick<PrismaClient, 'song'>, keys: { titleKey: string; authorKey: string }, scope: Prisma.SongWhereInput, exceptId?: string) =>
   db.song.findFirst({ where: { ...keys, AND: [scope], ...(exceptId ? { id: { not: exceptId } } : {}) }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: songSelect })
 /** Songs per page of the library list; a full page means there may be more (`offset`). */
 const PAGE_SIZE = 50
@@ -36,6 +37,29 @@ const createdForChurch = (db: PrismaClient, churchId: string, data: Prisma.SongC
   await rememberSongs(tx, churchId, [created.id])
   return created
 })
+
+/**
+ * A church song enters General as the same song: its lyrics, setlists and personal keys stay with it, and the church keeps
+ * it in its repertoire. What the church hid enters hidden. Only the platform owner decides it, and there is no way back:
+ * other churches may already use it. `asVersion` also takes the version that stands in place of a General song, as one
+ * more song beside it. Whatever was proposed about it is resolved. Answers why it was refused, or null.
+ */
+export async function enterGeneral(tx: Tx, id: string, { resolvedById, title, asVersion = false }: { resolvedById: string; title?: string; asVersion?: boolean }) {
+  await tx.$queryRaw`SELECT id FROM "Song" WHERE id = ${id} FOR UPDATE`
+  const song = await tx.song.findUnique({ where: { id }, select: { churchId: true, titleKey: true, authorKey: true, replacesSongId: true, base: { select: { churchId: true } } } })
+  if (!song) return { status: 404 as const, error: 'Not found' }
+  if (song.churchId === null) return null
+  const state = toGeneral(asVersion ? { ...song, replacesSongId: null } : song)
+  if (state !== 'ready') return { status: 409 as const, error: state === 'original' ? 'Original in church' : 'Song replaces another' }
+  const titleKey = title === undefined ? song.titleKey : nameKey(title)
+  const existing = await sameSong(tx, { titleKey, authorKey: song.authorKey }, generalSongs)
+  if (existing) return { status: 409 as const, error: 'Song exists', existing }
+  const link = await tx.churchSong.findUnique({ where: { churchId_songId: { churchId: song.churchId, songId: id } }, select: { hidden: true } })
+  await tx.song.update({ where: { id }, data: { churchId: null, replacesSongId: null, title, titleKey, pending: false, visibleToCongregation: !link?.hidden }, select: { id: true } })
+  await rememberSongs(tx, song.churchId, [id])
+  await tx.songProposal.updateMany({ where: { songId: id, status: 'PENDING' }, data: { status: 'ACCEPTED_ADDITIONAL', resolvedById, resolvedAt: new Date() } })
+  return null
+}
 
 export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => Date = () => new Date()) {
   const routes = new Hono<SessionEnvironment>()
@@ -244,24 +268,13 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     return c.json(await createdForChurch(db, church.churchId, { ...data, ...keys, lyrics, base: { connect: { id: source.baseSongId ?? source.id } }, ...(churchId ? { owner: { connect: { id: churchId } } } : {}) }), 201)
   }))
 
-  // A church song enters General as the same song: its lyrics, setlists and personal keys stay with it, and the church keeps
-  // it in its repertoire. What the church hid enters hidden. Only the platform owner decides it, and there is no way back: other churches may already use it.
+  // The platform owner moves a song of the church they work in straight to General, without a proposal.
   routes.post('/api/songs/:songId/general', guarded(db, 'song_promotion_failed', async (c, db, church) => {
     if (!(await editorRights(db, c.get('clerkSubject'))).owner) return c.json({ error: 'Forbidden' }, 403)
     const id = c.req.param('songId')!
-    const refused = await db.$transaction(async tx => {
-      await tx.$queryRaw`SELECT id FROM "Song" WHERE id = ${id} FOR UPDATE`
-      const song = await tx.song.findFirst({ where: { id, ...visibleSongs(church.churchId) }, select: { churchId: true, titleKey: true, authorKey: true, replacesSongId: true, base: { select: { churchId: true } }, churches: { where: { churchId: church.churchId }, select: { hidden: true } } } })
-      if (!song) return { status: 404 as const, error: 'Not found' }
-      if (song.churchId === null) return null
-      const state = toGeneral(song)
-      if (state !== 'ready') return { status: 409 as const, error: state === 'original' ? 'Original in church' : 'Song replaces another' }
-      const existing = await sameSong(tx, { titleKey: song.titleKey, authorKey: song.authorKey }, generalSongs)
-      if (existing) return { status: 409 as const, error: 'Song exists', existing }
-      await tx.song.update({ where: { id }, data: { churchId: null, pending: false, visibleToCongregation: !song.churches[0]?.hidden }, select: { id: true } })
-      await rememberSongs(tx, song.churchId, [id])
-      return null
-    })
+    const { id: resolvedById } = await db.user.findUniqueOrThrow({ where: { clerkSubject: c.get('clerkSubject') }, select: { id: true } })
+    const refused = await db.$transaction(async tx =>
+      await tx.song.findFirst({ where: { id, ...visibleSongs(church.churchId) }, select: { id: true } }) ? enterGeneral(tx, id, { resolvedById }) : { status: 404 as const, error: 'Not found' })
     if (!refused) return c.json({ id })
     const { status, ...body } = refused
     return c.json(body, status)
