@@ -297,3 +297,11 @@ test('a member never gets to change the base key', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Medio tono arriba' }))
   expect(screen.queryByRole('button', { name: 'Guardar como tono base' })).not.toBeInTheDocument()
 })
+
+test('opened from a notice, the lyrics switch to the church that sent it', async () => {
+  localStorage.setItem('plan-lyrics.activeChurch', 'church-a')
+  stubLyrics({ sections: chorded, key: 'G' })
+  mountAt(<Routes><Route path="/canciones/:songId/letra" element={<LyricsPage />} /></Routes>, '/canciones/c1/letra?iglesia=church-b')
+  await screen.findAllByText('Em')
+  expect(localStorage.getItem('plan-lyrics.activeChurch')).toBe('church-b')
+})
