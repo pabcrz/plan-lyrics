@@ -16,7 +16,6 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 - En escritorio, «Nueva predicación» ocupa todo el ancho; en Canciones y Personas el botón va arriba a la derecha (2026-12-12).
 - En la pantalla del canto, con «Tono y vista» abierto, el tono base aparece tres veces (2026-12-12).
 - Quien toca en un tono distinto del que suena no ve «Guardar este tono» y la pantalla no explica por qué (2026-12-22).
-- El [plan de producto](producto.md) todavía describe turnos por día de la semana, el interruptor «Usa rotación de turnos» y una fecha de referencia. La aplicación usa el equipo de cada rol con una sola secuencia. Falta confirmar que el plan se actualice así (2026-12-29).
 - Si General pierde una sección, los setlists de otras iglesias con orden propio dejan de mostrar esa parte sin aviso para ellas. Al aceptar una propuesta se avisa a quien revisa; al quitar una sección editando General, no (2026-12-30).
 - La iglesia ve en el canto si su propuesta a General sigue en revisión o no se aceptó, pero no recibe una notificación con la decisión (2026-12-29).
 
@@ -30,12 +29,13 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 
 ## Publicación
 
-- **Producción está atrás de `develop`:** faltan la propuesta que llega al borrador, los arreglos de «Escuchar», el metrónomo en el canto, el guardado parcial de predicación y roles, y las propuestas de cantos a General. Antes de fusionar a `main` van el respaldo de Neon y la migración `20261224120000_proposal_to_draft`; ver [despliegue](despliegue.md).
+- **Producción está atrás de `develop`:** faltan la propuesta que llega al borrador, los arreglos de «Escuchar», el metrónomo en el canto, el guardado parcial de predicación y roles, «Alabanza» en la imagen y el PDF del servicio, y las propuestas de cantos a General. Antes de fusionar a `main` van el respaldo de Neon y la migración `20261224120000_proposal_to_draft`; ver [despliegue](despliegue.md).
 - Revisar si todavía existe la rama de Neon `respaldo-antes-release-pr230-2026-12-22` y borrarla si ya no hace falta.
 
 ## Sin probar en uso real
 
 - Proponer un canto a General y aceptarlo con cuentas reales, con la notificación en el teléfono.
+- Guardar una predicación y unos roles con una cuenta real, para confirmar que solo viaja lo que cambió.
 - En un teléfono: ritmo del metrónomo al oído, enlaces que abren YouTube Music y notificaciones.
 - En producción: crear un enlace para compartir, enviar una invitación y guardar cambios.
 - Cuenta de integrante sin permiso de edición, en una pantalla de 375 px.
