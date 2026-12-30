@@ -7,6 +7,7 @@ import { guarded } from './active-guard.js'
 import { todayInZone } from './service-rules.js'
 import { blockedSongs } from './song-rules.js'
 import { rememberSongs } from './church-songs.js'
+import { tellChurch, type PushSender } from './push.js'
 import { canEditSong, churchVersion, idsForChurch, editorRights, sectionCopy, toGeneral, versionSections } from './church-version.js'
 import { generalSongs, notReplaced, visibleSongs } from './song-scope.js'
 import { churchSongBody, churchSongsBody, createSongBody, songListQuery, songPageBody, songPatchBody } from './setlist-rules.js'
@@ -61,7 +62,7 @@ export async function enterGeneral(tx: Tx, id: string, { resolvedById, title, as
   return null
 }
 
-export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => Date = () => new Date()) {
+export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => Date = () => new Date(), push?: PushSender) {
   const routes = new Hono<SessionEnvironment>()
   for (const path of ['/api/songs', '/api/songs/*', '/api/song-page']) {
     routes.use(path, requireSession(config))
@@ -273,11 +274,22 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     if (!(await editorRights(db, c.get('clerkSubject'))).owner) return c.json({ error: 'Forbidden' }, 403)
     const id = c.req.param('songId')!
     const { id: resolvedById } = await db.user.findUniqueOrThrow({ where: { clerkSubject: c.get('clerkSubject') }, select: { id: true } })
-    const refused = await db.$transaction(async tx =>
-      await tx.song.findFirst({ where: { id, ...visibleSongs(church.churchId) }, select: { id: true } }) ? enterGeneral(tx, id, { resolvedById }) : { status: 404 as const, error: 'Not found' })
-    if (!refused) return c.json({ id })
-    const { status, ...body } = refused
-    return c.json(body, status)
+    let proposal: { churchId: string; song: { title: string } } | null = null
+    const refused = await db.$transaction(async tx => {
+      if (!await tx.song.findFirst({ where: { id, ...visibleSongs(church.churchId) }, select: { id: true } })) return { status: 404 as const, error: 'Not found' }
+      // Locked before looking, so a decision taken at the same time does not get told twice.
+      await tx.$queryRaw`SELECT id FROM "Song" WHERE id = ${id} FOR UPDATE`
+      proposal = await tx.songProposal.findFirst({ where: { songId: id, status: 'PENDING' }, select: { churchId: true, song: { select: { title: true } } } })
+      return enterGeneral(tx, id, { resolvedById })
+    })
+    if (refused) {
+      const { status, ...body } = refused
+      return c.json(body, status)
+    }
+    // It may have had a proposal waiting: this accepts it, so the church hears it as from the review.
+    const told = proposal as { churchId: string; song: { title: string } } | null
+    if (told) await tellChurch(db, push, told.churchId, resolvedById, `General aceptó «${told.song.title}»`, id)
+    return c.json({ id })
   }))
 
   // A song that is no longer sung goes with its lyrics; one in any setlist is never deleted (the database restricts it),
