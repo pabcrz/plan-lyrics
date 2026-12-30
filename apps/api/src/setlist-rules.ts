@@ -6,7 +6,7 @@ export const MAX_ENTRIES = 100
 /** Moves every position out of the way while a setlist is renumbered (never reached by MAX_ENTRIES). */
 export const POSITION_OFFSET = 1000
 
-const text = (max: number) => z.string().transform(value => value.trim().replace(/\s+/g, ' ')).pipe(z.string().min(1).max(max))
+export const text = (max: number) => z.string().transform(value => value.trim().replace(/\s+/g, ' ')).pipe(z.string().min(1).max(max))
 
 const REFERENCE_HOSTS = ['youtube.com', 'youtu.be', 'spotify.com', 'spotify.link', 'spotify.app.link']
 /** A manual reference link: http(s) to YouTube or Spotify (any subdomain), without credentials. */
@@ -106,6 +106,30 @@ export function blockEnd(entries: readonly Placed[], momentId: string) {
   if (index < 0) return -1
   do index++; while (entries[index]?.momentId === momentId)
   return index
+}
+
+/**
+ * The setlist after the director sends `desired` (song ids in order; the ones not in `entries` are new). Moments stay where
+ * they are and the songs that stay keep their entry; reordering them swaps who sits in each place, so a place inside a
+ * moment stays inside it. A new song goes right after the one before it (inside the moment only when it lands between two of
+ * its songs), or at the end when nothing follows it.
+ */
+export function mergeSongs<T extends Placed>(entries: readonly T[], desired: readonly string[]): Array<T | { id: null; songId: string; momentId: string | null }> {
+  const bySong = new Map(entries.flatMap(entry => entry.songId ? [[entry.songId, entry] as const] : []))
+  const staying = desired.filter(songId => bySong.has(songId))
+  const places = entries.filter(entry => entry.songId === null || desired.includes(entry.songId))
+  let next = 0
+  const list: Array<T | { id: null; songId: string; momentId: string | null }> =
+    places.map(place => place.songId === null ? place : { ...bySong.get(staying[next++]!)!, momentId: place.momentId })
+  const lastStaying = staying.length === 0 ? -1 : desired.indexOf(staying.at(-1)!)
+  desired.forEach((songId, index) => {
+    if (bySong.has(songId)) return
+    if (index > lastStaying) { list.push({ id: null, songId, momentId: null }); return }
+    const before = index === 0 ? -1 : list.findIndex(entry => entry.songId === desired[index - 1])
+    const block = list[before]?.momentId ?? null
+    list.splice(before + 1, 0, { id: null, songId, momentId: block && list[before + 1]?.momentId === block ? block : null })
+  })
+  return list
 }
 
 /** Where a loose entry asked at `position` goes: never inside a block, so a position there moves right after it. */

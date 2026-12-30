@@ -7,14 +7,16 @@ import { guarded } from './active-guard.js'
 import { todayInZone } from './service-rules.js'
 import { blockedSongs } from './song-rules.js'
 import { rememberSongs } from './church-songs.js'
+import { tellChurch, type PushSender } from './push.js'
 import { canEditSong, churchVersion, idsForChurch, editorRights, sectionCopy, toGeneral, versionSections } from './church-version.js'
 import { generalSongs, notReplaced, visibleSongs } from './song-scope.js'
 import { churchSongBody, churchSongsBody, createSongBody, songListQuery, songPageBody, songPatchBody } from './setlist-rules.js'
+import type { Tx } from './lyrics.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 
 const songSelect = { id: true, title: true, author: true, bpm: true } as const
 /** Otra canción con el mismo título y autor (la más antigua), o `null`. Es un aviso, no una identidad: la identidad es el id. */
-const sameSong = (db: Pick<PrismaClient, 'song'>, keys: { titleKey: string; authorKey: string }, scope: Prisma.SongWhereInput, exceptId?: string) =>
+export const sameSong = (db: Pick<PrismaClient, 'song'>, keys: { titleKey: string; authorKey: string }, scope: Prisma.SongWhereInput, exceptId?: string) =>
   db.song.findFirst({ where: { ...keys, AND: [scope], ...(exceptId ? { id: { not: exceptId } } : {}) }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: songSelect })
 /** Songs per page of the library list; a full page means there may be more (`offset`). */
 const PAGE_SIZE = 50
@@ -37,7 +39,30 @@ const createdForChurch = (db: PrismaClient, churchId: string, data: Prisma.SongC
   return created
 })
 
-export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => Date = () => new Date()) {
+/**
+ * A church song enters General as the same song: its lyrics, setlists and personal keys stay with it, and the church keeps
+ * it in its repertoire. What the church hid enters hidden. Only the platform owner decides it, and there is no way back:
+ * other churches may already use it. `asVersion` also takes the version that stands in place of a General song, as one
+ * more song beside it. Whatever was proposed about it is resolved. Answers why it was refused, or null.
+ */
+export async function enterGeneral(tx: Tx, id: string, { resolvedById, title, asVersion = false }: { resolvedById: string; title?: string; asVersion?: boolean }) {
+  await tx.$queryRaw`SELECT id FROM "Song" WHERE id = ${id} FOR UPDATE`
+  const song = await tx.song.findUnique({ where: { id }, select: { churchId: true, titleKey: true, authorKey: true, replacesSongId: true, base: { select: { churchId: true } } } })
+  if (!song) return { status: 404 as const, error: 'Not found' }
+  if (song.churchId === null) return null
+  const state = toGeneral(asVersion ? { ...song, replacesSongId: null } : song)
+  if (state !== 'ready') return { status: 409 as const, error: state === 'original' ? 'Original in church' : 'Song replaces another' }
+  const titleKey = title === undefined ? song.titleKey : nameKey(title)
+  const existing = await sameSong(tx, { titleKey, authorKey: song.authorKey }, generalSongs)
+  if (existing) return { status: 409 as const, error: 'Song exists', existing }
+  const link = await tx.churchSong.findUnique({ where: { churchId_songId: { churchId: song.churchId, songId: id } }, select: { hidden: true } })
+  await tx.song.update({ where: { id }, data: { churchId: null, replacesSongId: null, title, titleKey, pending: false, visibleToCongregation: !link?.hidden }, select: { id: true } })
+  await rememberSongs(tx, song.churchId, [id])
+  await tx.songProposal.updateMany({ where: { songId: id, status: 'PENDING' }, data: { status: 'ACCEPTED_ADDITIONAL', resolvedById, resolvedAt: new Date() } })
+  return null
+}
+
+export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => Date = () => new Date(), push?: PushSender) {
   const routes = new Hono<SessionEnvironment>()
   for (const path of ['/api/songs', '/api/songs/*', '/api/song-page']) {
     routes.use(path, requireSession(config))
@@ -71,7 +96,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
       }
       return usage
     }
-    const select = { ...songSelect, visibleToCongregation: true, churches: { where: { churchId: church.churchId }, select: { isNew: true } }, lyrics: { select: { key: true, _count: { select: { sections: true } }, sections: { where: { chordPro: { not: null } }, select: { id: true }, take: 1 } } } } as const
+    const select = { ...songSelect, visibleToCongregation: true, pending: true, churches: { where: { churchId: church.churchId }, select: { isNew: true } }, lyrics: { select: { key: true, _count: { select: { sections: true } }, sections: { where: { chordPro: { not: null } }, select: { id: true }, take: 1 } } } } as const
     let rows
     let usage: Map<string, { lastUsed: string | null; uses: number }>
     if (query.data.sort === 'uses') {
@@ -89,8 +114,8 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     // With the service being planned, the strict repetition rule of the church marks the songs that cannot go in it.
     // Only whoever plans sees it: the date of a conflict can come from a draft.
     const blocked = query.data.serviceId && church.canEdit ? await blockedSongs(db, church, query.data.serviceId, rows.map(row => row.id)) : new Map<string, string>()
-    return c.json(rows.map(({ lyrics, churches, ...song }) => ({
-      ...song, inChurch: churches.length > 0, isNew: churches[0]?.isNew ?? false, key: lyrics?.key ?? null, hasLyrics: (lyrics?._count.sections ?? 0) > 0, hasChords: (lyrics?.sections.length ?? 0) > 0,
+    return c.json(rows.map(({ lyrics, churches, pending, ...song }) => ({
+      ...song, ...(pending ? { pending } : {}), inChurch: churches.length > 0, isNew: churches[0]?.isNew ?? false, key: lyrics?.key ?? null, hasLyrics: (lyrics?._count.sections ?? 0) > 0, hasChords: (lyrics?.sections.length ?? 0) > 0,
       lastUsed: usage.get(song.id)?.lastUsed ?? null, uses: usage.get(song.id)?.uses ?? 0,
       ...(query.data.serviceId ? { blockedBy: blocked.get(song.id) ?? null } : {}),
     })))
@@ -140,9 +165,9 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     const mine = { churchId: church.churchId }
     const [{ songPage }, songs] = await Promise.all([
       db.church.findUniqueOrThrow({ where: { id: church.churchId }, select: { songPage: true } }),
-      db.song.findMany({ where: { AND: [visibleSongs(church.churchId), notReplaced(false, church.churchId)], churches: { some: mine } }, orderBy: [{ titleKey: 'asc' }, { authorKey: 'asc' }], select: { id: true, title: true, author: true, churches: { where: mine, select: { hidden: true } } } }),
+      db.song.findMany({ where: { AND: [visibleSongs(church.churchId), notReplaced(false, church.churchId)], churches: { some: mine } }, orderBy: [{ titleKey: 'asc' }, { authorKey: 'asc' }], select: { id: true, title: true, author: true, pending: true, churches: { where: mine, select: { hidden: true } } } }),
     ])
-    return c.json({ address: songPage, songs: songs.map(({ churches, ...song }) => ({ ...song, visible: !churches[0]!.hidden })) })
+    return c.json({ address: songPage, songs: songs.map(({ churches, pending, ...song }) => ({ ...song, ...(pending ? { pending } : {}), visible: !churches[0]!.hidden })) })
   }))
 
   // Turning the page on makes the name of the church and its own songs public, so it is for whoever administers it.
@@ -211,7 +236,7 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
       const lyrics = key === undefined ? {} : { lyrics: { upsert: { create: { key }, update: { key, version: { increment: 1 } } } } }
       const shared = stored.churchId === null && rights.general
       if (!shared && visibleToCongregation !== undefined) await tx.churchSong.updateMany({ where: { churchId: church.churchId, songId: id }, data: { hidden: !visibleToCongregation } })
-      return tx.song.update({ where: { id }, data: { ...song, ...(shared ? { visibleToCongregation } : {}), ...keys, ...lyrics }, select: songSelect })
+      return tx.song.update({ where: { id }, data: { ...song, ...(shared ? { visibleToCongregation } : {}), ...keys, ...lyrics, pending: false }, select: songSelect })
     })
     if (updated === 'missing') return c.json({ error: 'Not found' }, 404)
     if (updated === 'forbidden') return c.json({ error: 'Forbidden' }, 403)
@@ -244,27 +269,27 @@ export function songRoutes(config: SessionConfig, db?: PrismaClient, now: () => 
     return c.json(await createdForChurch(db, church.churchId, { ...data, ...keys, lyrics, base: { connect: { id: source.baseSongId ?? source.id } }, ...(churchId ? { owner: { connect: { id: churchId } } } : {}) }), 201)
   }))
 
-  // A church song enters General as the same song: its lyrics, setlists and personal keys stay with it, and the church keeps
-  // it in its repertoire. What the church hid enters hidden. Only the platform owner decides it, and there is no way back: other churches may already use it.
+  // The platform owner moves a song of the church they work in straight to General, without a proposal.
   routes.post('/api/songs/:songId/general', guarded(db, 'song_promotion_failed', async (c, db, church) => {
     if (!(await editorRights(db, c.get('clerkSubject'))).owner) return c.json({ error: 'Forbidden' }, 403)
     const id = c.req.param('songId')!
+    const { id: resolvedById } = await db.user.findUniqueOrThrow({ where: { clerkSubject: c.get('clerkSubject') }, select: { id: true } })
+    let proposal: { churchId: string; song: { title: string } } | null = null
     const refused = await db.$transaction(async tx => {
+      if (!await tx.song.findFirst({ where: { id, ...visibleSongs(church.churchId) }, select: { id: true } })) return { status: 404 as const, error: 'Not found' }
+      // Locked before looking, so a decision taken at the same time does not get told twice.
       await tx.$queryRaw`SELECT id FROM "Song" WHERE id = ${id} FOR UPDATE`
-      const song = await tx.song.findFirst({ where: { id, ...visibleSongs(church.churchId) }, select: { churchId: true, titleKey: true, authorKey: true, replacesSongId: true, base: { select: { churchId: true } }, churches: { where: { churchId: church.churchId }, select: { hidden: true } } } })
-      if (!song) return { status: 404 as const, error: 'Not found' }
-      if (song.churchId === null) return null
-      const state = toGeneral(song)
-      if (state !== 'ready') return { status: 409 as const, error: state === 'original' ? 'Original in church' : 'Song replaces another' }
-      const existing = await sameSong(tx, { titleKey: song.titleKey, authorKey: song.authorKey }, generalSongs)
-      if (existing) return { status: 409 as const, error: 'Song exists', existing }
-      await tx.song.update({ where: { id }, data: { churchId: null, visibleToCongregation: !song.churches[0]?.hidden }, select: { id: true } })
-      await rememberSongs(tx, song.churchId, [id])
-      return null
+      proposal = await tx.songProposal.findFirst({ where: { songId: id, status: 'PENDING' }, select: { churchId: true, song: { select: { title: true } } } })
+      return enterGeneral(tx, id, { resolvedById })
     })
-    if (!refused) return c.json({ id })
-    const { status, ...body } = refused
-    return c.json(body, status)
+    if (refused) {
+      const { status, ...body } = refused
+      return c.json(body, status)
+    }
+    // It may have had a proposal waiting: this accepts it, so the church hears it as from the review.
+    const told = proposal as { churchId: string; song: { title: string } } | null
+    if (told) await tellChurch(db, push, told.churchId, resolvedById, `General aceptó «${told.song.title}»`, id)
+    return c.json({ id })
   }))
 
   // A song that is no longer sung goes with its lyrics; one in any setlist is never deleted (the database restricts it),

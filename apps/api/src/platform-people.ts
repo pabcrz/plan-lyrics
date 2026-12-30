@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
-import { findSameAfterEdit, findSamePerson, lockPeople, platformLinkBody, platformPersonBody, platformPersonPatch } from './people-rules.js'
+import { findSameAfterEdit, findSamePerson, lockPeople, platformLinkBody, rolesAfter, rolesGiven, platformPersonBody, platformPersonPatch } from './people-rules.js'
 import { leaveAhead, lockChurch } from './participation-generation.js'
 import { rewriteIds } from './person-ids.js'
 import { todayInZone } from './service-rules.js'
@@ -13,23 +13,26 @@ type PersonRow = { id: string; name: string; phone: string | null; email: string
 const present = (person: PersonRow) => ({ id: person.id, name: person.name, phone: person.phone, email: person.email, hasAccount: person.userId !== null })
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'es')
 
+/** Envelope of the platform routes: only the platform owner gets in; anyone else receives the generic 404. */
+export const platformOwned = (db: PrismaClient | undefined, event: string, handler: (c: Context<SessionEnvironment>, db: PrismaClient) => Promise<Response>) =>
+  async (c: Context<SessionEnvironment>) => {
+    if (!db) return c.json({ error: 'Access unavailable' }, 503)
+    try {
+      if (!(await userCapability(db, c.get('clerkSubject')))?.owner) return c.json({ error: 'Not found' }, 404)
+      return await handler(c, db)
+    } catch (error) {
+      console.error(JSON.stringify({ event, code: safeErrorCode(error) }))
+      return c.json({ error: 'Access unavailable' }, 503)
+    }
+  }
+
 /** Personas y sus iglesias vistas desde arriba: solo el superadministrador. Cualquier otra persona recibe el 404 genérico. */
 export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, now: () => Date = () => new Date()) {
   const routes = new Hono<SessionEnvironment>()
   routes.use('/api/platform/*', requireSession(config))
   routes.use('/api/platform/*', async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
 
-  const owned = (event: string, handler: (c: Context<SessionEnvironment>, db: PrismaClient) => Promise<Response>) =>
-    async (c: Context<SessionEnvironment>) => {
-      if (!db) return c.json({ error: 'Access unavailable' }, 503)
-      try {
-        if (!(await userCapability(db, c.get('clerkSubject')))?.owner) return c.json({ error: 'Not found' }, 404)
-        return await handler(c, db)
-      } catch (error) {
-        console.error(JSON.stringify({ event, code: safeErrorCode(error) }))
-        return c.json({ error: 'Access unavailable' }, 503)
-      }
-    }
+  const owned = (event: string, handler: Parameters<typeof platformOwned>[2]) => platformOwned(db, event, handler)
 
   routes.get('/api/platform/people', owned('platform_people_failed', async (c, db) => {
     const people = await db.person.findMany({ select: { ...personSelect, churches: { where: { removedAt: null }, select: { churchId: true, canPlay: true, canDirect: true, canPreach: true, roleIds: true } } } })
@@ -117,11 +120,15 @@ export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, n
     const churchId = c.req.param('churchId')!
     const body = platformLinkBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
+    const given = rolesGiven(body.data)
     const result = await db.$transaction(async tx => {
       if (!await tx.person.findUnique({ where: { id: personId }, select: { id: true } })) return 'missing' as const
       if ((await lockChurch(tx, churchId)).length === 0) return 'missing' as const
-      if (await tx.musicalRole.count({ where: { churchId, id: { in: body.data.roleIds } } }) !== body.data.roleIds.length) return 'invalid' as const
-      const data = { canPlay: body.data.canPlay, canDirect: body.data.canDirect, canPreach: body.data.canPreach, roleIds: body.data.roleIds, removedAt: null }
+      if (await tx.musicalRole.count({ where: { churchId, id: { in: given } } }) !== given.length) return 'invalid' as const
+      const link = await tx.churchPerson.findFirst({ where: { churchId, personId, removedAt: null }, select: { canPlay: true, canDirect: true, canPreach: true, roleIds: true } })
+      const { canPlay = link?.canPlay ?? false, canDirect = link?.canDirect ?? false, canPreach = link?.canPreach ?? false } = body.data
+      if (given.length > 0 && !canPlay) return 'invalid' as const
+      const data = { canPlay, canDirect, canPreach, roleIds: canPlay ? rolesAfter(link?.roleIds ?? [], body.data) : [], removedAt: null }
       return tx.churchPerson.upsert({ where: { churchId_personId: { churchId, personId } }, update: data, create: { churchId, personId, ...data }, select: { canPlay: true, canDirect: true, canPreach: true, roleIds: true } })
     })
     if (result === 'missing') return c.json({ error: 'Not found' }, 404)

@@ -22,6 +22,7 @@ import { publicShareRoutes } from './share-view.js'
 import { listenRoutes } from './listen.js'
 import { lyricsRoutes } from './lyrics.js'
 import { songPreferenceRoutes } from './song-preferences.js'
+import { songProposalRoutes } from './song-proposals.js'
 import { songRoutes } from './songs.js'
 import { accountManagerBody, setAccountManager, userCapability } from './users.js'
 
@@ -109,7 +110,8 @@ export function createApp(config: SessionConfig = {}, database?: PrismaClient, n
   app.route('/', roleRoutes(config, database, now))
   app.route('/', participationRoutes(config, database, now))
   app.route('/', preachingRoutes(config, database, now))
-  app.route('/', songRoutes(config, database, now))
+  app.route('/', songRoutes(config, database, now, options.push))
+  app.route('/', songProposalRoutes(config, database, options.push))
   app.route('/', lyricsRoutes(config, database))
   app.route('/', songPreferenceRoutes(config, database))
   app.route('/', setlistRoutes(config, database))

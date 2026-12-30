@@ -48,6 +48,30 @@ test('puts each chord over the syllable where it falls, in the saved key by defa
   expect(screen.getByRole('group', { name: 'Tonalidad' })).toHaveTextContent('Ahora G')
 })
 
+// jsdom no mide: en estas dos se comprueban las clases que alinean las columnas y dan alto a sus renglones.
+test('columns line up by their top, so no empty row is needed under a chord that has no words', async () => {
+  stubLyrics({ sections: [{ ...chorded[0], text: 'Línea inventada', chordPro: 'Línea [G]inventada[Bm]' }], key: 'G' })
+  page()
+  const chord = await screen.findByText('Bm')
+  const words = chord.nextElementSibling
+  expect(words).toBeEmptyDOMElement()
+  expect(words).not.toHaveClass('min-h-[1.5em]')
+  expect(chord.parentElement).toHaveClass('align-top')
+  // El hueco de la columna sin acorde mide lo mismo que un acorde; si no, sus palabras quedan más abajo.
+  const gap = chord.parentElement!.parentElement!.firstElementChild!.firstElementChild
+  expect(gap).toHaveAttribute('aria-hidden', 'true')
+  expect(gap).toHaveClass('min-h-[1.5em]', 'text-chord', 'leading-normal', 'font-lyrics')
+})
+
+test('a line of only chords leaves no empty row under them, and keeps the spaces between them', async () => {
+  stubLyrics({ sections: [{ ...chorded[0], text: '    ', chordPro: '[G]    [Bm]' }], key: 'G' })
+  page()
+  const last = (await screen.findByText('Bm')).nextElementSibling
+  const first = last!.parentElement!.previousElementSibling!.lastElementChild
+  expect(first!.textContent).toBe('    ')
+  for (const words of [first, last]) expect(words).toHaveClass('h-0')
+})
+
 test('from a service, shows the chords in the service key when it has the same mode as the base', async () => {
   const server = stubLyrics({ sections: chorded, key: 'G', transposed: { 'toKey=A': toA } })
   page({ title: 'Canción de ejemplo', back: '/servicios/s1/setlist', key: 'A' })
@@ -174,7 +198,9 @@ test('without network, the chords still move by hand', async () => {
 test('opened from the library, the chords come in your key and the screen says so', async () => {
   const server = stubLyrics({ sections: chorded, key: 'G', preferences: [{ songId: 'c1', key: 'A', note: 'capo 1' }] })
   page()
-  expect(await screen.findByText('Tono base G · Tu tono A')).toBeInTheDocument()
+  expect(await screen.findByText('Tu tono A')).toBeInTheDocument()
+  // El tono base ya está en el encabezado: no se repite en «Tono y vista».
+  expect(screen.queryByText(/Tono base G/)).not.toBeInTheDocument()
   expect(screen.getByText('Nota: capo 1')).toBeInTheDocument()
   expect(screen.getByRole('group', { name: 'Tonalidad' })).toHaveTextContent('Ahora A')
   expect(screen.queryByText('Em')).not.toBeInTheDocument()
@@ -227,6 +253,7 @@ test('with your own key on, moving the chords by hand is only for you: it is not
   page(fromService(true))
   await screen.findByRole('button', { name: /Suena en A/ })
   fireEvent.click(screen.getByRole('button', { name: 'Medio tono arriba' }))
+  expect(screen.getByText('Solo en tu pantalla. No se puede guardar porque tocas en un tono distinto del que suena.')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Guardar este tono' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Guardar como tono base' })).not.toBeInTheDocument()
 })
@@ -293,4 +320,12 @@ test('a member never gets to change the base key', async () => {
   await screen.findAllByText('Em')
   fireEvent.click(screen.getByRole('button', { name: 'Medio tono arriba' }))
   expect(screen.queryByRole('button', { name: 'Guardar como tono base' })).not.toBeInTheDocument()
+})
+
+test('opened from a notice, the lyrics switch to the church that sent it', async () => {
+  localStorage.setItem('plan-lyrics.activeChurch', 'church-a')
+  stubLyrics({ sections: chorded, key: 'G' })
+  mountAt(<Routes><Route path="/canciones/:songId/letra" element={<LyricsPage />} /></Routes>, '/canciones/c1/letra?iglesia=church-b')
+  await screen.findAllByText('Em')
+  expect(localStorage.getItem('plan-lyrics.activeChurch')).toBe('church-b')
 })

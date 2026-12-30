@@ -36,7 +36,7 @@ test('merges the same e-mail into the oldest person: services, assignments, chur
   await db.assignment.create({ data: { churchId: 'church-a', serviceId: first.id, roleId: 'role-merge', roleName: 'Rol fusión', personId: same.id, source: 'MANUAL' } })
   const third = await service('church-a', keeper.id, 2)
   await db.assignment.create({ data: { churchId: 'church-a', serviceId: third.id, roleId: 'role-merge', roleName: 'Rol fusión', personId: same.id, source: 'MANUAL' } })
-  await db.rolePlan.create({ data: { roleId: 'role-merge', churchId: 'church-a', habitualIds: [same.id, keeper.id], sequences: { create: { weekday: -1, memberIds: [keeper.id, same.id], nextPersonId: same.id } } } })
+  await db.rolePlan.create({ data: { roleId: 'role-merge', churchId: 'church-a', sequences: { create: { weekday: -1, memberIds: [keeper.id, same.id], nextPersonId: same.id } } } })
 
   const report = await mergePeople(db, true)
 
@@ -50,7 +50,6 @@ test('merges the same e-mail into the oldest person: services, assignments, chur
   expect((await db.service.findMany({ where: { title: 'Servicio fusión' }, orderBy: { date: 'asc' } })).map(row => row.directorId)).toEqual([keeper.id, keeper.id, keeper.id])
   expect((await db.assignment.findMany()).map(row => row.personId)).toEqual([keeper.id, keeper.id])
   expect(await db.assignment.count({ where: { serviceId: first.id } })).toBe(1)
-  expect(await db.rolePlan.findUniqueOrThrow({ where: { roleId: 'role-merge' } })).toMatchObject({ habitualIds: [keeper.id] })
   expect(await db.rotationSequence.findFirstOrThrow({ where: { roleId: 'role-merge' } })).toMatchObject({ memberIds: [keeper.id], nextPersonId: keeper.id })
 })
 

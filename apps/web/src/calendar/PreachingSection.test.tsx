@@ -28,9 +28,6 @@ async function openService(over: Parameters<typeof stubApi>[0] = {}) {
   const calls = stubApi({ ...base, ...over })
   mount(<Routes><Route path="/servicios/:serviceId" element={<ServicePage />} /></Routes>, '/servicios/s1')
   await screen.findByRole('heading', { level: 1, name: 'Servicio de viernes' })
-  // El servicio se abre en lectura: las participaciones y la predicación se trabajan con «Editar».
-  const edit = screen.queryByRole('button', { name: 'Editar' })
-  if (edit) fireEvent.click(edit)
   const sheet = screen.getByRole('main')
   await waitFor(() => expect(within(sheet).queryByText('Cargando predicación…')).toBeNull())
   return { calls, sheet: within(sheet) }
@@ -115,7 +112,29 @@ test('editing changes only what was touched and the preacher can be left empty',
   fireEvent.click(await dialog.findByRole('button', { name: 'Dejar sin predicador' }))
   fireEvent.click(dialog.getByRole('button', { name: 'Guardar predicación' }))
   await waitFor(() => expect(writes(calls)).toHaveLength(1))
-  expect(JSON.parse(String(writes(calls)[0].init?.body))).toEqual({ preacherId: null, topic: 'La fe', passages: ['Hebreos 11:1', 'Romanos 10:17'], notes: '- Punto **uno**\n- Punto __dos__\n\nCierre' })
+  expect(JSON.parse(String(writes(calls)[0].init?.body))).toEqual({ preacherId: null })
+})
+
+test('saving without changes sends nothing and closes', async () => {
+  const { calls, sheet } = await openService()
+  fireEvent.click(sheet.getByRole('button', { name: 'Editar predicación' }))
+  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Predicación' })).getByRole('button', { name: 'Guardar predicación' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Predicación' })).toBeNull())
+  expect(writes(calls)).toEqual([])
+})
+
+test('what someone else saved while the form was open is not sent back with the old value', async () => {
+  const preaching = { s1: section() }
+  const { calls, sheet } = await openService({ preaching })
+  fireEvent.click(sheet.getByRole('button', { name: 'Editar predicación' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Predicación' }))
+  Object.assign(preaching.s1, { notes: 'Notas de otra persona' })
+  fireEvent(window, new Event('visibilitychange'))
+  await waitFor(() => expect(sheet.getByText('Notas de otra persona')).toBeTruthy())
+  fireEvent.change(dialog.getByLabelText('Tema'), { target: { value: 'Otro tema' } })
+  fireEvent.click(dialog.getByRole('button', { name: 'Guardar predicación' }))
+  await waitFor(() => expect(writes(calls)).toHaveLength(1))
+  expect(JSON.parse(String(writes(calls)[0].init?.body))).toEqual({ topic: 'Otro tema' })
 })
 
 test('texts over their limits are flagged at the field and nothing is sent', async () => {
@@ -132,6 +151,7 @@ test('a refused save explains why and keeps the sheet open', async () => {
   const { sheet } = await openService({ preachingChange: () => ({ status: 409, body: { error: 'Preaching disabled' } }) })
   fireEvent.click(sheet.getByRole('button', { name: 'Editar predicación' }))
   const dialog = within(await screen.findByRole('dialog', { name: 'Predicación' }))
+  fireEvent.change(dialog.getByLabelText('Tema'), { target: { value: 'Otro tema' } })
   fireEvent.click(dialog.getByRole('button', { name: 'Guardar predicación' }))
   expect((await dialog.findByRole('alert')).textContent).toBe('Tu iglesia ya no usa la predicación. Actívala en Ajustes para cambiarla.')
   expect(screen.getByRole('dialog', { name: 'Predicación' })).toBeTruthy()

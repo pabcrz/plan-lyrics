@@ -11,9 +11,6 @@ export function readTempo(text: string): number | null {
   return /^\d+$/.test(value) && bpm >= BPM_MIN && bpm <= BPM_MAX ? bpm : null
 }
 
-/** Milisegundos entre un pulso y el siguiente. */
-export const beatMs = (bpm: number) => 60000 / bpm
-
 const LOOKAHEAD_MS = 25
 const AHEAD_S = 0.1
 const CLICK_S = 0.03

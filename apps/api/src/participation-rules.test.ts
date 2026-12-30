@@ -4,7 +4,7 @@ import { DIRECTOR_KEY } from './role-rules.js'
 
 const everyone = new Set(['luis', 'pedro', 'juan', 'ana', 'sofia', 'dir', 'beto', 'carla'])
 const plan = (over: Partial<RolePlan> = {}): RolePlan => ({
-  roleId: 'voices', roleName: 'Voces', habitualIds: [], rotationOn: true, mode: 'SHARED', startsOn: '2026-11-01',
+  roleId: 'voices', roleName: 'Voces', habitualIds: [], rotationOn: true,
   sequences: [{ weekday: SHARED_WEEKDAY, memberIds: ['luis', 'pedro', 'juan'], nextPersonId: 'luis' }], ...over,
 })
 // Friday 6, Sunday 8, Friday 13, Sunday 15 November 2026.
@@ -15,20 +15,8 @@ test('the shared rotation ignores the weekday: Luis, Pedro, Juan, Luis across Fr
   expect(dates.map(date => takeTurn(shared, date, everyone))).toEqual(['luis', 'pedro', 'juan', 'luis'])
 })
 
-test('by weekday, each day has its own sequence and a Sunday does not advance Friday', () => {
-  const byDay = plan({ mode: 'BY_DAY', sequences: [
-    { weekday: 5, memberIds: ['luis', 'pedro'], nextPersonId: 'luis' },
-    { weekday: 0, memberIds: ['juan', 'ana'], nextPersonId: 'juan' },
-  ] })
-  expect(dates.map(date => takeTurn(byDay, date, everyone))).toEqual(['luis', 'juan', 'pedro', 'ana'])
-})
-
-test('a weekday without people, a rotation that is off or one that has not started gives nobody a turn', () => {
-  const byDay = plan({ mode: 'BY_DAY', sequences: [{ weekday: 5, memberIds: ['luis'], nextPersonId: 'luis' }] })
-  expect(takeTurn(byDay, '2026-11-08', everyone)).toBeNull()
+test('a rotation that is off gives nobody a turn', () => {
   expect(takeTurn(plan({ rotationOn: false }), '2026-11-06', everyone)).toBeNull()
-  const later = plan({ startsOn: '2026-11-10' })
-  expect([takeTurn(later, '2026-11-06', everyone), takeTurn(later, '2026-11-13', everyone)]).toEqual([null, 'luis'])
 })
 
 test('the cursor continues across calls and wraps around: the sequence is not restarted by another batch', () => {

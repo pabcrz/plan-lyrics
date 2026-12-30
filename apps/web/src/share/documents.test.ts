@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { docToPng, docToText, fileName, layout, periodLabel, rotaDoc, setlistDoc, wrapLines, type PaperDoc } from './documents'
+import { docToPng, docToText, fileName, layout, periodLabel, praiseTitle, rotaDoc, setlistDoc, wrapLines, type PaperDoc } from './documents'
 
 afterEach(() => { vi.restoreAllMocks() })
 
@@ -10,13 +10,18 @@ const song = (id: string, title: string, author: string) => ({ id, kind: 'SONG' 
 const moment = (id: string, name: string) => ({ id, kind: 'MOMENT' as const, song: null, moment: name, key: null, link: null, momentId: null })
 
 test('the setlist image has the date and only the songs, numbered, each with its author in parentheses', () => {
-  const doc = setlistDoc({ church: 'Betel', date: '2026-11-13', entries: [song('a', 'Canción de ejemplo', 'Autora Uno'), moment('m', 'Ofrenda'), song('b', 'Himno ficticio', 'Autor Dos')] })
+  const doc = setlistDoc({ church: 'Betel', service: service('2026-11-13', { title: 'Viernes 13' }), entries: [song('a', 'Canción de ejemplo', 'Autora Uno'), moment('m', 'Ofrenda'), song('b', 'Himno ficticio', 'Autor Dos')] })
   expect(doc).toEqual({
-    title: 'Setlist · vie 13 nov', meta: 'Betel',
+    title: 'Alabanza · vie 13 nov', meta: 'Betel',
     rows: [{ lead: '1', text: 'Canción de ejemplo (Autora Uno)' }, { lead: '2', text: 'Himno ficticio (Autor Dos)' }],
   })
   // Neither the key nor the reference link is part of the image.
   expect(JSON.stringify(doc)).not.toMatch(/youtu|"G"/)
+})
+
+test('a special service gives its name to the title, without repeating «Alabanza»', () => {
+  expect(praiseTitle(service('2026-12-25', { title: 'Navidad' }))).toBe('Alabanza Navidad · vie 25 dic')
+  expect(praiseTitle(service('2026-12-31', { title: 'Alabanza de fin de año' }))).toBe('Alabanza de fin de año · jue 31 dic')
 })
 
 const service = (date: string, over: Record<string, unknown> = {}) => ({ id: date, title: 'Servicio', date, slot: 'SINGLE' as const, time: '19:30', status: 'PUBLISHED' as const, director: { id: 'p', name: 'Ana Torres' }, songCount: 0, ...over })
@@ -57,7 +62,7 @@ test('the period reads as the month, or as the two dates when it crosses months'
 })
 
 test('file names carry the document and its date, safe for any system', () => {
-  expect(fileName('setlist', '2026-11-13')).toBe('setlist-2026-11-13.png')
+  expect(fileName('alabanza', '2026-11-13')).toBe('alabanza-2026-11-13.png')
   expect(fileName('rol-alabanza', '2026-12')).toBe('rol-alabanza-2026-12.png')
 })
 
@@ -81,10 +86,14 @@ test('the layout puts the title first, a lead column apart from the text, and gr
 })
 
 test('a long text wraps in the layout without leaving the page', () => {
-  const doc: PaperDoc = { title: 'Setlist', meta: 'Betel', rows: [{ lead: '1', text: 'Una canción con un título larguísimo que no cabe en una sola línea de la imagen ficticia (Autora Uno)'.repeat(2) }] }
+  const doc: PaperDoc = { title: 'Alabanza Aniversario de la iglesia con un nombre larguísimo '.repeat(3), meta: 'Betel', rows: [{ lead: '1', text: 'Una canción con un título larguísimo que no cabe en una sola línea de la imagen ficticia (Autora Uno)'.repeat(2) }] }
   const result = layout(doc, measure)
   expect(result.ops.filter((op) => op.x > 100).length).toBeGreaterThan(1)
   for (const op of result.ops) expect(op.x + measure(op.text)).toBeLessThanOrEqual(result.width)
+  // The wrapped title pushes the rest down instead of covering it.
+  const meta = result.ops.findIndex((op) => op.text === 'Betel')
+  expect(meta).toBeGreaterThan(1)
+  expect(result.ops[meta]!.y).toBeGreaterThan(result.ops[meta - 1]!.y)
 })
 
 test('the image is drawn on a white canvas with the same lines and delivered as a PNG', async () => {

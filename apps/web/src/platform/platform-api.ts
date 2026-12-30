@@ -39,7 +39,7 @@ export function usePlatformActions() {
   return {
     create: useCallback((body: { name: string; phone?: string; email?: string }) => run(() => api<PlatformPerson>('/api/platform/people', { method: 'POST', body })), [api, run]),
     update: useCallback((id: string, body: { name?: string; phone?: string | null; email?: string | null }) => run(() => api<Omit<PlatformPerson, 'churches'>>(person(id), { method: 'PATCH', body })), [api, run]),
-    assign: useCallback((id: string, churchId: string, flags: Flags) => run(() => api<ChurchLink>(`${person(id)}/churches/${encodeURIComponent(churchId)}`, { method: 'PUT', body: flags })), [api, run]),
+    assign: useCallback((id: string, churchId: string, flags: Partial<Flags> & { add?: string[]; remove?: string[] }) => run(() => api<ChurchLink>(`${person(id)}/churches/${encodeURIComponent(churchId)}`, { method: 'PUT', body: flags })), [api, run]),
     remove: useCallback((id: string) => run(() => api<void>(person(id), { method: 'DELETE' })), [api, run]),
     unassign: useCallback((id: string, churchId: string) => run(() => api<void>(`${person(id)}/churches/${encodeURIComponent(churchId)}`, { method: 'DELETE' })), [api, run]),
   }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { addEntryBody, blockEnd, entryPatch, intactBlocks, isReferenceLink, looseSpot, newSongBody, orderBody, placeAt, sameIds, songPatchBody } from './setlist-rules.js'
+import { addEntryBody, blockEnd, entryPatch, intactBlocks, isReferenceLink, looseSpot, mergeSongs, newSongBody, orderBody, placeAt, sameIds, songPatchBody } from './setlist-rules.js'
 
 describe('song body', () => {
   test('trims and collapses spaces; the author is optional and defaults to empty', () => {
@@ -139,5 +139,35 @@ describe('moment blocks', () => {
     expect(looseSpot(entries, 2)).toBe(4)
     expect(looseSpot(entries, 3)).toBe(4)
     expect(looseSpot(entries, 99)).toBe(6)
+  })
+})
+
+describe('the list a director sends over the setlist', () => {
+  const entry = (songId: string | null, id: string, momentId: string | null = null) => ({ id, songId, momentId })
+  // a, b, Ofrenda (m): c, d
+  const setlist = [entry('a', '1'), entry('b', '2'), entry(null, 'm'), entry('c', '3', 'm'), entry('d', '4', 'm')]
+  const shape = (desired: string[], from = setlist) => {
+    const merged = mergeSongs(from, desired)
+    expect(intactBlocks(merged.map((item, index) => ({ ...item, id: item.id ?? `new${index}` })))).toBe(true)
+    expect(merged.flatMap(item => item.songId ?? [])).toEqual(desired)
+    return merged.map(item => `${item.songId ?? 'M'}${item.momentId ? '*' : ''}`).join(' ')
+  }
+  test('songs that stay keep their entry and removing one moves no other', () => {
+    expect(mergeSongs(setlist, ['a', 'b', 'c', 'd'])).toEqual(setlist)
+    expect(shape(['b', 'c', 'd'])).toBe('b M c* d*')
+    expect(shape(['a', 'b'])).toBe('a b M')
+  })
+  test('reordering swaps places, so a moment keeps its size', () => {
+    expect(shape(['c', 'b', 'a', 'd'])).toBe('c b M a* d*')
+    expect(mergeSongs(setlist, ['b', 'a', 'c', 'd']).map(item => item.id)).toEqual(['2', '1', 'm', '3', '4'])
+  })
+  test('a new song follows the one before it, enters a moment only between its songs, and goes last when nothing follows', () => {
+    expect(shape(['x', 'a', 'b', 'c', 'd'])).toBe('x a b M c* d*')
+    expect(shape(['a', 'x', 'y', 'b', 'c', 'd'])).toBe('a x y b M c* d*')
+    expect(shape(['a', 'b', 'c', 'x', 'd'])).toBe('a b M c* x* d*')
+    expect(shape(['a', 'b', 'c', 'd', 'x', 'y'])).toBe('a b M c* d* x y')
+    expect(shape(['a', 'x'], [entry('a', '1'), entry(null, 'm')])).toBe('a M x')
+    expect(shape(['x', 'y'])).toBe('M x y')
+    expect(shape(['x'], [])).toBe('x')
   })
 })

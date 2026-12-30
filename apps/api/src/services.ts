@@ -1,3 +1,4 @@
+import { unseen, type Sent } from './proposal-rules.js'
 import { Hono } from 'hono'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { activeChurch, guarded as guardedBy, type Active } from './active-guard.js'
@@ -5,7 +6,7 @@ import { safeErrorCode } from './errors.js'
 import { batchPeriod, createBatch } from './batches.js'
 import { generateForServices, leaveAhead, lockChurch, servicesAhead } from './participation-generation.js'
 import { checkSettings } from './settings-rules.js'
-import { findSameAfterEdit, findSamePerson, lockPeople, newPersonBody, peopleRoleQuery, personPatch, personRolesBody } from './people-rules.js'
+import { findSameAfterEdit, findSamePerson, lockPeople, newPersonBody, peopleRoleQuery, personPatch, personRolesBody, rolesAfter, rolesGiven } from './people-rules.js'
 import { singleLine, TOPIC_MAX } from './preaching-rules.js'
 import { closedDateBody, dateCapacity, isoDate, monthQuery, newServiceBody, planEdit, planSlot, servicePatch, todayInZone, visibleTo, listedFor, ownAssignments, partsOf, turnOf, type Parts, type Viewer } from './service-rules.js'
 import { DIRECTOR_KEY, combinationAllowed } from './role-rules.js'
@@ -22,6 +23,7 @@ const serviceSelect = {
   // Who preaches and the topic: shown on the cards of whoever has to see them (never the notes or the passages).
   preaching: { select: { topic: true, preacherId: true, preacher: { select: { person: { select: { id: true, name: true } } } } } },
   directorId: true,
+  proposalLinks: { where: { proposedAt: { not: null } }, select: { proposedAt: true, seenAt: true } },
 } as const
 type Row = {
   id: string; title: string; date: Date; slot: string; time: string | null; status: string; director: { person: { id: string; name: string } } | null; _count: { setlist: number }
@@ -40,14 +42,16 @@ const present = (row: Row, usesPreaching = false, parts?: Parts) => ({
   ...(parts ? { access: parts } : {}),
 })
 /** The list item of whoever is looking: a member also learns which sides of it are theirs. */
-const presentFor = (viewer: Viewer, row: Row & { directorId: string | null; assignments: unknown[]; preaching?: { preacherId: string | null } | null }) => {
+const presentFor = (viewer: Viewer, row: Row & { proposalLinks: Sent[]; directorId: string | null; assignments: unknown[]; preaching?: { preacherId: string | null } | null }) => {
   const parts = viewer.canEdit ? undefined : partsOf(viewer, row)
   // Who directs is part of the calendar for whoever lists the service; a member's setlist waits until it is published.
   const songs = parts && (!parts.praise || row.status === 'DRAFT') ? 0 : row._count.setlist
   const listed = present(row, viewer.usesPreaching, parts)
   // Whoever directs needs to know whom to hand over to: the preacher's name, never the topic or anything else.
   const handover = parts && !parts.preaching && viewer.usesPreaching && viewer.personId !== null && row.directorId === viewer.personId && row.preaching
-  return { ...listed, preaching: handover ? { topic: '', preacher: row.preaching!.preacher?.person ?? null } : listed.preaching, director: row.director?.person ?? null, songCount: songs, yours: turnOf(viewer, row) }
+  // The list a director sent and no editor has seen yet: only whoever edits is told.
+  const waiting = viewer.canEdit && row.status === 'DRAFT' && row.proposalLinks.some(unseen)
+  return { ...listed, ...(waiting ? { proposalWaiting: true } : {}), preaching: handover ? { topic: '', preacher: row.preaching!.preacher?.person ?? null } : listed.preaching, director: row.director?.person ?? null, songCount: songs, yours: turnOf(viewer, row) }
 }
 
 const personSelect = { id: true, name: true, phone: true, email: true, userId: true } as const
@@ -187,7 +191,8 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
       if (!await tx.churchPerson.findFirst({ where: { ...activeLink(church.churchId), personId }, select: { personId: true } })) return 'missing' as const
       const { canDirect, canPreach, canPlay, availableDays, ...personal } = body.data
       if (personal.name !== undefined || personal.email !== undefined) {
-        const [everyone, current] = await Promise.all([tx.person.findMany({ select: { id: true, name: true, email: true } }), tx.person.findUniqueOrThrow({ where: { id: personId }, select: { id: true, name: true, email: true } })])
+        const everyone = await tx.person.findMany({ select: { id: true, name: true, email: true } })
+        const current = await tx.person.findUniqueOrThrow({ where: { id: personId }, select: { id: true, name: true, email: true } })
         const same = findSameAfterEdit(everyone, current, personal)
         if (same) return await clash(tx, church.churchId, same)
       }
@@ -220,18 +225,23 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
     const personId = c.req.param('personId')
     const body = personRolesBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
+    const given = rolesGiven(body.data)
     const result = await db.$transaction(async tx => {
       await lockChurch(tx, church.churchId)
-      if (await tx.musicalRole.count({ where: { churchId: church.churchId, id: { in: body.data.roleIds } } }) !== body.data.roleIds.length) return 'invalid' as const
+      if (await tx.musicalRole.count({ where: { churchId: church.churchId, id: { in: given } } }) !== given.length) return 'invalid' as const
+      const where = { ...activeLink(church.churchId), personId }
+      const link = await tx.churchPerson.findFirst({ where, select: { canPlay: true, roleIds: true } })
+      if (!link) return 'missing' as const
       // Only the worship group holds musical roles; taking all of them away is always allowed.
-      if (body.data.roleIds.length > 0 && !await tx.churchPerson.findFirst({ where: { ...activeLink(church.churchId), personId }, select: { canPlay: true } }).then(row => row?.canPlay ?? true)) return 'not-in-group' as const
-      const changed = await tx.churchPerson.updateMany({ where: { ...activeLink(church.churchId), personId }, data: { roleIds: body.data.roleIds } })
-      return changed.count > 0 ? 'ok' as const : 'missing' as const
+      if (given.length > 0 && !link.canPlay) return 'not-in-group' as const
+      const roleIds = rolesAfter(link.roleIds, body.data)
+      await tx.churchPerson.updateMany({ where, data: { roleIds } })
+      return { roleIds }
     })
     if (result === 'missing') return c.json({ error: 'Not found' }, 404)
     if (result === 'invalid') return c.json({ error: 'Invalid request' }, 400)
     if (result === 'not-in-group') return c.json({ error: 'Not in worship group' }, 409)
-    return c.json({ roleIds: body.data.roleIds })
+    return c.json(result)
   }))
 
   // Removing ends the person's membership of this directory; the person and past services stay, and in services ahead their roles turn pending and they stop directing or preaching.
@@ -354,10 +364,8 @@ export function serviceRoutes(config: SessionConfig, db?: PrismaClient, now: () 
       if (directorId && directorId !== current.directorId) {
         if (current.preaching?.preacherId === directorId) return 'both' as const
         if (!await tx.churchPerson.findFirst({ where: { ...activeLink(church.churchId), personId: directorId, canDirect: true }, select: { personId: true } })) return 'invalid' as const
-        const [held, restrictions] = await Promise.all([
-          tx.assignment.findMany({ where: { serviceId: id, personId: directorId }, select: { roleId: true } }),
-          tx.roleRestriction.findMany({ where: { churchId: church.churchId }, select: { first: true, second: true } }),
-        ])
+        const held = await tx.assignment.findMany({ where: { serviceId: id, personId: directorId }, select: { roleId: true } })
+        const restrictions = await tx.roleRestriction.findMany({ where: { churchId: church.churchId }, select: { first: true, second: true } })
         if (!combinationAllowed(restrictions, [...held.flatMap(row => row.roleId ? [row.roleId] : []), DIRECTOR_KEY])) return 'combination' as const
       }
       const updated = await tx.service.update({

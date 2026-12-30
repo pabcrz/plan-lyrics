@@ -216,7 +216,7 @@ test('an administrator sets the musical roles of a person; an editor only reads 
   fireEvent.click(screen.getByRole('button', { name: 'Batería' }))
   fireEvent.click(screen.getByRole('button', { name: 'Guardar roles' }))
   expect(await screen.findByText('Roles guardados')).toBeTruthy()
-  expect(sent(calls, 'PUT')).toEqual([{ url: '/api/people/p1/roles', body: { roleIds: ['r-piano'] } }])
+  expect(sent(calls, 'PUT')).toEqual([{ url: '/api/people/p1/roles', body: { add: ['r-piano'], remove: ['r-drums'] } }])
 })
 
 test('without administration the roles are text, not controls', async () => {
@@ -360,7 +360,7 @@ test('creating a person in the worship group saves the chosen roles right after'
   fireEvent.click(screen.getByRole('switch', { name: 'Grupo de alabanza' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Batería' }))
   fireEvent.click(screen.getByRole('button', { name: 'Agregar persona' }))
-  await waitFor(() => expect(sent(calls, 'PUT')).toEqual([{ url: '/api/people/new/roles', body: { roleIds: ['r-drums'] } }]))
+  await waitFor(() => expect(sent(calls, 'PUT')).toEqual([{ url: '/api/people/new/roles', body: { add: ['r-drums'], remove: [] } }]))
   expect(sent(calls, 'POST')[0]!.body).toMatchObject({ canPlay: true })
 })
 
@@ -402,7 +402,7 @@ test('manage the worship group: an administrator edits the roles of a member, an
   fireEvent.click(screen.getByRole('button', { name: 'Gestionar grupo de alabanza' }))
   const abril = await screen.findByRole('group', { name: 'Roles de Abril Soto' })
   fireEvent.click(within(abril).getByRole('button', { name: 'Batería' }))
-  await waitFor(() => expect(sent(calls, 'PUT')).toEqual([{ url: '/api/people/a1/roles', body: { roleIds: ['r-voices', 'r-drums'] } }]))
+  await waitFor(() => expect(sent(calls, 'PUT')).toEqual([{ url: '/api/people/a1/roles', body: { add: ['r-drums'], remove: [] } }]))
   cleanup()
   stubApi({ directory: mixed, church: { ...preaching, canConfigure: false } })
   app('/personas')

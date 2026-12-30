@@ -114,8 +114,8 @@ function Home({ church }: { church: Church }) {
         <section aria-labelledby="crear" className="grid gap-2">
           <h2 id="crear" className="m-0 font-display text-xl font-extrabold">Imágenes y PDF</h2>
           <div className="grid divide-y divide-line overflow-hidden rounded-lg bg-surface">
-          <CreateRow icon="image" title="Setlist en imagen" hint="La fecha, quién dirige y las canciones numeradas, con su autor." to="/compartir/documento/imagen" />
-          <CreateRow icon="doc" title="Setlist en PDF" hint="Las letras del servicio, solo letra o con acordes. Para imprimir." to="/compartir/documento/letras" />
+          <CreateRow icon="image" title="Alabanza en imagen" hint="La fecha, quién dirige y las canciones numeradas, con su autor." to="/compartir/documento/imagen" />
+          <CreateRow icon="doc" title="Alabanza en PDF" hint="Las letras del servicio, solo letra o con acordes. Para imprimir." to="/compartir/documento/letras" />
           <CreateRow icon="mic" title="Lista mensual de dirección" hint="«Rol alabanza» del mes, en imagen o PDF." to="/compartir/documento/rol" />
           {church.usesPreaching && <CreateRow icon="doc" title="PDF de predicaciones" hint="Fechas, quién predica, tema, citas y puntos. Para imprimir." to="/compartir/documento/predicaciones" />}
           </div>

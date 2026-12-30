@@ -4,7 +4,7 @@ import { ApiError, usePeople } from './api'
 import { formatDaySlot, todayIn } from './dates'
 import type { Service } from './model'
 import { PersonList } from './PeopleSheet'
-import { formIssues, LIMITS, parseNotes, passagesText, textPassages, type NoteBlock, type PreachingForm } from './preaching'
+import { changedFields, formIssues, LIMITS, parseNotes, passagesText, type NoteBlock, type PreachingForm } from './preaching'
 import { usePreaching, usePreachingActions, usePreachingTurns, type Preaching } from './preaching-api'
 
 const failureText = (error: unknown) => {
@@ -55,7 +55,14 @@ export function PreachingSection({ service, canEdit }: { service: Service; canEd
 
   return (
     <section aria-labelledby="preaching" className="grid gap-2">
-      <h3 id="preaching" className="m-0 font-display text-xl font-extrabold">Predicación</h3>
+      <div className="flex items-center gap-3">
+        <h3 id="preaching" className="m-0 flex-1 font-display text-xl font-extrabold">Predicación</h3>
+        {editable && data && (
+          <Button variant="quiet" aria-label={empty ? 'Agregar predicación' : 'Editar predicación'} onClick={() => { setDone(''); setEditing(true) }}>
+            <Icon name={empty ? 'plus' : 'edit'} width={16} height={16} />{empty ? 'Agregar' : 'Editar'}
+          </Button>
+        )}
+      </div>
       {preaching.isPending && <p role="status" className="m-0 text-[0.8125rem] text-text-3">Cargando predicación…</p>}
       {preaching.error && !data && <Notice tone="warn" icon="alert" role="alert">No se pudo cargar la predicación.</Notice>}
       {data && (
@@ -85,7 +92,6 @@ export function PreachingSection({ service, canEdit }: { service: Service; canEd
             </div>
           )}
           {done && <p role="status" className="m-0 text-[0.8125rem] font-medium text-text-2">{done}</p>}
-          {editable && <Button variant="secondary" block onClick={() => { setDone(''); setEditing(true) }}>{empty ? 'Agregar predicación' : 'Editar predicación'}</Button>}
           {editable && data.preacher && <Button variant="quiet" block onClick={() => { setDone(''); setSwapping(true) }}>Intercambiar predicador con otra fecha</Button>}
         </>
       )}
@@ -110,7 +116,9 @@ function TextArea({ label, help, error, rows, ...rest }: { label: string; help?:
 export function EditBody({ service, data, onClose, onDone }: { service: Service; data: Preaching; onClose: () => void; onDone: (message: string) => void }) {
   const people = usePeople(true)
   const actions = usePreachingActions()
-  const [form, setForm] = useState<PreachingForm>({ preacherId: data.preacher?.id ?? null, topic: data.topic, passages: passagesText(data.passages), notes: data.notes ?? '' })
+  // Lo que había al abrir: `data` puede actualizarse mientras se escribe.
+  const [opened] = useState<PreachingForm>({ preacherId: data.preacher?.id ?? null, topic: data.topic, passages: passagesText(data.passages), notes: data.notes ?? '' })
+  const [form, setForm] = useState(opened)
   const [choosing, setChoosing] = useState(false)
   const [failure, setFailure] = useState('')
   const [sending, setSending] = useState(false)
@@ -121,10 +129,12 @@ export function EditBody({ service, data, onClose, onDone }: { service: Service;
   const change = (patch: Partial<PreachingForm>) => { setForm({ ...form, ...patch }); setFailure('') }
 
   async function submit() {
+    const body = changedFields(opened, form)
+    if (Object.keys(body).length === 0) return onClose()
     setSending(true)
     setFailure('')
     try {
-      await actions.save(service.id, { preacherId: form.preacherId, topic: form.topic.trim().replace(/\s+/g, ' '), passages: textPassages(form.passages), notes: form.notes })
+      await actions.save(service.id, body)
       onDone('Predicación guardada')
     } catch (caught) {
       setFailure(failureText(caught))
@@ -153,7 +163,7 @@ export function EditBody({ service, data, onClose, onDone }: { service: Service;
         help="Una cita por línea, por ejemplo «Hebreos 11:1-6». Se muestran tal como las escribes." />
       <TextArea label="Notas internas" rows={6} value={form.notes} error={issues.notes} onChange={(event) => change({ notes: event.target.value })}
         help={(
-          <span className="grid gap-1">
+          <div className="grid gap-1">
             <span>Puntos a considerar para el predicador y el equipo:</span>
             <ul className="m-0 grid list-disc gap-0.5 pl-5">
               <li>Empieza una línea con «- » para hacer una viñeta.</li>
@@ -161,7 +171,7 @@ export function EditBody({ service, data, onClose, onDone }: { service: Service;
               <li>Escribe __así__ para subrayado.</li>
               <li>Solo las ven quienes administran o editan servicios y el predicador asignado, si tiene cuenta.</li>
             </ul>
-          </span>
+          </div>
         )} />
       {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
       <Button variant="primary" block loading={sending} disabled={invalid} onClick={() => void submit()}>Guardar predicación</Button>

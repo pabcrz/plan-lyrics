@@ -46,7 +46,7 @@ async function deliver(db: PrismaClient, push: PushSender, to: Subscription[], p
 
 const noticeUrl = (serviceId: string, churchId: string) => `/servicios/${serviceId}?iglesia=${churchId}`
 
-/** Tells the church's editors and administrators that a director sent a proposal. Never throws: the proposal is already saved. */
+/** Tells the church's editors and administrators that a director sent their list. Never throws: the draft is already saved. */
 export async function tellEditors(db: PrismaClient, push: PushSender | undefined, churchId: string, serviceId: string, date: string) {
   if (!push) return
   try {
@@ -54,9 +54,34 @@ export async function tellEditors(db: PrismaClient, push: PushSender | undefined
       where: { user: { memberships: { some: { churchId, role: { in: ['ADMIN', 'EDITOR'] } } } } },
       select: { endpoint: true, p256dh: true, auth: true },
     })
-    await deliver(db, push, to, JSON.stringify({ body: `${dayName(date)}: llegó una propuesta de cantos para revisar`, url: noticeUrl(serviceId, churchId) }))
+    await deliver(db, push, to, JSON.stringify({ body: `${dayName(date)}: llegó la lista de quien dirige. Ya está en el borrador`, url: noticeUrl(serviceId, churchId) }))
   } catch (error) {
     console.error(JSON.stringify({ event: 'proposal_notice_failed', code: safeErrorCode(error) }))
+  }
+}
+
+/** Tells the platform owner something, unless they did it themselves. Never throws: what it tells about is already saved. */
+export async function tellOwner(db: PrismaClient, push: PushSender | undefined, byUserId: string, body: string, url: string) {
+  if (!push) return
+  try {
+    const to = await db.pushSubscription.findMany({ where: { userId: { not: byUserId }, user: { ownership: { isNot: null } } }, select: { endpoint: true, p256dh: true, auth: true } })
+    await deliver(db, push, to, JSON.stringify({ body, url }))
+  } catch (error) {
+    console.error(JSON.stringify({ event: 'owner_notice_failed', code: safeErrorCode(error) }))
+  }
+}
+
+/** Tells the church's editors and administrators what was decided on their song. Never throws: the decision is already saved. */
+export async function tellChurch(db: PrismaClient, push: PushSender | undefined, churchId: string, byUserId: string, body: string, songId: string) {
+  if (!push) return
+  try {
+    const to = await db.pushSubscription.findMany({
+      where: { userId: { not: byUserId }, user: { memberships: { some: { churchId, role: { in: ['ADMIN', 'EDITOR'] } } } } },
+      select: { endpoint: true, p256dh: true, auth: true },
+    })
+    await deliver(db, push, to, JSON.stringify({ body, url: `/canciones/${songId}/letra?iglesia=${churchId}` }))
+  } catch (error) {
+    console.error(JSON.stringify({ event: 'decision_notice_failed', code: safeErrorCode(error) }))
   }
 }
 

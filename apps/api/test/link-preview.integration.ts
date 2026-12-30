@@ -42,6 +42,7 @@ const directorName = async () => (await db.person.findUniqueOrThrow({ where: { i
 
 test('a proposal link previews the date of the service and who directs it', async () => {
   const target = await service('2026-11-22')
+  await db.service.update({ where: { id: target.id }, data: { status: 'DRAFT' } })
   const shown = await preview(await link('/api/proposal-links', { serviceId: target.id }))
   expect(shown.response.status).toBe(200)
   expect(shown.response.headers.get('Content-Type')).toContain('text/html')

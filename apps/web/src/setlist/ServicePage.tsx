@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { cx } from '../ui/cx'
-import { Button, Icon, Notice, Sheet, StatusChip, Toast, format12h, from24h } from '../ui'
+import { Button, Icon, Notice, PendingChip, Sheet, StatusChip, Toast, format12h, from24h } from '../ui'
 import { AppShell } from '../calendar/AppShell'
 import { ChurchGate } from '../calendar/ChurchGate'
-import { ApiError, useApiFetch, useServices, useSwitchChurch, type AgendaService } from '../calendar/api'
-import { getActiveChurch } from '../calendar/active-church'
+import { ApiError, useApiFetch, useServices, type AgendaService } from '../calendar/api'
+import { useChurchFromNotice } from '../calendar/church-from-notice'
 import { ServiceNotice } from '../notices/ServiceNotice'
 import { formatSavedAt, monthOf, todayIn } from '../calendar/dates'
 import { People } from '../calendar/People'
@@ -44,15 +44,7 @@ export function failureText(error: unknown) {
 }
 
 export function ServicePage() {
-  // Un aviso abre el servicio de la iglesia que lo mandó, que puede no ser la que está elegida.
-  const [params, setParams] = useSearchParams()
-  const from = params.get('iglesia')
-  const switchTo = useSwitchChurch()
-  useEffect(() => {
-    if (!from) return
-    if (from !== getActiveChurch()) switchTo(from)
-    setParams({}, { replace: true })
-  }, [from, switchTo, setParams])
+  useChurchFromNotice()
   // Cada servicio arranca en lectura: la edición no se arrastra de uno a otro.
   const { serviceId } = useParams()
   return <ChurchGate>{(church) => <Screen key={serviceId} church={church} />}</ChurchGate>
@@ -104,9 +96,8 @@ function Screen({ church }: { church: Church }) {
   const [saved, setSaved] = useState(false)
   const [sharing, setSharing] = useState(false)
   const [copy, setCopy] = useState<CopyState>('idle')
-  // Quien edita ve el servicio en lectura; «Editar» abre las herramientas y «Terminar» las cierra.
-  const [edit, setEdit] = useState(false)
-  const editable = Boolean(setlist?.canEdit) && edit
+  // No hay un modo de edición general: cada sección se edita donde está.
+  const canEdit = Boolean(setlist?.canEdit)
   // Un integrante solo ve la parte en la que participa.
   const { praise, preaching } = setlist?.access ?? { praise: true, preaching: true }
   // En un borrador un integrante ve quién está, no lo que todavía se prepara.
@@ -116,8 +107,8 @@ function Screen({ church }: { church: Church }) {
   // Un servicio cancelado o de otra iglesia no se comparte desde aquí; un enlace de una fecha pasada o de un borrador lo rechaza la API (los borradores solo entran en el enlace de predicación).
   const shareable = Boolean(setlist?.canEdit && setlist.service.status !== 'CANCELLED' && !other)
   const canPropose = Boolean(setlist?.canEdit && setlist.service.status !== 'CANCELLED' && !other)
-  // Ya publicado y con cantos, la propuesta deja de ser un paso: se vuelve a habilitar desde «Editar servicio».
-  const listClosed = Boolean(setlist && setlist.service.status !== 'DRAFT' && setlist.entries.some((entry) => entry.kind === 'SONG'))
+  // Fuera de borrador el enlace del director ya no cambia nada: solo se encuentra, para revocarlo, desde «Editar servicio» (el lápiz).
+  const draft = setlist?.service.status === 'DRAFT'
 
   // Quien puede compartir la encuentra dentro de «Compartir»; los demás, a la vista.
   const offlineCopy = <OfflineCopy serviceId={serviceId} church={other?.churchId} preaching={other ? Boolean(other.preaching) : church.usesPreaching} state={copy} setState={setCopy} />
@@ -137,33 +128,29 @@ function Screen({ church }: { church: Church }) {
         {setlist && (
           <>
             <header className="grid justify-items-start gap-3">
-              <div className="grid w-full justify-items-start gap-3 rounded-lg bg-surface p-5 shadow-2">
+              <div className={cx('relative grid w-full justify-items-start gap-3 rounded-lg bg-surface p-5 shadow-2', canEdit && setlist.service.status === 'PUBLISHED' && '[&_h1]:pr-14')}>
+                {canEdit && <Button variant="secondary" icon aria-label="Editar servicio" className="absolute top-3 right-3" onClick={() => setEditing(true)}><Icon name="edit" width={16} height={16} /></Button>}
                 {setlist.service.status === 'CANCELLED' && <StatusChip status="cancelled" />}
                 {setlist.service.status === 'DRAFT' && <StatusChip status="draft" />}
-                {other && <p className="m-0 text-sm font-semibold text-accent">Servicio de {other.churchName}</p>}
-                <Heading setlist={setlist} service={service} usesPreaching={other ? Boolean(other.preaching) : church.usesPreaching} onAssign={editable ? () => setEditing(true) : undefined} />
+                {other && <p className={cx('m-0 text-sm font-semibold text-accent', canEdit && setlist.service.status === 'PUBLISHED' && 'pr-14')}>Servicio de {other.churchName}</p>}
+                <Heading setlist={setlist} service={service} usesPreaching={other ? Boolean(other.preaching) : church.usesPreaching} onAssign={canEdit ? () => setEditing(true) : undefined} />
               </div>
-              {setlist.canEdit && setlist.service.status !== 'CANCELLED' && !other && <PendingProposal serviceId={serviceId} onReview={() => setProposing(true)} />}
-              {editable && setlist.service.status !== 'CANCELLED' && !other && <ServiceNotice key={serviceId} serviceId={serviceId} churchId={church.id} draft={setlist.service.status === 'DRAFT'} />}
+              {canPropose && draft && <PendingProposal serviceId={serviceId} />}
+              {canEdit && setlist.service.status !== 'CANCELLED' && !other && <ServiceNotice key={serviceId} serviceId={serviceId} churchId={church.id} draft={setlist.service.status === 'DRAFT'} />}
               {saved && <p role="status" className="m-0 text-[0.8125rem] font-medium text-pub-fg">Servicio actualizado</p>}
               <div className="flex flex-wrap items-center gap-x-1">
-                {setlist.canEdit && (edit
-                  ? <Button variant="primary" onClick={() => setEdit(false)}>Terminar</Button>
-                  : <Button variant="secondary" onClick={() => setEdit(true)}><Icon name="edit" width={16} height={16} />Editar</Button>)}
                 {shareable && <Button variant="quiet" onClick={() => setSharing(true)}><Icon name="share" width={16} height={16} />Compartir</Button>}
-                {editable && <Button variant="quiet" onClick={() => setEditing(true)}><Icon name="edit" width={16} height={16} />Editar servicio</Button>}
-                {editable && canPropose && !listClosed && <Button variant="quiet" onClick={() => setProposing(true)}><Icon name="link" width={16} height={16} />Propuesta del director</Button>}
+                {canPropose && draft && <Button variant="quiet" onClick={() => setProposing(true)}><Icon name="link" width={16} height={16} />Propuesta del director</Button>}
                 {!shareable && offlineCopy}
               </div>
             </header>
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
               {pending ? <Pending title="Setlist pendiente">Se verá cuando se publique el servicio.</Pending>
-                : praise && <SetlistSection key={serviceId} setlist={setlist} editable={editable} onPrepare={setlist.canEdit && !edit ? () => setEdit(true) : undefined} />}
+                : praise && <SetlistSection key={serviceId} setlist={setlist} />}
               {service && (
                 <div className="grid gap-6">
-                  <div><ServiceParticipations service={service} canEdit={editable} /></div>
-                  {/* En lectura, quien edita ya ve en la cabecera quién predica y el tema. */}
-                  {preaching && (editable || !setlist.canEdit) && (other ? Boolean(other.preaching) : church.usesPreaching) && <div><PreachingSection service={service} canEdit={editable} /></div>}
+                  <div><ServiceParticipations service={service} canEdit={canEdit} /></div>
+                  {preaching && (other ? Boolean(other.preaching) : church.usesPreaching) && <div><PreachingSection service={service} canEdit={canEdit} /></div>}
                   {!preaching && pending && church.usesPreaching && <Pending title="Predicación sin detalles">La ven quien predica y quienes editan.</Pending>}
                 </div>
               )}
@@ -182,10 +169,10 @@ function Screen({ church }: { church: Church }) {
                 </div>
               )}
             </Sheet>
-            {proposing && <ProposalSheet serviceId={serviceId} onClose={() => setProposing(false)} />}
+            {proposing && <ProposalSheet serviceId={serviceId} draft={draft} onClose={() => setProposing(false)} />}
             {editing && (
               <EditServiceSheet church={church} service={setlist.service} directorId={service?.director?.id} onClose={() => setEditing(false)}
-                onPropose={canPropose && listClosed ? () => { setEditing(false); setProposing(true) } : undefined}
+                onPropose={canPropose && !draft ? () => { setEditing(false); setProposing(true) } : undefined}
                 onSaved={() => { setEditing(false); setSaved(true) }} onDeleted={() => void navigate('/', { replace: true })} />
             )}
           </>
@@ -238,11 +225,8 @@ function Pending({ title, children }: { title: string; children: string }) {
 type Sheet = { kind: 'add'; moment?: Entry } | { kind: 'edit'; id: string } | null
 type Undo = { message: string; restore?: () => void }
 
-/** Con mouse o trackpad no hay un dedo que se desplace por la lista, así que las asas pueden estar siempre. */
-const hasPrecisePointer = () => window.matchMedia?.('(hover: hover) and (pointer: fine)').matches ?? false
-
-function SetlistSection({ setlist, editable: canEdit, onPrepare }: { setlist: Setlist; editable: boolean; onPrepare?: () => void }) {
-  const { service, entries, canCreateSongs } = setlist
+function SetlistSection({ setlist }: { setlist: Setlist }) {
+  const { service, entries, canCreateSongs, canEdit } = setlist
   const actions = useSetlistActions(service.id)
   const navigate = useNavigate()
   const location = useLocation()
@@ -250,11 +234,10 @@ function SetlistSection({ setlist, editable: canEdit, onPrepare }: { setlist: Se
   const [notice, setNotice] = useState<Undo | null>(null)
   const [failure, setFailure] = useState('')
   const [announcement, setAnnouncement] = useState('')
-  // Con el dedo, las asas solo existen en el modo «Reordenar»: así un desplazamiento por la lista no mueve nada sin querer.
-  const [precise] = useState(hasPrecisePointer)
-  const [ordering, setOrdering] = useState(false)
-  const sortable = canEdit && entries.length > 1
-  const sorting = sortable && (precise || ordering)
+  // Las asas y la edición de cada fila solo existen tras «Editar»: así un desplazamiento por la lista no mueve nada sin querer.
+  const [editMode, setEditMode] = useState(false)
+  const arranging = canEdit && editMode && entries.length > 0
+  const sorting = arranging && entries.length > 1
   const focusAfterMove = useRef<string | null>(null)
   const rows = useRef(new Map<string, HTMLElement>())
   const grips = useRef(new Map<string, HTMLElement>())
@@ -306,14 +289,14 @@ function SetlistSection({ setlist, editable: canEdit, onPrepare }: { setlist: Se
     state: { title: entry.song!.title, back: location.pathname, key: entry.key ?? undefined, order: entry.order ?? undefined, link: entry.link ?? undefined, serviceId: service.id, entryId: entry.id, canEditService: setlist.canEdit },
   })
   const songRow = (entry: Entry, position: SongRowPosition) => {
-    const origin = canEdit && [...new Set(entryLinks(entry).map((item) => item.origin))].join(', ')
+    const origin = arranging && [...new Set(entryLinks(entry).map((item) => item.origin))].join(', ')
     const label = entryLabel(entry)
     return (
       <li key={entry.id} ref={rowRef(entry.id)} style={position.style}
         className={cx('relative grid items-center gap-1 transition-transform duration-(--t-fast) ease-out',
-          position.loose && canEdit ? `mb-5 ml-7 rounded-lg last:mb-0 ${line} before:top-9 before:-bottom-[50px] before:-left-[22px] after:top-[27px] after:-left-7 ${dot(true)}` : 'border-b border-line last:border-b-0',
-          sorting ? 'grid-cols-[1fr_44px] pr-1' : 'grid-cols-1', position.dragging ? 'z-10 bg-accent-soft shadow-2' : canEdit ? 'bg-surface hover:bg-surface-2' : position.loose ? 'hover:bg-surface-2' : 'hover:bg-surface')}>
-        <button type="button" onClick={() => (canEdit || !entry.song ? setSheet({ kind: 'edit', id: entry.id }) : openSong(entry))} aria-label={`${canEdit ? 'Editar' : 'Ver'} ${label}`}
+          position.loose && arranging ? `mb-5 ml-7 rounded-lg last:mb-0 ${line} before:top-9 before:-bottom-[50px] before:-left-[22px] after:top-[27px] after:-left-7 ${dot(true)}` : 'border-b border-line last:border-b-0',
+          sorting ? 'grid-cols-[1fr_44px] pr-1' : 'grid-cols-1', position.dragging ? 'z-10 bg-accent-soft shadow-2' : arranging ? 'bg-surface hover:bg-surface-2' : position.loose ? 'hover:bg-surface-2' : 'hover:bg-surface')}>
+        <button type="button" onClick={() => (arranging || !entry.song ? setSheet({ kind: 'edit', id: entry.id }) : openSong(entry))} aria-label={`${arranging ? 'Editar' : 'Ver'} ${label}`}
           className={cx('grid min-h-[68px] w-full min-w-0 cursor-pointer grid-cols-[28px_1fr] items-center gap-3 rounded-lg border-0 bg-transparent py-2 pl-3 text-left', sorting ? 'pr-2' : 'pr-5')}>
           {/* El número va dentro: el botón es toda la fila, así que presionar y soltar caen en el mismo sitio. */}
           <span className="text-center text-[0.8125rem] text-text-3 tabular-nums">{numbers.get(entry.id)}</span>
@@ -323,6 +306,7 @@ function SetlistSection({ setlist, editable: canEdit, onPrepare }: { setlist: Se
               {entry.key ?? entry.song?.key ? <span className="-mb-4 grid h-9 w-11 flex-none place-items-center rounded-md bg-accent-soft font-display text-base font-extrabold text-accent-soft-text">{entry.key ?? entry.song?.key}</span> : <span className="flex-none text-[0.8125rem] text-text-3">Sin tonalidad</span>}
             </span>
             <small className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-text-2">
+              {canEdit && entry.song?.pending && <PendingChip />}
               {entry.song?.author && <span>{entry.song.author}</span>}
               {entry.song?.bpm != null && <span className="tabular-nums">{entry.song.bpm} BPM</span>}
               {entry.order && <span className="font-medium text-accent">Orden propio</span>}
@@ -377,14 +361,18 @@ function SetlistSection({ setlist, editable: canEdit, onPrepare }: { setlist: Se
         <h2 id="setlist-title" className="m-0 flex-1 font-display text-xl leading-tight font-extrabold">
           Setlist<small aria-live="polite" className="block font-sans text-[0.8125rem] font-normal text-text-3">{summary}</small>
         </h2>
-        {sortable && !precise && <Button variant={sorting ? 'primary' : 'quiet'} aria-pressed={sorting} onClick={() => setOrdering(!ordering)}>{sorting ? 'Listo' : 'Reordenar'}</Button>}
+        {canEdit && entries.length > 0 && (
+          <Button variant="quiet" aria-label={editMode ? 'Listo, setlist' : 'Editar setlist'} onClick={() => setEditMode(!editMode)}>
+            {editMode ? 'Listo' : <><Icon name="edit" width={16} height={16} />Editar</>}
+          </Button>
+        )}
       </div>
       {entries.length > 0 && (
         <div className="flex gap-2">
-          <Link to={`/servicios/${encodeURIComponent(service.id)}/en-vivo`} className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full bg-accent font-extrabold text-on-accent no-underline hover:bg-accent-hover">
+          <Link to={`/servicios/${encodeURIComponent(service.id)}/en-vivo`} className="flex min-h-touch-lg flex-1 items-center justify-center gap-2 rounded-md border border-line-strong bg-surface text-[0.9375rem] font-semibold text-accent no-underline hover:bg-accent-soft">
             <Icon name="music" width={18} height={18} />Modo en vivo
           </Link>
-          {!canEdit && <ListenButton entries={entries} />}
+          {!arranging && <ListenButton entries={entries} />}
         </div>
       )}
       <p role="status" aria-live="assertive" className="sr-only">{announcement}</p>
@@ -393,8 +381,7 @@ function SetlistSection({ setlist, editable: canEdit, onPrepare }: { setlist: Se
         {entries.length === 0 ? (
           <div className="grid gap-1 text-[0.9375rem]">
             <p className="m-0 font-bold">El setlist está vacío</p>
-            <p className="m-0">{canEdit || onPrepare ? 'Agrega canciones de la biblioteca y los momentos del servicio, en el orden en que ocurren.' : 'Quien edita los servicios todavía no lo ha preparado.'}</p>
-            {onPrepare && <Button variant="secondary" className="mt-2 w-fit" onClick={onPrepare}>Preparar setlist</Button>}
+            <p className="m-0">{canEdit ? 'Agrega canciones de la biblioteca y los momentos del servicio, en el orden en que ocurren.' : 'Quien edita los servicios todavía no lo ha preparado.'}</p>
           </div>
         ) : (
           <>
@@ -402,22 +389,22 @@ function SetlistSection({ setlist, editable: canEdit, onPrepare }: { setlist: Se
               {blocks.map((item, index) => item.head.kind === 'SONG'
                 ? songRow(item.head, { index, count: blocks.length, dragging: drag?.from === index, style: rowStyle(index), grip: gripProps(index), loose: true })
                 : (
-                  <MomentBlock key={item.head.id} block={item} canEdit={canEdit} dragging={drag?.from === index} style={rowStyle(index)} rowRef={rowRef(item.head.id)}
+                  <MomentBlock key={item.head.id} block={item} canEdit={arranging} dragging={drag?.from === index} style={rowStyle(index)} rowRef={rowRef(item.head.id)}
                     sorting={sorting} grip={sorting && <Grip label={entryLabel(item.head)} index={index} count={blocks.length} gripRef={gripRef(item.head.id)} props={gripProps(index)} />}
                     rectOf={rectOf} onOpen={() => setSheet({ kind: 'edit', id: item.head.id })} onAdd={() => setSheet({ kind: 'add', moment: item.head })}
                     onMove={moveInside(item)} songRow={songRow} />
                 ))}
             </ul>
-            {sorting && !precise && <p className="m-0 text-[0.8125rem] text-text-3">Arrastra el asa para reordenar. Con teclado, usa las flechas arriba y abajo sobre el asa.</p>}
+            {sorting && <p className="m-0 text-[0.8125rem] text-text-3">Arrastra el asa para reordenar. Con teclado, usa las flechas arriba y abajo sobre el asa.</p>}
           </>
         )}
       {canEdit && (
         <button type="button" onClick={() => setSheet({ kind: 'add' })}
-          className="mt-2 flex min-h-touch-lg cursor-pointer items-center justify-center gap-2 rounded-lg border-2 border-dashed border-line-strong bg-transparent font-bold text-accent hover:bg-accent-soft">
+          className="mt-2 flex min-h-touch-lg cursor-pointer items-center justify-center gap-2 rounded-md border-2 border-dashed border-line-strong bg-transparent text-[0.9375rem] font-semibold text-accent hover:bg-accent-soft">
           <Icon name="plus" width={18} height={18} />Agregar canto o momento
         </button>
       )}
-      {canEdit && <InternalNotice />}
+      {arranging && <InternalNotice />}
       {notice && (
         <div className="fixed inset-x-0 bottom-24 z-40 mx-auto max-w-[480px] sm:max-w-[720px] px-4">
           <Toast message={notice.message} onUndo={notice.restore} onDismiss={() => setNotice(null)} />
@@ -425,10 +412,10 @@ function SetlistSection({ setlist, editable: canEdit, onPrepare }: { setlist: Se
       )}
       {sheet?.kind === 'add' && (
         <AddSheet serviceId={service.id} entries={entries} canCreateSongs={canCreateSongs} onClose={() => setSheet(null)} createSong={actions.createSong} moment={sheet.moment?.moment ?? undefined}
-          onAddSong={(song) => addEntry({ songId: song.id, ...(sheet.moment ? { momentId: sheet.moment.id } : {}) }, song.title, true)} onAddMoment={(name) => addEntry({ moment: name }, name, false)} />
+          onAddSong={(song) => addEntry({ songId: song.id, ...(sheet.moment ? { momentId: sheet.moment.id } : {}) }, song.title, true)} onAddMoment={(name) => { setEditMode(true); return addEntry({ moment: name }, name, false) }} />
       )}
       {editing && (
-        <EditSheet entry={editing} canEdit={canEdit} canEditSong={canCreateSongs} moments={entries.filter((entry) => entry.kind === 'MOMENT')}
+        <EditSheet entry={editing} canEdit={arranging} canEditSong={canCreateSongs} moments={entries.filter((entry) => entry.kind === 'MOMENT')}
           songsInMoment={entries.filter((entry) => entry.momentId === editing.id).length} onClose={() => setSheet(null)} onRemove={() => void removeEntry(editing, entries.indexOf(editing))}
           onSave={async (patch) => { if (await perform(() => actions.edit(editing.id, patch))) setSheet(null) }} />
       )}

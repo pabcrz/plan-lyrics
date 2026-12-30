@@ -115,7 +115,8 @@ export function stubApi(routes: {
       if (init?.method === 'PUT') {
         const result = routes.preachingChange?.(url, init)
         if (result?.status && result.status >= 400) return reply(result.status, result.body ?? { error: 'x' })
-        const body = JSON.parse(String(init.body)) as { preacherId: string | null; topic: string; passages: string[]; notes: string }
+        const before = preaching[serviceId]
+        const body = { preacherId: before?.preacher?.id ?? null, topic: before?.topic ?? '', passages: before?.passages ?? [], notes: before?.notes ?? '', ...(JSON.parse(String(init.body)) as object) }
         preaching[serviceId] = { serviceId, preacher: directoryPeople().find((person) => person.id === body.preacherId) ?? null, topic: body.topic, passages: body.passages, canSeeNotes: true, notes: body.notes }
         return reply(200, preaching[serviceId])
       }
@@ -180,7 +181,11 @@ export function stubApi(routes: {
       const result = routes.invite?.(url, init)
       return reply(result?.status ?? 201, result?.body ?? { userId: 'nuevo', role: JSON.parse(String(init.body)).role, self: false, protected: false, email: null, person: null, invited: true })
     }
-    if (/^\/api\/people\/[^/]+\/roles$/.test(url) && init?.method === 'PUT') return reply(200, { roleIds: JSON.parse(String(init.body)).roleIds })
+    if (/^\/api\/people\/[^/]+\/roles$/.test(url) && init?.method === 'PUT') {
+      const change = JSON.parse(String(init.body)) as { add: string[]; remove: string[] }
+      const held = (routes.directory ?? []).find((person) => person.id === url.split('/')[3])?.roleIds ?? []
+      return reply(200, { roleIds: [...held, ...change.add].filter((id) => !change.remove.includes(id)) })
+    }
     if (url.startsWith('/api/people/')) {
       const id = decodeURIComponent(url.split('/').pop() ?? '')
       if (init?.method === 'PATCH') {

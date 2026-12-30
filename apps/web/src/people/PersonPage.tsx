@@ -7,7 +7,7 @@ import { useRoles } from '../calendar/roles-api'
 import type { Church, PersonDetail } from '../calendar/model'
 import { PersonRoles, rolesText, type RoleFlags } from '../calendar/PersonRoles'
 import { AccessSection } from './AccessSection'
-import { RoleChips, toggled } from './RoleChips'
+import { RoleChips, roleChange, toggled } from './RoleChips'
 import { PhoneField, phoneDigits, phoneError, phoneStored } from './phone'
 
 export function PersonPage() {
@@ -229,7 +229,7 @@ function RolesSection({ church, person }: { church: Church; person: PersonDetail
     setSending(true)
     setFailure('')
     try {
-      const result = await setRoles(person.id, chosen)
+      const result = await setRoles(person.id, roleChange(saved, chosen))
       setSaved(result.roleIds)
       setChosen(result.roleIds)
       setDone(true)

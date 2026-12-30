@@ -126,8 +126,8 @@ model Church {
   sundayDouble Boolean @default(false)
   // Opt-in per church: when off the API rejects every preaching read and write; stored data is kept.
   usesPreaching Boolean @default(false)
-  // shortcut: no longer read (each role says whether it takes turns), drop the column in the release after the one that stops selecting it.
-  usesRotation Boolean @default(false)
+  // shortcut: unused and hidden from the client (each role says whether it takes turns), drop the column once production runs this version.
+  usesRotation Boolean @default(false) @ignore
   // Opt-in per church (both null = off): a song cannot be sung again until this many weeks or services have passed, before or after.
   songRepeatUnit SongRepeatUnit?
   songRepeatAmount Int?
@@ -285,9 +285,11 @@ model ProposalLink {
   // Last day (inclusive, America/Mexico_City) the link answers: the day of the service.
   activeUntil DateTime @db.Date
   revokedAt DateTime?
-  // The one live proposal: song ids in order. Each send replaces it until an editor accepts.
+  // Unused: a send edits the draft setlist itself. Dropped, with acceptedAt, once no deployed code reads them.
   songIds String[] @default([])
+  // The last time the director sent a list, and the last time an editor said they had seen it.
   proposedAt DateTime?
+  seenAt DateTime?
   submissions Int @default(0)
   acceptedAt DateTime?
   church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
@@ -380,6 +382,8 @@ model Song {
   links String[] @default([])
   // Whether the general public list (`/cantos`) shows this song; each church hides its own in `ChurchSong.hidden`. On by default.
   visibleToCongregation Boolean @default(true)
+  // «Por registrar»: a director typed the title because it was not in the library. Cleared when an editor saves its details.
+  pending Boolean @default(false)
   entries SetlistEntry[]
   lyrics SongLyrics?
   preferences SongPreference[]
@@ -410,7 +414,8 @@ model Song {
 
 // What a church proposes to General: a new song (the song has no baseSongId) or a version of an existing one. The song is
 // private to the church until the platform owner resolves it: as a replacement of the original, as one more version, or rejected.
-// `baseLyricsVersion` is the version of the original's lyrics the proposal was made on; resolving one made on an older version is refused.
+// `baseLyricsVersion` is the version of the original's lyrics when it was sent: the reviewer is told when General moved on since.
+// The proposal of a version accepted as a replacement ends up on the original, because the version disappears.
 // User ids are not foreign keys (as person ids in RolePlan): a removed account must not erase the history.
 model SongProposal {
   id String @id @default(cuid())
@@ -563,21 +568,18 @@ model SetlistEntry {
   @@index([momentId])
 }
 
-// Habitual people and rotation of one role of one church; never a property of the person. Person ids are
+// Turns of one role of one church; never a property of the person. Person ids are
 // not foreign keys: a person removed from the directory is filtered when read and when generating.
 model RolePlan {
   roleId String @id
   churchId String
   // With two or more people in the role's team: false = they all go to every service, true = one per service in turn.
   takeTurns Boolean @default(false)
-  // shortcut: habitualIds, rotationOn, mode and startsOn are no longer read (kept so nothing is lost), drop them once the team model is settled.
-  // Habitual people in the order they were chosen.
-  habitualIds String[]
-  // Rotation switch and mode. Turning it off, or changing the mode, keeps every sequence so nothing is lost.
-  rotationOn Boolean @default(false)
-  mode RotationMode @default(BY_DAY)
-  // Reference date: services before it get no rotation turn.
-  startsOn DateTime? @db.Date
+  // shortcut: habitualIds, rotationOn, mode and startsOn are unused and hidden from the client, drop them once production runs this version.
+  habitualIds String[] @ignore
+  rotationOn Boolean @default(false) @ignore
+  mode RotationMode @default(BY_DAY) @ignore
+  startsOn DateTime? @db.Date @ignore
   role MusicalRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
   church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
   sequences RotationSequence[]
@@ -585,7 +587,7 @@ model RolePlan {
   updatedAt DateTime @updatedAt
 }
 
-// One ordered cycle of people. weekday 0-6 for BY_DAY, -1 for the one shared sequence. nextPersonId is the
+// One ordered cycle of people. weekday is always -1, the one shared sequence. nextPersonId is the
 // cursor: whoever takes the next generated service, kept across batches and months.
 model RotationSequence {
   roleId String

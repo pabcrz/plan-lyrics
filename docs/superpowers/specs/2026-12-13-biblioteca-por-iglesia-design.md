@@ -1,6 +1,6 @@
 # Biblioteca General y repertorio por iglesia
 
-Fecha: 2026-12-13. Revisado el 2026-12-18 con las decisiones del dueño para la entrega 2. Estado: la entrega 1 está implementada; las demás son diseño.
+Fecha: 2026-12-13. Revisado el 2026-12-18 con las decisiones del dueño para la entrega 2. Estado: implementadas las entregas 1, 2 (falta ligar las duplicadas existentes), 3 y 4.
 
 ## Para qué
 
@@ -97,20 +97,23 @@ Cambio respecto a hoy: administradores y editores de servicios dejan de editar G
 
 **Datos por iglesia:** «Nuevo» está en el vínculo iglesia–canto. «Visible para la congregación» también, desde la entrega de la lista pública; el canto conserva su propia marca, que solo decide la lista general.
 
-**Propuestas:**
+**Propuestas (hecho, 2026-12-29):**
 
 - El superadministrador ve la lista, abre la versión de la iglesia (con las secciones de texto propio resaltadas) y decide.
 - Propuesta nueva aceptada: ese mismo canto pasa a General y la iglesia queda referenciándolo.
-- Versión aceptada **como reemplazo**: el original toma los acordes, la estructura y el texto de la versión; las demás iglesias que lo referencian reciben el cambio; las que tienen su propia versión no.
-- Versión aceptada **como versión adicional**: pasa a General ligada al original, que sigue como está.
+- Versión aceptada **como reemplazo**: el original toma los acordes, la estructura y el texto de la versión; las demás iglesias que lo referencian reciben el cambio; las que tienen su propia versión no (donde el texto cambió, el suyo queda como texto propio).
+- Al reemplazar, General toma también título, autor, tono base, BPM y enlaces de la versión; lo que ella tenga vacío se queda como estaba. La revisión muestra cada dato que cambia y las secciones que General perdería. Si alguna de las dos letras estaba publicada, queda publicada. Se rechaza si General ya tiene otro canto con ese título y autor.
+- Tras el reemplazo, la iglesia que propuso **vuelve al canto de General**: sus setlists, sus marcas («Nuevo», oculto) y los tonos y notas de sus integrantes pasan a él, y su versión desaparece (decisión del 2026-12-29). Si alguien tenía tono en los dos cantos, queda el más reciente. Se rechaza si un servicio tiene los dos cantos.
+- Solo la versión nacida al editar un canto de General puede reemplazarlo. Un arreglo («Duplicar como arreglo») no sustituye a ninguno: entra como un canto más o se rechaza.
+- Versión aceptada **como versión adicional**: pasa a General ligada al original, que sigue como está. Necesita un título distinto, que se escribe al aceptarla.
 - Rechazada: el canto sigue en la iglesia sin cambios.
-- Si la iglesia vuelve a editar antes de la resolución, se revisa la versión actual; aprobar una versión que ya cambió se rechaza, como hoy al guardar una letra.
+- Si la iglesia vuelve a editar antes de la resolución, se revisa la versión actual; aprobar una versión que ya cambió se rechaza, como hoy al guardar una letra. Lo mismo si cambió el original mientras se revisaba.
 
 En código se llaman «propuestas de canto» (`SongProposal`); «propuesta» a secas ya nombra los enlaces para sugerir cantos a un servicio.
 
 **Destino de un canto nuevo (hecho, 2026-12-23):** quien edita General y también la iglesia activa elige al crear un canto (en Canciones o desde un setlist) o un arreglo: «General», marcado por defecto, o «Solo esta iglesia». A los demás no se les pregunta. El arreglo de un canto de la iglesia siempre se queda en ella.
 
-**Pasar a General (hecho, 2026-12-23):** el superadministrador pasa directo, sin propuesta, un canto que solo tiene la iglesia en la que trabaja. Es el mismo canto: conserva letra, setlists y tonos personales, y sigue en Mi iglesia. No tiene regreso. Se rechaza si General ya tiene uno con el mismo título y autor. Un arreglo entra después que su original. La versión nacida al editar un canto de General no pasa por aquí: hay que decidir si reemplaza al original o se suma, y eso es de la entrega 3.
+**Pasar a General (hecho, 2026-12-23):** el superadministrador pasa directo, sin propuesta, un canto que solo tiene la iglesia en la que trabaja. Es el mismo canto: conserva letra, setlists y tonos personales, y sigue en Mi iglesia. No tiene regreso. Se rechaza si General ya tiene uno con el mismo título y autor. Un arreglo entra después que su original. La versión nacida al editar un canto de General no pasa por aquí: hay que decidir si reemplaza al original o se suma, y eso se hace con una propuesta.
 
 **Buscador:** la pantalla Canciones abre en «Mi iglesia», con filtro para «General». Al agregar a un setlist se busca en ambas, con «Mi iglesia» primero. Un canto de General que la iglesia ya versionó no se muestra dos veces. «Quitar de Mi iglesia» solo aplica a referencias y no toca setlists.
 
@@ -155,7 +158,7 @@ El editor marca las secciones con `ownText` y `reviewChords`. La marca de revisi
    3. **Permisos y copia al editar (hecha en la API):** quién edita General, la versión que crea al editar, reapuntado de setlists y copia de tonos personales.
    4. **Pantallas (hecha):** seguir la versión que crea o alcanza un guardado, permisos por canto en la interfaz, y «Texto propio» y «Revisa los acordes» en el editor, con «Ya los revisé». El selector de iglesia del superadministrador ya existía (modo soporte). No hay una pantalla que liste las versiones de un canto: se ven como cantos en la lista.
    5. **Ligar las duplicadas existentes**, revisándolas con la persona usuaria.
-3. **Propuestas:** envío, revisión y aprobación (reemplazo, versión adicional, rechazo).
+3. **Propuestas (hecha, 2026-12-29):** envío, revisión y aprobación (reemplazo, versión adicional, rechazo).
 4. **Lista pública por iglesia (hecha, 2026-12-23):** dirección pública de cada iglesia y «visible» por iglesia, con la pantalla «Elegir cantos».
 
 Cada entrega se publica sola. El orden de la 4 es libre.

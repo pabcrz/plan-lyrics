@@ -58,9 +58,9 @@ export const TOPICS: Topic[] = [
         { text: <>Revisa cómo quedan las fechas y toca <b>Confirmar y crear</b>.</> },
       ] },
       { title: 'Cambiar un servicio', steps: [
-        { text: <>Abre el servicio y toca <b><Glyph name="edit" /> Editar servicio</b>.</> },
+        { text: <>Abre el servicio y toca el lápiz <Glyph name="edit" /> de la tarjeta.</> },
         { text: <>Cambia lo que necesites y toca <b>Guardar cambios</b>. Ahí mismo está <b>Eliminar servicio</b>.</> },
-        { text: <>Más abajo, en <b>Participaciones</b>, ajusta quién toca o canta.</> },
+        { text: <>Más abajo, en <b>Participaciones</b>, toca <b>Editar</b> para ajustar quién toca o canta.</> },
       ] },
     ],
   },
@@ -70,8 +70,8 @@ export const TOPICS: Topic[] = [
       { title: 'Armar el setlist', steps: [
         { text: <>Abre el servicio y toca <b><Glyph name="plus" /> Agregar canto o momento</b>.</> },
         { text: 'Busca el canto y tócalo.' },
-        { text: <>Para cambiar el orden, toca <b>Reordenar</b>, arrastra con <Glyph name="grip" /> y toca <b>Listo</b>.</>, shot: { src: setlistOrder, alt: 'Setlist en modo de reordenar, con un asa en cada canto' } },
-        { text: <>Toca un canto para usar <b>Cambiar tono</b> o <b>Quitar del setlist</b>.</> },
+        { text: <>Para cambiar el orden, toca <b>Editar</b> junto a <b>Setlist</b>, arrastra con <Glyph name="grip" /> y toca <b>Listo</b>.</>, shot: { src: setlistOrder, alt: 'Setlist en modo de reordenar, con un asa en cada canto' } },
+        { text: <>Con <b>Editar</b> abierto, toca un canto para usar <b>Cambiar tono</b> o <b>Quitar del setlist</b>.</> },
       ] },
       { title: 'Agregar una canción a la biblioteca', steps: [
         { text: <>En <b>Canciones</b> <Glyph name="music" />, toca <Glyph name="plus" />.</> },
@@ -92,7 +92,7 @@ export const TOPICS: Topic[] = [
         { text: <>Toca <b>Más</b> <Glyph name="more" /> y luego <b><Glyph name="link" /> Compartir</b>.</> },
         { text: <>Elige <b>Ministerio</b> para mandar el rol de quién dirige y predica, o <b>Predicaciones</b> para quienes predican. No necesitan cuenta.</> },
         { text: 'El enlace de un servicio sigue activo una semana más; el de varias fechas, 15 días después de la última. Puedes revocarlo cuando quieras.' },
-        { text: <>También puedes crear el <b>Setlist en imagen</b>, el <b>Setlist en PDF</b> o la <b>Lista mensual de dirección</b>.</> },
+        { text: <>También puedes crear <b>Alabanza en imagen</b>, <b>Alabanza en PDF</b> o la <b>Lista mensual de dirección</b>.</> },
       ] },
       { title: 'Con la congregación', steps: [
         { text: <>Abre el servicio, toca <b>Compartir</b> y luego <b>Compartir alabanza</b>.</> },

@@ -41,7 +41,7 @@ export type LyricsOptions = {
 
   canEdit?: boolean
   /** Lo que la API dice de un canto de General a quien edita en su iglesia: se copiará al guardar o ya tiene versión. O de uno que solo tiene la iglesia. */
-  versionOf?: Pick<Lyrics, 'makesCopy' | 'replacedBy' | 'ofChurch' | 'toGeneral'>
+  versionOf?: Pick<Lyrics, 'makesCopy' | 'replacedBy' | 'ofChurch' | 'toGeneral' | 'propose'>
   /** El guardado crea la versión de la iglesia y contesta con su id. */
   movesTo?: string
   /** Tonalidad guardada de la letra. */
@@ -63,7 +63,7 @@ export type LyricsOptions = {
   /** El catálogo de tipos tarda (`pending`, nunca llega) o falla (`error`). */
   sectionTypes?: 'pending' | 'error'
   /** Datos de la canción que la lectura trae junto con la letra. */
-  song?: { title: string; author: string; bpm: number | null; links?: string[] }
+  song?: { title: string; author: string; bpm: number | null; links?: string[]; pending?: boolean }
 }
 
 /** Servidor ficticio de una letra, con las mismas reglas que la API: versión, permiso de escritura y 409 si la versión no coincide. */

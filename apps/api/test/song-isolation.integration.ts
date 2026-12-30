@@ -163,7 +163,7 @@ test('a share link shows the lyrics of its own church only, even if a setlist ho
 test('a link to propose songs lists only what its church may sing', async () => {
   const { general, ownA, versionA, ownB } = await scene()
   await db.churchSong.create({ data: { churchId: 'church-a', songId: ownB.id } }) // a stray link, as a bug would leave it
-  const target = await db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', status: 'PUBLISHED', title: 'Servicio ficticio', date: new Date('2026-11-22T00:00:00Z') } })
+  const target = await db.service.create({ data: { churchId: 'church-a', directorId: 'person-a', title: 'Servicio ficticio', date: new Date('2026-11-22T00:00:00Z') } })
   const nonce = newNonce()
   const token = tokenFor(secret, nonce)
   await db.proposalLink.create({ data: { churchId: 'church-a', serviceId: target.id, nonce, tokenHash: hashToken(token), activeUntil: new Date('2026-11-22T00:00:00Z') } })

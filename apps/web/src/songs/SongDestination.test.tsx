@@ -13,7 +13,7 @@ vi.mock('@clerk/react', () => ({ useAuth: () => ({ getToken: async () => 'token-
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 // Solo datos ficticios.
-function server({ canChoose = true, desktop = false, hidden = false, promote, ...options }: LyricsOptions & { canChoose?: boolean; desktop?: boolean; hidden?: boolean; promote?: { status: number; body: unknown } } = {}) {
+function server({ canChoose = true, desktop = false, hidden = false, promote, propose, ...options }: LyricsOptions & { canChoose?: boolean; desktop?: boolean; hidden?: boolean; promote?: { status: number; body: unknown }; propose?: { status: number; body: unknown } } = {}) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: desktop, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }))
   stubLyrics({ song: { title: 'Canción de ejemplo', author: 'Autora Uno', bpm: null }, sections: chorded, ...options })
   const lyricsFetch = globalThis.fetch
@@ -24,6 +24,7 @@ function server({ canChoose = true, desktop = false, hidden = false, promote, ..
     if (url === '/api/active-church') return reply(200, church)
     if (url === '/api/songs/access') return reply(200, { canCreate: true, canChoose })
     if (url === '/api/songs/s1/general') return reply(promote?.status ?? 200, promote?.body ?? { id: 's1' })
+    if (url === '/api/songs/s1/proposal') return reply(propose?.status ?? 201, propose?.body ?? { status: 'sent' })
     if (url === '/api/songs' || url === '/api/songs/s1/duplicate') return reply(201, { id: 'n1', title: 'Canto propio' })
     if (url.startsWith('/api/songs?')) return reply(200, [])
     if (url.endsWith('/church')) return reply(200, { inChurch: true, isNew: false, visible: !hidden, canEdit: true })
@@ -136,4 +137,40 @@ test('a song its church hides enters General hidden, and the general switch says
   fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Pasar a General' }))
   expect(await screen.findByRole('switch', { name: /Visible en la lista general/ })).not.toBeChecked()
   expect(screen.queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument()
+})
+
+test.each([false, true])('who edits the church proposes its song and keeps what was being written (desktop: %s)', async (desktop) => {
+  const writes = server({ desktop, versionOf: { ofChurch: true, propose: 'ready' } })
+  app('/canciones/s1/editar')
+  fireEvent.click(await screen.findByRole('button', { name: 'Proponer a General' }))
+  write('Título', 'Título a medias')
+  expect(writes).toEqual([])
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Enviar propuesta' }))
+  expect(await screen.findByText('Propuesto a General.')).toBeInTheDocument()
+  expect(writes).toEqual([{ url: '/api/songs/s1/proposal' }])
+  expect(screen.queryByRole('button', { name: 'Proponer a General' })).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Título')).toHaveValue('Título a medias')
+})
+
+test('a rejected proposal says so and can be sent again; an arrangement waits for its original', async () => {
+  server({ versionOf: { ofChurch: true, propose: 'rejected' } })
+  app('/canciones/s1/editar')
+  expect(await screen.findByText('La propuesta a General no se aceptó.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Proponer a General' })).toBeInTheDocument()
+  cleanup()
+  server({ versionOf: { ofChurch: true, propose: 'original' } })
+  app('/canciones/s1/editar')
+  expect(await screen.findByText(/primero debe entrar el original/)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Proponer a General' })).not.toBeInTheDocument()
+})
+
+test('when the original left General meanwhile, the person is told which goes first and keeps what was being written', async () => {
+  server({ versionOf: { ofChurch: true, propose: 'ready' }, propose: { status: 409, body: { error: 'Original in church' } } })
+  app('/canciones/s1/editar')
+  fireEvent.click(await screen.findByRole('button', { name: 'Proponer a General' }))
+  write('Título', 'Título a medias')
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Enviar propuesta' }))
+  expect(await screen.findByText(/primero debe entrar el original/)).toBeInTheDocument()
+  expect(screen.queryByText(/Inténtalo de nuevo/)).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Título')).toHaveValue('Título a medias')
 })

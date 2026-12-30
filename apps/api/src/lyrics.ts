@@ -13,12 +13,12 @@ import { requireSession, type SessionConfig, type SessionEnvironment } from './s
 export type Tx = Parameters<Parameters<PrismaClient['$transaction']>[0]>[0]
 
 const sectionSelect = { ref: true, typeId: true, type: { select: { name: true } }, label: true, text: true, chordPro: true, repeat: true, baseRef: true, ownText: true, reviewChords: true } as const
-const lyricsSelect = { version: true, published: true, key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: sectionSelect } } as const
+export const lyricsSelect = { version: true, published: true, key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: sectionSelect } } as const
 
 /** A stored section as clients see it: its type's id and name instead of the relation, and the marks of a version only when set. */
 // `baseRef` stays in the server.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-const clientSection = <T extends { typeId: string; type: { name: string }; baseRef: string | null; ownText: boolean; reviewChords: boolean }>({ typeId, type, baseRef: _baseRef, ownText, reviewChords, ...section }: T) =>
+export const clientSection = <T extends { typeId: string; type: { name: string }; baseRef: string | null; ownText: boolean; reviewChords: boolean }>({ typeId, type, baseRef: _baseRef, ownText, reviewChords, ...section }: T) =>
   ({ ...section, type: typeId, typeName: type.name, ...(ownText ? { ownText } : {}), ...(reviewChords ? { reviewChords } : {}) })
 
 /**
@@ -39,10 +39,10 @@ export async function libraryAccess(db: PrismaClient, subject: string) {
  * means the request cannot be done (for example a target key of another mode).
  */
 async function readLyrics(db: Pick<PrismaClient, 'song'>, songId: string, scope: Prisma.SongWhereInput, canEdit: boolean, transposition: { semitones?: number; toKey?: string } | null = null) {
-  const song = await db.song.findFirst({ where: { id: songId, ...scope }, select: { title: true, author: true, bpm: true, links: true, visibleToCongregation: true, lyrics: { select: lyricsSelect } } })
+  const song = await db.song.findFirst({ where: { id: songId, ...scope }, select: { title: true, author: true, bpm: true, links: true, visibleToCongregation: true, pending: true, lyrics: { select: lyricsSelect } } })
   if (!song) return null
   const sections = (song.lyrics?.sections ?? []).map(clientSection)
-  const stored = { title: song.title, author: song.author, bpm: song.bpm, links: song.links, visibleToCongregation: song.visibleToCongregation, version: song.lyrics?.version ?? 0, published: song.lyrics?.published ?? false, key: song.lyrics?.key ?? null, canEdit, sections, order: orderOf(song.lyrics?.arrangement, sections) }
+  const stored = { title: song.title, author: song.author, bpm: song.bpm, links: song.links, visibleToCongregation: song.visibleToCongregation, ...(song.pending ? { pending: true } : {}), version: song.lyrics?.version ?? 0, published: song.lyrics?.published ?? false, key: song.lyrics?.key ?? null, canEdit, sections, order: orderOf(song.lyrics?.arrangement, sections) }
   if (!transposition) return stored
   const moved = transposeLyrics(stored.key, stored.sections, transposition)
   return moved ? { ...stored, key: moved.key, semitones: moved.semitones, sections: moved.sections } : 'impossible' as const
@@ -168,7 +168,11 @@ export function lyricsRoutes(config: SessionConfig, db?: PrismaClient) {
     // `ofChurch` marks a song only this church has; the platform owner also hears whether it can enter General.
     if (canEdit && song!.churchId !== null) {
       const state = rights.owner ? toGeneral(song!) : null
-      return c.json({ ...lyrics, ofChurch: true, ...(state ? { toGeneral: state } : {}) })
+      if (state) return c.json({ ...lyrics, ofChurch: true, toGeneral: state })
+      // Everyone else proposes it, and hears how the last proposal went.
+      const last = await db.songProposal.findFirst({ where: { songId }, orderBy: { createdAt: 'desc' }, select: { status: true } })
+      const propose = last?.status === 'PENDING' ? 'sent' : toGeneral(song!) === 'original' ? 'original' : last?.status === 'REJECTED' ? 'rejected' : 'ready'
+      return c.json({ ...lyrics, ofChurch: true, propose })
     }
     // What a church editor needs on a General song: saving will copy it, or the church already has its version.
     if (!canEdit || rights.general) return c.json(lyrics)

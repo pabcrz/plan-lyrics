@@ -28,11 +28,6 @@ export function sortedPair(a: string, b: string): Restriction {
   return a < b ? { first: a, second: b } : { first: b, second: a }
 }
 
-export function sameRestriction(a: Restriction, b: Restriction) {
-  const [x, y] = [sortedPair(a.first, a.second), sortedPair(b.first, b.second)]
-  return x.first === y.first && x.second === y.second
-}
-
 /**
  * ¿Puede una misma persona tener todos estos roles a la vez en un servicio?
  * Los roles son ids de rol o `DIRIGIR`; un rol repetido cuenta una sola vez y un par inválido (un rol consigo mismo) no restringe nada.

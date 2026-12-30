@@ -1,13 +1,11 @@
 import { useCallback } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useApiFetch } from '../calendar/api'
-import { refreshSongs } from '../songs/songs-api'
-import { key as setlistKey, type Setlist } from '../setlist/setlist-api'
 
-/** Un enlace de propuesta como lo ve quien edita: la dirección solo mientras funciona, y lo que envió el director. */
+/** Un enlace de quien dirige como lo ve quien edita: la dirección solo mientras funciona, cuándo envió su lista y si falta verla. */
 export type ProposalLink = {
   id: string; serviceId: string; date: string; status: 'ACTIVE' | 'EXPIRED' | 'REVOKED'; path: string | null
-  proposal: null | { state: 'SENT' | 'ACCEPTED'; sentAt: string; songs: Array<{ id: string; title: string; author: string }>; missing: number }
+  sentAt: string | null; unseen: boolean
 }
 
 const linksKey = (serviceId: string) => ['proposal-links', serviceId]
@@ -17,7 +15,7 @@ export function useProposalLinks(serviceId: string) {
   return useQuery({ queryKey: linksKey(serviceId), queryFn: () => api<ProposalLink[]>(`/api/proposal-links?serviceId=${encodeURIComponent(serviceId)}`), retry: false })
 }
 
-/** Crear, revocar y aceptar; el servidor decide permisos y reglas, y la lista siempre se vuelve a leer. */
+/** Crear, revocar y marcar como vista; el servidor decide permisos, y la lista siempre se vuelve a leer. */
 export function useProposalActions(serviceId: string) {
   const api = useApiFetch()
   const client = useQueryClient()
@@ -28,14 +26,11 @@ export function useProposalActions(serviceId: string) {
   const revoke = useCallback(async (id: string) => {
     try { return await api<ProposalLink>(`/api/proposal-links/${encodeURIComponent(id)}/revoke`, { method: 'POST' }) } finally { await refresh() }
   }, [api, refresh])
-  const accept = useCallback(async (id: string, songIds: string[], sentAt: string) => {
-    try {
-      const setlist = await api<Setlist>(`/api/proposal-links/${encodeURIComponent(id)}/accept`, { method: 'POST', body: { songIds, sentAt } })
-      client.setQueryData(setlistKey(serviceId), setlist)
-      // Aceptar agrega los cantos a Mi iglesia en el servidor.
-      void refreshSongs(client)
-      return setlist
-    } finally { await refresh() }
+  /** La lista ya se vio: el aviso se quita aquí y en Inicio. */
+  const seen = useCallback(async (sentAt: string) => {
+    try { await api<void>('/api/proposal-links/seen', { method: 'POST', body: { serviceId, sentAt } }) } finally {
+      await Promise.all([refresh(), client.invalidateQueries({ queryKey: ['services'] }), client.invalidateQueries({ queryKey: ['agenda'] })])
+    }
   }, [api, client, refresh, serviceId])
-  return { create, revoke, accept }
+  return { create, revoke, seen }
 }
