@@ -4,13 +4,7 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 
 **Cómo se usa:** cuando algo queda para después, agrégalo con su fecha. Cuando se integre a `develop`, quítalo; el historial de Git lo conserva. Si se descarta, quítalo y explica el motivo en el commit.
 
-Última revisión: 2026-12-29.
-
-## Terminado, sin publicar
-
-- **Metrónomo en la pantalla del canto** (pedido el 2026-12-18).
-- **Predicación y roles guardan solo lo que cambió**, para no pisar lo que guardó otra persona (auditoría del 2026-12-29).
-- **Propuestas de cantos de una iglesia a General**, con aviso y pantalla de revisión (pedido el 2026-12-13 y el 2026-12-18).
+Última revisión: 2026-12-30.
 
 ## Pedido
 
@@ -38,7 +32,7 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 
 ## Publicación
 
-- **Producción está atrás de `develop`:** faltan la propuesta que llega al borrador y los arreglos de «Escuchar». Antes de fusionar a `main` van el respaldo de Neon y la migración `20261224120000_proposal_to_draft`; ver [despliegue](despliegue.md).
+- **Producción está atrás de `develop`:** faltan la propuesta que llega al borrador, los arreglos de «Escuchar», el metrónomo en el canto, el guardado parcial de predicación y roles, y las propuestas de cantos a General. Antes de fusionar a `main` van el respaldo de Neon y la migración `20261224120000_proposal_to_draft`; ver [despliegue](despliegue.md).
 - Revisar si todavía existe la rama de Neon `respaldo-antes-release-pr230-2026-12-22` y borrarla si ya no hace falta.
 
 ## Sin probar en uso real
