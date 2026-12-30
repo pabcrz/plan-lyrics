@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { useInfiniteQuery, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { useApiFetch } from '../calendar/api'
+import { ApiError, useApiFetch } from '../calendar/api'
 import { useSinceOpened } from '../calendar/since-opened'
 import { key as lyricsKey } from '../lyrics/lyrics-api'
 import type { Lyrics } from '../lyrics/lyrics-model'
@@ -87,10 +87,15 @@ export function useProposeSong() {
   const api = useApiFetch()
   const client = useQueryClient()
   return useCallback(async (songId: string) => {
-    await api<{ status: 'sent' }>(`/api/songs/${encodeURIComponent(songId)}/proposal`, { method: 'POST' })
+    // Si el original dejó de estar en General, la pantalla lo explica en lugar de ofrecer el envío.
+    const propose = await api<{ status: 'sent' }>(`/api/songs/${encodeURIComponent(songId)}/proposal`, { method: 'POST' }).then(() => 'sent' as const, (error: unknown) => {
+      if (error instanceof ApiError && error.code === 'Original in church') return 'original' as const
+      throw error
+    })
     // Como al pasar a General: la letra abierta conserva su fecha para no reiniciar lo que se está escribiendo.
     const cached = lyricsKey(songId)
-    client.setQueryData<Lyrics>(cached, (lyrics) => lyrics && { ...lyrics, propose: 'sent' }, { updatedAt: client.getQueryState(cached)?.dataUpdatedAt })
+    client.setQueryData<Lyrics>(cached, (lyrics) => lyrics && { ...lyrics, propose }, { updatedAt: client.getQueryState(cached)?.dataUpdatedAt })
+    return propose
   }, [api, client])
 }
 

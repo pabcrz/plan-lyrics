@@ -18,9 +18,9 @@ export function ProposeSong({ songId, title, state }: { songId: string; title: s
     setSending(true)
     setFailure('')
     try {
-      await propose(songId)
+      const result = await propose(songId)
       setConfirming(false)
-      showToast('Propuesta enviada')
+      if (result === 'sent') showToast('Propuesta enviada')
     } catch {
       setFailure('No se pudo enviar la propuesta. Inténtalo de nuevo.')
     }

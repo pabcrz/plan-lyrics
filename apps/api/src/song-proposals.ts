@@ -10,7 +10,8 @@ import { platformOwned } from './platform-people.js'
 import { tellOwner, type PushSender } from './push.js'
 import { newSongBody } from './setlist-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
-import { enterGeneral } from './songs.js'
+import { generalSongs } from './song-scope.js'
+import { enterGeneral, sameSong } from './songs.js'
 
 const decisionBody = z.discriminatedUnion('decision', [
   z.strictObject({ decision: z.literal('reject') }),
@@ -43,7 +44,7 @@ function presentSong({ lyrics, title, author, bpm, links }: Reviewed, original?:
     const differs = !original ? undefined : !same ? 'new' as const : same.text !== section.text ? 'text' as const : same.chordPro !== section.chordPro ? 'chords' as const : undefined
     return { ...clientSection(section), ...(differs ? { differs } : {}) }
   })
-  return { title, author, bpm, links, key: lyrics?.key ?? null, sections, order: orderOf(lyrics?.arrangement, sections) }
+  return { title, author, bpm, links, published: lyrics?.published ?? false, key: lyrics?.key ?? null, sections, order: orderOf(lyrics?.arrangement, sections) }
 }
 
 /**
@@ -57,6 +58,10 @@ async function replaceOriginal(tx: Tx, versionId: string, targetId: string, chur
     where: { id: versionId },
     select: { title: true, titleKey: true, author: true, authorKey: true, bpm: true, links: true, baseSongId: true, lyrics: { select: { published: true, key: true, arrangement: true, sections: { orderBy: { position: 'asc' }, select: sectionCopy } } } },
   })
+  // As when a song is added: General does not end up with two of the same name. One that keeps its name repeats nothing new.
+  const target = await tx.song.findUniqueOrThrow({ where: { id: targetId }, select: { titleKey: true, authorKey: true } })
+  const keys = { titleKey, authorKey: author ? authorKey : target.authorKey }
+  if ((keys.titleKey !== target.titleKey || keys.authorKey !== target.authorKey) && await sameSong(tx, keys, generalSongs, targetId)) return 'Song exists' as const
 
   await tx.service.updateMany({ where: { setlist: { some: { songId: versionId } } }, data: { setlistVersion: { increment: 1 } } })
   await tx.setlistEntry.updateMany({ where: { songId: versionId }, data: { songId: targetId } })
@@ -96,7 +101,8 @@ async function replaceOriginal(tx: Tx, versionId: string, targetId: string, chur
   await tx.songLyrics.upsert({
     where: { songId: targetId }, select: { id: true },
     create: { songId: targetId, published: lyrics.published, ...content, sections },
-    update: { version: { increment: 1 }, ...content, sections },
+    // Published in either stays published: the links of the church already show it.
+    update: { version: { increment: 1 }, ...(lyrics.published ? { published: true } : {}), ...content, sections },
   })
   // Unlike a correction, a replacement does not reach the other versions: where the text changed, theirs becomes their own.
   if (isRoot) {

@@ -308,3 +308,35 @@ test('a personal key removed from the version does not come back, unless it is a
   expect((await accept(version)).status).toBe(200)
   expect(await db.songPreference.findMany({ select: { userId: true } })).toEqual([{ userId: 'multi' }])
 })
+
+test.each([[false, true, true], [true, false, true], [false, false, false]])('lyrics published in General (%s) or in the version (%s) end up published: %s', async (inGeneral, inVersion, after) => {
+  const id = await general()
+  const version = await versionOf(id)
+  await db.songLyrics.update({ where: { songId: id }, data: { published: inGeneral } })
+  await db.songLyrics.update({ where: { songId: version }, data: { published: inVersion } })
+  const { id: proposal, seen, song, original } = await proposed(version)
+  // The reviewer is told what becomes public.
+  expect([original.published, song.published]).toEqual([inGeneral, inVersion])
+  expect((await decide(proposal, { decision: 'replace', seen })).status).toBe(200)
+  expect((await read('owner', id)).published).toBe(after)
+})
+
+test('a replacement does not take the title and author of another General song, and nothing changes', async () => {
+  const id = await general()
+  const taken = { title: 'Canto ocupado', author: 'Autora Uno' }
+  await db.song.create({ data: { ...taken, titleKey: nameKey(taken.title), authorKey: nameKey(taken.author) } })
+  const version = await versionOf(id)
+  // The author left blank stays as in General, so it is the same song all the same.
+  await call('editor', 'PATCH', `/api/songs/${version}`, { title: taken.title, author: '' })
+  const { id: proposal, seen } = await proposed(version)
+  const refused = await decide(proposal, { decision: 'replace', seen })
+  expect([refused.status, (await json(refused)).error]).toEqual([409, 'Song exists'])
+  expect(await db.song.count({ where: { id: version } })).toBe(1)
+  expect(await read('owner', id)).toMatchObject({ title: 'Canto base', key: 'G' })
+})
+
+test('two General songs that already shared their name do not block a replacement that keeps it', async () => {
+  const id = await general()
+  await db.song.create({ data: { ...meta, titleKey: nameKey(meta.title), authorKey: nameKey(meta.author) } })
+  expect((await accept(await versionOf(id))).status).toBe(200)
+})

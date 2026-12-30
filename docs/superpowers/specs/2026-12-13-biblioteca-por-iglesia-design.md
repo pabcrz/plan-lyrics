@@ -102,7 +102,7 @@ Cambio respecto a hoy: administradores y editores de servicios dejan de editar G
 - El superadministrador ve la lista, abre la versión de la iglesia (con las secciones de texto propio resaltadas) y decide.
 - Propuesta nueva aceptada: ese mismo canto pasa a General y la iglesia queda referenciándolo.
 - Versión aceptada **como reemplazo**: el original toma los acordes, la estructura y el texto de la versión; las demás iglesias que lo referencian reciben el cambio; las que tienen su propia versión no (donde el texto cambió, el suyo queda como texto propio).
-- Al reemplazar, General toma también título, autor, tono base, BPM y enlaces de la versión; lo que ella tenga vacío se queda como estaba. La revisión muestra cada dato que cambia.
+- Al reemplazar, General toma también título, autor, tono base, BPM y enlaces de la versión; lo que ella tenga vacío se queda como estaba. La revisión muestra cada dato que cambia y las secciones que General perdería. Si alguna de las dos letras estaba publicada, queda publicada. Se rechaza si General ya tiene otro canto con ese título y autor.
 - Tras el reemplazo, la iglesia que propuso **vuelve al canto de General**: sus setlists, sus marcas («Nuevo», oculto) y los tonos y notas de sus integrantes pasan a él, y su versión desaparece (decisión del 2026-12-29). Si alguien tenía tono en los dos cantos, queda el más reciente. Se rechaza si un servicio tiene los dos cantos.
 - Solo la versión nacida al editar un canto de General puede reemplazarlo. Un arreglo («Duplicar como arreglo») no sustituye a ninguno: entra como un canto más o se rechaza.
 - Versión aceptada **como versión adicional**: pasa a General ligada al original, que sigue como está. Necesita un título distinto, que se escribe al aceptarla.

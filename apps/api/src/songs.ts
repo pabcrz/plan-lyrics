@@ -15,7 +15,7 @@ import { requireSession, type SessionConfig, type SessionEnvironment } from './s
 
 const songSelect = { id: true, title: true, author: true, bpm: true } as const
 /** Otra canción con el mismo título y autor (la más antigua), o `null`. Es un aviso, no una identidad: la identidad es el id. */
-const sameSong = (db: Pick<PrismaClient, 'song'>, keys: { titleKey: string; authorKey: string }, scope: Prisma.SongWhereInput, exceptId?: string) =>
+export const sameSong = (db: Pick<PrismaClient, 'song'>, keys: { titleKey: string; authorKey: string }, scope: Prisma.SongWhereInput, exceptId?: string) =>
   db.song.findFirst({ where: { ...keys, AND: [scope], ...(exceptId ? { id: { not: exceptId } } : {}) }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: songSelect })
 /** Songs per page of the library list; a full page means there may be more (`offset`). */
 const PAGE_SIZE = 50

@@ -15,8 +15,8 @@ const row = { id: 'p1', kind: 'version', title: 'Canto base', author: 'Autora Un
 const section = (ref: string, text: string, more = {}) => ({ ref, type: 'verso', typeName: 'Verso', label: ref, text, repeat: 1, chordPro: null, ...more })
 const review: SongReview = {
   kind: 'version', church: 'Betel', sentAt: row.sentAt, seen: 'visto-1', originalChanged: false,
-  song: { title: 'Canto base', author: '', bpm: 82, links: [], key: 'A', sections: [section('1', 'Camino sobre el mar', { differs: 'text' }), section('2', 'Cierre nuevo', { differs: 'new' })] },
-  original: { title: 'Canto base', author: 'Autora Uno', bpm: 70, links: [], key: 'G', sections: [section('1', 'Camino bajo el cielo')] },
+  song: { title: 'Canto base', author: '', published: true, bpm: 82, links: [], key: 'A', sections: [section('1', 'Camino sobre el mar', { differs: 'text' }), section('2', 'Cierre nuevo', { differs: 'new' })] },
+  original: { title: 'Canto base', author: 'Autora Uno', published: true, bpm: 70, links: [], key: 'G', sections: [section('1', 'Camino bajo el cielo')] },
 }
 function server({ owner = true, found = review, decision }: { owner?: boolean; found?: SongReview; decision?: { status: number; body: unknown } } = {}) {
   const calls: Array<{ url: string; body?: unknown }> = []
@@ -106,4 +106,50 @@ test('a new song or an arrangement replaces nothing, and rejecting asks first', 
   await act('Rechazar')
   fireEvent.click((await inSheet()).getByRole('button', { name: 'Rechazar' }))
   await waitFor(() => expect(sent()).toEqual([{ decision: 'reject' }]))
+})
+
+test('what General would lose is said before deciding, marked in its lyrics and repeated when confirming', async () => {
+  const original = { ...review.original!, sections: [section('1', 'Camino bajo el cielo'), section('9', 'Puente que se pierde')] }
+  server({ found: { ...review, original } })
+  app('/propuestas-de-cantos/p1')
+  expect(await screen.findByText('Se quitan: Verso 9.')).toBeInTheDocument()
+  await act('En General')
+  expect(screen.getAllByText('No está en la propuesta')).toHaveLength(1)
+  await act('Reemplazar el de General')
+  expect((await inSheet()).getByText(/General pierde: Verso 9\./)).toBeInTheDocument()
+  cleanup()
+  // Without lyrics of its own, the version leaves those of General. An arrangement replaces nothing.
+  for (const found of [{ ...review, original, song: { ...review.song, sections: [] } }, { ...review, original, kind: 'arrangement' as const }]) {
+    server({ found })
+    app('/propuestas-de-cantos/p1')
+    await act('En General')
+    expect(screen.queryByText(/Se quitan/)).not.toBeInTheDocument()
+    expect(screen.queryByText('No está en la propuesta')).not.toBeInTheDocument()
+    cleanup()
+  }
+})
+
+test('it says when accepting makes the lyrics public', async () => {
+  const PUBLIC = /cancionero público/
+  server({ found: { ...review, original: { ...review.original!, published: false } } })
+  app('/propuestas-de-cantos/p1')
+  await act('Reemplazar el de General')
+  expect((await inSheet()).getByText(PUBLIC)).toBeInTheDocument()
+  cleanup()
+  server()
+  app('/propuestas-de-cantos/p1')
+  await act('Reemplazar el de General')
+  expect((await inSheet()).queryByText(PUBLIC)).not.toBeInTheDocument()
+  fireEvent.click((await inSheet()).getByRole('button', { name: 'Cancelar' }))
+  await act('Agregar como otra versión')
+  expect((await inSheet()).getByText(PUBLIC)).toBeInTheDocument()
+})
+
+test('a replacement that would repeat another song says what to do, since it has no title to write', async () => {
+  server({ decision: { status: 409, body: { error: 'Song exists' } } })
+  app('/propuestas-de-cantos/p1')
+  await act('Reemplazar el de General')
+  const sheet = await inSheet()
+  fireEvent.click(sheet.getByRole('button', { name: 'Reemplazar' }))
+  expect(await sheet.findByRole('alert')).toHaveTextContent('Agrégalo como otra versión con otro título, o pide a Betel que cambie el suyo.')
 })
