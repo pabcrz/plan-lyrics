@@ -5,10 +5,11 @@ import { ApiError } from '../calendar/api'
 import { PersonRoles } from '../calendar/PersonRoles'
 import { useAccess } from '../access/access-api'
 import { PhoneField, phoneDigits, phoneError, phoneStored } from '../people/phone'
-import { RoleChips, toggled } from '../people/RoleChips'
+import { RoleChips, roleChange, toggled } from '../people/RoleChips'
 import { usePlatformActions, usePlatformChurches, usePlatformImpact, usePlatformPeople, type Flags, type PlatformChurch, type PlatformPerson } from './platform-api'
 
 const NONE: Flags = { canPlay: false, canDirect: false, canPreach: false, roleIds: [] }
+const flagsOf = ({ canPlay, canDirect, canPreach, roleIds }: Flags): Flags => ({ canPlay, canDirect, canPreach, roleIds })
 
 /** «Todas las personas»: el directorio de toda la plataforma, solo para el superadministrador. */
 export function AllPeoplePage() {
@@ -255,13 +256,18 @@ function Personal({ person }: { person: PlatformPerson }) {
 function ChurchRow({ person, church }: { person: PlatformPerson; church: PlatformChurch }) {
   const { assign, unassign } = usePlatformActions()
   const link = person.churches.find((item) => item.id === church.id)
-  const [draft, setDraft] = useState<Flags>(link ?? NONE)
+  // Lo guardado al abrir o en el último guardado: contra eso se sabe qué cambió esta persona y qué cambió otra.
+  const [saved, setSaved] = useState(link ? flagsOf(link) : NONE)
+  const [draft, setDraft] = useState(saved)
   const [adding, setAdding] = useState(false)
   const [failure, setFailure] = useState('')
   const [sending, setSending] = useState(false)
   const shown = link !== undefined || adding
-  const same = link !== undefined && link.canPlay === draft.canPlay && link.canDirect === draft.canDirect && link.canPreach === draft.canPreach
-    && link.roleIds.length === draft.roleIds.length && link.roleIds.every((id) => draft.roleIds.includes(id))
+  const roles = roleChange(saved.roleIds, draft.roleIds)
+  const changes = {
+    ...(draft.canPlay === saved.canPlay ? {} : { canPlay: draft.canPlay }), ...(draft.canDirect === saved.canDirect ? {} : { canDirect: draft.canDirect }),
+    ...(draft.canPreach === saved.canPreach ? {} : { canPreach: draft.canPreach }), ...(roles.add.length + roles.remove.length > 0 ? roles : {}),
+  }
 
   async function change(next: boolean) {
     setFailure('')
@@ -271,6 +277,7 @@ function ChurchRow({ person, church }: { person: PlatformPerson; church: Platfor
     try {
       await unassign(person.id, church.id)
       setDraft(NONE)
+      setSaved(NONE)
     } catch { setFailure('No se pudo quitar de la iglesia. Inténtalo de nuevo.') }
     setSending(false)
   }
@@ -278,7 +285,9 @@ function ChurchRow({ person, church }: { person: PlatformPerson; church: Platfor
     setSending(true)
     setFailure('')
     try {
-      await assign(person.id, church.id, draft)
+      const now = flagsOf(await assign(person.id, church.id, link ? changes : draft))
+      setSaved(now)
+      setDraft(now)
       setAdding(false)
     } catch (caught) {
       setFailure(caught instanceof ApiError && caught.code === 'In use'
@@ -301,7 +310,7 @@ function ChurchRow({ person, church }: { person: PlatformPerson; church: Platfor
           )}
           {draft.canPlay && church.roles.length === 0 && <p className="m-0 text-[0.8125rem] text-text-3">Esta iglesia aún no tiene roles musicales.</p>}
           {failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}
-          {(!link || !same) && <Button variant="primary" block loading={sending} onClick={() => void save()}>{link ? 'Guardar cambios' : `Asignar a ${church.name}`}</Button>}
+          {(!link || Object.keys(changes).length > 0) && <Button variant="primary" block loading={sending} onClick={() => void save()}>{link ? 'Guardar cambios' : `Asignar a ${church.name}`}</Button>}
         </>
       )}
       {!shown && failure && <Notice tone="warn" icon="alert" role="alert">{failure}</Notice>}

@@ -145,7 +145,7 @@ test('a role that does not exist says so', async () => {
 })
 
 const rolePuts = (calls: ReturnType<typeof stubApi>) => calls.filter((call) => call.init?.method === 'PUT' && /^\/api\/people\/[^/]+\/roles$/.test(call.url))
-  .map((call) => ({ person: call.url.split('/')[3], roleIds: JSON.parse(String(call.init?.body)).roleIds as string[] }))
+  .map((call) => ({ person: call.url.split('/')[3], ...(JSON.parse(String(call.init?.body)) as { add?: string[]; remove?: string[] }) }))
 const team = [detail({ ...ana, roleIds: ['r-drums'] }), detail({ ...luis, roleIds: ['r-guitar'] })]
 
 test('the team of a role is built from the role: members are listed and anyone else can be added', async () => {
@@ -159,7 +159,7 @@ test('the team of a role is built from the role: members are listed and anyone e
   fireEvent.click(sheet.getByRole('button', { name: 'Agregar al equipo' }))
   expect(sheet.queryByRole('button', { name: /Ana Ramírez/ })).toBeNull()
   fireEvent.click(sheet.getByRole('button', { name: /Luis Herrera/ }))
-  await waitFor(() => expect(rolePuts(calls)).toEqual([{ person: 'p2', roleIds: ['r-guitar', 'r-drums'] }]))
+  await waitFor(() => expect(rolePuts(calls)).toEqual([{ person: 'p2', add: ['r-drums'] }]))
 })
 
 test('anyone can be taken out of the team', async () => {
@@ -168,7 +168,7 @@ test('anyone can be taken out of the team', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Administrar equipo' }))
   const sheet = within(await screen.findByRole('dialog', { name: 'Equipo de batería' }))
   fireEvent.click(sheet.getByRole('button', { name: 'Quitar a Ana Ramírez del equipo' }))
-  await waitFor(() => expect(rolePuts(calls)).toEqual([{ person: 'p1', roleIds: [] }]))
+  await waitFor(() => expect(rolePuts(calls)).toEqual([{ person: 'p1', remove: ['r-drums'] }]))
 })
 
 test('only the administrator manages the team; everyone else just sees how many there are', async () => {

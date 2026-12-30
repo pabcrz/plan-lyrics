@@ -54,7 +54,7 @@ El equipo de un rol son las personas que lo tienen en `ChurchPerson.roleIds`. `R
 
 ## Equipo por rol
 
-Cada rol tiene su **equipo**: las personas con ese rol en `roleIds` de su vínculo con la iglesia. Quien administra lo arma desde la pantalla del rol («Administrar equipo»: agregar o quitar, sin entrar a la ficha de cada persona; usa `PUT /api/people/:id/roles`). El equipo es lo que se carga en los servicios nuevos, y solo el equipo aparece al cambiar un servicio. Dirigir y predicar son aparte (`canDirect`, `canPreach`).
+Cada rol tiene su **equipo**: las personas con ese rol en `roleIds` de su vínculo con la iglesia. Quien administra lo arma desde la pantalla del rol («Administrar equipo»: agregar o quitar, sin entrar a la ficha de cada persona; usa `PUT /api/people/:id/roles` con `{add?, remove?}`: solo los roles que cambian, para no deshacer lo que otra persona guardó; `{roleIds}` reemplaza la lista entera y se conserva para aplicaciones instaladas con una versión anterior). El equipo es lo que se carga en los servicios nuevos, y solo el equipo aparece al cambiar un servicio. Dirigir y predicar son aparte (`canDirect`, `canPreach`).
 
 ## Grupos de personas
 

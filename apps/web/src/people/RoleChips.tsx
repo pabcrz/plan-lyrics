@@ -1,6 +1,8 @@
 import type { MusicalRole } from '../calendar/roles-api'
 
 /** Agrega el id si no está y lo quita si está. */
+/** Solo los roles agregados y quitados: guardar la lista entera desharía lo que otra persona cambió mientras tanto. */
+export const roleChange = (before: string[], after: string[]) => ({ add: after.filter((id) => !before.includes(id)), remove: before.filter((id) => !after.includes(id)) })
 export const toggled = (chosen: string[], id: string) => (chosen.includes(id) ? chosen.filter((item) => item !== id) : [...chosen, id])
 
 /** Un botón por rol musical; los marcados quedan presionados. */

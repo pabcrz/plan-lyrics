@@ -125,8 +125,8 @@ Quien administra o edita ve cada servicio **en lectura**: estado, título, fecha
 
 Para escuchar el tempo antes de tocar (pensado para la batería). Todo es local: no se guarda nada, ni en la canción ni en el servicio.
 
-- **Uno solo, fijo:** un botón redondo abajo a la derecha, siempre en el mismo lugar y con el BPM actual (`80`, `72`…), en la pantalla del servicio y en el modo en vivo (incluso con los controles ocultos). Al tocarlo se abre el panel; en el modo en vivo, **Ajustes** pasó arriba para dejarle el fondo.
-- **Qué tempo toma:** arranca en **80**. La canción que se está viendo pone el suyo si tiene BPM; si no tiene, se queda en el que había. En el modo en vivo sigue a la canción abierta; en el servicio arranca con la primera y el panel tiene una lista para elegir otra.
+- **Uno solo, fijo:** un botón redondo abajo a la derecha, siempre en el mismo lugar y con el BPM actual (`80`, `72`…), en la pantalla del servicio, en la de un canto y en el modo en vivo (incluso con los controles ocultos). Al tocarlo se abre el panel; en el modo en vivo, **Ajustes** pasó arriba para dejarle el fondo.
+- **Qué tempo toma:** arranca en **80**. La canción que se está viendo pone el suyo si tiene BPM; si no tiene, se queda en el que había. En la pantalla de un canto es el suyo. En el modo en vivo sigue a la canción abierta; en el servicio arranca con la primera y el panel tiene una lista para elegir otra.
 - **Cómo:** solo suena con **Iniciar**. Se mueve con −1, +1, −5 y +5 o escribiendo el número (entero de 20 a 300; otro valor no se aplica). Un destello marca cada pulso y el estado se anuncia («Sonando a 72 BPM»).
 - **Es temporal:** al cambiar de canción se detiene y toma el BPM de la nueva; al salir de la pantalla se detiene y desaparece lo que se movió.
 - **Técnica:** clic con Web Audio agendado por adelantado en el reloj del audio, con un solo contexto de audio para toda la página (`setlist/metronome.ts`); sin compás ni acento por ahora.

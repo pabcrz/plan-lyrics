@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono'
 import type { PrismaClient } from './generated/prisma/client.ts'
 import { safeErrorCode } from './errors.js'
-import { findSameAfterEdit, findSamePerson, lockPeople, platformLinkBody, platformPersonBody, platformPersonPatch } from './people-rules.js'
+import { findSameAfterEdit, findSamePerson, lockPeople, platformLinkBody, rolesAfter, rolesGiven, platformPersonBody, platformPersonPatch } from './people-rules.js'
 import { leaveAhead, lockChurch } from './participation-generation.js'
 import { rewriteIds } from './person-ids.js'
 import { todayInZone } from './service-rules.js'
@@ -117,11 +117,15 @@ export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, n
     const churchId = c.req.param('churchId')!
     const body = platformLinkBody.safeParse(await c.req.json().catch(() => undefined))
     if (!body.success) return c.json({ error: 'Invalid request' }, 400)
+    const given = rolesGiven(body.data)
     const result = await db.$transaction(async tx => {
       if (!await tx.person.findUnique({ where: { id: personId }, select: { id: true } })) return 'missing' as const
       if ((await lockChurch(tx, churchId)).length === 0) return 'missing' as const
-      if (await tx.musicalRole.count({ where: { churchId, id: { in: body.data.roleIds } } }) !== body.data.roleIds.length) return 'invalid' as const
-      const data = { canPlay: body.data.canPlay, canDirect: body.data.canDirect, canPreach: body.data.canPreach, roleIds: body.data.roleIds, removedAt: null }
+      if (await tx.musicalRole.count({ where: { churchId, id: { in: given } } }) !== given.length) return 'invalid' as const
+      const link = await tx.churchPerson.findFirst({ where: { churchId, personId, removedAt: null }, select: { canPlay: true, canDirect: true, canPreach: true, roleIds: true } })
+      const { canPlay = link?.canPlay ?? false, canDirect = link?.canDirect ?? false, canPreach = link?.canPreach ?? false } = body.data
+      if (given.length > 0 && !canPlay) return 'invalid' as const
+      const data = { canPlay, canDirect, canPreach, roleIds: canPlay ? rolesAfter(link?.roleIds ?? [], body.data) : [], removedAt: null }
       return tx.churchPerson.upsert({ where: { churchId_personId: { churchId, personId } }, update: data, create: { churchId, personId, ...data }, select: { canPlay: true, canDirect: true, canPreach: true, roleIds: true } })
     })
     if (result === 'missing') return c.json({ error: 'Not found' }, 404)

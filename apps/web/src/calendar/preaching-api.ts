@@ -6,7 +6,8 @@ import type { Who } from './participations-api'
 
 /** Sección de predicación de un servicio; `notes` solo llega a quien puede leerlas (`canSeeNotes`). */
 export type Preaching = { serviceId: string; preacher: Who | null; topic: string; passages: string[]; canSeeNotes: boolean; notes?: string }
-export type PreachingBody = { preacherId: string | null; topic: string; passages: string[]; notes: string }
+/** Solo viaja lo que cambió, para no devolver con su valor anterior lo que otra persona guardó mientras tanto. */
+export type PreachingBody = Partial<{ preacherId: string | null; topic: string; passages: string[]; notes: string }>
 export type PreachingTurn = { serviceId: string; date: string; slot: string; title: string; person: Who }
 
 export function usePreaching(serviceId: string, enabled: boolean) {

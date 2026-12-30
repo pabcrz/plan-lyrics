@@ -43,8 +43,8 @@ export const cleanPassages = (items: readonly string[]) => items.flatMap(item =>
 
 const id = z.string().trim().min(1).max(64)
 
-// The church is never part of the body: it is always the caller's active church. The whole section is replaced.
-export const preachingBody = z.strictObject({
+// The church is never part of the body: it is always the caller's active church.
+const preachingFields = z.strictObject({
   preacherId: id.nullable(),
   topic: z.string().max(2000).transform(singleLine).pipe(z.string().max(TOPIC_MAX)),
   passages: z.array(z.string().max(2000)).max(60).transform(cleanPassages)
@@ -52,12 +52,14 @@ export const preachingBody = z.strictObject({
   notes: z.string().max(20_000).transform(cleanNotes)
     .pipe(z.string().max(NOTES_MAX).refine(value => value === '' || value.split('\n').length <= NOTE_LINES_MAX)),
 })
-export type PreachingBody = z.infer<typeof preachingBody>
+/** Only the fields that come are changed: saving the topic never brings back old notes. */
+export const preachingBody = preachingFields.partial().refine(body => Object.values(body).some(value => value !== undefined))
+type PreachingFields = z.infer<typeof preachingFields>
 
 export const swapPreachingBody = z.strictObject({ first: id, second: id })
 
 /** A section with nothing in it is not stored. */
-export const isEmptyPreaching = (body: PreachingBody) =>
+export const isEmptyPreaching = (body: PreachingFields) =>
   body.preacherId === null && body.topic === '' && body.passages.length === 0 && body.notes === ''
 
 /**

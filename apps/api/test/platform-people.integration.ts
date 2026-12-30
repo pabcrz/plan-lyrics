@@ -83,6 +83,18 @@ test('assigns a person to several churches with their own groups and roles, then
   expect(await db.churchPerson.count({ where: { personId: carlos.id } })).toBe(2)
 })
 
+test('editing a link changes only what comes and keeps the rest', async () => {
+  const carlos = await create('Prueba Carlos')
+  for (const name of ['batería', 'guitarra']) await db.musicalRole.create({ data: { id: `prueba-${name}`, churchId: 'church-a', name: `Prueba ${name}`, nameKey: `prueba ${name}` } })
+  const put = (body: unknown) => call('owner', 'PUT', `/api/platform/people/${carlos.id}/churches/church-a`, body)
+  await put({ ...flags, canPlay: true, roleIds: ['prueba-batería'] })
+  await put({ canDirect: true })
+  expect(await (await put({ add: ['prueba-guitarra'] })).json()).toEqual({ id: 'church-a', canPlay: true, canDirect: true, canPreach: false, roleIds: ['prueba-batería', 'prueba-guitarra'] })
+  expect(await (await put({ canPlay: false })).json()).toMatchObject({ canPlay: false, canDirect: true, roleIds: [] })
+  expect((await put({ add: ['prueba-guitarra'] })).status).toBe(400)
+  expect((await put({})).status).toBe(400)
+})
+
 test('refuses roles without the worship group, roles of another church, and unknown people or churches', async () => {
   const carlos = await create('Prueba Carlos')
   await db.musicalRole.create({ data: { id: 'prueba-batería', churchId: 'church-a', name: 'Prueba Batería', nameKey: 'prueba bateria' } })

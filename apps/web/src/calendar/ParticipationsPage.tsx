@@ -181,10 +181,10 @@ function TeamSheet({ open, onClose, roleId, roleName, everyone }: {
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const team = everyone.filter((person) => person.roleIds.includes(roleId)).sort((a, b) => a.name.localeCompare(b.name, 'es'))
-  async function change(person: Person, roleIds: string[], problem: string) {
+  async function change(person: Person, roles: { add?: string[]; remove?: string[] }, problem: string) {
     setBusy(true)
     setFailure('')
-    try { await setRoles(person.id, roleIds); setAdding(false) } catch { setFailure(problem) }
+    try { await setRoles(person.id, roles); setAdding(false) } catch { setFailure(problem) }
     setBusy(false)
   }
   const close = () => { setAdding(false); setFailure(''); onClose() }
@@ -196,7 +196,7 @@ function TeamSheet({ open, onClose, roleId, roleName, everyone }: {
           <>
             <p className="m-0 text-[0.8125rem] text-text-3">Solo aparecen quienes están en el grupo de alabanza; se marca en la ficha de cada persona.</p>
             <PersonList people={everyone.filter((person) => person.canPlay && !person.roleIds.includes(roleId))} empty="Nadie más del grupo de alabanza falta aquí. Para sumar a otra persona, actívala en «Grupo de alabanza» desde su ficha."
-              onSelect={(person) => void change(person, [...person.roleIds, roleId], 'No se pudo agregar al equipo. Inténtalo de nuevo.')} />
+              onSelect={(person) => void change(person, { add: [roleId] }, 'No se pudo agregar al equipo. Inténtalo de nuevo.')} />
             <Button variant="quiet" block onClick={() => setAdding(false)}>Volver al equipo</Button>
           </>
         ) : (
@@ -209,7 +209,7 @@ function TeamSheet({ open, onClose, roleId, roleName, everyone }: {
                     <Avatar name={person.name} />
                     <b className="flex-1 text-[0.9375rem] font-semibold">{person.name}</b>
                     <Button variant="quiet" icon aria-label={`Quitar a ${person.name} del equipo`} disabled={busy}
-                      onClick={() => void change(person, person.roleIds.filter((id) => id !== roleId), 'No se pudo quitar del equipo. Inténtalo de nuevo.')}><Icon name="x" /></Button>
+                      onClick={() => void change(person, { remove: [roleId] }, 'No se pudo quitar del equipo. Inténtalo de nuevo.')}><Icon name="x" /></Button>
                   </li>
                 ))}
               </ul>
