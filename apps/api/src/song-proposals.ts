@@ -7,7 +7,7 @@ import { clientSection, lyricsSelect, type Tx } from './lyrics.js'
 import { orderOf } from './lyrics-rules.js'
 import { lockChurch } from './participation-generation.js'
 import { platformOwned } from './platform-people.js'
-import { tellOwner, type PushSender } from './push.js'
+import { tellChurch, tellOwner, type PushSender } from './push.js'
 import { newSongBody } from './setlist-rules.js'
 import { requireSession, type SessionConfig, type SessionEnvironment } from './session.js'
 import { generalSongs } from './song-scope.js'
@@ -173,13 +173,15 @@ export function songProposalRoutes(config: SessionConfig, db?: PrismaClient, pus
     const body = parsed.data
     const where = { id: c.req.param('proposalId')! }
     const user = await db.user.findUniqueOrThrow({ where: { clerkSubject: c.get('clerkSubject') }, select: { id: true } })
+    let notice: { churchId: string; title: string; songId: string } | undefined
     const refused = await db.$transaction(async tx => {
       const row = await tx.songProposal.findUnique({ where, select: { churchId: true } })
       if (!row) return { status: 404 as const, error: 'Not found' }
       // The church first, as every change to its services does; it also makes two decisions at once end with one winner.
       await lockChurch(tx, row.churchId)
-      const { status, songId } = await tx.songProposal.findUniqueOrThrow({ where, select: { status: true, songId: true } })
+      const { status, songId, song: { title } } = await tx.songProposal.findUniqueOrThrow({ where, select: { status: true, songId: true, song: { select: { title: true } } } })
       if (status !== 'PENDING') return { status: 409 as const, error: 'Already resolved' }
+      notice = { churchId: row.churchId, title, songId }
       const resolved = { resolvedById: user.id, resolvedAt: new Date() }
       if (body.decision === 'reject') {
         await tx.songProposal.update({ where, data: { status: 'REJECTED', ...resolved }, select: { id: true } })
@@ -191,6 +193,8 @@ export function songProposalRoutes(config: SessionConfig, db?: PrismaClient, pus
       await tx.$queryRaw`SELECT id FROM "SongLyrics" WHERE "songId" = ${baseSongId ?? songId} FOR UPDATE`
       if (baseSongId) await tx.$queryRaw`SELECT l.id FROM "SongLyrics" l JOIN "Song" s ON s.id = l."songId" WHERE s."baseSongId" = ${baseSongId} ORDER BY l.id FOR UPDATE OF l`
       if ((await readReview(tx, songId)).seen !== body.seen) return { status: 409 as const, error: 'Proposal changed' }
+      // A replacement leaves the church on the General song.
+      if (body.decision === 'replace' && replacesSongId) notice.songId = replacesSongId
       if (body.decision === 'add') return enterGeneral(tx, songId, { resolvedById: user.id, title: body.title, asVersion: true })
       if (!replacesSongId) return { status: 409 as const, error: 'Nothing to replace' }
       const problem = await replaceOriginal(tx, songId, replacesSongId, row.churchId)
@@ -198,9 +202,13 @@ export function songProposalRoutes(config: SessionConfig, db?: PrismaClient, pus
       await tx.songProposal.update({ where, data: { status: 'ACCEPTED_REPLACE', ...resolved }, select: { id: true } })
       return null
     })
-    if (!refused) return c.json({ ok: true })
-    const { status, ...answer } = refused
-    return c.json(answer, status)
+    if (refused) {
+      const { status, ...answer } = refused
+      return c.json(answer, status)
+    }
+    const { churchId, title, songId } = notice!
+    await tellChurch(db, push, churchId, user.id, body.decision === 'reject' ? `General no aceptó «${title}»; sigue en tu iglesia` : `General aceptó «${title}»`, songId)
+    return c.json({ ok: true })
   }))
   return routes
 }

@@ -7,6 +7,7 @@ import { EditHeader, saveFailureText } from './LyricsEditPage'
 import { useTransposeSong } from './lyrics-api'
 import { ApiError } from '../calendar/api'
 import { playingKeys, useShownLyrics } from './shown-lyrics'
+import { useChurchFromNotice } from '../calendar/church-from-notice'
 import { KeyControl, NoteControl } from './KeyControl'
 import { useSongPreferences } from './song-preferences'
 import { navState, type Lyrics } from './lyrics-model'
@@ -111,6 +112,7 @@ function KeyBar({ base, now, serviceKey, offset, onOffset, note, onlyYours, onKe
 
 /** Letra de una canción por secciones, con sus acordes si los tiene; la ve cualquier integrante de una iglesia. */
 export function LyricsPage() {
+  useChurchFromNotice()
   const { songId = '' } = useParams()
   const navigate = useNavigate()
   const goBack = useGoBack()

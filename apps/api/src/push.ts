@@ -71,6 +71,20 @@ export async function tellOwner(db: PrismaClient, push: PushSender | undefined, 
   }
 }
 
+/** Tells the church's editors and administrators what was decided on their song. Never throws: the decision is already saved. */
+export async function tellChurch(db: PrismaClient, push: PushSender | undefined, churchId: string, byUserId: string, body: string, songId: string) {
+  if (!push) return
+  try {
+    const to = await db.pushSubscription.findMany({
+      where: { userId: { not: byUserId }, user: { memberships: { some: { churchId, role: { in: ['ADMIN', 'EDITOR'] } } } } },
+      select: { endpoint: true, p256dh: true, auth: true },
+    })
+    await deliver(db, push, to, JSON.stringify({ body, url: `/canciones/${songId}/letra?iglesia=${churchId}` }))
+  } catch (error) {
+    console.error(JSON.stringify({ event: 'decision_notice_failed', code: safeErrorCode(error) }))
+  }
+}
+
 const subscriptionBody = z.object({
   endpoint: z.string().max(1000).refine(isPushEndpoint),
   keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),

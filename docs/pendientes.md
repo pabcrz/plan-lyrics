@@ -14,7 +14,6 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 ## Detalles por decidir
 
 - Si General pierde una sección, los setlists de otras iglesias con orden propio dejan de mostrar esa parte sin aviso para ellas. Al aceptar una propuesta se avisa a quien revisa; al quitar una sección editando General, no (2026-12-30).
-- La iglesia ve en el canto si su propuesta a General sigue en revisión o no se aceptó, pero no recibe una notificación con la decisión (2026-12-29).
 
 ## Mantenimiento
 

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { cx } from '../ui/cx'
 import { Button, Icon, Notice, PendingChip, Sheet, StatusChip, Toast, format12h, from24h } from '../ui'
 import { AppShell } from '../calendar/AppShell'
 import { ChurchGate } from '../calendar/ChurchGate'
-import { ApiError, useApiFetch, useServices, useSwitchChurch, type AgendaService } from '../calendar/api'
-import { getActiveChurch } from '../calendar/active-church'
+import { ApiError, useApiFetch, useServices, type AgendaService } from '../calendar/api'
+import { useChurchFromNotice } from '../calendar/church-from-notice'
 import { ServiceNotice } from '../notices/ServiceNotice'
 import { formatSavedAt, monthOf, todayIn } from '../calendar/dates'
 import { People } from '../calendar/People'
@@ -44,15 +44,7 @@ export function failureText(error: unknown) {
 }
 
 export function ServicePage() {
-  // Un aviso abre el servicio de la iglesia que lo mandó, que puede no ser la que está elegida.
-  const [params, setParams] = useSearchParams()
-  const from = params.get('iglesia')
-  const switchTo = useSwitchChurch()
-  useEffect(() => {
-    if (!from) return
-    if (from !== getActiveChurch()) switchTo(from)
-    setParams({}, { replace: true })
-  }, [from, switchTo, setParams])
+  useChurchFromNotice()
   // Cada servicio arranca en lectura: la edición no se arrastra de uno a otro.
   const { serviceId } = useParams()
   return <ChurchGate>{(church) => <Screen key={serviceId} church={church} />}</ChurchGate>
