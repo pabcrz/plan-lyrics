@@ -11,7 +11,7 @@ import { HymnRow } from './HymnRow'
 import { useHymnPage } from './hymn-page'
 import { fetchPublicLink, PublicLinkError, type PublicService, type PublicSong, type PublicView } from './share-api'
 import { clearSaved, readSaved, writeSaved } from './public-saved'
-import { formatFull, versionLabel } from './share-model'
+import { formatFull, praiseName, versionLabel } from './share-model'
 
 const isPraise = (version: PublicView['version']) => version === 'CONGREGATION' || version === 'PRAISE'
 /** Lo que se lee en el encabezado: para quien recibe el enlace, todo lo que trae cantos es «Alabanza». */
@@ -63,7 +63,7 @@ function ServiceCard({ service, version, only, onOpen }: { service: PublicServic
       <div>
         <Day className={`m-0 font-hymn leading-tight font-bold text-balance [overflow-wrap:anywhere] first-letter:uppercase ${only ? 'text-[2rem]' : 'text-2xl'}`}>
           {!only || !isPraise(version) ? name || day
-            : name ? (/^alabanza/i.test(name) ? name : `Alabanza ${name}`)
+            : name ? praiseName(name)
               : <>Alabanza <span className="block text-2xl first-letter:uppercase">{day}</span></>}
         </Day>
         {name && <p className="m-0 mt-1 text-[0.9375rem] text-text-2 first-letter:uppercase">{day}</p>}

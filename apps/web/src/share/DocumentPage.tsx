@@ -12,7 +12,7 @@ import { ChordLine, linesOf } from '../lyrics/ChordParts'
 import { sectionName } from '../lyrics/lyrics-model'
 import { useShownLyrics } from '../lyrics/shown-lyrics'
 import { arrange, withOrder, wordsOnly } from '../lyrics/view-prefs'
-import { docToPng, docToText, downloadBlob, fileName, periodLabel, rotaDoc, setlistDoc, type PaperDoc } from './documents'
+import { docToPng, docToText, downloadBlob, fileName, periodLabel, praiseTitle, rotaDoc, setlistDoc, type PaperDoc } from './documents'
 import { usePreachingDocument, type PreachingDocument } from './share-api'
 import { lastDateOf, monthsBetween } from './share-model'
 import { DateField } from '../calendar/PickerFields'
@@ -162,15 +162,15 @@ function SetlistPick({ church, title, intro, action, Body }: { church: Church; t
 }
 
 const IMAGE_INTRO = 'Una imagen con la fecha, quién dirige y las canciones numeradas, cada una con su autor entre paréntesis.'
-const SetlistImage = ({ church }: { church: Church }) => <SetlistPick church={church} title="Setlist en imagen" intro={IMAGE_INTRO} action="Descargar imagen" Body={SetlistFor} />
+const SetlistImage = ({ church }: { church: Church }) => <SetlistPick church={church} title="Alabanza en imagen" intro={IMAGE_INTRO} action="Descargar imagen" Body={SetlistFor} />
 
 function SetlistFor({ church, service, select }: { church: Church; service: Service; select: ReactNode }) {
   const setlist = useSetlist(service.id)
-  const doc = setlistDoc({ church: church.name, date: service.date, entries: setlist.data?.entries ?? [], director: service.director?.name })
-  const name = fileName('setlist', service.date)
+  const doc = setlistDoc({ church: church.name, service, entries: setlist.data?.entries ?? [], director: service.director?.name })
+  const name = fileName('alabanza', `${service.date}${SLOT[service.slot].replace(' · ', '-')}`)
   const ready = doc.rows.length > 0
   return (
-    <Frame church={church} title="Setlist en imagen" intro={IMAGE_INTRO}
+    <Frame church={church} title="Alabanza en imagen" intro={IMAGE_INTRO}
       options={<>{select}<LoadState loading={setlist.isPending} error={setlist.isError} />
         {setlist.data && !ready && <Notice tone="warn" icon="alert" title="Este servicio aún no tiene canciones">Prepara el setlist para poder compartirlo en imagen.</Notice>}</>}
       paper={setlist.data ? <ListPaper doc={doc} empty="Sin canciones." /> : null}
@@ -179,7 +179,7 @@ function SetlistFor({ church, service, select }: { church: Church; service: Serv
 }
 
 const LYRICS_INTRO = 'Las letras del servicio en su orden y en el tono del servicio, para imprimir: solo la letra o con los acordes.'
-const SetlistLyrics = ({ church }: { church: Church }) => <SetlistPick church={church} title="Setlist en PDF" intro={LYRICS_INTRO} action="Descargar PDF" Body={LyricsFor} />
+const SetlistLyrics = ({ church }: { church: Church }) => <SetlistPick church={church} title="Alabanza en PDF" intro={LYRICS_INTRO} action="Descargar PDF" Body={LyricsFor} />
 
 function LyricsFor({ church, service, select }: { church: Church; service: Service; select: ReactNode }) {
   const setlist = useSetlist(service.id)
@@ -188,9 +188,9 @@ function LyricsFor({ church, service, select }: { church: Church; service: Servi
   const loadingLyrics = useIsFetching({ queryKey: ['lyrics'] }) > 0
   const entries = setlist.data?.entries ?? []
   const ready = entries.some((entry) => entry.song) && !loadingLyrics
-  const title = `Setlist · ${formatDay(service.date)}${SLOT[service.slot]}`
+  const title = praiseTitle(service)
   return (
-    <Frame church={church} title="Setlist en PDF" intro={LYRICS_INTRO}
+    <Frame church={church} title="Alabanza en PDF" intro={LYRICS_INTRO}
       options={<>{select}
         <Segmented label="Contenido" value={mode} onChange={setMode} options={[{ value: 'words', label: 'Solo letra' }, { value: 'chords', label: 'Con acordes' }]} />
         <LoadState loading={setlist.isPending} error={setlist.isError} />

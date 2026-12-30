@@ -85,3 +85,6 @@ export function monthsBetween(from: string, to: string, cap = 13): string[] {
 
 /** La dirección completa se arma con el origen de esta página: la API solo entrega la ruta. */
 export const absoluteUrl = (origin: string, path: string) => `${origin}${path}`
+
+/** «Alabanza» y el nombre especial del servicio si lo tiene, sin repetir la palabra: en los enlaces, la imagen y el PDF. */
+export const praiseName = (name: string) => (/^alabanza/i.test(name) ? name : `Alabanza ${name}`.trim())
