@@ -1,5 +1,6 @@
 import { formatDay, monthTitle } from '../calendar/dates'
 import type { ClosedDate, Service } from '../calendar/model'
+import { specialName } from '../calendar/service-title'
 import { entryBlocks, songCount, type Entry } from '../setlist/setlist-api'
 
 /**
@@ -13,17 +14,23 @@ export type PaperDoc = { title: string; meta: string; rows: PaperRow[]; foot?: s
 const SLOT_TEXT = { SINGLE: '', MORNING: ' · mañana', AFTERNOON: ' · tarde' } as const
 const SLOT_ORDER = { SINGLE: 0, MORNING: 1, AFTERNOON: 2 } as const
 
+/** «Alabanza · vie 20 nov» o, en una fecha especial, «Alabanza Navidad · vie 25 dic»: la misma regla que los enlaces. */
+export function praiseTitle({ title, date }: Pick<Service, 'title' | 'date'>) {
+  const name = specialName(title)
+  return `${/^alabanza/i.test(name) ? name : `Alabanza ${name}`.trim()} · ${formatDay(date)}`
+}
+
 /**
  * La fecha y las canciones numeradas de corrido, cada una con su autor entre paréntesis. Un momento con cantos los
  * encabeza («Ofrenda · 2 cantos», sin número); un momento sin cantos no aparece.
  */
-export function setlistDoc({ church, date, entries, director }: { church: string; date: string; entries: ReadonlyArray<Entry>; director?: string }): PaperDoc {
+export function setlistDoc({ church, service, entries, director }: { church: string; service: Pick<Service, 'title' | 'date'>; entries: ReadonlyArray<Entry>; director?: string }): PaperDoc {
   let number = 0
   const songRow = (entry: Entry): PaperRow[] => (entry.song ? [{ lead: String(++number), text: entry.song.author ? `${entry.song.title} (${entry.song.author})` : entry.song.title }] : [])
   const rows = entryBlocks(entries).flatMap(({ head, songs }) => (songs.length
     ? [{ lead: '', text: `${head.moment} · ${songCount(songs.length)}`, muted: true }, ...songs.flatMap(songRow)]
     : songRow(head)))
-  return { title: `Setlist · ${formatDay(date)}`, meta: director ? `${church} · Dirige: ${director}` : church, rows }
+  return { title: praiseTitle(service), meta: director ? `${church} · Dirige: ${director}` : church, rows }
 }
 
 /** Un mes se nombra por el mes; un rango que cruza meses, por sus dos fechas. */
@@ -89,8 +96,10 @@ export type Op = { text: string; x: number; y: number; font: string; color: stri
 export function layout(doc: PaperDoc, measure: Measure): { width: number; height: number; ops: Op[] } {
   const ops: Op[] = []
   let y = PAD + 56
-  ops.push({ text: doc.title, x: PAD, y, font: fonts.title, color: colors.ink })
-  y += 58
+  // Un nombre especial largo no cabe en una línea.
+  const title = wrapLines(doc.title, WIDTH - 2 * PAD, measure, fonts.title)
+  title.forEach((text, index) => ops.push({ text, x: PAD, y: y + index * 76, font: fonts.title, color: colors.ink }))
+  y += (title.length - 1) * 76 + 58
   ops.push({ text: doc.meta, x: PAD, y, font: fonts.meta, color: colors.soft })
   y += 28
   const leadWidth = doc.rows.length === 0 ? 0 : Math.min(Math.max(...doc.rows.map((row) => measure(row.lead, fonts.lead))) + 36, (WIDTH - 2 * PAD) / 2)

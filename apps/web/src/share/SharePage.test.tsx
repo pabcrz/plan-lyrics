@@ -178,7 +178,7 @@ test('a range that ended more than 15 days ago cannot become a link: it would be
 
 test('each link for someone has nothing to configure', async () => {
   for (const [name, title, version, blocks] of [
-    [/^Alabanza/, 'Enlace de alabanza', 'CONGREGATION', { keys: false, notes: false, people: false }],
+    [/^Alabanza(?! en )/, 'Enlace de alabanza', 'CONGREGATION', { keys: false, notes: false, people: false }],
     [/^Predicaciones/, 'Enlace de predicaciones', 'PREACHING', { keys: false, notes: true, people: true }],
     [/^Ministerio/, 'Enlace del ministerio', 'MINISTRY', { keys: false, notes: false, people: true }],
   ] as const) {
@@ -281,7 +281,7 @@ const putBody = (calls: ReturnType<typeof stubShare>['base']) => JSON.parse(Stri
 test('the home offers the three documents, and the preaching PDF only when the church uses preaching', async () => {
   stubShare({ links: [] })
   home()
-  expect(await screen.findByRole('button', { name: /Setlist en imagen/ })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: /Alabanza en imagen/ })).toBeTruthy()
   expect(screen.getByRole('button', { name: /Lista mensual de dirección/ })).toBeTruthy()
   expect(screen.queryByRole('button', { name: /PDF de predicaciones/ })).toBeNull()
   cleanup()

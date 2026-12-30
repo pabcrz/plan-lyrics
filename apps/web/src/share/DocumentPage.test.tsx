@@ -12,8 +12,8 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.resto
 
 const open = (kind: string) => mount(<Routes><Route path="/compartir/documento/:kind" element={<DocumentPage />} /><Route path="/compartir" element={<p>Compartir</p>} /></Routes>, `/compartir/documento/${kind}`)
 const services = [
-  calendarService({ id: 's1', date: '2026-11-20', director: { id: 'p1', name: 'Ana Torres' } }),
-  calendarService({ id: 's2', date: '2026-11-27', director: { id: 'p2', name: 'Luis Ramírez' } }),
+  calendarService({ id: 's1', title: 'Viernes 20', date: '2026-11-20', director: { id: 'p1', name: 'Ana Torres' } }),
+  calendarService({ id: 's2', title: 'Viernes 27', date: '2026-11-27', director: { id: 'p2', name: 'Luis Ramírez' } }),
   calendarService({ id: 's3', date: '2026-11-29', status: 'CANCELLED' }),
 ]
 const setlist = (entries: unknown[]) => ({ service: { id: 's1', title: 'Servicio', date: '2026-11-20', slot: 'SINGLE', time: '19:30', status: 'PUBLISHED' }, version: 1, canEdit: true, canCreateSongs: false, entries })
@@ -38,15 +38,15 @@ test('the setlist image previews the date and the numbered songs with their auth
   open('imagen')
   const paper = await screen.findByRole('region', { name: 'Vista previa del documento' })
   await waitFor(() => expect(paper.textContent).toContain('Canción de ejemplo (Autora Uno)'))
-  expect(paper.textContent).toContain('Setlist · vie 20 nov')
+  expect(paper.textContent).toContain('Alabanza · vie 20 nov')
   expect(paper.textContent).toContain('Himno ficticio (Autor Dos)')
   expect(paper.textContent).not.toContain('Ofrenda')
   // The nearest upcoming service is chosen; a cancelled one is never offered.
   const select = screen.getByLabelText('Servicio') as HTMLSelectElement
   expect([...select.options].map((option) => option.value)).toEqual(['s1', 's2'])
   fireEvent.click(screen.getByRole('button', { name: 'Descargar imagen' }))
-  await waitFor(() => expect(canvas.downloads).toEqual(['setlist-2026-11-20.png']))
-  expect(canvas.drawn).toEqual(['Setlist · vie 20 nov', 'Betel · Dirige: Ana Torres', '1', 'Canción de ejemplo (Autora Uno)', '2', 'Himno ficticio (Autor Dos)'])
+  await waitFor(() => expect(canvas.downloads).toEqual(['alabanza-2026-11-20.png']))
+  expect(canvas.drawn).toEqual(['Alabanza · vie 20 nov', 'Betel · Dirige: Ana Torres', '1', 'Canción de ejemplo (Autora Uno)', '2', 'Himno ficticio (Autor Dos)'])
 })
 
 test('in the setlist image a moment with songs heads them, «Ofrenda · 2 cantos», and the numbers run straight through', async () => {
@@ -106,7 +106,7 @@ test('the setlist PDF prints the lyrics in the service order, with words only or
   open('letras')
   const paper = await screen.findByRole('region', { name: 'Vista previa del documento' })
   await waitFor(() => expect(paper.textContent).toContain('Coro de ejemplo'))
-  expect(paper.textContent).toContain('Setlist · vie 20 nov')
+  expect(paper.textContent).toContain('Alabanza · vie 20 nov')
   expect(paper.textContent).toContain('Dirige: Ana Torres')
   expect(paper.textContent).toContain('Ofrenda')
   // The service's own order: the chorus twice first, then the verse; no chords in «Solo letra».
@@ -117,9 +117,15 @@ test('the setlist PDF prints the lyrics in the service order, with words only or
   await waitFor(() => expect(within(article).getByText('D')).toBeTruthy())
   const button = screen.getByRole('button', { name: 'Descargar PDF' }) as HTMLButtonElement
   await waitFor(() => expect(button.disabled).toBe(false))
-  print.mockImplementation(() => { expect(document.title).toBe('Setlist · vie 20 nov (acordes)') })
+  print.mockImplementation(() => { expect(document.title).toBe('Alabanza · vie 20 nov (acordes)') })
   fireEvent.click(button)
   expect(print).toHaveBeenCalledTimes(1)
+})
+
+test.each(['imagen', 'letras'])('a special service gives its name to the title («%s»), as the links do', async (kind) => {
+  stubShare({ services: [{ ...services[0]!, title: 'Navidad' }], extra: (url) => (url === '/api/services/s1/setlist' ? { body: setlist([song('a', 'Canción de ejemplo', 'Autora Uno')]) } : undefined) })
+  open(kind)
+  expect(await screen.findByRole('heading', { name: 'Alabanza Navidad · vie 20 nov' })).toBeTruthy()
 })
 
 test('the monthly rota shows «Rol alabanza», the month, a line per date, «No hay culto» and the message', async () => {
