@@ -82,6 +82,18 @@ export function usePromoteSong() {
   }, [api, client])
 }
 
+/** Propone a General un canto de la iglesia; quien administra la plataforma decide. */
+export function useProposeSong() {
+  const api = useApiFetch()
+  const client = useQueryClient()
+  return useCallback(async (songId: string) => {
+    await api<{ status: 'sent' }>(`/api/songs/${encodeURIComponent(songId)}/proposal`, { method: 'POST' })
+    // Como al pasar a General: la letra abierta conserva su fecha para no reiniciar lo que se está escribiendo.
+    const cached = lyricsKey(songId)
+    client.setQueryData<Lyrics>(cached, (lyrics) => lyrics && { ...lyrics, propose: 'sent' }, { updatedAt: client.getQueryState(cached)?.dataUpdatedAt })
+  }, [api, client])
+}
+
 export function useDeleteSong() {
   const api = useApiFetch()
   const client = useQueryClient()

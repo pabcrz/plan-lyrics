@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Button, DAYS, DAY_NAMES, Field, Icon, Notice, Segmented, Sheet, Switch, TextField, TimeWheel, Toast, WeekdayPicker, format12h, from24h, inputClass, to24h, type Time12 } from '../ui'
-import { AccessLink, AccountsLink, AllPeopleLink } from '../access/AccessLinks'
+import { AccessLink, AccountsLink, AllPeopleLink, SongProposalsLink } from '../access/AccessLinks'
 import { ChurchGate, PageHeader, TopBar } from './ChurchGate'
 import { ApiError, useSaveChurch } from './api'
 import type { Church, ChurchSettings, Slot, SongRepeat } from './model'
@@ -83,6 +83,7 @@ function ReadOnly({ church }: { church: Church }) {
         {church.canEdit && <ParticipationsLink />}
         <AccountsLink />
         <AllPeopleLink />
+        <SongProposalsLink />
         <RolesSettings editable={false} />
       </div>
     </main>
@@ -170,6 +171,7 @@ function Settings({ church }: { church: Church }) {
             <AccessLink />
             <AccountsLink />
             <AllPeopleLink />
+            <SongProposalsLink />
           </div>
         </div>
 
