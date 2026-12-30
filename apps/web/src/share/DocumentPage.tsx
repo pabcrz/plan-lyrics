@@ -167,7 +167,7 @@ const SetlistImage = ({ church }: { church: Church }) => <SetlistPick church={ch
 function SetlistFor({ church, service, select }: { church: Church; service: Service; select: ReactNode }) {
   const setlist = useSetlist(service.id)
   const doc = setlistDoc({ church: church.name, service, entries: setlist.data?.entries ?? [], director: service.director?.name })
-  const name = fileName('alabanza', service.date)
+  const name = fileName('alabanza', `${service.date}${SLOT[service.slot].replace(' · ', '-')}`)
   const ready = doc.rows.length > 0
   return (
     <Frame church={church} title="Alabanza en imagen" intro={IMAGE_INTRO}
@@ -188,7 +188,7 @@ function LyricsFor({ church, service, select }: { church: Church; service: Servi
   const loadingLyrics = useIsFetching({ queryKey: ['lyrics'] }) > 0
   const entries = setlist.data?.entries ?? []
   const ready = entries.some((entry) => entry.song) && !loadingLyrics
-  const title = `${praiseTitle(service)}${SLOT[service.slot]}`
+  const title = praiseTitle(service)
   return (
     <Frame church={church} title="Alabanza en PDF" intro={LYRICS_INTRO}
       options={<>{select}

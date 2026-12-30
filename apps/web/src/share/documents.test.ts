@@ -10,7 +10,7 @@ const song = (id: string, title: string, author: string) => ({ id, kind: 'SONG' 
 const moment = (id: string, name: string) => ({ id, kind: 'MOMENT' as const, song: null, moment: name, key: null, link: null, momentId: null })
 
 test('the setlist image has the date and only the songs, numbered, each with its author in parentheses', () => {
-  const doc = setlistDoc({ church: 'Betel', service: { title: 'Viernes 13', date: '2026-11-13' }, entries: [song('a', 'Canción de ejemplo', 'Autora Uno'), moment('m', 'Ofrenda'), song('b', 'Himno ficticio', 'Autor Dos')] })
+  const doc = setlistDoc({ church: 'Betel', service: service('2026-11-13', { title: 'Viernes 13' }), entries: [song('a', 'Canción de ejemplo', 'Autora Uno'), moment('m', 'Ofrenda'), song('b', 'Himno ficticio', 'Autor Dos')] })
   expect(doc).toEqual({
     title: 'Alabanza · vie 13 nov', meta: 'Betel',
     rows: [{ lead: '1', text: 'Canción de ejemplo (Autora Uno)' }, { lead: '2', text: 'Himno ficticio (Autor Dos)' }],
@@ -20,8 +20,8 @@ test('the setlist image has the date and only the songs, numbered, each with its
 })
 
 test('a special service gives its name to the title, without repeating «Alabanza»', () => {
-  expect(praiseTitle({ title: 'Navidad', date: '2026-12-25' })).toBe('Alabanza Navidad · vie 25 dic')
-  expect(praiseTitle({ title: 'Alabanza de fin de año', date: '2026-12-31' })).toBe('Alabanza de fin de año · jue 31 dic')
+  expect(praiseTitle(service('2026-12-25', { title: 'Navidad' }))).toBe('Alabanza Navidad · vie 25 dic')
+  expect(praiseTitle(service('2026-12-31', { title: 'Alabanza de fin de año' }))).toBe('Alabanza de fin de año · jue 31 dic')
 })
 
 const service = (date: string, over: Record<string, unknown> = {}) => ({ id: date, title: 'Servicio', date, slot: 'SINGLE' as const, time: '19:30', status: 'PUBLISHED' as const, director: { id: 'p', name: 'Ana Torres' }, songCount: 0, ...over })

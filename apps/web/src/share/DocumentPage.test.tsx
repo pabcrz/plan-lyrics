@@ -128,6 +128,15 @@ test.each(['imagen', 'letras'])('a special service gives its name to the title (
   expect(await screen.findByRole('heading', { name: 'Alabanza Navidad · vie 20 nov' })).toBeTruthy()
 })
 
+test('on a double Sunday the image and its file say which service they are', async () => {
+  const canvas = fakeCanvas()
+  stubShare({ services: [{ ...services[0]!, title: 'Domingo 22 tarde', date: '2026-11-22', slot: 'AFTERNOON' }], extra: (url) => (url === '/api/services/s1/setlist' ? { body: setlist([song('a', 'Canción de ejemplo', 'Autora Uno')]) } : undefined) })
+  open('imagen')
+  expect(await screen.findByRole('heading', { name: 'Alabanza · dom 22 nov · tarde' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Descargar imagen' }))
+  await waitFor(() => expect(canvas.downloads).toEqual(['alabanza-2026-11-22-tarde.png']))
+})
+
 test('the monthly rota shows «Rol alabanza», the month, a line per date, «No hay culto» and the message', async () => {
   const canvas = fakeCanvas()
   stubShare({ services, closed: [{ date: '2026-11-25', reason: 'Feriado' }] })
