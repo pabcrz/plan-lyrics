@@ -38,6 +38,13 @@ export const versionSections = <T extends { ref: string; baseRef: string | null 
   sections.map(section => source.baseSongId ? section : { ...section, baseRef: section.ref })
 
 /**
+ * The last notice of a service names the songs by id. When one takes the place of another it is the same song, so nobody
+ * should hear that the list changed.
+ */
+export const renameInNotices = (tx: Tx, churchId: string, from: string, to: string) =>
+  tx.$executeRaw`UPDATE "Service" SET notified = replace(notified::text, ${from}, ${to})::jsonb WHERE "churchId" = ${churchId} AND notified::text LIKE ${`%${from}%`}`
+
+/**
  * The version of a church that replaces a General song, created on first use. Its setlists and
  * repertoire move to it, and its members' own keys and notes are copied (a person can belong to two churches).
  */
@@ -66,6 +73,7 @@ export async function churchVersion(tx: Tx, sourceId: string, churchId: string) 
   })
   await tx.service.updateMany({ where: { churchId, setlist: { some: { songId: sourceId } } }, data: { setlistVersion: { increment: 1 } } })
   await tx.setlistEntry.updateMany({ where: { songId: sourceId, service: { churchId } }, data: { songId: id } })
+  await renameInNotices(tx, churchId, sourceId, id)
   await tx.churchSong.updateMany({ where: { churchId, songId: sourceId }, data: { songId: id } })
   await tx.churchSong.createMany({ data: [{ churchId, songId: id }], skipDuplicates: true })
   const preferences = await tx.songPreference.findMany({ where: { songId: sourceId, user: { memberships: { some: { churchId } } } }, select: { userId: true, key: true, note: true } })

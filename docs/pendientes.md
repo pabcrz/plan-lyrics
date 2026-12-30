@@ -21,7 +21,6 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 - **Dependencias con avisos de seguridad sin corrección directa:** los que quedan vienen de Prisma, `jsdom` y `typescript-eslint`; revisarlos cuando esos paquetes se actualicen.
 - **`pg` 9:** no actualizar hasta que Prisma deje de cargar relaciones en paralelo dentro de una transacción. El código propio ya hace esas consultas una por una.
 - **Límite de peticiones por minuto:** se cuenta en cada instancia de Vercel, no en total. Prioridad baja.
-- **Aviso de más al crear la versión de una iglesia:** el último aviso enviado guarda el id del canto anterior, así que un servicio ya publicado puede ofrecer avisar que «cambió la lista». Al reemplazar en General ya se evita; falta en `churchVersion` (2026-12-29).
 
 ## Publicación
 

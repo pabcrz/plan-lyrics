@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { guarded } from './active-guard.js'
-import { sectionCopy, toGeneral } from './church-version.js'
+import { renameInNotices, sectionCopy, toGeneral } from './church-version.js'
 import { Prisma, type PrismaClient } from './generated/prisma/client.ts'
 import { clientSection, lyricsSelect, type Tx } from './lyrics.js'
 import { orderOf } from './lyrics-rules.js'
@@ -65,8 +65,7 @@ async function replaceOriginal(tx: Tx, versionId: string, targetId: string, chur
 
   await tx.service.updateMany({ where: { setlist: { some: { songId: versionId } } }, data: { setlistVersion: { increment: 1 } } })
   await tx.setlistEntry.updateMany({ where: { songId: versionId }, data: { songId: targetId } })
-  // The last notice names the songs by id: it is the same song, so nobody should hear that the list changed.
-  await tx.$executeRaw`UPDATE "Service" SET notified = replace(notified::text, ${versionId}, ${targetId})::jsonb WHERE "churchId" = ${churchId} AND notified::text LIKE ${`%${versionId}%`}`
+  await renameInNotices(tx, churchId, versionId, targetId)
   if (await tx.churchSong.count({ where: { churchId, songId: versionId } }) > 0) {
     await tx.churchSong.deleteMany({ where: { churchId, songId: targetId } })
     await tx.churchSong.updateMany({ where: { churchId, songId: versionId }, data: { songId: targetId } })
