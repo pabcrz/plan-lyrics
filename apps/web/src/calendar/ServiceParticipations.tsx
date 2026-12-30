@@ -24,8 +24,8 @@ const pendingChip = (
 )
 
 /** Por qué una participación no tiene persona, sin inventar una prioridad entre roles. */
-function pendingExplanation(row: Assignment) {
-  if (row.pending === 'ROLE_REMOVED') return `El rol «${row.roleName}» se eliminó y nadie lo ocupa ahora. Quita este marcador cuando ya no haga falta.`
+function pendingExplanation(row: Assignment, several = false) {
+  if (row.pending === 'ROLE_REMOVED') return `El rol «${row.roleName}» se eliminó y nadie lo ocupa ahora. ${several ? 'Quita estos marcadores cuando ya no hagan falta.' : 'Quita este marcador cuando ya no haga falta.'}`
   if (row.pending === 'PERSON_REMOVED') return `La persona que tenía «${row.roleName}» ya no está en la iglesia. Elige a quien lo ocupe.`
   const who = row.proposed ? row.proposed.name : 'La persona propuesta'
   return `${who} coincide aquí con otro rol que esta iglesia no permite combinar en el mismo servicio. Todavía no hay una regla para decidir cuál conserva, así que este rol queda sin persona: elige a alguien.`
@@ -44,13 +44,22 @@ export function ServiceParticipations({ service, canEdit }: { service: Service; 
   const [changing, setChanging] = useState<Assignment | null>(null)
   const [adding, setAdding] = useState(false)
   const [done, setDone] = useState('')
+  const [editing, setEditing] = useState(false)
+  const rows = assignments.data?.assignments ?? []
   // Los servicios de fechas pasadas son un registro: la API tampoco los modifica.
   const editable = canEdit && service.date >= todayIn()
   const finish = (message: string) => { setChanging(null); setAdding(false); setDone(message) }
 
   return (
     <section aria-labelledby="participations" className="grid gap-2">
-      <h3 id="participations" className="m-0 font-display text-xl font-extrabold">Participaciones</h3>
+      <div className="flex items-center gap-3">
+        <h3 id="participations" className="m-0 flex-1 font-display text-xl font-extrabold">Participaciones</h3>
+        {editable && rows.length > 0 && (
+          <Button variant="quiet" aria-label={editing ? 'Listo, participaciones' : 'Editar participaciones'} onClick={() => { setDone(''); setEditing(!editing) }}>
+            {editing ? 'Listo' : <><Icon name="edit" width={16} height={16} />Editar</>}
+          </Button>
+        )}
+      </div>
       {assignments.isPending && <p role="status" className="m-0 text-[0.8125rem] text-text-3">Cargando participaciones…</p>}
       {assignments.error && !assignments.data && <Notice tone="warn" icon="alert" role="alert">No se pudieron cargar las participaciones.</Notice>}
       {assignments.data && (
@@ -58,34 +67,38 @@ export function ServiceParticipations({ service, canEdit }: { service: Service; 
           {assignments.data.assignments.length === 0 && <p className="m-0 text-[0.8125rem] text-text-3">Este servicio no tiene participaciones cargadas.</p>}
           <ul aria-labelledby="participations" className="m-0 list-none divide-y divide-line overflow-hidden rounded-lg bg-surface p-0 empty:hidden">
             {/* En lectura, una línea por rol con todos los que lo tienen; para cambiar, una fila por persona. */}
-            {!canEdit ? byRole(assignments.data.assignments).map(([role, rows]) => (
+            {!(editable && editing) ? byRole(assignments.data.assignments).map(([role, rows]) => (
               <li key={role} className="px-3 py-2.5 [overflow-wrap:anywhere]">
                 <span className="text-text-2">{role}: </span>
                 <b className="font-semibold">{rows.map((row) => row.person?.name ?? 'Pendiente').join(', ')}</b>
               </li>
-            )) : assignments.data.assignments.map((row) => {
+            )) : rows.map((row, index) => {
+              // Varios marcadores iguales seguidos se explican una sola vez, debajo del último.
+              const why = row.pending ? pendingExplanation(row) : ''
+              const next = rows[index + 1]
+              const explained = why && !(next?.pending && pendingExplanation(next) === why)
+              const before = rows[index - 1]
+              const several = Boolean(before?.pending && pendingExplanation(before) === why)
               const body = (
                 <>
                   <span className="flex-1 text-left">
                     <small className="block text-[0.8125rem] text-text-3">{row.roleName}</small>
                     {row.person ? <b className="font-semibold">{row.person.name}</b> : pendingChip}
                   </span>
-                  {editable && <span className="text-sm font-semibold text-accent">Cambiar</span>}
+                  <span className="text-sm font-semibold text-accent">Cambiar</span>
                 </>
               )
               return (
                 <li key={row.id}>
-                  {editable ? (
-                    <button type="button" aria-label={`${row.roleName}: ${row.person?.name ?? 'pendiente'}. Cambiar`} onClick={() => { setDone(''); setChanging(row) }}
-                      className="flex min-h-14 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-3 py-2">{body}</button>
-                  ) : <div className="flex min-h-14 items-center gap-3 px-3 py-2">{body}</div>}
-                  {row.pending && <p className="m-0 border-t border-line px-3 py-2 text-[0.8125rem] text-text-2">{pendingExplanation(row)}</p>}
+                  <button type="button" aria-label={`${row.roleName}: ${row.person?.name ?? 'pendiente'}. Cambiar`} onClick={() => { setDone(''); setChanging(row) }}
+                    className="flex min-h-14 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-3 py-2">{body}</button>
+                  {explained && <p className="m-0 border-t border-line px-3 py-2 text-[0.8125rem] text-text-2">{pendingExplanation(row, several)}</p>}
                 </li>
               )
             })}
           </ul>
           {done && <p role="status" className="m-0 text-[0.8125rem] font-medium text-text-2">{done}</p>}
-          {editable && <Button variant="secondary" block onClick={() => { setDone(''); setAdding(true) }}><Icon name="plus" />Agregar participación</Button>}
+          {editable && (editing || rows.length === 0) && <Button variant="secondary" block onClick={() => { setDone(''); setAdding(true) }}><Icon name="plus" />Agregar participación</Button>}
         </>
       )}
       <ChangeSheet row={changing} service={service} onClose={() => setChanging(null)} onDone={finish} />
