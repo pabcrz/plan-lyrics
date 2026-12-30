@@ -13,23 +13,26 @@ type PersonRow = { id: string; name: string; phone: string | null; email: string
 const present = (person: PersonRow) => ({ id: person.id, name: person.name, phone: person.phone, email: person.email, hasAccount: person.userId !== null })
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'es')
 
+/** Envelope of the platform routes: only the platform owner gets in; anyone else receives the generic 404. */
+export const platformOwned = (db: PrismaClient | undefined, event: string, handler: (c: Context<SessionEnvironment>, db: PrismaClient) => Promise<Response>) =>
+  async (c: Context<SessionEnvironment>) => {
+    if (!db) return c.json({ error: 'Access unavailable' }, 503)
+    try {
+      if (!(await userCapability(db, c.get('clerkSubject')))?.owner) return c.json({ error: 'Not found' }, 404)
+      return await handler(c, db)
+    } catch (error) {
+      console.error(JSON.stringify({ event, code: safeErrorCode(error) }))
+      return c.json({ error: 'Access unavailable' }, 503)
+    }
+  }
+
 /** Personas y sus iglesias vistas desde arriba: solo el superadministrador. Cualquier otra persona recibe el 404 genérico. */
 export function platformPeopleRoutes(config: SessionConfig, db?: PrismaClient, now: () => Date = () => new Date()) {
   const routes = new Hono<SessionEnvironment>()
   routes.use('/api/platform/*', requireSession(config))
   routes.use('/api/platform/*', async (c, next) => { await next(); c.header('Cache-Control', 'no-store') })
 
-  const owned = (event: string, handler: (c: Context<SessionEnvironment>, db: PrismaClient) => Promise<Response>) =>
-    async (c: Context<SessionEnvironment>) => {
-      if (!db) return c.json({ error: 'Access unavailable' }, 503)
-      try {
-        if (!(await userCapability(db, c.get('clerkSubject')))?.owner) return c.json({ error: 'Not found' }, 404)
-        return await handler(c, db)
-      } catch (error) {
-        console.error(JSON.stringify({ event, code: safeErrorCode(error) }))
-        return c.json({ error: 'Access unavailable' }, 503)
-      }
-    }
+  const owned = (event: string, handler: Parameters<typeof platformOwned>[2]) => platformOwned(db, event, handler)
 
   routes.get('/api/platform/people', owned('platform_people_failed', async (c, db) => {
     const people = await db.person.findMany({ select: { ...personSelect, churches: { where: { removedAt: null }, select: { churchId: true, canPlay: true, canDirect: true, canPreach: true, roleIds: true } } } })

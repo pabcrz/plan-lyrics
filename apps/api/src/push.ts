@@ -60,6 +60,17 @@ export async function tellEditors(db: PrismaClient, push: PushSender | undefined
   }
 }
 
+/** Tells the platform owner something, unless they did it themselves. Never throws: what it tells about is already saved. */
+export async function tellOwner(db: PrismaClient, push: PushSender | undefined, byUserId: string, body: string, url: string) {
+  if (!push) return
+  try {
+    const to = await db.pushSubscription.findMany({ where: { userId: { not: byUserId }, user: { ownership: { isNot: null } } }, select: { endpoint: true, p256dh: true, auth: true } })
+    await deliver(db, push, to, JSON.stringify({ body, url }))
+  } catch (error) {
+    console.error(JSON.stringify({ event: 'owner_notice_failed', code: safeErrorCode(error) }))
+  }
+}
+
 const subscriptionBody = z.object({
   endpoint: z.string().max(1000).refine(isPushEndpoint),
   keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),

@@ -10,11 +10,11 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 
 - **Metrónomo en la pantalla del canto** (pedido el 2026-12-18).
 - **Predicación y roles guardan solo lo que cambió**, para no pisar lo que guardó otra persona (auditoría del 2026-12-29).
+- **Propuestas de cantos de una iglesia a General**, con aviso y pantalla de revisión (pedido el 2026-12-13 y el 2026-12-18).
 
 ## Pedido
 
-- **Propuestas de cantos de una iglesia a General.** La iglesia envía la solicitud, llega un aviso a quien administra la plataforma y esa persona la acepta (como reemplazo o como otra versión) o la rechaza. Solo existe la tabla `SongProposal`, sin rutas ni pantallas. Pedido el 2026-12-13 y el 2026-12-18.
-- **Pasar a General lo que se va armando en cada servicio.** Depende de lo anterior.
+- **Pasar a General lo que se va armando en cada servicio.** Ya se puede proponer canto por canto; falta definir qué se propone desde el servicio.
 - **Vincular los arreglos duplicados que ya existen**, revisándolos uno por uno con la persona usuaria. Es la rebanada 5 de la [biblioteca por iglesia](superpowers/specs/2026-12-13-biblioteca-por-iglesia-design.md).
 
 ## Detalles por decidir
@@ -23,6 +23,7 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 - En la pantalla del canto, con «Tono y vista» abierto, el tono base aparece tres veces (2026-12-12).
 - Quien toca en un tono distinto del que suena no ve «Guardar este tono» y la pantalla no explica por qué (2026-12-22).
 - El [plan de producto](producto.md) todavía describe turnos por día de la semana, el interruptor «Usa rotación de turnos» y una fecha de referencia. La aplicación usa el equipo de cada rol con una sola secuencia. Falta confirmar que el plan se actualice así (2026-12-29).
+- La iglesia ve en el canto si su propuesta a General sigue en revisión o no se aceptó, pero no recibe una notificación con la decisión (2026-12-29).
 
 ## Mantenimiento
 
@@ -30,6 +31,7 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 - **Dependencias con avisos de seguridad sin corrección directa:** los que quedan vienen de Prisma, `jsdom` y `typescript-eslint`; revisarlos cuando esos paquetes se actualicen.
 - **`pg` 9:** no actualizar hasta que Prisma deje de cargar relaciones en paralelo dentro de una transacción. El código propio ya hace esas consultas una por una.
 - **Límite de peticiones por minuto:** se cuenta en cada instancia de Vercel, no en total. Prioridad baja.
+- **Aviso de más al crear la versión de una iglesia:** el último aviso enviado guarda el id del canto anterior, así que un servicio ya publicado puede ofrecer avisar que «cambió la lista». Al reemplazar en General ya se evita; falta en `churchVersion` (2026-12-29).
 
 ## Publicación
 
@@ -38,6 +40,7 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 
 ## Sin probar en uso real
 
+- Proponer un canto a General y aceptarlo con cuentas reales, con la notificación en el teléfono.
 - En un teléfono: ritmo del metrónomo al oído, enlaces que abren YouTube Music y notificaciones.
 - En producción: crear un enlace para compartir, enviar una invitación y guardar cambios.
 - Cuenta de integrante sin permiso de edición, en una pantalla de 375 px.
