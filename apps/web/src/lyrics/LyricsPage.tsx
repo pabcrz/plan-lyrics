@@ -7,6 +7,7 @@ import { EditHeader, saveFailureText } from './LyricsEditPage'
 import { useTransposeSong } from './lyrics-api'
 import { ApiError } from '../calendar/api'
 import { playingKeys, useShownLyrics } from './shown-lyrics'
+import { useChurchFromNotice } from '../calendar/church-from-notice'
 import { KeyControl, NoteControl } from './KeyControl'
 import { useSongPreferences } from './song-preferences'
 import { navState, type Lyrics } from './lyrics-model'
@@ -72,8 +73,8 @@ export function LyricsLoadFailure({ error, onRetry }: { error: unknown; onRetry:
 }
 
 /** Una sola fila para mover el tono: bajar, el tono que se ve y subir. Cada toque es medio tono y nada se guarda. */
-function KeyBar({ base, now, serviceKey, offset, onOffset, note, onKeep, keepLabel }: {
-  base: string | null; now: string | null; serviceKey?: string; offset: number; onOffset: (value: number) => void; note?: string; onKeep?: () => void; keepLabel: string
+function KeyBar({ base, now, serviceKey, offset, onOffset, note, onlyYours, onKeep, keepLabel }: {
+  base: string | null; now: string | null; serviceKey?: string; offset: number; onOffset: (value: number) => void; note?: string; onlyYours?: boolean; onKeep?: () => void; keepLabel: string
 }) {
   const step = (by: 1 | -1, label: string, icon: 'plus' | 'minus') => (
     <button type="button" aria-label={label} disabled={Math.abs(offset + by) > 11} onClick={() => onOffset(offset + by)}
@@ -102,7 +103,7 @@ function KeyBar({ base, now, serviceKey, offset, onOffset, note, onKeep, keepLab
       {offset !== 0 && <Button variant="quiet" onClick={() => onOffset(0)}>{serviceKey ? 'Volver al tono del servicio' : 'Volver al tono base'}</Button>}
       {(offset !== 0 || note || serviceKey) && (
         <p className="m-0 text-center text-[0.8125rem] text-text-3">
-          {offset !== 0 ? 'Solo en tu pantalla; no se guarda.' : note ?? 'Tono de este servicio.'}
+          {offset !== 0 ? (onlyYours ? 'Solo en tu pantalla. No se puede guardar porque tocas en un tono distinto del que suena.' : 'Solo en tu pantalla; no se guarda.') : note ?? 'Tono de este servicio.'}
         </p>
       )}
     </div>
@@ -111,6 +112,7 @@ function KeyBar({ base, now, serviceKey, offset, onOffset, note, onKeep, keepLab
 
 /** Letra de una canción por secciones, con sus acordes si los tiene; la ve cualquier integrante de una iglesia. */
 export function LyricsPage() {
+  useChurchFromNotice()
   const { songId = '' } = useParams()
   const navigate = useNavigate()
   const goBack = useGoBack()
@@ -139,6 +141,7 @@ export function LyricsPage() {
   const canBase = Boolean(shownKey && stored?.canEdit && stored.key && shownKey !== stored.key)
   const canService = Boolean(shownKey && serviceId && entryId && canEditService && shownKey !== (serviceKey ?? stored?.key))
   const movable = canBase || canService ? shownKey : null
+  const onlyYours = offset !== 0 && plays !== sounds && Boolean(stored?.canEdit || canEditService)
   async function keepForService(toKey: string) {
     setSending(true)
     setFailure('')
@@ -197,7 +200,7 @@ export function LyricsPage() {
                 <NoteControl songId={songId} />
               </div>
             )}
-            {tools && hasChords && prefs.chords && <KeyBar base={stored.key} now={lyrics.key} serviceKey={service ? serviceKey : undefined} offset={offset} onOffset={setOffset} note={unusable} onKeep={movable ? () => setKeeping(movable) : undefined} keepLabel={canService ? 'Guardar este tono' : 'Guardar como tono base'} />}
+            {tools && hasChords && prefs.chords && <KeyBar base={stored.key} now={lyrics.key} serviceKey={service ? serviceKey : undefined} offset={offset} onOffset={setOffset} note={unusable} onlyYours={onlyYours} onKeep={movable ? () => setKeeping(movable) : undefined} keepLabel={canService ? 'Guardar este tono' : 'Guardar como tono base'} />}
             {failure && <div className="mx-4 mb-3"><Notice tone="warn" icon="alert" role="alert">{failure}</Notice></div>}
             {lyrics.sections.length === 0 ? (
               <div className="mx-4 mb-4 grid justify-items-center gap-2 rounded-lg bg-surface px-4 py-8 text-center">

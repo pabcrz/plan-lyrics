@@ -192,7 +192,9 @@ test('without network, the chords still move by hand', async () => {
 test('opened from the library, the chords come in your key and the screen says so', async () => {
   const server = stubLyrics({ sections: chorded, key: 'G', preferences: [{ songId: 'c1', key: 'A', note: 'capo 1' }] })
   page()
-  expect(await screen.findByText('Tono base G · Tu tono A')).toBeInTheDocument()
+  expect(await screen.findByText('Tu tono A')).toBeInTheDocument()
+  // El tono base ya está en el encabezado: no se repite en «Tono y vista».
+  expect(screen.queryByText(/Tono base G/)).not.toBeInTheDocument()
   expect(screen.getByText('Nota: capo 1')).toBeInTheDocument()
   expect(screen.getByRole('group', { name: 'Tonalidad' })).toHaveTextContent('Ahora A')
   expect(screen.queryByText('Em')).not.toBeInTheDocument()
@@ -245,6 +247,7 @@ test('with your own key on, moving the chords by hand is only for you: it is not
   page(fromService(true))
   await screen.findByRole('button', { name: /Suena en A/ })
   fireEvent.click(screen.getByRole('button', { name: 'Medio tono arriba' }))
+  expect(screen.getByText('Solo en tu pantalla. No se puede guardar porque tocas en un tono distinto del que suena.')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Guardar este tono' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Guardar como tono base' })).not.toBeInTheDocument()
 })
@@ -311,4 +314,12 @@ test('a member never gets to change the base key', async () => {
   await screen.findAllByText('Em')
   fireEvent.click(screen.getByRole('button', { name: 'Medio tono arriba' }))
   expect(screen.queryByRole('button', { name: 'Guardar como tono base' })).not.toBeInTheDocument()
+})
+
+test('opened from a notice, the lyrics switch to the church that sent it', async () => {
+  localStorage.setItem('plan-lyrics.activeChurch', 'church-a')
+  stubLyrics({ sections: chorded, key: 'G' })
+  mountAt(<Routes><Route path="/canciones/:songId/letra" element={<LyricsPage />} /></Routes>, '/canciones/c1/letra?iglesia=church-b')
+  await screen.findAllByText('Em')
+  expect(localStorage.getItem('plan-lyrics.activeChurch')).toBe('church-b')
 })

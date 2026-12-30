@@ -108,3 +108,15 @@ test('the review mark is cleared by saying the chords were reviewed, without cha
   expect((await call('editor', 'PUT', `/api/songs/${version}/lyrics`, { version: number, sections: body })).status).toBe(200)
   expect((await read('editor', version)).sections.map(section => section.reviewChords ?? false)).toEqual([false, false])
 })
+
+test('the last notice follows the song into the church version, so nobody hears that the list changed', async () => {
+  const { id } = await original()
+  const told = JSON.stringify([[id, null, null, null, null, null]])
+  const service = await db.service.create({ data: { churchId: 'church-a', title: 'Servicio ficticio', date: new Date('2026-11-15T00:00:00Z'), slot: 'SINGLE', notified: { setlist: told, songs: true, team: {} }, setlist: { create: [{ position: 0, songId: id }] } } })
+  await save('editor', id, ([first, second]) => [chorded(first, '[A]Camino sobre el mar'), second!])
+  const entry = await db.setlistEntry.findFirstOrThrow({ where: { serviceId: service.id } })
+  expect(entry.songId).not.toBe(id)
+  const after = await db.service.findUniqueOrThrow({ where: { id: service.id } })
+  expect((after.notified as { setlist: string }).setlist).toBe(told.replace(id, entry.songId!))
+  await db.service.delete({ where: { id: service.id } })
+})

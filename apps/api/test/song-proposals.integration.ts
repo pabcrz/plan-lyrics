@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest'
+import { afterAll, beforeAll, beforeEach, expect, test, onTestFinished } from 'vitest'
 import { createApp } from '../src/app.js'
 import { connectDatabase } from '../src/database.ts'
 import { nameKey } from '../src/people-rules.js'
@@ -151,7 +151,11 @@ test('accepted as replacement: General takes the content and the church goes bac
   const before = await db.service.findUniqueOrThrow({ where: { id: past.id } })
 
   const { id: proposal, seen } = await proposed(version)
+  await db.pushSubscription.create({ data: { endpoint: 'https://fcm.googleapis.com/admin', userId: 'admin', p256dh: 'p', auth: 'a' } })
+  sent.length = 0
   expect((await decide(proposal, { decision: 'replace', seen })).status).toBe(200)
+  // The version is gone: the notice opens the General song the church is now on.
+  expect(sent.map(({ body, url }) => ({ body, url }))).toEqual([{ body: 'General aceptó «Canto base corregido»', url: `/canciones/${id}/letra?iglesia=church-a` }])
 
   expect(await db.song.findUnique({ where: { id: version } })).toBeNull()
   const now = await read('editor', id)
@@ -250,7 +254,13 @@ test('rejected: the song stays in the church unchanged, and it can be sent again
   const version = await versionOf(id)
   const before = await read('editor', version)
   const { id: proposal } = await proposed(version)
+  // The church's editors hear the decision; the owner, who took it, does not, even as one of them.
+  await db.membership.create({ data: { userId: 'owner', churchId: 'church-a', role: 'ADMIN' } })
+  onTestFinished(async () => { await db.membership.delete({ where: { userId_churchId: { userId: 'owner', churchId: 'church-a' } } }) })
+  await db.pushSubscription.createMany({ data: ['owner', 'admin'].map(userId => ({ endpoint: `https://fcm.googleapis.com/${userId}`, userId, p256dh: 'p', auth: 'a' })) })
+  sent.length = 0
   expect((await decide(proposal, { decision: 'reject' })).status).toBe(200)
+  expect(sent).toEqual([{ endpoint: 'https://fcm.googleapis.com/admin', body: 'General no aceptó «Canto base»; sigue en tu iglesia', url: `/canciones/${version}/letra?iglesia=church-a` }])
   expect(await read('editor', version)).toEqual({ ...before, propose: 'rejected' })
   expect((await send(version)).status).toBe(201)
   expect(await list()).toHaveLength(1)
@@ -269,7 +279,12 @@ test('two sends at once leave one proposal, and two decisions at once one winner
 test('the owner moving the song to General directly closes its proposal', async () => {
   const id = await own()
   await send(id)
+  await db.pushSubscription.create({ data: { endpoint: 'https://fcm.googleapis.com/admin', userId: 'admin', p256dh: 'p', auth: 'a' } })
+  sent.length = 0
   expect((await call('owner', 'POST', `/api/songs/${id}/general`)).status).toBe(200)
+  // Accepted all the same: the church hears it, once.
+  expect((await call('owner', 'POST', `/api/songs/${id}/general`)).status).toBe(200)
+  expect(sent.map(({ body, url }) => ({ body, url }))).toEqual([{ body: 'General aceptó «Canto propio»', url: `/canciones/${id}/letra?iglesia=church-a` }])
   expect(await list()).toEqual([])
   expect(await db.songProposal.findFirstOrThrow({ where: { songId: id } })).toMatchObject({ status: 'ACCEPTED_ADDITIONAL', resolvedById: 'owner' })
 })

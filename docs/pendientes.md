@@ -13,11 +13,7 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 
 ## Detalles por decidir
 
-- En escritorio, «Nueva predicación» ocupa todo el ancho; en Canciones y Personas el botón va arriba a la derecha (2026-12-12).
-- En la pantalla del canto, con «Tono y vista» abierto, el tono base aparece tres veces (2026-12-12).
-- Quien toca en un tono distinto del que suena no ve «Guardar este tono» y la pantalla no explica por qué (2026-12-22).
 - Si General pierde una sección, los setlists de otras iglesias con orden propio dejan de mostrar esa parte sin aviso para ellas. Al aceptar una propuesta se avisa a quien revisa; al quitar una sección editando General, no (2026-12-30).
-- La iglesia ve en el canto si su propuesta a General sigue en revisión o no se aceptó, pero no recibe una notificación con la decisión (2026-12-29).
 
 ## Mantenimiento
 
@@ -25,7 +21,6 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 - **Dependencias con avisos de seguridad sin corrección directa:** los que quedan vienen de Prisma, `jsdom` y `typescript-eslint`; revisarlos cuando esos paquetes se actualicen.
 - **`pg` 9:** no actualizar hasta que Prisma deje de cargar relaciones en paralelo dentro de una transacción. El código propio ya hace esas consultas una por una.
 - **Límite de peticiones por minuto:** se cuenta en cada instancia de Vercel, no en total. Prioridad baja.
-- **Aviso de más al crear la versión de una iglesia:** el último aviso enviado guarda el id del canto anterior, así que un servicio ya publicado puede ofrecer avisar que «cambió la lista». Al reemplazar en General ya se evita; falta en `churchVersion` (2026-12-29).
 
 ## Publicación
 

@@ -110,7 +110,7 @@ export function createApp(config: SessionConfig = {}, database?: PrismaClient, n
   app.route('/', roleRoutes(config, database, now))
   app.route('/', participationRoutes(config, database, now))
   app.route('/', preachingRoutes(config, database, now))
-  app.route('/', songRoutes(config, database, now))
+  app.route('/', songRoutes(config, database, now, options.push))
   app.route('/', songProposalRoutes(config, database, options.push))
   app.route('/', lyricsRoutes(config, database))
   app.route('/', songPreferenceRoutes(config, database))
