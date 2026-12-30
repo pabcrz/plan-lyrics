@@ -11,15 +11,15 @@ export const linesOf = (section: Pick<Section, 'text' | 'chordPro'>): Line[] =>
  */
 export function ChordLine({ line, chordClass = 'text-accent' }: { line: Line; chordClass?: string }) {
   const parts = segments(line)
-  // Con letra, el alto mínimo sostiene en su renglón al acorde sin texto debajo; una línea de puros acordes no deja renglón vacío.
-  const wordsHeight = line.text.trim() ? 'min-h-[1.5em]' : 'h-0'
+  // En una línea de puros acordes, los espacios que los separan no deben ocupar un renglón.
+  const wordsHeight = line.text.trim() ? '' : 'h-0'
   return (
     <p className="m-0 min-h-[1.5em] leading-none [overflow-wrap:anywhere]">
       {parts.length === 0 && <span className="font-lyrics text-lyrics leading-normal">&nbsp;</span>}
       {parts.map((part, index) => (
-        <span key={index} className="inline-flex flex-col align-bottom whitespace-pre-wrap">
+        <span key={index} className="inline-flex flex-col align-top whitespace-pre-wrap">
           {part.chord === null
-            ? <span aria-hidden="true" className="min-h-[1.5em]" />
+            ? <span aria-hidden="true" className="min-h-[1.5em] font-lyrics text-chord leading-normal" />
             : <span className={`min-h-[1.5em] self-start pr-[0.6em] font-lyrics text-chord leading-normal font-semibold ${chordClass}`}>{part.chord}</span>}
           <span className={`${wordsHeight} font-lyrics text-lyrics leading-normal`}>{part.text}</span>
         </span>
