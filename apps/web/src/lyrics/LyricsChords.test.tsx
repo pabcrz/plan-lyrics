@@ -48,6 +48,24 @@ test('puts each chord over the syllable where it falls, in the saved key by defa
   expect(screen.getByRole('group', { name: 'Tonalidad' })).toHaveTextContent('Ahora G')
 })
 
+// jsdom no mide: en estas dos se comprueba la clase que da el alto al renglón de la letra.
+test('a chord with no words under it keeps the height of the words, so it does not drop below the others', async () => {
+  stubLyrics({ sections: [{ ...chorded[0], text: 'Línea inventada', chordPro: '[G]Línea inventada[Bm]' }], key: 'G' })
+  page()
+  const words = (await screen.findByText('Bm')).nextElementSibling
+  expect(words).toBeEmptyDOMElement()
+  expect(words).toHaveClass('min-h-[1.5em]')
+})
+
+test('a line of only chords leaves no empty row under them, and keeps the spaces between them', async () => {
+  stubLyrics({ sections: [{ ...chorded[0], text: '    ', chordPro: '[G]    [Bm]' }], key: 'G' })
+  page()
+  const last = (await screen.findByText('Bm')).nextElementSibling
+  const first = last!.parentElement!.previousElementSibling!.lastElementChild
+  expect(first!.textContent).toBe('    ')
+  for (const words of [first, last]) expect(words).toHaveClass('h-0')
+})
+
 test('from a service, shows the chords in the service key when it has the same mode as the base', async () => {
   const server = stubLyrics({ sections: chorded, key: 'G', transposed: { 'toKey=A': toA } })
   page({ title: 'Canción de ejemplo', back: '/servicios/s1/setlist', key: 'A' })
