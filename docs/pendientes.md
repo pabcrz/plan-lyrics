@@ -30,12 +30,13 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 
 ## Publicación
 
-- **Producción está atrás de `develop`:** faltan la propuesta que llega al borrador, los arreglos de «Escuchar», el metrónomo en el canto, el guardado parcial de predicación y roles, y las propuestas de cantos a General. Antes de fusionar a `main` van el respaldo de Neon y la migración `20261224120000_proposal_to_draft`; ver [despliegue](despliegue.md).
+- **Producción está atrás de `develop`:** faltan la propuesta que llega al borrador, los arreglos de «Escuchar», el metrónomo en el canto, el guardado parcial de predicación y roles, «Alabanza» en la imagen y el PDF del servicio, y las propuestas de cantos a General. Antes de fusionar a `main` van el respaldo de Neon y la migración `20261224120000_proposal_to_draft`; ver [despliegue](despliegue.md).
 - Revisar si todavía existe la rama de Neon `respaldo-antes-release-pr230-2026-12-22` y borrarla si ya no hace falta.
 
 ## Sin probar en uso real
 
 - Proponer un canto a General y aceptarlo con cuentas reales, con la notificación en el teléfono.
+- Guardar una predicación y unos roles con una cuenta real, para confirmar que solo viaja lo que cambió.
 - En un teléfono: ritmo del metrónomo al oído, enlaces que abren YouTube Music y notificaciones.
 - En producción: crear un enlace para compartir, enviar una invitación y guardar cambios.
 - Cuenta de integrante sin permiso de edición, en una pantalla de 375 px.
