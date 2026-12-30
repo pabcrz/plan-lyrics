@@ -34,11 +34,12 @@ async function openService(over: Parameters<typeof stubApi>[0] = {}) {
   const calls = stubApi({ ...base, ...over })
   mount(<Routes><Route path="/servicios/:serviceId" element={<ServicePage />} /></Routes>, '/servicios/s1')
   await screen.findByRole('heading', { level: 1, name: 'Servicio de viernes' })
-  // El servicio se abre en lectura: las participaciones y la predicación se trabajan con «Editar».
-  const edit = screen.queryByRole('button', { name: 'Editar' })
-  if (edit) fireEvent.click(edit)
+  await screen.findByRole('heading', { name: 'Participaciones' })
   const sheet = screen.getByRole('main')
   await waitFor(() => expect(within(sheet).queryByText('Cargando participaciones…')).toBeNull())
+  // Las participaciones se leen agrupadas; para cambiarlas se pulsa su «Editar».
+  const edit = screen.queryByRole('button', { name: 'Editar participaciones' })
+  if (edit) fireEvent.click(edit)
   return { calls, sheet: within(sheet) }
 }
 const changes = (calls: ReturnType<typeof stubApi>) => calls.filter((call) => call.init?.method && call.init.method !== 'GET' && call.url.startsWith('/api/assignments') || call.url.endsWith('/assignments') && call.init?.method === 'POST')
@@ -179,7 +180,7 @@ test('past services and readers see the participations as a record, without cont
   vi.setSystemTime(new Date('2026-11-16T18:00:00Z'))
   const past = await openService()
   expect(past.sheet.queryByRole('button', { name: /Cambiar|Agregar participación/ })).toBeNull()
-  expect(past.sheet.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['VocesLuis Herrera', 'GuitarraAna Ramírez'])
+  expect(past.sheet.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Voces: Luis Herrera', 'Guitarra: Ana Ramírez'])
   cleanup()
   vi.setSystemTime(new Date('2026-11-13T18:00:00Z'))
   const reader = await openService({ church: { ...church, canEdit: false } })
@@ -191,4 +192,19 @@ test('in reading, each role is written once with everyone who has it', async () 
   await openService({ church: { ...church, canEdit: false }, assignments: { s1: [row('a', 'Voces', luis), row('b', 'Voces', ana), row('c', 'Guitarra', ana)] } })
   const list = await screen.findByRole('list', { name: 'Participaciones' })
   expect(within(list).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Voces: Luis Herrera, Ana Ramírez', 'Guitarra: Ana Ramírez'])
+})
+
+test('two markers of the same removed role are explained once, below both', async () => {
+  const gone = { roleId: null, pending: 'ROLE_REMOVED' as const }
+  const { sheet } = await openService({ assignments: { s1: [row('a-1', 'Batería', null, gone), row('a-2', 'Batería', null, gone)] } })
+  expect(sheet.getAllByText(/El rol «Batería» se eliminó/)).toHaveLength(1)
+  expect(sheet.getByText(/Quita estos marcadores cuando ya no hagan falta/)).toBeTruthy()
+  expect(sheet.getAllByRole('button', { name: 'Batería: pendiente. Cambiar' })).toHaveLength(2)
+})
+
+test('the participations are read grouped until «Editar», and «Listo» goes back', async () => {
+  const { sheet } = await openService()
+  fireEvent.click(sheet.getByRole('button', { name: 'Listo, participaciones' }))
+  expect(sheet.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Voces: Luis Herrera', 'Guitarra: Ana Ramírez'])
+  expect(sheet.queryByRole('button', { name: 'Agregar participación' })).toBeNull()
 })

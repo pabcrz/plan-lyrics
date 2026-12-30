@@ -146,12 +146,12 @@ function stubSetlist(options: Options = {}) {
 
 let stopEditing: (() => void) | undefined
 afterEach(() => stopEditing?.())
-/** La pantalla arranca en lectura; casi todas las pruebas son de edición, así que pulsan «Editar» en cuanto aparece. */
+/** La pantalla arranca en lectura; casi todas las pruebas ordenan o cambian el setlist, así que pulsan su «Editar» en cuanto aparece. */
 function page(reading = false) {
   const view = mount(<Routes><Route path="/servicios/:serviceId" element={<ServicePage />} /><Route path="*" element={<p>Calendario</p>} /></Routes>, '/servicios/s1')
   if (!reading) {
     const observer = new MutationObserver(() => {
-      const button = screen.queryByRole('button', { name: 'Editar' })
+      const button = screen.queryByRole('button', { name: 'Editar setlist' })
       if (!button) return
       observer.disconnect()
       fireEvent.click(button)
@@ -195,41 +195,20 @@ test('shows the service, the numbered entries in order, and what each one carrie
   // Un momento sin cantos se lee como bloque vacío.
   expect(screen.getByRole('button', { name: 'Editar Ofrenda' }).textContent).toBe('Ofrenda · Sin cantos')
   expect(screen.getByText(/Los tonos, el BPM y las notas son solo para el equipo/)).toBeTruthy()
-  // Sin entrar al modo «Reordenar» no hay asas, así que un dedo que se desplaza por la lista no mueve nada.
-  expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
-  expect(screen.queryByText(/Arrastra el asa para reordenar/)).toBeNull()
 })
 
-test('the Reordenar mode shows the handles and the hint, and Listo hides them again', async () => {
+test('the setlist «Editar» shows the handles and the hint, and «Listo» hides them again', async () => {
   stubSetlist()
-  page()
+  page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
-  const toggle = screen.getByRole('button', { name: 'Reordenar' })
-  expect(toggle.getAttribute('aria-pressed')).toBe('false')
-  fireEvent.click(toggle)
+  // Sin entrar a editar no hay asas, así que un dedo que se desplaza por la lista no mueve nada.
+  expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Editar setlist' }))
   expect(screen.getAllByRole('button', { name: /^Mover/ })).toHaveLength(3)
   expect(screen.getByText(/Arrastra el asa para reordenar/)).toBeTruthy()
-  const done = screen.getByRole('button', { name: 'Listo' })
-  expect(done.getAttribute('aria-pressed')).toBe('true')
-  fireEvent.click(done)
+  fireEvent.click(screen.getByRole('button', { name: 'Listo, setlist' }))
   expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
-  expect(screen.getByRole('button', { name: 'Reordenar' })).toBeTruthy()
-})
-
-test('with a mouse the handles are always there: nothing to switch on', async () => {
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(hover: hover) and (pointer: fine)' }))
-  stubSetlist()
-  page()
-  await screen.findByRole('heading', { name: 'Servicio dominical' })
-  expect(screen.getAllByRole('button', { name: /^Mover/ })).toHaveLength(3)
-  expect(screen.queryByRole('button', { name: 'Reordenar' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Listo' })).toBeNull()
-  cleanup()
-  // Who cannot edit gets no handles, mouse or not.
-  stubSetlist({ canEdit: false })
-  page()
-  await screen.findByRole('heading', { name: 'Servicio dominical' })
-  expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Editar setlist' })).toBeTruthy()
 })
 
 test('the whole song row opens its sheet, the number included', async () => {
@@ -241,16 +220,16 @@ test('the whole song row opens its sheet, the number included', async () => {
   expect(screen.getByRole('dialog')).toBeTruthy()
 })
 
-test('a setlist with a single entry has nothing to reorder, and a member never sees the button', async () => {
+test('a setlist with a single entry can be edited but has no handles, and a member never gets to edit', async () => {
   stubSetlist({ entries: [song('e1', lib[0])] })
   page()
-  await screen.findByRole('heading', { name: 'Servicio dominical' })
-  expect(screen.queryByRole('button', { name: 'Reordenar' })).toBeNull()
+  await screen.findByRole('button', { name: 'Listo, setlist' })
+  expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
   cleanup()
   stubSetlist({ canEdit: false })
-  page()
+  page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
-  expect(screen.queryByRole('button', { name: 'Reordenar' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Editar setlist' })).toBeNull()
 })
 
 test('the entry «Propuesta del director» is for whoever edits, and opens its sheet', async () => {
@@ -566,6 +545,16 @@ test('quick add reports a song that already exists with the same title and autho
   expect(server.writes()).toEqual([])
 })
 
+test('a moment added while reading opens the setlist editing, so songs can go into it', async () => {
+  stubSetlist({ entries: [] })
+  page(true)
+  fireEvent.click(await screen.findByRole('button', { name: 'Agregar canto o momento' }))
+  const sheet = await screen.findByRole('dialog')
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Momento' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Ofrenda' }))
+  expect(await screen.findByRole('button', { name: 'Agregar canto a Ofrenda' })).toBeTruthy()
+})
+
 test('adds a common moment, or a free one that needs a name', async () => {
   const server = stubSetlist({ entries: [] })
   page()
@@ -630,7 +619,6 @@ test('the keyboard alternative moves an entry with the arrow keys, announces it 
   const server = stubSetlist()
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
-  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
   const handle = grip(/Mover Canción de ejemplo\. Posición 1 de 3\. Usa las flechas arriba y abajo/)
   handle.focus()
   fireEvent.keyDown(handle, { key: 'ArrowUp' }) // ya es la primera: no hace nada
@@ -651,7 +639,6 @@ test('dragging the right-hand handle follows the pointer and drops the entry in 
   layoutRows()
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
-  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
   const handle = grip(/Mover Canción de ejemplo/)
   fireEvent.pointerDown(handle, { pointerId: 1, pointerType: 'touch', button: 0, clientY: 34 })
   fireEvent.pointerMove(handle, { pointerId: 1, pointerType: 'touch', clientY: 34 + 100 })
@@ -672,7 +659,6 @@ test('a drag cancelled with Escape or dropped where it started changes nothing',
   layoutRows()
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
-  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
   const handle = grip(/Mover Himno ficticio/)
   fireEvent.pointerDown(handle, { pointerId: 1, pointerType: 'touch', button: 0, clientY: 170 })
   fireEvent.pointerMove(handle, { pointerId: 1, pointerType: 'touch', clientY: 20 })
@@ -692,7 +678,6 @@ test('when someone else reordered meanwhile the server rejects the change and th
   stubSetlist({ staleOnce: true })
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
-  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
   const handle = grip(/Mover Canción de ejemplo/)
   fireEvent.keyDown(handle, { key: 'ArrowDown' })
   expect((await screen.findByRole('alert')).textContent).toContain('El setlist cambió mientras lo ordenabas')
@@ -1043,7 +1028,6 @@ test('with the keyboard a moment moves with all its songs, and a song moves only
   const server = stubSetlist({ entries: [song('e1', lib[0]), moment('m1', 'Ofrenda'), song('e3', lib[2], { momentId: 'm1' }), song('e4', lib[3], { momentId: 'm1' }), song('e5', lib[1])] })
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
-  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
   const order = () => (server.writes().at(-1)?.body as { entryIds: string[] }).entryIds
   // El primer canto del bloque no sale hacia arriba; baja dentro del bloque.
   fireEvent.keyDown(grip(/Mover Himno ficticio\. Posición 1 de 2/), { key: 'ArrowUp' })
@@ -1079,7 +1063,6 @@ test('dragging a moment carries its whole block', async () => {
   })
   page()
   await screen.findByRole('heading', { name: 'Servicio dominical' })
-  fireEvent.click(screen.getByRole('button', { name: 'Reordenar' }))
   const handle = grip(/Mover Ofrenda/)
   fireEvent.pointerDown(handle, { pointerId: 1, pointerType: 'touch', button: 0, clientY: 100 })
   fireEvent.pointerMove(handle, { pointerId: 1, pointerType: 'touch', clientY: 100 + 150 })
@@ -1273,47 +1256,31 @@ test('without a topic the header says «Sin tema»; without preaching in the chu
   expect((await header({ usesPreaching: false })).heading).toBe('Domingo, 15 de noviembre')
 })
 
-test('reading mode hides what edits, and Editar brings it back until Terminar', async () => {
+test('there is no general edit mode: the service, adding to the setlist and the proposal are at hand while reading', async () => {
   stubSetlist()
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
-  const editNames = ['Agregar canto o momento', 'Editar servicio', 'Propuesta del director', 'Reordenar']
-  for (const name of editNames) expect(screen.queryByRole('button', { name })).toBeNull()
+  for (const name of ['Editar servicio', 'Agregar canto o momento', 'Propuesta del director', 'Editar setlist']) expect(screen.getByRole('button', { name })).toBeTruthy()
+  for (const name of ['Editar', 'Terminar']) expect(screen.queryByRole('button', { name })).toBeNull()
   expect(screen.queryByText(/Los tonos, el BPM y las notas son solo para el equipo/)).toBeNull()
-  expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio'])
-  expect(screen.getByText('Borrador')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
-  for (const name of editNames) expect(screen.getByRole('button', { name })).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Terminar' }))
-  for (const name of editNames) expect(screen.queryByRole('button', { name })).toBeNull()
-  expect(screen.getByRole('button', { name: 'Editar' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Editar servicio' }))
+  expect(await screen.findByRole('dialog', { name: 'Editar servicio' })).toBeTruthy()
 })
 
-test('whoever edits sees the team while reading, and changes it only after Editar', async () => {
-  stubSetlist({ services: [{ id: 's1', title: 'Servicio dominical', date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'DRAFT', director: null, songCount: 0 }] })
-  page(true)
-  await screen.findByRole('heading', { name: 'Participaciones' })
-  await screen.findByText('Este servicio no tiene participaciones cargadas.')
-  expect(screen.queryByRole('button', { name: 'Agregar participación' })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
-  expect(await screen.findByRole('button', { name: 'Agregar participación' })).toBeTruthy()
-})
-
-test('with an empty setlist, whoever edits is invited to prepare it instead of being told someone else will', async () => {
+test('with an empty setlist, whoever edits adds right there and has nothing to edit yet', async () => {
   stubSetlist({ entries: [] })
   page(true)
-  fireEvent.click(await screen.findByRole('button', { name: 'Preparar setlist' }))
+  expect(await screen.findByRole('button', { name: 'Agregar canto o momento' })).toBeTruthy()
   expect(screen.queryByText(/todavía no lo ha preparado/)).toBeNull()
-  expect(screen.getByRole('button', { name: 'Agregar canto o momento' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Editar setlist' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Preparar setlist' })).toBeNull()
 })
 
-test('who cannot edit has no Editar button and sees the same screen as before', async () => {
+test('who cannot edit gets no edit controls at all', async () => {
   stubSetlist({ canEdit: false })
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
-  expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Terminar' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^(Editar|Agregar)/ })).toBeNull()
   expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio'])
 })
 
@@ -1322,7 +1289,7 @@ test('the origin of the reference link is a note for whoever edits; the reading 
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
   expect(screen.queryByText('YouTube')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Editar setlist' }))
   expect(screen.getByText('YouTube')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Escuchar' })).toBeNull()
 })

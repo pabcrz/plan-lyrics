@@ -55,7 +55,14 @@ export function PreachingSection({ service, canEdit }: { service: Service; canEd
 
   return (
     <section aria-labelledby="preaching" className="grid gap-2">
-      <h3 id="preaching" className="m-0 font-display text-xl font-extrabold">Predicación</h3>
+      <div className="flex items-center gap-3">
+        <h3 id="preaching" className="m-0 flex-1 font-display text-xl font-extrabold">Predicación</h3>
+        {editable && data && (
+          <Button variant="quiet" aria-label={empty ? 'Agregar predicación' : 'Editar predicación'} onClick={() => { setDone(''); setEditing(true) }}>
+            <Icon name={empty ? 'plus' : 'edit'} width={16} height={16} />{empty ? 'Agregar' : 'Editar'}
+          </Button>
+        )}
+      </div>
       {preaching.isPending && <p role="status" className="m-0 text-[0.8125rem] text-text-3">Cargando predicación…</p>}
       {preaching.error && !data && <Notice tone="warn" icon="alert" role="alert">No se pudo cargar la predicación.</Notice>}
       {data && (
@@ -85,7 +92,6 @@ export function PreachingSection({ service, canEdit }: { service: Service; canEd
             </div>
           )}
           {done && <p role="status" className="m-0 text-[0.8125rem] font-medium text-text-2">{done}</p>}
-          {editable && <Button variant="secondary" block onClick={() => { setDone(''); setEditing(true) }}>{empty ? 'Agregar predicación' : 'Editar predicación'}</Button>}
           {editable && data.preacher && <Button variant="quiet" block onClick={() => { setDone(''); setSwapping(true) }}>Intercambiar predicador con otra fecha</Button>}
         </>
       )}

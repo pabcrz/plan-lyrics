@@ -19,7 +19,7 @@ export function ListenButton({ entries }: { entries: Entry[] }) {
   if (videos.length === 0) return null
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="flex min-h-14 flex-1 cursor-pointer items-center justify-center gap-2 rounded-full border-0 bg-accent-soft px-3 font-extrabold text-accent-soft-text">
+      <button type="button" onClick={() => setOpen(true)} className="flex min-h-touch-lg flex-1 cursor-pointer items-center justify-center gap-2 rounded-md border-0 bg-accent-soft px-3 text-[0.9375rem] font-semibold text-accent-soft-text">
         <Icon name="play" width={18} height={18} />Escuchar
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Escuchar el setlist">

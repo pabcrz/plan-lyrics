@@ -58,9 +58,9 @@ export const TOPICS: Topic[] = [
         { text: <>Revisa cómo quedan las fechas y toca <b>Confirmar y crear</b>.</> },
       ] },
       { title: 'Cambiar un servicio', steps: [
-        { text: <>Abre el servicio y toca <b><Glyph name="edit" /> Editar servicio</b>.</> },
+        { text: <>Abre el servicio y toca el lápiz <Glyph name="edit" /> de la tarjeta.</> },
         { text: <>Cambia lo que necesites y toca <b>Guardar cambios</b>. Ahí mismo está <b>Eliminar servicio</b>.</> },
-        { text: <>Más abajo, en <b>Participaciones</b>, ajusta quién toca o canta.</> },
+        { text: <>Más abajo, en <b>Participaciones</b>, toca <b>Editar</b> para ajustar quién toca o canta.</> },
       ] },
     ],
   },
@@ -70,8 +70,8 @@ export const TOPICS: Topic[] = [
       { title: 'Armar el setlist', steps: [
         { text: <>Abre el servicio y toca <b><Glyph name="plus" /> Agregar canto o momento</b>.</> },
         { text: 'Busca el canto y tócalo.' },
-        { text: <>Para cambiar el orden, toca <b>Reordenar</b>, arrastra con <Glyph name="grip" /> y toca <b>Listo</b>.</>, shot: { src: setlistOrder, alt: 'Setlist en modo de reordenar, con un asa en cada canto' } },
-        { text: <>Toca un canto para usar <b>Cambiar tono</b> o <b>Quitar del setlist</b>.</> },
+        { text: <>Para cambiar el orden, toca <b>Editar</b> junto a <b>Setlist</b>, arrastra con <Glyph name="grip" /> y toca <b>Listo</b>.</>, shot: { src: setlistOrder, alt: 'Setlist en modo de reordenar, con un asa en cada canto' } },
+        { text: <>Con <b>Editar</b> abierto, toca un canto para usar <b>Cambiar tono</b> o <b>Quitar del setlist</b>.</> },
       ] },
       { title: 'Agregar una canción a la biblioteca', steps: [
         { text: <>En <b>Canciones</b> <Glyph name="music" />, toca <Glyph name="plus" />.</> },
