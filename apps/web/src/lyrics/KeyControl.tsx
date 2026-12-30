@@ -26,11 +26,12 @@ export function KeyControl({ songId, baseKey, serviceKey, expanded = false }: { 
   const now = own ?? service ?? baseKey
   const move = (semitones: number) => store({ key: transposeKeyName(now, semitones) })
   // Solo se nombra lo que cambia algo: un servicio en el tono base, o tu tono igual al que ya suena, sobran.
-  const line = ['Tono base ' + baseKey, serviceKey && serviceKey !== baseKey && `Servicio ${serviceKey}`, own && own !== (service ?? baseKey) && `Tu tono ${own}`].filter(Boolean).join(' · ')
+  // En «Cantar» (expanded) no hay encabezado con el tono base; en la letra sí, y repetirlo sobra.
+  const line = [expanded && 'Tono base ' + baseKey, serviceKey && serviceKey !== baseKey && `Servicio ${serviceKey}`, own && own !== (service ?? baseKey) && `Tu tono ${own}`].filter(Boolean).join(' · ')
 
   return (
     <div className="grid gap-2 text-sm text-text-2">
-      <p className="m-0">{line}</p>
+      {line && <p className="m-0">{line}</p>}
       {mine?.key && !own && <p className="m-0 text-[0.8125rem] text-text-3">{`Tu tono (${mine.key}) no es del mismo modo que el tono base (${baseKey}); se muestra ${service ? 'el tono del servicio' : 'el tono base'}.`}</p>}
       {!expanded && <div><Button variant="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>Tu tono</Button></div>}
       {(expanded || open) && (

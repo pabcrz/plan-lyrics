@@ -26,13 +26,16 @@ function Plan({ church }: { church: Church }) {
   const go = (target: string) => setParams(target === monthOf(today) ? {} : { mes: target })
   const open = plan.data?.find((item) => item.service.id === openId)
 
+  const add = church.canEdit && church.usesPreaching ? () => void navigate('/servicios/nuevo') : undefined
+
   return (
-    <AppShell church={church} current="preaching">
+    <AppShell church={church} current="preaching" action={add ? { label: 'Nueva predicación', onAction: add } : undefined}>
       <main className="grid flex-1 content-start gap-3 pb-4">
         <div className="flex items-center gap-1 px-4 py-3">
           <h1 className="m-0 flex-1 font-display text-2xl leading-tight font-extrabold">Predicaciones · {monthTitle(month)}</h1>
           <Button variant="quiet" icon aria-label="Mes anterior" onClick={() => go(shiftMonth(month, -1))}><Icon name="right" className="-scale-x-100" /></Button>
           <Button variant="quiet" icon aria-label="Mes siguiente" onClick={() => go(shiftMonth(month, 1))}><Icon name="right" /></Button>
+          {add && <Button variant="primary" onClick={add} className="max-lg:hidden"><Icon name="plus" />Nueva</Button>}
         </div>
         <div className="grid gap-3 px-4">
           {!church.usesPreaching && <Notice title="Tu iglesia no usa predicación">{church.canConfigure ? 'Actívala en Ajustes para planear predicadores y temas.' : 'Quien administra la iglesia puede activarla en Ajustes.'}</Notice>}
@@ -43,8 +46,7 @@ function Plan({ church }: { church: Church }) {
               <Button variant="quiet" onClick={() => void plan.refetch()}>Reintentar</Button>
             </>
           )}
-          {church.canEdit && church.usesPreaching && <Button variant="primary" block onClick={() => void navigate('/servicios/nuevo')}>Nueva predicación</Button>}
-          {plan.data?.length === 0 && <p className="m-0 text-text-2">No hay servicios en {monthTitle(month).toLowerCase()}. {church.canEdit ? 'Crea el primero con «Nueva predicación»: no necesita setlist ni director.' : ''}</p>}
+          {plan.data?.length === 0 && <p className="m-0 text-text-2">No hay servicios en {monthTitle(month).toLowerCase()}. {church.canEdit ? 'Crea el primero con «Nueva»: no necesita setlist ni director.' : ''}</p>}
           {plan.data && plan.data.length > 0 && <ul aria-label="Predicaciones del mes" className="m-0 grid list-none gap-2 p-0">{plan.data.map((item) => <Row key={item.service.id} item={item}
             // Los servicios de fechas pasadas son un registro: la API tampoco los modifica.
             onEdit={church.canEdit && item.service.date >= today ? () => setOpenId(item.service.id) : undefined} />)}</ul>}
