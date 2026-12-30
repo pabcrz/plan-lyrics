@@ -273,3 +273,38 @@ test('the owner moving the song to General directly closes its proposal', async 
   expect(await list()).toEqual([])
   expect(await db.songProposal.findFirstOrThrow({ where: { songId: id } })).toMatchObject({ status: 'ACCEPTED_ADDITIONAL', resolvedById: 'owner' })
 })
+
+const accept = async (version: string) => { const { id, seen } = await proposed(version); return decide(id, { decision: 'replace', seen }) }
+
+test('a version that only set the base key of a song without lyrics gives it to General', async () => {
+  const { id } = await db.song.create({ data: { ...meta, titleKey: nameKey(meta.title), authorKey: nameKey(meta.author) } })
+  const version = (await json(await call('editor', 'PATCH', `/api/songs/${id}`, { ...meta, key: 'D' }))).id
+  expect((await accept(version)).status).toBe(200)
+  expect((await read('editor', id)).key).toBe('D')
+})
+
+test('that key does not reach the chords General wrote later in another one', async () => {
+  const { id } = await db.song.create({ data: { ...meta, titleKey: nameKey(meta.title), authorKey: nameKey(meta.author) } })
+  const version = (await json(await call('editor', 'PATCH', `/api/songs/${id}`, { ...meta, key: 'D' }))).id
+  const type = await verse()
+  await write('owner', id, () => [{ type, chordPro: '[G]Letra posterior' }], 'G')
+  expect((await accept(version)).status).toBe(200)
+  expect((await read('owner', id)).key).toBe('G')
+})
+
+test('a version without a base key leaves the one General had', async () => {
+  const id = await general()
+  const version = await versionOf(id)
+  await call('editor', 'PATCH', `/api/songs/${version}`, { ...meta, key: null })
+  expect((await accept(version)).status).toBe(200)
+  expect((await read('editor', id)).key).toBe('G')
+})
+
+test('a personal key removed from the version does not come back, unless it is also of another church', async () => {
+  const id = await general()
+  await db.songPreference.createMany({ data: ['member', 'multi'].map(userId => ({ songId: id, userId, key: 'D' })) })
+  const version = await versionOf(id)
+  await db.songPreference.deleteMany({ where: { songId: version } })
+  expect((await accept(version)).status).toBe(200)
+  expect(await db.songPreference.findMany({ select: { userId: true } })).toEqual([{ userId: 'multi' }])
+})

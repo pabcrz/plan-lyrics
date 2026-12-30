@@ -23,6 +23,7 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 - En la pantalla del canto, con «Tono y vista» abierto, el tono base aparece tres veces (2026-12-12).
 - Quien toca en un tono distinto del que suena no ve «Guardar este tono» y la pantalla no explica por qué (2026-12-22).
 - El [plan de producto](producto.md) todavía describe turnos por día de la semana, el interruptor «Usa rotación de turnos» y una fecha de referencia. La aplicación usa el equipo de cada rol con una sola secuencia. Falta confirmar que el plan se actualice así (2026-12-29).
+- Al reemplazar un canto de General con un título y autor que ya tiene otro, se acepta sin avisar del repetido; al editar sí se avisa (2026-12-29).
 - La iglesia ve en el canto si su propuesta a General sigue en revisión o no se aceptó, pero no recibe una notificación con la decisión (2026-12-29).
 
 ## Mantenimiento

@@ -90,7 +90,7 @@ function changesOf(song: ReviewedSong, original: ReviewedSong) {
   return [
     { label: 'Título', before: original.title, after: song.title },
     { label: 'Autor', before: original.author || 'Sin autor', after: song.author || original.author || 'Sin autor' },
-    ...(song.sections.length ? [{ label: 'Tono base', before: original.key ?? 'Sin tono', after: song.key ?? 'Sin tono' }] : []),
+    ...(song.sections.length || !original.sections.length ? [{ label: 'Tono base', before: original.key ?? 'Sin tono', after: song.key ?? original.key ?? 'Sin tono' }] : []),
     { label: 'BPM', before: String(original.bpm ?? 'Sin BPM'), after: String(song.bpm ?? original.bpm ?? 'Sin BPM') },
     { label: 'Enlaces', before: links(original.links), after: links(song.links.length ? song.links : original.links) },
   ].filter(({ before, after }) => before !== after)

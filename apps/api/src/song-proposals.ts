@@ -66,6 +66,12 @@ async function replaceOriginal(tx: Tx, versionId: string, targetId: string, chur
     await tx.churchSong.deleteMany({ where: { churchId, songId: targetId } })
     await tx.churchSong.updateMany({ where: { churchId, songId: versionId }, data: { songId: targetId } })
   }
+  // The version began with a copy of what its members kept. Whoever has nothing there now removed it: the older one on the
+  // General song must not come back, unless it also serves them in another church.
+  await tx.$executeRaw`DELETE FROM "SongPreference" old USING "Song" v, "Membership" m WHERE old."songId" = ${targetId} AND v.id = ${versionId} AND old."updatedAt" <= v."createdAt"
+    AND m."userId" = old."userId" AND m."churchId" = ${churchId} AND m."createdAt" <= v."createdAt"
+    AND NOT EXISTS (SELECT 1 FROM "SongPreference" mine WHERE mine."songId" = v.id AND mine."userId" = old."userId")
+    AND NOT EXISTS (SELECT 1 FROM "Membership" other WHERE other."userId" = old."userId" AND other."churchId" <> ${churchId})`
   // A person may keep a key for both songs (they were copied, and some belong to two churches): the newest one stays.
   await tx.$executeRaw`DELETE FROM "SongPreference" old USING "SongPreference" mine WHERE old."songId" = ${targetId} AND mine."songId" = ${versionId} AND mine."userId" = old."userId" AND mine."updatedAt" >= old."updatedAt"`
   await tx.$executeRaw`UPDATE "SongPreference" mine SET "songId" = ${targetId} WHERE mine."songId" = ${versionId} AND NOT EXISTS (SELECT 1 FROM "SongPreference" old WHERE old."songId" = ${targetId} AND old."userId" = mine."userId")`
@@ -75,11 +81,17 @@ async function replaceOriginal(tx: Tx, versionId: string, targetId: string, chur
   await tx.song.delete({ where: { id: versionId }, select: { id: true } })
 
   await tx.song.update({ where: { id: targetId }, data: { title, titleKey, ...(author ? { author, authorKey } : {}), ...(bpm === null ? {} : { bpm }), ...(links.length ? { links } : {}), pending: false }, select: { id: true } })
-  if (!lyrics?.sections.length) return null
+  if (!lyrics?.sections.length) {
+    // Only a key: it holds while General has no lyrics; the chords it wrote later are in its own key.
+    if (lyrics?.key && await tx.lyricsSection.count({ where: { lyrics: { songId: targetId } } }) === 0) {
+      await tx.songLyrics.upsert({ where: { songId: targetId }, select: { id: true }, create: { songId: targetId, published: lyrics.published, key: lyrics.key }, update: { key: lyrics.key, version: { increment: 1 } } })
+    }
+    return null
+  }
   // The sections keep their refs, which the orders of the setlists name. Those of a root original derive from no other.
   const isRoot = baseSongId === targetId
   const sections = { create: isRoot ? lyrics.sections.map(section => ({ ...section, baseRef: null, ownText: false })) : lyrics.sections }
-  const content = { key: lyrics.key, arrangement: (lyrics.arrangement ?? Prisma.DbNull) as Prisma.InputJsonValue | typeof Prisma.DbNull }
+  const content = { ...(lyrics.key === null ? {} : { key: lyrics.key }), arrangement: (lyrics.arrangement ?? Prisma.DbNull) as Prisma.InputJsonValue | typeof Prisma.DbNull }
   await tx.lyricsSection.deleteMany({ where: { lyrics: { songId: targetId } } })
   await tx.songLyrics.upsert({
     where: { songId: targetId }, select: { id: true },
