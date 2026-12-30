@@ -55,7 +55,6 @@ export const newLinkBody = z.strictObject({
   ]).refine(scope => scope.kind === 'service' || (scope.from <= scope.to && daysBetween(scope.from, scope.to) < RANGE_DAYS_MAX)),
   blocks: blocksBody.optional(),
 })
-export type NewLinkBody = z.infer<typeof newLinkBody>
 
 /**
  * Tones and BPM are off by default, notes are off by default, and who directs or preaches is on. A block the

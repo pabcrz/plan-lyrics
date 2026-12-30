@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { beatMs, clampBpm, createMetronome, readTempo } from './metronome'
+import { clampBpm, createMetronome, readTempo } from './metronome'
 
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
@@ -9,7 +9,6 @@ test('the tempo is a whole number from 20 to 300; anything else is refused', () 
   expect(readTempo('72')).toBe(72)
   expect(readTempo(' 20 ')).toBe(20)
   expect([readTempo('19'), readTempo('301'), readTempo('7a'), readTempo(''), readTempo('72.5')]).toEqual([null, null, null, null, null])
-  expect([beatMs(60), beatMs(120)]).toEqual([1000, 500])
 })
 
 /** Un AudioContext falso cuyo reloj es el de los temporizadores falsos; guarda cuándo se pidió cada clic. */

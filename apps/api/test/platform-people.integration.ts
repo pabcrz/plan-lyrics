@@ -122,7 +122,7 @@ test('deleting a person leaves their services and assignments without them, past
   await db.servicePreaching.create({ data: { serviceId: ahead.id, churchId: 'church-a', preacherId: gone.id, topic: 'Tema' } })
   await db.assignment.create({ data: { churchId: 'church-a', serviceId: past.id, roleId: 'prueba-baja', roleName: 'Prueba Baja', personId: gone.id, source: 'MANUAL' } })
   await db.assignment.create({ data: { churchId: 'church-a', serviceId: ahead.id, roleId: 'prueba-baja', roleName: 'Prueba Baja', personId: stays.id, source: 'MANUAL' } })
-  await db.rolePlan.create({ data: { roleId: 'prueba-baja', churchId: 'church-a', habitualIds: [gone.id, stays.id], sequences: { create: { weekday: -1, memberIds: [gone.id, stays.id], nextPersonId: gone.id } } } })
+  await db.rolePlan.create({ data: { roleId: 'prueba-baja', churchId: 'church-a', sequences: { create: { weekday: -1, memberIds: [gone.id, stays.id], nextPersonId: gone.id } } } })
 
   expect(await (await call('owner', 'GET', `/api/platform/people/${gone.id}/impact`)).json()).toEqual({ services: 2, assignments: 1, hasAccount: false })
 
@@ -134,7 +134,6 @@ test('deleting a person leaves their services and assignments without them, past
   expect((await db.servicePreaching.findUniqueOrThrow({ where: { serviceId: ahead.id } })).preacherId).toBeNull()
   expect(await db.assignment.findMany({ where: { serviceId: past.id } })).toMatchObject([{ personId: null, pending: 'PERSON_REMOVED', roleName: 'Prueba Baja' }])
   expect(await db.assignment.findMany({ where: { serviceId: ahead.id } })).toMatchObject([{ personId: stays.id, pending: null }])
-  expect(await db.rolePlan.findUniqueOrThrow({ where: { roleId: 'prueba-baja' } })).toMatchObject({ habitualIds: [stays.id] })
   expect(await db.rotationSequence.findFirstOrThrow({ where: { roleId: 'prueba-baja' } })).toMatchObject({ memberIds: [stays.id], nextPersonId: null })
   expect((await call('owner', 'DELETE', `/api/platform/people/${gone.id}`)).status).toBe(404)
   expect((await call('owner', 'GET', `/api/platform/people/${gone.id}/impact`)).status).toBe(404)

@@ -31,11 +31,10 @@ export function upcomingDates(days: readonly { weekday: number; slot: string }[]
 
 /** The church's roles (or just one) with their team and next turns. What the roles share is read once. */
 async function presentRoles(db: Tx | PrismaClient, church: Active, today: string, roleId?: string) {
-  const [roles, links, days] = await Promise.all([
-    db.musicalRole.findMany({ where: { churchId: church.churchId, id: roleId }, select: roleSelect }),
-    teamLinks(db, church.churchId),
-    db.serviceDay.findMany({ where: { churchId: church.churchId }, select: { weekday: true, slot: true } }),
-  ])
+  // One at a time: it also runs inside a transaction, which has a single connection.
+  const roles = await db.musicalRole.findMany({ where: { churchId: church.churchId, id: roleId }, select: roleSelect })
+  const links = await teamLinks(db, church.churchId)
+  const days = await db.serviceDay.findMany({ where: { churchId: church.churchId }, select: { weekday: true, slot: true } })
   const plans = roles.map(role => ({ role, plan: planOf(role, links) }))
   const names = await nameMap(db, church.churchId, plans.flatMap(({ plan }) => plan.sequences[0].memberIds))
   const dates = upcomingDates(days, today)
@@ -83,7 +82,7 @@ export function participationRoutes(config: SessionConfig, db?: PrismaClient, no
       if (!await tx.musicalRole.findFirst({ where: { id: roleId, churchId: church.churchId }, select: { id: true } })) return null
       const { takeTurns, onePerService } = body.data
       if (onePerService !== undefined) await tx.musicalRole.update({ where: { id: roleId }, data: { onePerService } })
-      await tx.rolePlan.upsert({ where: { roleId }, update: { takeTurns }, create: { roleId, churchId: church.churchId, habitualIds: [], takeTurns } })
+      await tx.rolePlan.upsert({ where: { roleId }, update: { takeTurns }, create: { roleId, churchId: church.churchId, takeTurns } })
       return (await presentRoles(tx, church, today(), roleId))[0]
     })
     return result ? c.json(result) : c.json({ error: 'Not found' }, 404)
@@ -187,7 +186,9 @@ export function participationRoutes(config: SessionConfig, db?: PrismaClient, no
     const result = await db.$transaction(async tx => {
       await lockChurch(tx, church.churchId)
       const select = { id: true, roleId: true, personId: true, service: { select: { id: true, date: true, directorId: true } } } as const
-      const [first, second] = await Promise.all([body.data.first, body.data.second].map(id => tx.assignment.findFirst({ where: { id, churchId: church.churchId }, select })))
+      const find = (id: string) => tx.assignment.findFirst({ where: { id, churchId: church.churchId }, select })
+      const first = await find(body.data.first)
+      const second = await find(body.data.second)
       if (!first || !second) return 'missing' as const
       if (!first.roleId || first.roleId !== second.roleId || !first.personId || !second.personId || first.service.id === second.service.id || first.personId === second.personId) return { error: 'Invalid request' }
       for (const [target, incoming] of [[first, second.personId], [second, first.personId]] as const) {

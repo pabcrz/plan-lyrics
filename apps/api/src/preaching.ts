@@ -117,7 +117,9 @@ export function preachingRoutes(config: SessionConfig, db?: PrismaClient, now: (
     const result = await db.$transaction(async tx => {
       await lockChurch(tx, church.churchId)
       const select = { serviceId: true, preacherId: true, service: { select: { date: true, directorId: true } } } as const
-      const [first, second] = await Promise.all([body.data.first, body.data.second].map(serviceId => tx.servicePreaching.findFirst({ where: { serviceId, churchId: church.churchId }, select })))
+      const find = (serviceId: string) => tx.servicePreaching.findFirst({ where: { serviceId, churchId: church.churchId }, select })
+      const first = await find(body.data.first)
+      const second = await find(body.data.second)
       // Both services must exist in this church; one without a section has no preacher to trade.
       const services = await tx.service.count({ where: { churchId: church.churchId, id: { in: [body.data.first, body.data.second] } } })
       if (services !== 2) return 'missing' as const

@@ -19,10 +19,8 @@ export const planOf = (role: Role, links: readonly { personId: string; roleIds: 
 )
 
 async function loadPlans(tx: Tx, churchId: string): Promise<RolePlan[]> {
-  const [roles, links] = await Promise.all([
-    tx.musicalRole.findMany({ where: { churchId }, orderBy: { name: 'asc' }, select: roleSelect }),
-    teamLinks(tx, churchId),
-  ])
+  const roles = await tx.musicalRole.findMany({ where: { churchId }, orderBy: { name: 'asc' }, select: roleSelect })
+  const links = await teamLinks(tx, churchId)
   return roles.map(role => planOf(role, links))
 }
 
@@ -59,9 +57,10 @@ export const activePeople = async (tx: Tx | PrismaClient, churchId: string) =>
  * of the individual service and of the monthly batch, under the same church lock.
  */
 export async function generateForServices(tx: Tx, churchId: string, services: readonly { id: string; date: string; slot: string; directorId: string }[]) {
-  const [plans, restrictions, active] = await Promise.all([
-    loadPlans(tx, churchId), tx.roleRestriction.findMany({ where: { churchId }, select: { first: true, second: true } }), activePeople(tx, churchId),
-  ])
+  // One at a time: a transaction has a single connection, and pg 9 refuses overlapping queries on it.
+  const plans = await loadPlans(tx, churchId)
+  const restrictions = await tx.roleRestriction.findMany({ where: { churchId }, select: { first: true, second: true } })
+  const active = await activePeople(tx, churchId)
   if (plans.length === 0 || services.length === 0) return
   const ordered = [...services].sort((a, b) => a.date.localeCompare(b.date) || slotOrder[a.slot as keyof typeof slotOrder] - slotOrder[b.slot as keyof typeof slotOrder])
   const before = new Map(plans.flatMap(plan => plan.sequences.map(sequence => [`${plan.roleId}:${sequence.weekday}`, sequence.nextPersonId] as const)))
@@ -76,7 +75,7 @@ export async function generateForServices(tx: Tx, churchId: string, services: re
     const [{ weekday, memberIds, nextPersonId }] = plan.sequences
     if (before.get(`${plan.roleId}:${weekday}`) === nextPersonId) continue
     // A one-per-service role takes turns without anyone having saved its plan, and the sequence hangs from the plan.
-    await tx.rolePlan.upsert({ where: { roleId: plan.roleId }, update: {}, create: { roleId: plan.roleId, churchId, habitualIds: [] } })
+    await tx.rolePlan.upsert({ where: { roleId: plan.roleId }, update: {}, create: { roleId: plan.roleId, churchId } })
     await tx.rotationSequence.upsert({ where: { roleId_weekday: { roleId: plan.roleId, weekday } }, update: { memberIds, nextPersonId }, create: { roleId: plan.roleId, weekday, memberIds, nextPersonId } })
   }
 }

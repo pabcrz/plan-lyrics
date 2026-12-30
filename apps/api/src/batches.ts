@@ -70,10 +70,8 @@ export async function createBatch(c: Http, db: PrismaClient, church: Church, now
     if (links !== wanted.size) return { error: 'Invalid request' as const }
     if (preachers.size > 0 && await tx.churchPerson.count({ where: { churchId: church.churchId, removedAt: null, canPreach: true, personId: { in: [...preachers] } } }) !== preachers.size) return { error: 'Invalid request' as const }
     const dates = [...new Set(entries.map(entry => entry.date))].map(date => new Date(`${date}T00:00:00Z`))
-    const [closed, existing] = await Promise.all([
-      tx.closedDate.findMany({ where: { churchId: church.churchId, date: { in: dates } }, select: { date: true } }),
-      tx.service.findMany({ where: { churchId: church.churchId, date: { in: dates } }, select: { date: true, slot: true } }),
-    ])
+    const closed = await tx.closedDate.findMany({ where: { churchId: church.churchId, date: { in: dates } }, select: { date: true } })
+    const existing = await tx.service.findMany({ where: { churchId: church.churchId, date: { in: dates } }, select: { date: true, slot: true } })
     const closedDates = new Set(closed.map(row => day(row.date)))
     for (const entry of entries) {
       if (closedDates.has(entry.date)) return { error: 'Date closed' as const, date: entry.date }

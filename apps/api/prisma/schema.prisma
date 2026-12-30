@@ -126,8 +126,8 @@ model Church {
   sundayDouble Boolean @default(false)
   // Opt-in per church: when off the API rejects every preaching read and write; stored data is kept.
   usesPreaching Boolean @default(false)
-  // shortcut: no longer read (each role says whether it takes turns), drop the column in the release after the one that stops selecting it.
-  usesRotation Boolean @default(false)
+  // shortcut: unused and hidden from the client (each role says whether it takes turns), drop the column once production runs this version.
+  usesRotation Boolean @default(false) @ignore
   // Opt-in per church (both null = off): a song cannot be sung again until this many weeks or services have passed, before or after.
   songRepeatUnit SongRepeatUnit?
   songRepeatAmount Int?
@@ -567,21 +567,18 @@ model SetlistEntry {
   @@index([momentId])
 }
 
-// Habitual people and rotation of one role of one church; never a property of the person. Person ids are
+// Turns of one role of one church; never a property of the person. Person ids are
 // not foreign keys: a person removed from the directory is filtered when read and when generating.
 model RolePlan {
   roleId String @id
   churchId String
   // With two or more people in the role's team: false = they all go to every service, true = one per service in turn.
   takeTurns Boolean @default(false)
-  // shortcut: habitualIds, rotationOn, mode and startsOn are no longer read (kept so nothing is lost), drop them once the team model is settled.
-  // Habitual people in the order they were chosen.
-  habitualIds String[]
-  // Rotation switch and mode. Turning it off, or changing the mode, keeps every sequence so nothing is lost.
-  rotationOn Boolean @default(false)
-  mode RotationMode @default(BY_DAY)
-  // Reference date: services before it get no rotation turn.
-  startsOn DateTime? @db.Date
+  // shortcut: habitualIds, rotationOn, mode and startsOn are unused and hidden from the client, drop them once production runs this version.
+  habitualIds String[] @ignore
+  rotationOn Boolean @default(false) @ignore
+  mode RotationMode @default(BY_DAY) @ignore
+  startsOn DateTime? @db.Date @ignore
   role MusicalRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
   church Church @relation(fields: [churchId], references: [id], onDelete: Cascade)
   sequences RotationSequence[]
@@ -589,7 +586,7 @@ model RolePlan {
   updatedAt DateTime @updatedAt
 }
 
-// One ordered cycle of people. weekday 0-6 for BY_DAY, -1 for the one shared sequence. nextPersonId is the
+// One ordered cycle of people. weekday is always -1, the one shared sequence. nextPersonId is the
 // cursor: whoever takes the next generated service, kept across batches and months.
 model RotationSequence {
   roleId String

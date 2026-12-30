@@ -38,9 +38,9 @@ export function Field({
         ...(error ? { 'aria-invalid': true as const } : {}),
       })}
       {help && (
-        <p id={helpId} className="m-0 text-[0.8125rem] text-text-3">
+        <div id={helpId} className="text-[0.8125rem] text-text-3">
           {help}
-        </p>
+        </div>
       )}
       {error && (
         <p id={errorId} className="m-0 flex items-center gap-1.5 text-[0.8125rem] font-medium text-cancel-fg">
