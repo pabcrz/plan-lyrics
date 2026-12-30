@@ -48,13 +48,19 @@ test('puts each chord over the syllable where it falls, in the saved key by defa
   expect(screen.getByRole('group', { name: 'Tonalidad' })).toHaveTextContent('Ahora G')
 })
 
-// jsdom no mide: en estas dos se comprueba la clase que da el alto al renglón de la letra.
-test('a chord with no words under it keeps the height of the words, so it does not drop below the others', async () => {
-  stubLyrics({ sections: [{ ...chorded[0], text: 'Línea inventada', chordPro: '[G]Línea inventada[Bm]' }], key: 'G' })
+// jsdom no mide: en estas dos se comprueban las clases que alinean las columnas y dan alto a sus renglones.
+test('columns line up by their top, so no empty row is needed under a chord that has no words', async () => {
+  stubLyrics({ sections: [{ ...chorded[0], text: 'Línea inventada', chordPro: 'Línea [G]inventada[Bm]' }], key: 'G' })
   page()
-  const words = (await screen.findByText('Bm')).nextElementSibling
+  const chord = await screen.findByText('Bm')
+  const words = chord.nextElementSibling
   expect(words).toBeEmptyDOMElement()
-  expect(words).toHaveClass('min-h-[1.5em]')
+  expect(words).not.toHaveClass('min-h-[1.5em]')
+  expect(chord.parentElement).toHaveClass('align-top')
+  // El hueco de la columna sin acorde mide lo mismo que un acorde; si no, sus palabras quedan más abajo.
+  const gap = chord.parentElement!.parentElement!.firstElementChild!.firstElementChild
+  expect(gap).toHaveAttribute('aria-hidden', 'true')
+  expect(gap).toHaveClass('min-h-[1.5em]', 'text-chord', 'leading-normal', 'font-lyrics')
 })
 
 test('a line of only chords leaves no empty row under them, and keeps the spaces between them', async () => {
