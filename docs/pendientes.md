@@ -24,6 +24,8 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 - Quien toca en un tono distinto del que suena no ve «Guardar este tono» y la pantalla no explica por qué (2026-12-22).
 - El [plan de producto](producto.md) todavía describe turnos por día de la semana, el interruptor «Usa rotación de turnos» y una fecha de referencia. La aplicación usa el equipo de cada rol con una sola secuencia. Falta confirmar que el plan se actualice así (2026-12-29).
 - Al reemplazar un canto de General con un título y autor que ya tiene otro, se acepta sin avisar del repetido; al editar sí se avisa (2026-12-29).
+- Si la versión que reemplaza un canto de General ya no tiene una sección, los setlists de otras iglesias con orden propio pierden esa parte sin aviso. Al quitar una sección editando General pasa lo mismo (2026-12-30).
+- Si el original deja de estar en General mientras alguien propone un arreglo, la pantalla pide reintentar en lugar de explicar que falta el original (2026-12-30).
 - La iglesia ve en el canto si su propuesta a General sigue en revisión o no se aceptó, pero no recibe una notificación con la decisión (2026-12-29).
 
 ## Mantenimiento
