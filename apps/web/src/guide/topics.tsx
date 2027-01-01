@@ -71,7 +71,7 @@ export const TOPICS: Topic[] = [
         { text: <>Abre el servicio y toca <b><Glyph name="plus" /> Agregar canto o momento</b>.</> },
         { text: 'Busca el canto y tócalo.' },
         { text: <>Para cambiar el orden, toca <b>Editar</b> junto a <b>Setlist</b>, arrastra con <Glyph name="grip" /> y toca <b>Listo</b>.</>, shot: { src: setlistOrder, alt: 'Setlist en modo de reordenar, con un asa en cada canto' } },
-        { text: <>Con <b>Editar</b> abierto, toca un canto para usar <b>Cambiar tono</b> o <b>Quitar del setlist</b>.</> },
+        { text: <>Con <b>Editar</b> abierto, toca un canto para cambiar su <b>Tono</b> o usar <b>Quitar del setlist</b>.</> },
       ] },
       { title: 'Agregar una canción a la biblioteca', steps: [
         { text: <>En <b>Canciones</b> <Glyph name="music" />, toca <Glyph name="plus" />.</> },

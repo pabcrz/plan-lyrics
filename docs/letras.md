@@ -105,7 +105,7 @@ Pantallas: pruebas de componente (`apps/web/src/lyrics/*.test.tsx` y el enlace d
 
 ## Orden para un servicio
 
-- En el setlist, al abrir una canción, quien puede editar usa «Cambiar el orden para este servicio» para quitar, repetir y mover secciones. La biblioteca, otros servicios y otras iglesias no cambian.
+- En el setlist, al abrir una canción, quien puede editar toca la fila «Orden» para quitar, repetir y mover secciones. La biblioteca, otros servicios y otras iglesias no cambian.
 - La entrada muestra «Orden propio». «Volver al orden original» quita el cambio y «Deshacer» una canción quitada lo conserva.
 - El visor abierto desde el servicio, el modo en vivo y los enlaces para la congregación siguen ese orden. Si después se quita de la biblioteca una sección usada, desaparece de él; si no queda ninguna, vale el orden de la biblioteca.
 - API: `PATCH /api/services/:serviceId/setlist/entries/:entryId` acepta `order` (`[{ ref, times }]`, de 1 a 120 entradas, o `null`). Se guarda en `SetlistEntry.arrangement`.

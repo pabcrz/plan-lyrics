@@ -1,10 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { Button, Field, Icon, Notice, Segmented, Sheet, TextField, inputClass } from '../ui'
 import { ApiError } from '../calendar/api'
 import { ChordLine, linesOf } from '../lyrics/ChordParts'
 import { keysOfMode, parseKey } from '../lyrics/chords'
 import { useLyrics, useTransposedLyrics } from '../lyrics/lyrics-api'
+import type { RefEntry } from '../lyrics/lyrics-model'
+import { LinkLogos } from './LinkLogos'
 import { ServiceOrder } from './ServiceOrder'
 import { entryLabel, entryLinks, referenceOrigin, useSongs, type Entry, type EntryPatch, type Song } from './setlist-api'
 import { SongRowBody, rowLabel } from '../songs/SongRow'
@@ -193,50 +195,66 @@ function KeyPreview({ songId, selected, base }: { songId: string; selected: stri
   )
 }
 
+/** Una fila de la hoja: a la vista, lo que se cambia y su valor; al tocarla, sus opciones se abren ahí mismo. */
+function SheetRow({ label, value, open, onToggle, note, children }: { label: string; value: ReactNode; open: boolean; onToggle: () => void; /** Aviso que se ve aunque la fila esté cerrada. */ note?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="border-b border-line last:border-b-0">
+      <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-14 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-3.5 text-left">
+        <span className="font-semibold">{label}</span>{' '}
+        <span className="min-w-0 flex-1 truncate text-right text-text-2">{value}</span>
+        <Icon name="down" className={open ? 'rotate-180 text-text-3' : 'text-text-3'} />
+      </button>
+      {note}
+      {open && <div className="px-3.5 pb-3.5">{children}</div>}
+    </div>
+  )
+}
+
 /**
  * Tonalidad de una canción en este servicio. Si la letra tiene tonalidad guardada solo se ofrecen las del mismo modo
  * (la transposición exige el mismo modo) y se ve una vista previa; si no, el modo se elige libremente.
  */
-function KeyPicker({ song, selected, onSelect }: { song: Song; selected: string | null; onSelect: (key: string | null) => void }) {
+function KeyPicker({ song, selected, open, onToggle, onSelect }: { song: Song; selected: string | null; open: boolean; onToggle: () => void; onSelect: (key: string | null) => void }) {
   const stored = useLyrics(song.id).data?.key
   const base = typeof stored === 'string' && parseKey(stored) ? stored : null
   const [freeMinor, setFreeMinor] = useState(Boolean(selected?.endsWith('m')))
   const minor = base ? parseKey(base)!.minor : freeMinor
   const root = selected?.replace(/m$/, '') ?? null
   const mismatch = base && selected && parseKey(selected) && parseKey(selected)!.minor !== minor
-  // A la vista, solo el tono que suena; las opciones aparecen al pedir cambiarlo.
-  const [choosing, setChoosing] = useState(false)
   return (
-    <div role="group" aria-label="Tonalidad en este servicio" className="grid gap-2">
-      <span className="text-sm font-semibold">Tonalidad en este servicio</span>
-      <div className="flex min-h-14 items-center gap-3 rounded-lg bg-surface-2 px-3">
-        <span className="flex-1">
-          {selected ?? base ? <b className="font-display text-lg">{selected ?? base}</b> : <span className="text-text-3">Sin definir</span>}
-          {!selected && base && <small className="ml-2 text-[0.8125rem] text-text-3">la de la canción</small>}
-        </span>
-        <Button variant="quiet" aria-expanded={choosing} onClick={() => setChoosing(!choosing)}>{choosing ? 'Ocultar tonos' : 'Cambiar tono'}</Button>
-      </div>
-      {mismatch && <p className="m-0 text-[0.8125rem] font-medium">{selected} es de otro modo que la base ({base}): no se transpone y la letra se muestra en {base}.</p>}
-      {choosing && (
-        <div role="group" aria-label="Tonalidades" className="grid gap-2">
-          {!base && <Segmented label="Modo" value={minor ? 'minor' : 'major'} onChange={(value) => { setFreeMinor(value === 'minor'); if (root) onSelect(`${root}${value === 'minor' ? 'm' : ''}`) }} options={[{ value: 'major', label: 'Mayor' }, { value: 'minor', label: 'Menor' }]} />}
-          <div className="grid grid-cols-4 gap-1.5">
-            {keysOfMode(minor).map((name) => (
-              <button key={name} type="button" aria-pressed={selected === name} onClick={() => onSelect(selected === name ? null : name)}
-                className={`min-h-touch cursor-pointer rounded-md border text-[0.9375rem] font-semibold ${selected === name ? 'border-accent bg-accent text-on-accent' : 'border-line-strong bg-surface text-text'}`}>
-                {name}
-              </button>
-            ))}
-          </div>
-          <p className="m-0 text-[0.8125rem] text-text-3">
-            {base ? `La canción está en ${base} (${minor ? 'menor' : 'mayor'}), así que solo se ofrecen tonalidades ${minor ? 'menores' : 'mayores'}. ` : ''}Toca de nuevo la tonalidad elegida para quitarla.
-          </p>
-          {base && selected && !mismatch && <KeyPreview songId={song.id} selected={selected} base={base} />}
+    <SheetRow label="Tono" open={open} onToggle={onToggle}
+      value={selected ?? base ? <>{!selected && 'El de la canción · '}<b className="text-accent-soft-text">{selected ?? base}</b></> : 'Sin definir'}
+      note={mismatch && <p className="m-0 px-3.5 pb-3 text-[0.8125rem] font-medium">{selected} es de otro modo que la base ({base}): no se transpone y la letra se muestra en {base}.</p>}>
+      <div role="group" aria-label="Tonalidades" className="grid gap-2">
+        {!base && <Segmented label="Modo" value={minor ? 'minor' : 'major'} onChange={(value) => { setFreeMinor(value === 'minor'); if (root) onSelect(`${root}${value === 'minor' ? 'm' : ''}`) }} options={[{ value: 'major', label: 'Mayor' }, { value: 'minor', label: 'Menor' }]} />}
+        <div className="grid grid-cols-4 gap-1.5">
+          {keysOfMode(minor).map((name) => (
+            <button key={name} type="button" aria-pressed={selected === name} onClick={() => onSelect(selected === name ? null : name)}
+              className={`min-h-touch cursor-pointer rounded-md border text-[0.9375rem] font-semibold ${selected === name ? 'border-accent bg-accent text-on-accent' : 'border-line-strong bg-surface text-text'}`}>
+              {name}
+            </button>
+          ))}
         </div>
-      )}
-    </div>
+        <p className="m-0 text-[0.8125rem] text-text-3">
+          {base ? `La canción está en ${base} (${minor ? 'menor' : 'mayor'}), así que solo se ofrecen tonalidades ${minor ? 'menores' : 'mayores'}. ` : ''}Toca de nuevo la tonalidad elegida para quitarla.
+        </p>
+        {base && selected && !mismatch && <KeyPreview songId={song.id} selected={selected} base={base} />}
+      </div>
+    </SheetRow>
   )
 }
+
+function OrderRow({ songId, value, open, onToggle, onChange }: { songId: string; value: RefEntry[] | null; open: boolean; onToggle: () => void; onChange: (next: RefEntry[] | null) => void }) {
+  const lyrics = useLyrics(songId).data
+  if (!lyrics?.sections.some((section) => section.ref)) return null
+  return (
+    <SheetRow label="Orden" value={value ? 'Propio' : 'El de la canción'} open={open} onToggle={onToggle}>
+      <ServiceOrder lyrics={lyrics} value={value} onChange={onChange} onReset={() => { onChange(null); onToggle() }} />
+    </SheetRow>
+  )
+}
+
+const sheetLink = 'inline-flex min-h-touch items-center font-semibold text-accent no-underline hover:underline'
 
 /** Edición de una entrada: tonalidad, enlace y momento de una canción, nombre de un momento; quien no edita solo la lee. */
 export function EditSheet({ entry, canEdit, canEditSong = false, moments = [], songsInMoment = 0, onClose, onRemove, onSave }: {
@@ -262,19 +280,16 @@ export function EditSheet({ entry, canEdit, canEditSong = false, moments = [], s
   const location = useLocation()
   const { serviceId } = useParams()
   const song = entry.song
-  // Puede haber dos enlaces del mismo sitio; la dirección los distingue.
-  const reference = entryLinks(entry).map(({ url, origin }) => (
-    <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-touch items-center gap-1.5 font-semibold text-accent underline">
-      <Icon name="link" width={16} height={16} />Abrir en {origin}
-    </a>
-  ))
+  // Una fila abierta a la vez, para que la hoja siga corta.
+  const [row, setRow] = useState<'key' | 'order' | 'moment' | 'link' | null>(null)
+  const toggle = (name: typeof row) => () => setRow(row === name ? null : name)
 
   async function save() {
     const patch: EntryPatch = {}
     if (song) {
       const key = selected
       const value = link.trim()
-      if (value && !referenceOrigin(value)) { setError('Pega un enlace de YouTube o Spotify.'); return }
+      if (value && !referenceOrigin(value)) { setError('Pega un enlace de YouTube o Spotify.'); setRow('link'); return }
       if (key !== entry.key) patch.key = key
       if ((value || null) !== entry.link) patch.link = value || null
       if (JSON.stringify(order) !== JSON.stringify(entry.order ?? null)) patch.order = order
@@ -293,43 +308,43 @@ export function EditSheet({ entry, canEdit, canEditSong = false, moments = [], s
   return (
     <Sheet open onClose={onClose} title={entryLabel(entry)}>
       <div className="grid gap-4">
-        {song && <p className="m-0 text-sm text-text-2">{song.author ? `${song.author} · de` : 'De'} la biblioteca compartida; aquí solo cambian la tonalidad, el orden y el enlace de este servicio.</p>}
         {song && (
-          <Link to={`/canciones/${encodeURIComponent(song.id)}/letra`} state={{ title: song.title, back: location.pathname, key: entry.key ?? undefined, order: entry.order ?? undefined, link: entry.link ?? undefined, serviceId, entryId: entry.id, canEditService: canEdit }}
-            className="inline-flex min-h-touch items-center gap-1.5 font-semibold text-accent underline">
-            <Icon name="music" width={16} height={16} />Ver letra
-          </Link>
-        )}
-        {song && canEditSong && (
-          <Link to={`/canciones/${encodeURIComponent(song.id)}/editar`} className="inline-flex min-h-touch items-center gap-1.5 font-semibold text-accent underline">
-            <Icon name="edit" width={16} height={16} />Editar título, autor o enlaces
-          </Link>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="min-w-24 flex-1 text-sm text-text-2 [overflow-wrap:anywhere]">{song.author}</span>
+              <LinkLogos links={entryLinks(entry)} />
+            </div>
+            <div className="flex flex-wrap gap-x-5">
+              <Link to={`/canciones/${encodeURIComponent(song.id)}/letra`} state={{ title: song.title, back: location.pathname, key: entry.key ?? undefined, order: entry.order ?? undefined, link: entry.link ?? undefined, serviceId, entryId: entry.id, canEditService: canEdit }} className={sheetLink}>Ver letra</Link>
+              {canEditSong && <Link to={`/canciones/${encodeURIComponent(song.id)}/editar`} className={sheetLink}>Editar canción</Link>}
+            </div>
+          </div>
         )}
         {song && canEdit && (
-          <>
-            <KeyPicker song={song} selected={selected} onSelect={setSelected} />
-            <ServiceOrder songId={song.id} value={order} onChange={setOrder} />
-            {moments.length > 0 && (
-              <Field label="Momento" help="Dentro de un momento, el canto va al final de su bloque.">
-                {(control) => (
-                  <select {...control} className={inputClass} value={momentId} onChange={(event) => setMomentId(event.target.value)}>
-                    <option value="">Ninguno</option>
-                    {moments.map((item) => <option key={item.id} value={item.id}>{item.moment}</option>)}
-                  </select>
-                )}
-              </Field>
-            )}
-            <TextField label={<>Enlace de referencia de este servicio <span className="font-normal text-text-3">(opcional)</span></>} type="url" inputMode="url" autoComplete="off" placeholder="YouTube o Spotify"
-              value={link} onChange={(event) => { setLink(event.target.value); setError('') }} error={error}
-              help="Reemplaza a los enlaces de la canción solo en este servicio." />
-            {reference}
-          </>
-        )}
-        {song && !canEdit && (
-          <>
-            <p className="m-0">Tonalidad: {entry.key ?? song.key ? <span className="rounded-sm bg-accent-soft px-2 py-0.5 font-medium text-accent-soft-text">{entry.key ?? song.key}</span> : 'sin definir'}</p>
-            {reference}
-          </>
+          <section aria-label="Solo en este servicio" className="grid gap-1.5">
+            <h3 className="m-0 text-sm font-semibold text-text-2">Solo en este servicio</h3>
+            <div className="rounded-lg bg-surface-2">
+              <KeyPicker song={song} selected={selected} open={row === 'key'} onToggle={toggle('key')} onSelect={setSelected} />
+              <OrderRow songId={song.id} value={order} open={row === 'order'} onToggle={toggle('order')} onChange={setOrder} />
+              {moments.length > 0 && (
+                <SheetRow label="Momento" value={moments.find((item) => item.id === momentId)?.moment ?? 'Ninguno'} open={row === 'moment'} onToggle={toggle('moment')}>
+                  <Field label="Ponerlo en" help="Dentro de un momento, el canto va al final de su bloque.">
+                    {(control) => (
+                      <select {...control} className={inputClass} value={momentId} onChange={(event) => setMomentId(event.target.value)}>
+                        <option value="">Ninguno</option>
+                        {moments.map((item) => <option key={item.id} value={item.id}>{item.moment}</option>)}
+                      </select>
+                    )}
+                  </Field>
+                </SheetRow>
+              )}
+              <SheetRow label="Enlace" value={link.trim() ? referenceOrigin(link.trim()) ?? 'Sin reconocer' : song.links?.length ? 'Los de la canción' : 'Ninguno'} open={row === 'link'} onToggle={toggle('link')}>
+                <TextField label="Enlace de referencia" type="url" inputMode="url" autoComplete="off" placeholder="YouTube o Spotify"
+                  value={link} onChange={(event) => { setLink(event.target.value); setError('') }} error={error}
+                  help="Reemplaza a los enlaces de la canción solo en este servicio." />
+              </SheetRow>
+            </div>
+          </section>
         )}
         {!song && canEdit && <TextField label="Nombre del momento" value={name} onChange={(event) => { setName(event.target.value); setError('') }} maxLength={60} autoComplete="off" error={error} />}
         {!song && canEdit && songsInMoment > 0 && <p className="m-0 text-[0.8125rem] text-text-2">Si lo quitas, sus {songsInMoment === 1 ? 'canto queda' : `${songsInMoment} cantos quedan`} en el setlist, sueltos y en el mismo lugar.</p>}
@@ -337,7 +352,7 @@ export function EditSheet({ entry, canEdit, canEditSong = false, moments = [], s
         {canEdit ? (
           <div className="grid gap-2">
             <Button block loading={sending} onClick={() => void save()}>Listo</Button>
-            <Button variant="danger" block onClick={onRemove}>Quitar del setlist</Button>
+            <Button variant="quiet" block className="text-cancel-fg! hover:bg-cancel-bg!" onClick={onRemove}>Quitar del setlist</Button>
           </div>
         ) : (
           <Button variant="secondary" block onClick={onClose}>Cerrar</Button>

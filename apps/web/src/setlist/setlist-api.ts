@@ -77,11 +77,17 @@ export function youtubeId(value: string) {
   return id && /^[\w-]{11}$/.test(id) ? id : null
 }
 
-/** Los enlaces que se ofrecen en un canto del setlist: el del servicio reemplaza a los de la canción. */
-export const entryLinks = (entry: Entry) => (entry.link ? [entry.link] : entry.song?.links ?? []).flatMap((url) => {
+export type Origin = NonNullable<ReturnType<typeof referenceOrigin>>
+export type ReferenceLink = { url: string; origin: Origin }
+
+/** Solo los enlaces de sitios conocidos, cada uno con su sitio. */
+export const referenceLinks = (urls: string[]): ReferenceLink[] => urls.flatMap((url) => {
   const origin = referenceOrigin(url)
   return origin ? [{ url, origin }] : []
 })
+
+/** Los enlaces que se ofrecen en un canto del setlist: el del servicio reemplaza a los de la canción. */
+export const entryLinks = (entry: Entry) => referenceLinks(entry.link ? [entry.link] : entry.song?.links ?? [])
 
 export const key = (serviceId: string) => ['setlist', serviceId]
 
