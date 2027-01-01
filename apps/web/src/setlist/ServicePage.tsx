@@ -382,15 +382,15 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
           </div>
         ) : (
           <ul aria-label="Setlist" className="m-0 list-none p-0">
-              {blocks.map((item, index) => item.head.kind === 'SONG'
-                ? songRow(item.head, { index, count: blocks.length, dragging: drag?.from === index, style: rowStyle(index), grip: gripProps(index), loose: true })
-                : (
-                  <MomentBlock key={item.head.id} block={item} canEdit={arranging} dragging={drag?.from === index} style={rowStyle(index)} rowRef={rowRef(item.head.id)}
-                    sorting={sorting} grip={sorting && <Grip label={entryLabel(item.head)} index={index} count={blocks.length} gripRef={gripRef(item.head.id)} props={gripProps(index)} />}
-                    rectOf={rectOf} onOpen={() => setSheet({ kind: 'edit', id: item.head.id })} onAdd={() => setSheet({ kind: 'add', moment: item.head })}
-                    onMove={moveInside(item)} songRow={songRow} />
-                ))}
-            </ul>
+            {blocks.map((item, index) => item.head.kind === 'SONG'
+              ? songRow(item.head, { index, count: blocks.length, dragging: drag?.from === index, style: rowStyle(index), grip: gripProps(index), loose: true })
+              : (
+                <MomentBlock key={item.head.id} block={item} canEdit={arranging} dragging={drag?.from === index} style={rowStyle(index)} rowRef={rowRef(item.head.id)}
+                  sorting={sorting} grip={sorting && <Grip label={entryLabel(item.head)} index={index} count={blocks.length} gripRef={gripRef(item.head.id)} props={gripProps(index)} />}
+                  rectOf={rectOf} onOpen={() => setSheet({ kind: 'edit', id: item.head.id })} onAdd={() => setSheet({ kind: 'add', moment: item.head })}
+                  onMove={moveInside(item)} songRow={songRow} />
+              ))}
+          </ul>
         )}
       {canEdit && (
         <button type="button" onClick={() => setSheet({ kind: 'add' })}

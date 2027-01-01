@@ -12,7 +12,8 @@ import { KeyControl, NoteControl } from './KeyControl'
 import { useSongPreferences } from './song-preferences'
 import { navState, type Lyrics } from './lyrics-model'
 import { FloatingMetronome } from '../setlist/MetronomePanel'
-import { referenceOrigin, useSaveEntryKey } from '../setlist/setlist-api'
+import { LinkLogos } from '../setlist/LinkLogos'
+import { referenceLinks, useSaveEntryKey, type ReferenceLink } from '../setlist/setlist-api'
 import { SongSections, ViewControls } from './SongSections'
 import { useViewPrefs, withOrder } from './view-prefs'
 import { semitonesBetween } from './chords'
@@ -21,15 +22,18 @@ import { semitonesBetween } from './chords'
 const TOOLS_KEY = 'plan-lyrics.lyrics-tools'
 
 /** Cabecera común de la vista y la edición: estado de publicación y título de la canción. */
-export function LyricsHeader({ title, lyrics, meta }: { title?: string; lyrics?: Pick<Lyrics, 'published'>; meta?: { author?: string; baseKey?: string | null; bpm?: number | null } }) {
+export function LyricsHeader({ title, lyrics, meta, links = [] }: { title?: string; links?: ReferenceLink[]; lyrics?: Pick<Lyrics, 'published'>; meta?: { author?: string; baseKey?: string | null; bpm?: number | null } }) {
   const shown = meta && (meta.author || meta.baseKey || meta.bpm != null)
   return (
     <div className="px-4 pt-3 pb-4">
-      {lyrics && (
-        lyrics.published
-          ? <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-pub-bd bg-pub-bg py-0 pr-3 pl-2 text-[0.8125rem] font-medium text-pub-fg"><Icon name="check" width={14} height={14} />Publicada</span>
-          : <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-dashed border-line-strong bg-draft-bg py-0 pr-3 pl-2 text-[0.8125rem] font-medium text-draft-fg"><Icon name="dash" width={14} height={14} />Sin publicar</span>
-      )}
+      <div className="flex items-center gap-2">
+        {lyrics && (
+          lyrics.published
+            ? <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-pub-bd bg-pub-bg py-0 pr-3 pl-2 text-[0.8125rem] font-medium text-pub-fg"><Icon name="check" width={14} height={14} />Publicada</span>
+            : <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-dashed border-line-strong bg-draft-bg py-0 pr-3 pl-2 text-[0.8125rem] font-medium text-draft-fg"><Icon name="dash" width={14} height={14} />Sin publicar</span>
+        )}
+        <LinkLogos links={links} />
+      </div>
       <h1 className="mt-3 mb-1.5 font-display text-[1.75rem] leading-tight font-extrabold [overflow-wrap:anywhere]">{title ?? 'Letra de la canción'}</h1>
       {/* Autor, tono base y BPM, solo lo que la canción tiene; el tono base se ve aunque no haya acordes. */}
       {shown && (
@@ -39,22 +43,6 @@ export function LyricsHeader({ title, lyrics, meta }: { title?: string; lyrics?:
           {meta.bpm != null && <span className="grid h-9 place-items-center rounded-md bg-surface-2 px-2.5 font-display text-base font-extrabold tabular-nums">{meta.bpm} BPM</span>}
         </p>
       )}
-    </div>
-  )
-}
-
-/** Los enlaces de referencia para ensayar, abribles de un toque: el del servicio (si lo hay) reemplaza a los de la canción. */
-function ReferenceLinks({ links }: { links: string[] }) {
-  const found = links.flatMap((url) => { const origin = referenceOrigin(url); return origin ? [{ url, origin }] : [] })
-  if (found.length === 0) return null
-  return (
-    <div className="mx-4 mb-3 flex gap-2">
-      {found.map(({ url, origin }) => (
-        <a key={url} href={url} target="_blank" rel="noopener noreferrer" aria-label={`Escuchar en ${origin}`}
-          className="inline-flex min-h-touch min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-accent-soft px-3 font-semibold text-accent-soft-text no-underline hover:underline">
-          <Icon name="link" width={16} height={16} className="flex-none" /><span className="truncate">{origin}</span>
-        </a>
-      ))}
     </div>
   )
 }
@@ -183,8 +171,7 @@ export function LyricsPage() {
         {query.isError && !stored && <div className="grid gap-4 p-4"><LyricsLoadFailure error={query.error} onRetry={() => void query.refetch()} /></div>}
         {lyrics && stored && (
           <>
-            <LyricsHeader title={title ?? lyrics.title} lyrics={lyrics} meta={{ author: lyrics.author, baseKey: stored.key, bpm: lyrics.bpm }} />
-            <ReferenceLinks links={link ? [link] : lyrics.links ?? []} />
+            <LyricsHeader title={title ?? lyrics.title} lyrics={lyrics} meta={{ author: lyrics.author, baseKey: stored.key, bpm: lyrics.bpm }} links={referenceLinks(link ? [link] : lyrics.links ?? [])} />
             <div className="mx-4 mb-3">
               <button type="button" aria-expanded={tools} onClick={toggleTools}
                 className="flex min-h-touch w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-surface px-4 text-left font-semibold text-text">
