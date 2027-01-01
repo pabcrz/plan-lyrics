@@ -61,8 +61,8 @@ const page = () => render(
   </QueryClientProvider>,
 )
 const bar = () => within(screen.getByRole('navigation', { name: 'Controles en vivo' }))
-/** El botón flotante «Ajustes» despliega el tono del canto abierto y cómo se ve la letra. */
-const openSettings = () => { fireEvent.click(bar().getByRole('button', { name: 'Ajustes' })); return within(screen.getByRole('dialog', { name: 'Ajustes' })) }
+/** El botón «Ajustes» de la barra de arriba despliega el tono del canto abierto y cómo se ve la letra. */
+const openSettings = () => { fireEvent.click(screen.getByRole('button', { name: 'Ajustes' })); return within(screen.getByRole('dialog', { name: 'Ajustes' })) }
 /** En «Cambiar mi orden», cada fila tiene un asa; con teclado se mueve con las flechas. */
 const grip = (name: string) => screen.getByRole('button', { name: new RegExp(`^Mover ${name}\\.`) })
 const moveUp = (name: string) => fireEvent.keyDown(grip(name), { key: 'ArrowUp' })
@@ -81,7 +81,7 @@ test('shows one song at a time, with its key and its own order; the list has the
   const first = screen.getByRole('article', { name: 'Primer canto' })
   expect(await within(first).findByText('Coro inventado')).toBeVisible()
   expect(within(first).getByText('Coro 2')).toBeInTheDocument()
-  expect(within(screen.getByRole('navigation', { name: 'Controles en vivo' })).getByText('A')).toBeInTheDocument()
+  expect(within(screen.getByRole('banner')).getByText('A')).toBeInTheDocument()
   expect(within(first).getByLabelText('Se canta 2 veces')).toBeInTheDocument()
   expect(within(first).queryByText(/Estrofa inventado/)).not.toBeInTheDocument()
   expect(await within(await article('Canto sin letra')).findByText('Este canto todavía no tiene letra.')).toBeInTheDocument()
@@ -246,29 +246,45 @@ test('playing in another key says what it should sound like and where the capo g
   expect(await screen.findByText('Suena en C · Capo 3')).toBeInTheDocument()
 })
 
-test('the key of the song sits in the controls bar instead of a title card above the lyrics', async () => {
+test('the title and key of the song stay in the top bar, which takes the place of the service name', async () => {
   stub([song('a', 'Primer canto', { key: 'A' })], preference('A'))
   page()
-  expect(await within(await screen.findByRole('navigation', { name: 'Controles en vivo' })).findByLabelText('Tono A')).toBeInTheDocument()
-  expect(within(screen.getByRole('article', { name: 'Primer canto' })).queryByLabelText('Tono A')).not.toBeInTheDocument()
+  const top = within(await screen.findByRole('banner'))
+  expect(top.getByRole('heading', { level: 1, name: 'Primer canto' })).toBeInTheDocument()
+  expect(await top.findByLabelText('Tono A')).toBeInTheDocument()
+  expect(top.getByRole('button', { name: 'Volver al setlist' })).toBeInTheDocument()
+  expect(screen.getByRole('banner')).toHaveClass('sticky', 'top-0')
+  expect(screen.getByRole('navigation', { name: 'Controles en vivo' })).not.toHaveTextContent('Primer canto')
 })
 
-test('tapping the lyrics hides the bars and shows the title; tapping again, or Escape, brings them back', async () => {
+test('tapping the lyrics only hides the bottom bar; the top bar does not move; tapping again, or Escape, brings it back', async () => {
   stub()
   page()
   const lines = await screen.findByText('Coro inventado')
   const hidden = () => screen.queryByRole('navigation', { name: 'Controles en vivo' }) === null
-  expect(screen.getByRole('heading', { level: 2, name: 'Primer canto' })).toHaveClass('sr-only')
+  const top = screen.getByRole('banner')
   fireEvent.click(lines)
   expect(hidden()).toBe(true)
-  expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
-  expect(screen.getByRole('heading', { level: 2, name: 'Primer canto' })).not.toHaveClass('sr-only')
+  expect(screen.getByRole('banner')).toBe(top)
+  expect(within(top).getByRole('heading', { level: 1, name: 'Primer canto' })).toBeInTheDocument()
+  expect(within(top).getByRole('button', { name: 'Ajustes' })).toBeInTheDocument()
   fireEvent.click(lines)
   expect(hidden()).toBe(false)
-  expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
   fireEvent.click(lines)
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(hidden()).toBe(false)
+})
+
+test('with the controls hidden, Escape closes «Ajustes» first and only then brings the bar back', async () => {
+  stub()
+  page()
+  fireEvent.click(await screen.findByText('Coro inventado'))
+  fireEvent.click(screen.getByRole('button', { name: 'Ajustes' }))
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.queryByRole('navigation', { name: 'Controles en vivo' })).not.toBeInTheDocument()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.getByRole('navigation', { name: 'Controles en vivo' })).toBeInTheDocument()
 })
 
 test('tapping a button inside the lyrics, or selecting text, does not hide the bars', async () => {
@@ -297,12 +313,13 @@ test('removing the last song while reading brings the header back, so there is a
   fireEvent.click(await screen.findByRole('button', { name: 'Agregar Canto sorpresa' }))
   const added = await article('Canto sorpresa')
   fireEvent.click(await within(added).findByText('Estrofa sorpresa'))
-  expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
   fireEvent.click(within(added).getByRole('button', { name: 'Quitar Canto sorpresa' }))
-  expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument()
+  // Sin canto, la barra vuelve a ser la del servicio, con su salida.
+  expect(await screen.findByRole('heading', { level: 1, name: 'Servicio dominical' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Volver al setlist' })).toBeInTheDocument()
 })
 
-test('the settings can also hide the bars, for anyone who does not know about the tap', async () => {
+test('the settings can also hide the bottom bar, for anyone who does not know about the tap', async () => {
   stub()
   page()
   await screen.findByText('Coro inventado')
@@ -547,7 +564,7 @@ test('the floating «Ajustes» button unfolds the key first, then how the lyrics
   expect(settings.getByRole('button', { name: 'Subir medio tono' })).toBeInTheDocument()
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  expect(bar().getByRole('button', { name: 'Ajustes' })).toHaveFocus()
+  expect(screen.getByRole('button', { name: 'Ajustes' })).toHaveFocus()
 })
 
 test('touching outside closes «Ajustes»', async () => {
@@ -578,8 +595,9 @@ test('my order is changed by dragging a row; there are no up and down buttons', 
   expect(listed()).toEqual(['Ofrenda', 'Segundo canto', 'Primer canto', 'Canto sin letra'])
 })
 
+// El nombre del servicio solo se ve cuando no hay canto que titular.
 test.each([['Domingo 15', 'Domingo, 15 de noviembre'], ['Santa Cena', 'Santa Cena']])('the live header of «%s» is «%s»', async (title, shown) => {
-  stub(initial(), { '/api/services/s1/setlist': { service: { id: 's1', title, date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED' }, version: 1, canEdit: false, canCreateSongs: false, entries: initial() } })
+  stub(initial(), { '/api/services/s1/setlist': { service: { id: 's1', title, date: '2026-11-15', slot: 'SINGLE', time: '10:00', status: 'PUBLISHED' }, version: 1, canEdit: false, canCreateSongs: false, entries: [offering] } })
   page()
   expect(await screen.findByRole('heading', { level: 1, name: shown })).toBeInTheDocument()
 })
@@ -635,13 +653,4 @@ test('with the controls hidden the metronome button stays, so it can still be st
   engine.stop.mockClear()
   fireEvent.click(screen.getByRole('button', { name: 'Detener' }))
   expect(engine.stop).toHaveBeenCalled()
-})
-
-test('Ajustes sits at the top so the metronome has the bottom to itself', async () => {
-  stub(withTempo())
-  page()
-  await screen.findByRole('navigation', { name: 'Controles en vivo' })
-  const settings = bar().getByRole('button', { name: 'Ajustes' })
-  expect(settings.parentElement?.className).toContain('top-16')
-  expect(settings.parentElement?.className).not.toContain('bottom-')
 })

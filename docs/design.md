@@ -168,11 +168,12 @@ Vive en el detalle del servicio, con el servicio como contexto.
 
 ### Modo en vivo
 
-- **Un canto por pantalla:** solo se ve el canto actual, siempre desde arriba; su título, con el tono al lado, está en la barra de abajo. Subir y bajar es para leer; para cambiar de canto están las flechas o deslizar el dedo a los lados.
+- **Un canto por pantalla:** solo se ve el canto actual, siempre desde arriba; su título, con el tono al lado, está en la barra de arriba. Subir y bajar es para leer; para cambiar de canto están las flechas o deslizar el dedo a los lados.
 - **El setlist, a un toque:** el título de la barra abre «Ir a un canto», con los momentos, «Cambiar mi orden» y «Agregar canto».
-- **Barra fija abajo:** canto anterior, siguiente y el canto actual con su tono (abre el setlist).
-- **Modo lectura:** un toque sobre la letra oculta la barra de arriba, la de abajo y «Ajustes», y el título con el tono aparece sobre la letra; otro toque, Escape o «Ocultar controles» en «Ajustes» lo alternan. Un toque sobre un botón o un enlace, o al seleccionar texto, no lo activa. Si se quita el último canto en este modo, los controles vuelven.
-- **Ajustes a la mano:** un botón flotante «Ajustes», encima de la barra, despliega un panel sobre la letra: primero tu tono del canto abierto (solo con los acordes encendidos), después acordes, letra extendida y tamaño de la letra, y al final tu nota, que está siempre. Se cierra tocando fuera.
+- **Barra fija arriba:** volver al setlist, el título del canto con su tono y «Ajustes». Ocupa el lugar del nombre del servicio y no se mueve, con o sin controles.
+- **Barra fija abajo:** canto anterior, siguiente y «Canto 2 de 5 · Ver lista» (abre el setlist).
+- **Modo lectura:** un toque sobre la letra oculta la barra de abajo; la de arriba se queda igual. Otro toque, Escape o el botón de «Ajustes» lo alternan. Un toque sobre un botón o un enlace, o al seleccionar texto, no lo activa. Si se quita el último canto en este modo, los controles vuelven.
+- **Ajustes a la mano:** el botón «Ajustes» de la barra de arriba despliega un panel sobre la letra: primero tu tono del canto abierto (solo con los acordes encendidos), después acordes, letra extendida y tamaño de la letra, y al final tu nota, que está siempre. Se cierra tocando fuera.
 - **Capo:** si tu tono es distinto al del servicio (o al base), bajo el título dice en cuál debe sonar y en qué traste va el capo: «Suena en C · Capo 3». Más allá del séptimo traste solo dice el tono.
 - **Mi orden:** se cambia arrastrando cada fila desde su asa; con teclado, con las flechas arriba y abajo.
 - **Sin perder el lugar:** al cambiar acordes, versión o tamaño, la sección que se estaba leyendo se queda donde estaba.
