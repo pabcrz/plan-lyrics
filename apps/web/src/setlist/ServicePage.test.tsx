@@ -188,7 +188,6 @@ test('shows the service, the numbered entries in order, and what each one carrie
   expect(within(first).getByText('Autora Uno')).toBeTruthy()
   expect(within(first).getByText('G')).toBeTruthy()
   expect(within(first).getByText('72 BPM')).toBeTruthy()
-  expect(within(first).getByText('YouTube')).toBeTruthy()
   // Sin BPM en la biblioteca no se muestra nada.
   const third = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')[2]
   expect(within(third).queryByText(/BPM/)).toBeNull()
@@ -197,15 +196,22 @@ test('shows the service, the numbered entries in order, and what each one carrie
   expect(screen.getByText(/Los tonos, el BPM y las notas son solo para el equipo/)).toBeTruthy()
 })
 
-test('the setlist «Editar» shows the handles and the hint, and «Listo» hides them again', async () => {
-  stubSetlist()
+test('the setlist «Editar» only adds the handles to the list being read, and «Listo» hides them again', async () => {
+  // Con un enlace de YouTube de verdad para que haya «Escuchar».
+  stubSetlist({ entries: [song('e1', lib[0], { link: 'https://youtu.be/aaaaaaaaaaa' }), moment('e2', 'Ofrenda'), song('e3', lib[2])] })
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
   // Sin entrar a editar no hay asas, así que un dedo que se desplaza por la lista no mueve nada.
   expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
+  const rows = () => within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')
+  const read = () => rows().map((row) => row.querySelector('button')!.textContent)
+  const before = read()
   fireEvent.click(screen.getByRole('button', { name: 'Editar setlist' }))
   expect(screen.getAllByRole('button', { name: /^Mover/ })).toHaveLength(3)
-  expect(screen.getByText(/Arrastra el asa para reordenar/)).toBeTruthy()
+  // Los mismos datos en cada fila: ni enlaces de origen ni texto de ayuda, y «Escuchar» se queda.
+  expect(read()).toEqual(before)
+  expect(screen.queryByText(/Arrastra el asa/)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Escuchar' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Listo, setlist' }))
   expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
   expect(screen.getByRole('button', { name: 'Editar setlist' })).toBeTruthy()
@@ -581,19 +587,22 @@ test('edits the key and the reference link of a song, validating the link before
   const sheet = await screen.findByRole('dialog', { name: 'Himno ficticio' })
   // Solo se ve el tono actual; las demás opciones se piden aparte.
   expect(within(sheet).queryByRole('button', { name: 'Mayor' })).toBeNull()
-  fireEvent.click(within(sheet).getByRole('button', { name: 'Cambiar tono' }))
+  fireEvent.click(within(sheet).getByRole('button', { name: /^Tono/ }))
   expect(within(sheet).getByRole('button', { name: 'Bbm' }).getAttribute('aria-pressed')).toBe('true')
   fireEvent.click(within(sheet).getByRole('button', { name: 'Mayor' }))
   fireEvent.click(within(sheet).getByRole('button', { name: 'F#' }))
-  fireEvent.change(within(sheet).getByLabelText(/Enlace de referencia/), { target: { value: 'https://evil.example/youtube.com' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: /^Enlace/ }))
+  fireEvent.change(within(sheet).getByLabelText('Enlace de referencia'), { target: { value: 'https://evil.example/youtube.com' } })
+  // Con la fila cerrada, el error la vuelve a abrir.
+  fireEvent.click(within(sheet).getByRole('button', { name: /^Enlace/ }))
+  expect(within(sheet).queryByLabelText('Enlace de referencia')).toBeNull()
   fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
   expect(await within(sheet).findByText('Pega un enlace de YouTube o Spotify.')).toBeTruthy()
   expect(server.writes()).toEqual([])
-  fireEvent.change(within(sheet).getByLabelText(/Enlace de referencia/), { target: { value: 'https://spotify.link/ejemplo' } })
+  fireEvent.change(within(sheet).getByLabelText('Enlace de referencia'), { target: { value: 'https://spotify.link/ejemplo' } })
   fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(server.writes()).toEqual([{ method: 'PATCH', url: '/api/services/s1/setlist/entries/e3', body: { key: 'F#', link: 'https://spotify.link/ejemplo' } }])
-  expect(await screen.findByText('Spotify')).toBeTruthy()
 })
 
 test('renames a moment, and removing an entry can be undone in its place', async () => {
@@ -736,11 +745,10 @@ test('the key of a service offers only keys of the same mode as the song, with a
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
   const sheet = await screen.findByRole('dialog', { name: 'Canción de ejemplo' })
-  const picker = await within(sheet).findByRole('group', { name: 'Tonalidad en este servicio' })
-  expect(await within(picker).findByText('G')).toBeTruthy()
-  expect(within(picker).getAllByRole('button').map((button) => button.textContent)).toEqual(['Cambiar tono'])
-  fireEvent.click(within(picker).getByRole('button', { name: 'Cambiar tono' }))
-  const keys = within(within(picker).getByRole('group', { name: 'Tonalidades' }))
+  expect(await within(sheet).findByText('G')).toBeTruthy()
+  expect(within(sheet).queryByRole('group', { name: 'Tonalidades' })).toBeNull()
+  fireEvent.click(within(sheet).getByRole('button', { name: /^Tono/ }))
+  const keys = within(within(sheet).getByRole('group', { name: 'Tonalidades' }))
   expect((await keys.findByRole('button', { name: 'G' })).getAttribute('aria-pressed')).toBe('true')
   expect(keys.getAllByRole('button').map((button) => button.textContent)).toEqual(['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'])
   expect(within(sheet).queryByRole('button', { name: 'Menor' })).toBeNull()
@@ -757,7 +765,7 @@ test('a minor song offers only minor keys', async () => {
   stubSetlist({ lyrics: { l3: based('Em') } })
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Editar Himno ficticio' }))
-  fireEvent.click(within(await screen.findByRole('group', { name: 'Tonalidad en este servicio' })).getByRole('button', { name: 'Cambiar tono' }))
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^Tono/ }))
   const keys = within(screen.getByRole('group', { name: 'Tonalidades' }))
   await keys.findByRole('button', { name: 'Em' })
   expect(keys.getAllByRole('button').map((button) => button.textContent)).toEqual(['Cm', 'C#m', 'Dm', 'Ebm', 'Em', 'Fm', 'F#m', 'Gm', 'G#m', 'Am', 'Bbm', 'Bm'])
@@ -779,7 +787,7 @@ test('a song without a saved key keeps the free choice of mode and key', async (
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
   const sheet = await screen.findByRole('dialog', { name: 'Canción de ejemplo' })
-  fireEvent.click(within(sheet).getByRole('button', { name: 'Cambiar tono' }))
+  fireEvent.click(within(sheet).getByRole('button', { name: /^Tono/ }))
   expect(within(sheet).getByRole('button', { name: 'Menor' })).toBeTruthy()
   expect(within(sheet).queryByRole('region', { name: /Vista previa/ })).toBeNull()
 })
@@ -872,7 +880,7 @@ test('an editor gives a song its own order for this service and goes back to the
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
   const sheet = await screen.findByRole('dialog')
-  fireEvent.click(await within(sheet).findByRole('button', { name: 'Cambiar el orden para este servicio' }))
+  fireEvent.click(await within(sheet).findByRole('button', { name: /^Orden/ }))
   // Cada sección se nombra con su tipo y su numeración.
   expect(within(sheet).getByRole('button', { name: 'Agregar Verso 1 al orden' })).toBeTruthy()
   fireEvent.click(within(sheet).getByRole('button', { name: 'Quitar entrada 1' }))
@@ -884,6 +892,7 @@ test('an editor gives a song its own order for this service and goes back to the
 
   fireEvent.click(screen.getByRole('button', { name: 'Editar Canción de ejemplo' }))
   const again = await screen.findByRole('dialog')
+  fireEvent.click(await within(again).findByRole('button', { name: 'Orden Propio' }))
   fireEvent.click(await within(again).findByRole('button', { name: 'Volver al orden original' }))
   fireEvent.click(within(again).getByRole('button', { name: 'Listo' }))
   await waitFor(() => expect(screen.queryByText('Orden propio')).toBeNull())
@@ -896,7 +905,7 @@ test('opening the order panel without changing it saves nothing, and undoing a r
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
   const sheet = await screen.findByRole('dialog')
-  fireEvent.click(await within(sheet).findByRole('button', { name: 'Cambiar el orden para este servicio' }))
+  fireEvent.click(await within(sheet).findByRole('button', { name: /^Orden/ }))
   fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(server.writes()).toEqual([])
@@ -956,7 +965,8 @@ test('the «Momento» selector of a song puts it in a moment or takes it out', a
   page()
   fireEvent.click((await screen.findAllByRole('button', { name: 'Editar Canción de ejemplo' }))[0])
   let sheet = await screen.findByRole('dialog', { name: 'Canción de ejemplo' })
-  const select = within(sheet).getByLabelText('Momento') as HTMLSelectElement
+  fireEvent.click(within(sheet).getByRole('button', { name: /^Momento/ }))
+  const select = within(sheet).getByLabelText('Ponerlo en') as HTMLSelectElement
   expect([...select.options].map((option) => option.text)).toEqual(['Ninguno', 'Ofrenda', 'Oración', 'Anuncios'])
   expect(select.value).toBe('')
   fireEvent.change(select, { target: { value: 'm3' } })
@@ -964,7 +974,8 @@ test('the «Momento» selector of a song puts it in a moment or takes it out', a
   await waitFor(() => expect(blockTitles('Anuncios')).toEqual(['Canción de ejemplo']))
   fireEvent.click(screen.getByRole('button', { name: 'Editar Himno ficticio' }))
   sheet = await screen.findByRole('dialog', { name: 'Himno ficticio' })
-  fireEvent.change(within(sheet).getByLabelText('Momento'), { target: { value: '' } })
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Momento Ofrenda' }))
+  fireEvent.change(within(sheet).getByLabelText('Ponerlo en'), { target: { value: '' } })
   fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
   await waitFor(() => expect(blockTitles('Ofrenda')).toEqual(['Tema inventado']))
   expect(server.writes().map((call) => [call.method, call.url, call.body])).toEqual([
@@ -975,16 +986,30 @@ test('the «Momento» selector of a song puts it in a moment or takes it out', a
   expect(titles()).toEqual(['Ofrenda', 'Tema inventado', 'Himno ficticio', 'Oración', 'Canción de ejemplo', 'Anuncios', 'Canción de ejemplo'])
 })
 
+test('the song sheet shows each value closed, opens one row at a time, and links by logo', async () => {
+  stubSetlist({ entries: [song('e1', lib[0], { link: 'https://youtu.be/aaaaaaaaaaa' }), moment('m1', 'Ofrenda')] })
+  page()
+  fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
+  const sheet = await screen.findByRole('dialog')
+  expect(within(sheet).getByRole('link', { name: 'Escuchar en YouTube' }).getAttribute('href')).toBe('https://youtu.be/aaaaaaaaaaa')
+  const link = within(sheet).getByRole('button', { name: 'Enlace YouTube' })
+  fireEvent.click(link)
+  expect(link.getAttribute('aria-expanded')).toBe('true')
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Momento Ninguno' }))
+  expect(link.getAttribute('aria-expanded')).toBe('false')
+  expect(within(sheet).getByLabelText('Ponerlo en')).toBeTruthy()
+})
+
 test('without moments the song sheet has no «Momento» selector, and a moment never has one', async () => {
   stubSetlist({ entries: [song('e1', lib[0])] })
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Editar Canción de ejemplo' }))
-  expect(within(await screen.findByRole('dialog')).queryByLabelText('Momento')).toBeNull()
+  expect(within(await screen.findByRole('dialog')).queryByRole('button', { name: /^Momento/ })).toBeNull()
   cleanup()
   stubSetlist()
   page()
   fireEvent.click(await screen.findByRole('button', { name: 'Editar Ofrenda' }))
-  expect(within(await screen.findByRole('dialog')).queryByLabelText('Momento')).toBeNull()
+  expect(within(await screen.findByRole('dialog')).queryByRole('button', { name: /^Momento/ })).toBeNull()
 })
 
 test('removing a moment says its songs stay, and they stay in place as loose songs', async () => {
@@ -1284,14 +1309,13 @@ test('who cannot edit gets no edit controls at all', async () => {
   expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio'])
 })
 
-test('the origin of the reference link is a note for whoever edits; the reading rows stay short', async () => {
+test('the rows never carry the origin of the reference link, whether reading or editing', async () => {
   stubSetlist()
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
   expect(screen.queryByText('YouTube')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Editar setlist' }))
-  expect(screen.getByText('YouTube')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Escuchar' })).toBeNull()
+  expect(screen.queryByText('YouTube')).toBeNull()
 })
 
 test('whoever edits shares the praise of this service without leaving it, always with the same request', async () => {

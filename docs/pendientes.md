@@ -21,6 +21,7 @@ Lista única de lo que se pidió o se encontró y todavía no se hace. Estar aqu
 - **Columnas viejas:** `Church.usesRotation` y `habitualIds`, `rotationOn`, `mode` y `startsOn` de `RolePlan`, con el enum `RotationMode`. El código ya no las usa; producción ya tiene esa versión (#259, 2026-12-30), así que falta la migración que las borre.
 - **Dependencias con avisos de seguridad sin corrección directa:** los que quedan vienen de Prisma, `jsdom` y `typescript-eslint`; revisarlos cuando esos paquetes se actualicen.
 - **`pg` 9:** no actualizar hasta que Prisma deje de cargar relaciones en paralelo dentro de una transacción. El código propio ya hace esas consultas una por una.
+- **Guía:** la captura `setlist-order.png` muestra la edición anterior del setlist, con línea de tiempo y texto de ayuda; tomarla de nuevo (2026-12-31).
 - **Límite de peticiones por minuto:** se cuenta en cada instancia de Vercel, no en total. Prioridad baja.
 - **Prueba inestable en la web:** falló 1 de 960 en una corrida y pasó en las siete siguientes; no se capturó cuál (2026-12-30).
 
