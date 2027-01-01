@@ -188,7 +188,6 @@ test('shows the service, the numbered entries in order, and what each one carrie
   expect(within(first).getByText('Autora Uno')).toBeTruthy()
   expect(within(first).getByText('G')).toBeTruthy()
   expect(within(first).getByText('72 BPM')).toBeTruthy()
-  expect(within(first).getByText('YouTube')).toBeTruthy()
   // Sin BPM en la biblioteca no se muestra nada.
   const third = within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')[2]
   expect(within(third).queryByText(/BPM/)).toBeNull()
@@ -197,15 +196,22 @@ test('shows the service, the numbered entries in order, and what each one carrie
   expect(screen.getByText(/Los tonos, el BPM y las notas son solo para el equipo/)).toBeTruthy()
 })
 
-test('the setlist «Editar» shows the handles and the hint, and «Listo» hides them again', async () => {
-  stubSetlist()
+test('the setlist «Editar» only adds the handles to the list being read, and «Listo» hides them again', async () => {
+  // Con un enlace de YouTube de verdad para que haya «Escuchar».
+  stubSetlist({ entries: [song('e1', lib[0], { link: 'https://youtu.be/aaaaaaaaaaa' }), moment('e2', 'Ofrenda'), song('e3', lib[2])] })
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
   // Sin entrar a editar no hay asas, así que un dedo que se desplaza por la lista no mueve nada.
   expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
+  const rows = () => within(screen.getByRole('list', { name: 'Setlist' })).getAllByRole('listitem')
+  const read = () => rows().map((row) => row.querySelector('button')!.textContent)
+  const before = read()
   fireEvent.click(screen.getByRole('button', { name: 'Editar setlist' }))
   expect(screen.getAllByRole('button', { name: /^Mover/ })).toHaveLength(3)
-  expect(screen.getByText(/Arrastra el asa para reordenar/)).toBeTruthy()
+  // Los mismos datos en cada fila: ni enlaces de origen ni texto de ayuda, y «Escuchar» se queda.
+  expect(read()).toEqual(before)
+  expect(screen.queryByText(/Arrastra el asa/)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Escuchar' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Listo, setlist' }))
   expect(screen.queryByRole('button', { name: /^Mover/ })).toBeNull()
   expect(screen.getByRole('button', { name: 'Editar setlist' })).toBeTruthy()
@@ -593,7 +599,6 @@ test('edits the key and the reference link of a song, validating the link before
   fireEvent.click(within(sheet).getByRole('button', { name: 'Listo' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(server.writes()).toEqual([{ method: 'PATCH', url: '/api/services/s1/setlist/entries/e3', body: { key: 'F#', link: 'https://spotify.link/ejemplo' } }])
-  expect(await screen.findByText('Spotify')).toBeTruthy()
 })
 
 test('renames a moment, and removing an entry can be undone in its place', async () => {
@@ -1284,14 +1289,13 @@ test('who cannot edit gets no edit controls at all', async () => {
   expect(titles()).toEqual(['Canción de ejemplo', 'Ofrenda', 'Himno ficticio'])
 })
 
-test('the origin of the reference link is a note for whoever edits; the reading rows stay short', async () => {
+test('the rows never carry the origin of the reference link, whether reading or editing', async () => {
   stubSetlist()
   page(true)
   await screen.findByRole('heading', { name: 'Servicio dominical' })
   expect(screen.queryByText('YouTube')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Editar setlist' }))
-  expect(screen.getByText('YouTube')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Escuchar' })).toBeNull()
+  expect(screen.queryByText('YouTube')).toBeNull()
 })
 
 test('whoever edits shares the praise of this service without leaving it, always with the same request', async () => {

@@ -25,7 +25,7 @@ import { ShareAlabanza } from '../share/LinkSheets'
 import { ProposalSheet } from '../proposal/ProposalSheet'
 import { PendingProposal } from '../proposal/PendingProposal'
 import { moveItem, useDragReorder, type Rect } from './reorder'
-import { entryBlocks, entryLabel, entryLinks, songCount, useSetlist, useSetlistActions, type Block, type Entry, type NewEntry, type Setlist } from './setlist-api'
+import { entryBlocks, entryLabel, songCount, useSetlist, useSetlistActions, type Block, type Entry, type NewEntry, type Setlist } from './setlist-api'
 
 const shareLink = 'inline-flex min-h-touch items-center gap-1.5 rounded-md px-3 font-semibold text-accent no-underline hover:bg-accent-soft'
 const slotText = { SINGLE: '', MORNING: ' · Mañana', AFTERNOON: ' · Tarde' } as const
@@ -289,13 +289,11 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
     state: { title: entry.song!.title, back: location.pathname, key: entry.key ?? undefined, order: entry.order ?? undefined, link: entry.link ?? undefined, serviceId: service.id, entryId: entry.id, canEditService: setlist.canEdit },
   })
   const songRow = (entry: Entry, position: SongRowPosition) => {
-    const origin = arranging && [...new Set(entryLinks(entry).map((item) => item.origin))].join(', ')
     const label = entryLabel(entry)
     return (
       <li key={entry.id} ref={rowRef(entry.id)} style={position.style}
-        className={cx('relative grid items-center gap-1 transition-transform duration-(--t-fast) ease-out',
-          position.loose && arranging ? `mb-5 ml-7 rounded-lg last:mb-0 ${line} before:top-9 before:-bottom-[50px] before:-left-[22px] after:top-[27px] after:-left-7 ${dot(true)}` : 'border-b border-line last:border-b-0',
-          sorting ? 'grid-cols-[1fr_44px] pr-1' : 'grid-cols-1', position.dragging ? 'z-10 bg-accent-soft shadow-2' : arranging ? 'bg-surface hover:bg-surface-2' : position.loose ? 'hover:bg-surface-2' : 'hover:bg-surface')}>
+        className={cx('relative grid items-center gap-1 border-b border-line transition-transform duration-(--t-fast) ease-out last:border-b-0',
+          sorting ? 'grid-cols-[1fr_44px] pr-1' : 'grid-cols-1', position.dragging ? 'z-10 bg-accent-soft shadow-2' : position.loose ? 'hover:bg-surface-2' : 'hover:bg-surface')}>
         <button type="button" onClick={() => (arranging || !entry.song ? setSheet({ kind: 'edit', id: entry.id }) : openSong(entry))} aria-label={`${arranging ? 'Editar' : 'Ver'} ${label}`}
           className={cx('grid min-h-[68px] w-full min-w-0 cursor-pointer grid-cols-[28px_1fr] items-center gap-3 rounded-lg border-0 bg-transparent py-2 pl-3 text-left', sorting ? 'pr-2' : 'pr-5')}>
           {/* El número va dentro: el botón es toda la fila, así que presionar y soltar caen en el mismo sitio. */}
@@ -310,7 +308,6 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
               {entry.song?.author && <span>{entry.song.author}</span>}
               {entry.song?.bpm != null && <span className="tabular-nums">{entry.song.bpm} BPM</span>}
               {entry.order && <span className="font-medium text-accent">Orden propio</span>}
-              {origin && <span className="inline-flex items-center gap-1"><Icon name="link" width={13} height={13} />{origin}</span>}
             </small>
           </span>
         </button>
@@ -372,7 +369,7 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
           <Link to={`/servicios/${encodeURIComponent(service.id)}/en-vivo`} className="flex min-h-touch-lg flex-1 items-center justify-center gap-2 rounded-md border border-line-strong bg-surface text-[0.9375rem] font-semibold text-accent no-underline hover:bg-accent-soft">
             <Icon name="music" width={18} height={18} />Modo en vivo
           </Link>
-          {!arranging && <ListenButton entries={entries} />}
+          <ListenButton entries={entries} />
         </div>
       )}
       <p role="status" aria-live="assertive" className="sr-only">{announcement}</p>
@@ -384,8 +381,7 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
             <p className="m-0">{canEdit ? 'Agrega canciones de la biblioteca y los momentos del servicio, en el orden en que ocurren.' : 'Quien edita los servicios todavía no lo ha preparado.'}</p>
           </div>
         ) : (
-          <>
-            <ul aria-label="Setlist" className="m-0 list-none p-0">
+          <ul aria-label="Setlist" className="m-0 list-none p-0">
               {blocks.map((item, index) => item.head.kind === 'SONG'
                 ? songRow(item.head, { index, count: blocks.length, dragging: drag?.from === index, style: rowStyle(index), grip: gripProps(index), loose: true })
                 : (
@@ -395,8 +391,6 @@ function SetlistSection({ setlist }: { setlist: Setlist }) {
                     onMove={moveInside(item)} songRow={songRow} />
                 ))}
             </ul>
-            {sorting && <p className="m-0 text-[0.8125rem] text-text-3">Arrastra el asa para reordenar. Con teclado, usa las flechas arriba y abajo sobre el asa.</p>}
-          </>
         )}
       {canEdit && (
         <button type="button" onClick={() => setSheet({ kind: 'add' })}
@@ -444,11 +438,7 @@ function Grip({ label, index, count, gripRef, props }: { label: string; index: n
   )
 }
 
-type SongRowPosition = { index: number; count: number; dragging: boolean; style?: CSSProperties; grip: GripProps; /** Canto sin momento: lleva su propia tarjeta sobre la línea. */ loose?: boolean }
-
-/* Al editar, el culto es una secuencia: una línea une, en orden, los momentos y los cantos sueltos. El punto va hueco si el momento no tiene cantos. */
-const line = "before:absolute before:w-0.5 before:bg-line-strong before:content-[''] last:before:hidden after:absolute after:size-3.5 after:rounded-full after:content-['']"
-const dot = (filled: boolean) => (filled ? 'after:bg-accent' : 'after:border-[3px] after:border-line-strong after:bg-bg')
+type SongRowPosition = { index: number; count: number; dragging: boolean; style?: CSSProperties; grip: GripProps; /** Canto sin momento. */ loose?: boolean }
 
 /** Un momento con sus cantos: se arrastra entero, y sus cantos se reordenan solo dentro de él. */
 function MomentBlock({ block, canEdit, sorting, dragging, style, rowRef, grip, rectOf, onOpen, onAdd, onMove, songRow }: {
@@ -463,15 +453,15 @@ function MomentBlock({ block, canEdit, sorting, dragging, style, rowRef, grip, r
     onMove,
   })
   return (
-    <li ref={rowRef} style={style} className={cx(canEdit ? `relative mb-5 pl-7 transition-transform duration-(--t-fast) ease-out last:mb-0 ${line} before:top-7 before:-bottom-[50px] before:left-1.5 after:top-[15px] after:left-0 ${dot(block.songs.length > 0)}` : 'my-3 overflow-hidden rounded-lg bg-surface-2 first:mt-0 last:mb-0', dragging && 'z-10 rounded-lg bg-accent-soft shadow-2')}>
-      <div className={`grid min-h-11 items-center gap-1 ${sorting ? 'grid-cols-[1fr_44px]' : 'grid-cols-1'}`}>
+    <li ref={rowRef} style={style} className={cx('relative my-3 overflow-hidden rounded-lg transition-transform duration-(--t-fast) ease-out first:mt-0 last:mb-0', dragging ? 'z-10 bg-accent-soft shadow-2' : 'bg-surface-2')}>
+      <div className={`grid min-h-11 items-center gap-1 ${sorting ? 'grid-cols-[1fr_44px] pr-1' : 'grid-cols-1'}`}>
         <button type="button" onClick={onOpen} aria-label={`${canEdit ? 'Editar' : 'Ver'} ${name}`}
-          className={cx('flex min-h-11 w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded-md border-0 bg-transparent text-left leading-tight hover:text-accent [overflow-wrap:anywhere]', canEdit ? 'p-0' : 'px-4 py-0')}>
+          className="flex min-h-11 w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded-md border-0 bg-transparent px-4 py-0 text-left leading-tight hover:text-accent [overflow-wrap:anywhere]">
           <b className="font-display text-lg font-extrabold">{name}</b><span className="flex-none text-sm text-text-2"><span className="sr-only"> · </span>{songCount(block.songs.length)}</span>
         </button>
         {grip}
       </div>
-      <ul aria-label={`Cantos de ${name}`} className={cx('m-0 list-none p-0 empty:hidden', canEdit && 'mt-1 overflow-hidden rounded-lg border-2 border-transparent bg-surface')}>
+      <ul aria-label={`Cantos de ${name}`} className="m-0 list-none p-0 empty:hidden">
         {block.songs.map((entry, index) => songRow(entry, { index, count: block.songs.length, dragging: inner.drag?.from === index, style: inner.rowStyle(index), grip: inner.gripProps(index) }))}
       </ul>
       {canEdit && (
